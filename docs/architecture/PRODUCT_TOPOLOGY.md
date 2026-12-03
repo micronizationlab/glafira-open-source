@@ -80,3 +80,13 @@ The five product groups above sit within five logical architecture planes. These
 - Mother Console remains a separate privileged administration application from the five logical planes and must not be conflated with an ordinary client.
 
 The initial vertical slice uses only the minimum interfaces required across these planes. Do not implement all five as separately deployed microservices. See `ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md` for delivery gates and unresolved approvals.
+
+
+
+## Owner requirements: Intelligence Center and Commercial Network
+
+The Intelligence Center owns model routing, knowledge access and evaluation. The Commercial Network owns token ledger, VPN entitlements, billing/payment adapters and B2B commercial interfaces. Neither plane may grant itself authority: Core policies gate model/tool execution and commercial side effects.
+
+Model placement policy and candidate profiles are consolidated in [Architecture Audit 02](ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md). Local Android candidates are Qwen2.5 0.5B/1.5B/3B Instruct GGUF Q4_K_M with llama.cpp and a 1024–2048 context budget; Primary is 1.5B, Low-end 0.5B, High-end 3B. Output is schema-validated JSON plus short text. Server candidates are specialized by coding/general/reasoning tasks. Small tasks prefer Android local; medium tasks use server quantized models; heavy tasks use server full models or evaluated LoRA; external APIs remain optional premium/fallback routes with explicit egress policy.
+
+Agent permissions are centrally enforced by Core at execution time. The VPN Agent may read its entitlement but cannot spend tokens; OSINT Bot is limited to public/authorized sources and cannot access private personal data; Procurement Bot may read scoped sales/stock but price changes require exact approval; Code Bot may edit only its assigned sandbox and cannot run arbitrary commands.
