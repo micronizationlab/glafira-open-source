@@ -21,6 +21,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 ## Documents
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
+- [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
 - [Roadmap](MASTER_ROADMAP.md)
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
@@ -29,10 +30,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
-Scope validation → independent audit → OSS research → security/license/platform/performance/cost review → architecture decisions → implementation.
+Scope validation → independent audit → OSS research → security/license/platform/performance/cost review → owner decisions → architecture baseline → implementation.
 
 All listed projects are research candidates only. None is approved merely by appearing in the catalogue. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
-
 
 ## Help design the architecture
 
