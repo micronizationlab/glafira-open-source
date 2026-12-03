@@ -134,3 +134,17 @@ WS14 may resolve task outputs through policy-versioned majority, calibrated weig
 ### WS16 — B2B Campaign Platform
 
 WS16 provides tenant onboarding, campaign intake/import, quotes and budget reservations, campaign monitoring, result export, quality reporting and signed webhook delivery for approved distributed-workforce workloads. It orchestrates WS14 and settles only through WS15; it does not directly schedule devices or mutate balances. Sensitive-data eligibility, tenant isolation, webhook SSRF protection and evidence-based quality claims are mandatory gates. The B2B campaign proposal is documented in [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
+
+## Optimization baseline — modular monolith first
+
+The default first deployment topology is a **local-first modular monolith**, not a microservice fleet. The workstreams in this repository define responsibility and review ownership; they do not imply one independently deployed service per workstream.
+
+The initial Core process may host task lifecycle, orchestration, provider routing, policy checks, tool invocation, local memory, audit records and backup coordination behind explicit module contracts. Keep platform UI, model runtimes, provider APIs, storage, transports and external integrations replaceable through adapters.
+
+A separate bridge/server is introduced only when multi-device remote access or a distinct trust boundary requires it. Additional services require an ADR with a measurable trigger: independent scaling/availability, privileged execution isolation, legal/trust separation, independent release cadence, or a demonstrated resource bottleneck. The ADR must account for deployment, authentication, retries, schema evolution, observability, backup and incident-response overhead.
+
+For the first vertical slice, prefer SQLite + FTS5 and portable encrypted backup semantics. Add vector retrieval, distributed brokers, workflow engines, graph storage or server databases only after a representative benchmark or product requirement demonstrates that the simpler baseline is insufficient. Keep this as a recommendation, not an owner-approved technology selection.
+
+AI planning (WS01) and durable workflow execution (WS04) must have separate contracts: the planner proposes steps; the workflow layer owns persisted state, retries, cancellation and recovery. Integration protocols (WS05) never own authorization. Synchronization (WS07) never substitutes for backup/recovery (WS08). WS13–WS16 remain independently gated product tracks and do not block the personal assistant vertical slice by default.
+
+See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md) for block-by-block alternatives, service-splitting criteria, resource controls and the staged delivery sequence.
