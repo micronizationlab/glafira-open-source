@@ -49,3 +49,47 @@ This document is the single reference for the five GLAFIRA product groups. Andro
 These boundaries do not require five independently deployed services or one service per WS. Mother starts as a modular monolith; Agent is a separate runtime because it executes on a separately administered node. Mobile/Desktop/Console are distinct apps. WS13–WS16 remain gated by independent legal, security and economic acceptance.
 
 See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
+
+
+## Authority clarification from follow-up audit 01
+
+Mother/Core is authoritative for shared/network domains: user/account identity, device enrollment and revocation, sessions/access grants, global task state, trust policy, token ledger (only if approved), and VPN entitlements. Bridge authenticates/transports/versioned messages and sync metadata; it does not grant those authorities. Clients may keep user-controlled local memory, preferences and bounded offline work, but cannot self-approve network, economic or privileged operations. Cached server state must expose freshness and cannot override revocation/expiry.
+
+Identity, device, session, wallet/ledger, VPN entitlement/profile and agent role/capability are separate entities with independent identifiers, scopes and lifecycle. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
+
+
+## Five-plane system architecture (owner clarification)
+
+The five product groups above sit within five logical architecture planes. These planes are responsibilities and contract boundaries, not a requirement to deploy five independent services.
+
+| Plane | Responsibility | Boundary |
+|---|---|---|
+| **GLAFIRA Core** | Brain, orchestration, identity and policy authority, durable task decisions, authorization and audit | Owns shared/network authority; delegates transport, model execution and node work |
+| **Bridge** | Secure exchange between devices and server: pairing, authenticated transport, synchronization and delivery | Transports versioned messages; does not become a policy or ledger authority |
+| **Clients — Android / Desktop / iOS** | User interaction, local permissions, status, approvals and bounded local capabilities | Thin clients; Android is first implementation target, Desktop follows by role, iOS is deferred |
+| **Intelligence Center** | Model routing, model/runtime adapters, knowledge and retrieval, evaluation and quality measurement | Supplies intelligence capabilities to Core and clients through versioned interfaces; model output cannot grant permissions |
+| **Commercial Network** | Token ledger/economy, VPN entitlements/services, billing/payment integration and B2B commercial interfaces | Separate commercial domain with its own ledger, entitlements, authorization, audit and legal/security gates |
+
+### Relationship between planes and product groups
+
+- GLAFIRA Core is the policy/orchestration authority; it may initially run as a modular monolith.
+- Bridge is a logical subsystem and secure protocol boundary; it is not another user-facing product.
+- Android, Desktop and iOS are clients, not independent sources of truth. Their local-only user data and offline behavior remain explicitly user-controlled.
+- Intelligence Center is a logical capability plane, not a synonym for Core and not necessarily a separately deployed service in the first release.
+- Commercial Network is a logical product/domain plane. Token, VPN, billing and B2B concerns must not be embedded as client-side business authority or mixed into model inference.
+- Mother Console remains a separate privileged administration application from the five logical planes and must not be conflated with an ordinary client.
+
+The initial vertical slice uses only the minimum interfaces required across these planes. Do not implement all five as separately deployed microservices. See `ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md` for delivery gates and unresolved approvals.
+
+
+
+## Owner requirements: Intelligence Center and Commercial Network
+
+The Intelligence Center owns model routing, knowledge access and evaluation. The Commercial Network owns token ledger, VPN entitlements, billing/payment adapters and B2B commercial interfaces. Neither plane may grant itself authority: Core policies gate model/tool execution and commercial side effects.
+
+Model placement policy and candidate profiles are consolidated in [Architecture Audit 02](ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md). Local Android candidates are Qwen2.5 0.5B/1.5B/3B Instruct GGUF Q4_K_M with llama.cpp and a 1024–2048 context budget; Primary is 1.5B, Low-end 0.5B, High-end 3B. Output is schema-validated JSON plus short text. Server candidates are specialized by coding/general/reasoning tasks. Small tasks prefer Android local; medium tasks use server quantized models; heavy tasks use server full models or evaluated LoRA; external APIs remain optional premium/fallback routes with explicit egress policy.
+
+Agent permissions are centrally enforced by Core at execution time. The VPN Agent may read its entitlement but cannot spend tokens; OSINT Bot is limited to public/authorized sources and cannot access private personal data; Procurement Bot may read scoped sales/stock but price changes require exact approval; Code Bot may edit only its assigned sandbox and cannot run arbitrary commands.
+
+
+See [Agent Permission Matrix](AGENT_PERMISSION_MATRIX.md) for the owner-defined VPN, OSINT, Procurement and Code agent scopes and explicit denies.

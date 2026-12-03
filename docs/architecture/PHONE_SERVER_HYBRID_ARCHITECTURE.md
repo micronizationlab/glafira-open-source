@@ -235,3 +235,20 @@ This document's earlier phone/server split is a logical execution-tier view, not
 - Mobile and Desktop remain useful for supported local work when Mother is offline.
 
 All product-to-product communication follows [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md). Agent enrollment, sandbox, revocation and update gates are defined in [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md). Backup/restore and performance evidence are governed by [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
+
+
+
+## Owner-confirmed workload placement policy
+
+- **Small tasks:** prefer local Android execution.
+- **Medium tasks:** server quantized model.
+- **Heavy tasks:** server full model or evaluated fine-tuned LoRA.
+- **External Premium / special tasks:** optional external API only where allowed by data classification, consent, provider policy and cost controls.
+
+Android model candidates are Qwen2.5-1.5B-Instruct GGUF Q4_K_M (Primary), Qwen2.5-0.5B-Instruct GGUF Q4_K_M (Low-end) and Qwen2.5-3B-Instruct GGUF Q4_K_M (High-end), using llama.cpp, 1024–2048 context and structured JSON plus short text. Server coding candidates are Qwen2.5-Coder 32B or DeepSeek-Coder-V2 33B; general analysis uses evaluated Qwen2.5/DeepSeek models; complex reasoning uses DeepSeek-R1 or another evaluated reasoning model. Exact revisions, licenses, hardware and benchmarks remain open.
+
+A local Qwen/DeepSeek path is preferred; the specific mobile baseline is Qwen2.5 profile above. DeepSeek local deployment requires an exact model artifact and device evidence. External API is never a silent fallback. The user must be able to disable remote processing and see when task-scoped context leaves the device.
+
+## Core agent permission examples
+
+VPN Agent can read its own entitlement/profile status but cannot spend tokens or mutate entitlement. OSINT Bot can read public/authorized sources but cannot access private personal data. Procurement Bot can read scoped sales and inventory but cannot change prices without exact approval. Code Bot can write within its assigned sandbox but cannot execute arbitrary commands. Core checks each resource/action scope at execution time; prompt instructions are not a security boundary.

@@ -87,3 +87,17 @@ Do not financially penalize a participant solely for being an answer outlier. An
 B2B campaign quotes, customer charges, worker rewards, platform fees, taxes and verification costs must be separate price components. WS16 may request a WS15-authorized budget reservation; only WS15 can create held/available/settled ledger postings, charge, release, refund or reverse funds. A wallet shown in the B2B dashboard is a derived account projection.
 
 A ledger hold/reservation is not automatically legally regulated escrow or conditional deposit. Do not market it as escrow until custody, provider, jurisdiction, licensing and legal/accounting requirements are reviewed. Fiat and crypto funding rails, token/fiat conversion, token value, reward rates and campaign pricing remain unapproved. See [WS16 B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md).
+
+
+
+## Owner-provided ledger operation vocabulary
+
+The initial operation vocabulary is `purchase`, `task_reward`, `vpn_spend`, `ai_spend`, `osint_spend`, `referral_bonus`, `penalty`, `expiration` and `burn`. This vocabulary does not approve any price, reward rate, token classification or issuance policy.
+
+### Concurrency, idempotency and immutable history
+
+The ledger must prevent race conditions across concurrent spends and rewards. Each operation has a globally unique operation ID and scoped idempotency key; uniqueness is enforced transactionally. Validate available funds and append all balanced postings atomically under serializable isolation or an equivalent account-level lock/version-and-retry mechanism. Do not implement read-balance-then-write-balance as separate unprotected steps. Conflicting retries return the original operation result or a deterministic conflict; they never post twice. Projections are rebuilt from immutable postings. Corrections use reversal/adjustment entries, not destructive edits.
+
+A hold/reservation, penalty, expiration and burn are distinct lifecycle events. A disputed amount must not be silently burned; a penalty requires evidence, notice, policy, review and appeal. A task reward requires a verified WS14 event; installation or heartbeat alone is not reward evidence. VPN entitlement remains separate from wallet balance and token spending is authorized only through WS15 after exact policy checks.
+
+The schema and tests in [Contracts v1](../../contracts/v1/README.md) define the initial operation enum. Physical database engine, transaction isolation configuration and ledger accounting model require a separate ADR and concurrency test evidence.

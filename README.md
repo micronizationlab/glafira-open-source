@@ -19,6 +19,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - Record evidence and rationale for every decision.
 
 ## Documents
+- [Architecture Audit 02 — owner requirements integration](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md)
+- [Contracts v1 — OpenAPI, JSON Schema and compatibility fixtures](contracts/v1/README.md)
+- [Agent Permission Matrix](docs/architecture/AGENT_PERMISSION_MATRIX.md)
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
 - [Independent architecture audit and optimization plan](AUDIT_AND_OPTIMIZATION_PLAN.md)
@@ -85,3 +88,5 @@ Respectful, evidence-based criticism is welcome. The goal is to design the stron
 ## Hybrid Phone + Server architecture
 
 The proposed two-tier operating model, local intent contracts, offline behavior, security boundaries, acceptance tests and development alternatives for WS01–WS16 are documented in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md). The phone remains local-first and useful offline; server processing is optional, selective and context-minimized. This remains a proposal pending owner decisions and benchmarks.
+
+- [Architecture Audit 01 — platform boundaries and MVP reconciliation](docs/architecture/ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md)

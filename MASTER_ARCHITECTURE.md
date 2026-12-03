@@ -202,3 +202,13 @@ The versioned contract responsibilities and task ownership rules are in [Cross-P
 - Agent executes signed, scoped, expiring manifests under local resource and consent policy; it does not own global task truth, identity authority or ledger balances.
 
 Before Agent implementation, follow [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md). Before claiming recovery or performance readiness, pass [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). These documents define evidence gates, not approved technologies or measured results.
+
+
+
+## Five logical architecture planes and owner requirements
+
+The canonical system planes are GLAFIRA Core (brain/policies), Bridge (secure device/server exchange), thin clients (Android/Desktop/iOS), Intelligence Center (models/knowledge/quality evaluation) and Commercial Network (tokens/VPN/billing/B2B). These are logical boundaries, not five mandatory deployable services. Product identities and Mother Console boundaries remain as defined in Product Topology.
+
+Core is authoritative for shared identity, authorization, durable task state and commercial side effects. Bridge transports authenticated, versioned messages but grants no authority. Clients are thin and local-first. Intelligence Center routes model work but model output cannot authorize. Commercial Network owns immutable ledger postings, separate VPN entitlements, billing integration and B2B tenant interfaces, all gated by legal/security/operations decisions.
+
+Owner-provided model profiles, routing tiers, agent permission examples, trace fields, ledger operation types and Kadrovik split are specified in [Architecture Audit 02](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md) and machine-readable [Contracts v1](contracts/v1/README.md).

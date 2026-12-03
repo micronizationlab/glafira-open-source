@@ -1,0 +1,111 @@
+openapi: 3.1.0
+info:
+  title: GLAFIRA Core API
+  version: 1.0.0
+  description: >
+    Provisional Contracts v1 interface surface. HTTP deployment, authentication
+    mechanism and concrete server topology require an ADR. Model output is
+    untrusted; side effects require Core policy and exact user approval.
+servers:
+  - url: https://mother.example.invalid
+    description: Placeholder only; not a production endpoint.
+security:
+  - bearerAuth: []
+paths:
+  /v1/intents:
+    post:
+      operationId: submitIntent
+      summary: Submit a typed user intent for policy evaluation
+      description: >
+        Classification is not authorization. A buy_tokens intent creates a
+        request/quote workflow only; it cannot directly debit or credit a ledger.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/intent-envelope.schema.json'
+            examples:
+              buyTokens:
+                value:
+                  schema_version: '1.0'
+                  request_id: req-example-001
+                  idempotency_key: idem-example-00000001
+                  intent: buy_tokens
+                  parameters:
+                    amount: 1000
+                    unit: GLAFIRA_TOKEN
+                  amount: 1000
+                  amount_unit: GLAFIRA_TOKEN
+                  confidence: 0.93
+                  requires_server: true
+                  origin: android_local
+                  requires_confirmation: true
+                  routing_hint: server_quantized
+      responses:
+        '202':
+          description: Accepted for policy evaluation; not proof of execution.
+        '400':
+          description: Invalid schema or unsupported intent.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Policy denied the requested operation.
+        '409':
+          description: Idempotency conflict or incompatible duplicate request.
+  /v1/tasks/{taskId}:
+    get:
+      operationId: getTask
+      summary: Read authoritative task status
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current task state and freshness metadata.
+        '404':
+          description: Task not found or not visible to caller.
+  /v1/ledger/balance:
+    get:
+      operationId: getLedgerBalance
+      summary: Read an authorized ledger balance projection
+      description: Balance is derived from immutable ledger postings; this endpoint does not mutate balances.
+      responses:
+        '200':
+          description: Balance projection with currency/unit and as-of timestamp.
+        '403':
+          description: Account access denied.
+  /v1/vpn/entitlement:
+    get:
+      operationId: getVpnEntitlement
+      summary: Read current VPN entitlement
+      description: Entitlement is separate from token balance and does not authorize spending.
+      responses:
+        '200':
+          description: Entitlement status, limits, expiry and device binding.
+        '403':
+          description: Entitlement access denied.
+  /v1/agents/{agentId}/capabilities:
+    get:
+      operationId: getAgentCapabilities
+      summary: Read the caller-visible capability manifest for an enrolled agent
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scoped capability manifest.
+        '403':
+          description: Agent capability access denied.
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque

@@ -269,3 +269,11 @@ Claims such as “2 of 3 means over 95% accuracy,” “5–10x B2B quality,” 
 B2B campaigns are customer-owned requests routed through a separate WS16 tenant/API and campaign layer. WS14 receives only validated, policy-approved task manifests and the minimum task payload needed for execution. WS14 retains authority over worker consent, capability matching, resource limits, validation, anti-fraud, appeals and reward-event emission. A customer priority flag cannot override these gates or bypass fairness/capacity policy.
 
 WS14 exposes only verified, policy-approved result events and minimum settlement references to WS16. It must not expose worker identity, device Trust Score, raw IP, precise location, private telemetry, honey-pot ground truth or internal fraud heuristics to customers. WS16 handles tenant-facing dashboards, export and webhooks; WS15 alone handles customer charges, held funds, worker rewards, refunds and reversals. See [WS16 B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md).
+
+
+
+## Owner requirements: Internal Kadrovik scope
+
+Internal Kadrovik explicitly covers trust score/reputation, device routing, honeypot results, task assignment and anti-fraud. It remains a WS14 internal workforce control plane and does not become External Kadrovik/OSINT. It emits evidence-backed eligibility and reward events; WS04 owns durable task lifecycle, WS06 owns identity/authorization, and WS15 alone posts ledger entries.
+
+Trust score is not a single opaque or irreversible punishment value. Persist provenance, evidence class, confidence/calibration, freshness, policy version, reviewer/adjudication, appeal state and outcome. Separate capability/reliability/reputation dimensions where useful; prevent a single honeypot failure or anomalous answer from silently causing irreversible forfeiture. Include false-positive monitoring, Sybil/collusion tests, score decay/freshness and human review for consequential sanctions. Device routing considers opt-in, capabilities, live resource budget, reliability and task policy; never route based only on an unverified self-report.

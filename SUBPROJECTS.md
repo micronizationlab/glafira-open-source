@@ -209,3 +209,38 @@ These additions clarify ownership without creating new workstreams or independen
 ### First delivery slice estimate
 
 The Android v0.1 vertical slice is estimated at 36–59 engineering person-days under the assumptions and exclusions in LOCAL_AI_RUNTIME_V0_1_PLAN.md, plus a 20–30% planning reserve for native/device/OS lifecycle rework. This is a rough-order-of-magnitude estimate, not a schedule or commitment. Re-estimate after hardware, model artifact and staffing are approved.
+
+
+## Follow-up audit 01 — WBS additions and MVP gates
+
+- **01.06 Core authority services:** user/account identity integration, device registry/enrollment/revocation, session/access grants and authoritative service API. WS06 owns identity/policy; Mother hosts the modular service boundary.
+- **04.06 Android-to-Core request journey:** authenticated request, task lifecycle, idempotency, unknown-outcome reconciliation and server-state freshness.
+- **05.06 Tool execution control:** allowlist/version registry, typed tool requests, execution-time authorization, sandbox profiles, budgets, approval, dry-run and result validation.
+- **06.04 Identity domain separation:** user, device, session, wallet reference, VPN entitlement/profile and agent role/capability as distinct resources and scopes.
+- **06.05 Independent reviewer controls:** deterministic policy/schema/PII/budget/source checks; model-based review is supplementary and cannot authorize side effects.
+- **08.06 P0 recovery controls:** consented export, secret lifecycle, restore audit, isolated restore and ledger invariant verification.
+- **09.06 Android MVP client:** enrollment/status/one request journey; local inference is optional and separately gated; chat, VPN and network service lifecycle must not be coupled into one fragile process.
+- **11.05 Trace and audit contract:** trace correlation, actor/device/task/tool references, input/output hashes, policy/reviewer decision, latency and model/runtime metadata; exclude raw content/secrets.
+- **13.01 Kadrovik.External boundary:** separate legal basis, source policy, retention, user-rights and abuse review.
+- **14.01 Kadrovik.Internal boundary:** trust evidence, task eligibility/routing, verification, quarantine recommendation; no direct identity, task-lifecycle or ledger authority.
+- **15.01 Token ledger invariants:** append-only postings, idempotency, accounting invariants, reversals, projections and reward evidence; implementation only after legal/product approval.
+- **15.02 VPN entitlement contract:** separate entitlement, device binding, quota/expiry, profile issuance/revocation and key lifecycle; implementation only after security/legal/operations approval.
+
+The single proposed product journey is Android enrollment → Mother authority → one policy-checked request/task → auditable status. Token purchase, VPN activation and internal node rewards are later gated extensions, not assumed launch prerequisites. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
+
+
+
+## Owner requirements WBS additions — Contracts, Intelligence and Commercial Network
+
+- **01.06 Core policy enforcement:** per-call scopes; exact-action approvals; agent capability manifests; deny-by-default tests; audit of denied/expired/revoked calls.
+- **02.06 Intelligence Center model router:** task classification; Android local profiles; server quantized/full/LoRA tiers; optional external API consent/egress; model registry/license ledger; quality evaluation.
+- **02.07 Model quality harness:** structured JSON schema compliance; Russian-language tasks; code/general/reasoning evaluation; latency/RAM/thermal/battery/cost; route fallback and local-only tests.
+- **05.07 Contracts v1:** OpenAPI; JSON Schema; compatibility fixtures; Kotlin/Swift/C# generation ADR; deterministic SDK generation, compile and drift checks.
+- **06.08 Agent least-privilege matrix:** VPN, OSINT, Procurement and Code agent scopes, explicit denies, expiry/revocation and execution-time authorization.
+- **07.05 Bridge security contract:** authenticated device/server exchange, versioned envelopes, replay/idempotency and no authority transfer through transport.
+- **11.05 Trace/Audit v1:** required trace fields, scoped pseudonymous IDs, hashes, separate policy/reviewer decisions, inference token usage distinct from ledger postings.
+- **13.02 Kadrovik.External:** OSINT, candidate/company reports, B2B API, source provenance, lawful-purpose gate, correction/contest and legal disclaimers.
+- **14.02 Kadrovik.Internal:** trust score/reputation, device routing, honeypot, task assignment, anti-fraud, calibration and appeals.
+- **15.03 Ledger concurrency:** append-only postings, unique idempotency, atomic balanced operations, concurrent-spend race tests and projection rebuild.
+
+Generated SDK output directories are created only by the pinned generator after the generator ADR and consumer build integration exist; do not commit empty directories or manually edited generated DTOs.

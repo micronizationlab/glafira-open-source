@@ -54,3 +54,20 @@ A successful upload is not a successful backup until inventory, hashes and compl
 Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Define RPO/RTO only after representative data volumes and hardware are measured. Do not claim a backup is valid based only on file existence or successful upload.
 
 Each supported product/domain needs automated fixtures plus a documented clean-environment restore drill before production status.
+
+
+## P0 foundation and secret lifecycle additions
+
+Backup/recovery is a P0 architecture and data-integrity requirement. Each product/domain may phase its production implementation, but no included durable domain may be declared production-ready without a clean-environment restore drill.
+
+Additional requirements:
+- User consent and clear scope for personal-data backup/export.
+- Portable documented export where feasible.
+- Append-only restore audit containing actor, source snapshot, target, result and timestamp.
+- Long-lived private keys are normally regenerated/re-enrolled, not copied into backup.
+- Session credentials are revoked/reissued after restore.
+- VPN credentials/configuration require separate device-bound secret handling; reusable private keys must never appear in plaintext.
+- Any recoverable secret requires separately protected, versioned key wrapping and explicit consent.
+- Ledger recovery verifies immutable postings, idempotency uniqueness, accounting invariants and rebuilt balance projections; restoring a balance value alone is insufficient.
+
+See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md for the reconciled P0 sequence and domain authority.

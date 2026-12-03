@@ -1,0 +1,11 @@
+{
+  "schema_version": "1.0",
+  "operation_id": "op-example-001",
+  "idempotency_key": "ledger-idem-example-0001",
+  "operation_type": "task_reward",
+  "account_id": "account-pseudo-001",
+  "amount": 25,
+  "unit": "GLAFIRA_TOKEN",
+  "created_at": "2026-12-03T12:00:00Z",
+  "source_ref": "verified-task-event-001"
+}
