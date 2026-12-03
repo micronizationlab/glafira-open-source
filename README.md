@@ -21,6 +21,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 ## Documents
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
+- [Independent architecture audit and optimization plan](AUDIT_AND_OPTIMIZATION_PLAN.md)
 - [Repository layout and package boundaries (proposal)](docs/architecture/REPOSITORY_LAYOUT.md)
 - [Dependency management and native artifact policy](docs/architecture/DEPENDENCY_MANAGEMENT.md)
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
@@ -30,7 +31,11 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
 - [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Design token scaffold](docs/design/tokens.json)
-- [Software dependency ledger](docs/dependencies/dependency-ledger.csv)\n- [WS13 External Kadrovik — OSINT Product](docs/products/KADROVIK_EXTERNAL_OSINT.md)\n- [WS14 Internal Kadrovik — Network Workforce Orchestrator](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md)\n- [WS15 Token Economy and Settlement](docs/economy/TOKEN_ECONOMY.md)
+- [Software dependency ledger](docs/dependencies/dependency-ledger.csv)
+- [WS13 External Kadrovik — OSINT Product](docs/products/KADROVIK_EXTERNAL_OSINT.md)
+- [WS14 Internal Kadrovik — Network Workforce Orchestrator](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md)
+- [WS15 Token Economy and Settlement](docs/economy/TOKEN_ECONOMY.md)
+- [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md)
 - [Roadmap](MASTER_ROADMAP.md)
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
@@ -56,7 +61,7 @@ Please help us:
 
 ### Where to comment
 
-Use the [Architecture discussion index](https://github.com/micronizationlab/glafira-open-source/issues/14) and choose the issue for the relevant workstream (00–15). Each issue is a focused public discussion thread. You can comment, ask questions, challenge assumptions and submit alternatives. If a proposal spans several areas, link the related discussions.
+Use the [Architecture discussion index](https://github.com/micronizationlab/glafira-open-source/issues/14) and choose the issue for the relevant workstream (00–16). Each issue is a focused public discussion thread. You can comment, ask questions, challenge assumptions and submit alternatives. If a proposal spans several areas, link the related discussions.
 
 For each technical proposal, please include where possible:
 1. Workstream/package number (for example, 03.02 or 06.04).
