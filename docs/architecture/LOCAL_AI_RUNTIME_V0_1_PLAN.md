@@ -103,3 +103,21 @@ Add 20–30% planning reserve for native ABI/device compatibility, model packagi
 Deferred: iOS/Windows, UI framework selection, Mother deployment, cloud inference, multi-device sync/CRDT choice, voice, vector retrieval, Agent, WS13–WS16 implementation and production SLOs.
 
 Proceed only after owner approval of the minimum Android device, model-artifact candidate, data classification, local storage/key strategy and acceptance corpus. If the runtime fails, reduce model/context/resource requirements or replace the adapter before expanding scope. Do not add an engine, vector DB, cloud fallback or cross-platform UI framework merely because it appears in a proposal.
+
+
+
+## Owner-selected model profile candidates and routing
+
+The current Android benchmark matrix is:
+
+| Profile | Candidate | Format | Quantization | Context budget |
+|---|---|---|---|---|
+| Primary | Qwen2.5-1.5B-Instruct | GGUF | Q4_K_M | 1024–2048 |
+| Low-end | Qwen2.5-0.5B-Instruct | GGUF | Q4_K_M | 1024–2048 |
+| High-end | Qwen2.5-3B-Instruct | GGUF | Q4_K_M | 1024–2048 |
+
+llama.cpp is the runtime candidate. Output is structured JSON validated against Contracts v1 plus short user-facing text. These are owner-prioritized benchmark candidates, not verified device support or license approval. Record exact model revision/hash, tokenizer/chat template, license, native ABI, memory/KV-cache, thermal/battery and quality evidence before selecting a release artifact.
+
+Task routing is tiered: small tasks on Android local; medium tasks on a server quantized model; heavy tasks on a server full model or evaluated fine-tuned LoRA; optional external Premium/special-task API only with explicit consent and policy. Server specialization candidates include Qwen2.5-Coder 32B or DeepSeek-Coder-V2 33B for coding, Qwen2.5/DeepSeek for general analysis, and DeepSeek-R1 or another evaluated reasoning model for complex decisions. These are not Android deployment targets. External APIs are optional adapters, not mandatory dependencies.
+
+The model router selects by task class, data classification, local resource governor, network, server capacity, cost, user consent and measured quality. It must not silently transmit prompts or personal memory. On route failure, preserve task state and use bounded retry/reconciliation; do not silently change the data-egress tier.
