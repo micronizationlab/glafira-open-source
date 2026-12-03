@@ -142,3 +142,10 @@ Key separations:
 ## WBS maintenance rules
 
 Each leaf package has one accountable owner, scope, inputs/outputs, dependencies, acceptance criteria, test evidence and audit status. Split work further when it cannot be estimated, reviewed or tested as one unit. Avoid duplicate ownership and overlapping responsibilities. Create package directories only after the package boundary, owner, contract, tests and acceptance criteria are defined.
+
+### WS14–WS15 data-model work packages
+
+- **14.11 Data model and persistence contract:** 14.11.01 user and verified external-identity lifecycle; 14.11.02 privacy-preserving device enrollment and key rotation; 14.11.03 task schema, protected validation material and lifecycle; 14.11.04 assignment attempts, result storage and independent verification; 14.11.05 Trust Score/XP/task event history and rebuildable projections; 14.11.06 migration, retention, backup/restore and access-policy tests.
+- **15.10 Ledger implementation contract:** 15.10.01 account/asset model; 15.10.02 immutable transactions and balanced debit/credit postings; 15.10.03 idempotent WS14/WS13 event intake; 15.10.04 holds, settlement, refunds, disputes and linked reversals; 15.10.05 concurrency, reconciliation and projection rebuild tests.
+
+The provisional schema and invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md). These WBS items do not approve PostgreSQL, a token classification or production implementation.
