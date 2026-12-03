@@ -129,3 +129,8 @@ The proposed user/device/task/assignment/verification schema and WS15 double-ent
 ### WS14 cross-validation and consensus contract
 
 WS14 may resolve task outputs through policy-versioned majority, calibrated weighted, expert or human review, with explicit ambiguous outcomes. Each round and individual vote is auditable; disagreement does not automatically imply fraud. Trust Score is not a sole correctness weight, LLM analysis is assistive unless separately validated, and all rewards/holds/bonuses are WS15-authorized idempotent ledger events. See [consensus data model](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md) and [WS14 consensus policy](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md).
+
+
+### WS16 — B2B Campaign Platform
+
+WS16 provides tenant onboarding, campaign intake/import, quotes and budget reservations, campaign monitoring, result export, quality reporting and signed webhook delivery for approved distributed-workforce workloads. It orchestrates WS14 and settles only through WS15; it does not directly schedule devices or mutate balances. Sensitive-data eligibility, tenant isolation, webhook SSRF protection and evidence-based quality claims are mandatory gates. The B2B campaign proposal is documented in [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
