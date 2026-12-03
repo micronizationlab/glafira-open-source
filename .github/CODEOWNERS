@@ -1,0 +1,14 @@
+/src/core/wallet/ @micronizationlab
+/src/core/vpn/ @micronizationlab
+/src/core/kadrovik/internal/ @micronizationlab
+/contracts/ @micronizationlab
+/src/security/ @micronizationlab
+/infra/ @micronizationlab
+/docs/audit/ @micronizationlab
+/app/ @micronizationlab
+/desktop-bridge/ @micronizationlab
+/windows-agent/ @micronizationlab
+/windows-desktop/ @micronizationlab
+/ios/ @micronizationlab
+/.github/ @micronizationlab
+/scripts/bots/ @micronizationlab

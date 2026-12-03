@@ -1,0 +1,69 @@
+version: 1
+
+allowed_trigger_labels:
+  - ai-plan
+  - ai-worker
+
+allowed_commands:
+  - /plan
+  - /worker
+  - /cancel
+  - /status
+
+allowed_actor_associations:
+  - OWNER
+  - MEMBER
+  - COLLABORATOR
+
+forbidden_actors:
+  - github-actions[bot]
+  - dependabot[bot]
+
+budgets:
+  max_timeout_minutes: 30
+  max_retries: 2
+  max_files_changed: 20
+  max_patch_lines: 800
+
+paths:
+  forbidden:
+    - infra/secrets/**
+    - production/**
+    - payments/provider_keys/**
+    - .github/workflows/deploy-production.yml
+    - src/security/keys/**
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/secrets/**"
+  high_risk:
+    - src/core/wallet/**
+    - src/core/vpn/**
+    - src/core/kadrovik/internal/**
+    - contracts/**
+    - src/security/**
+    - infra/**
+    - app/**/payment/**
+    - desktop-bridge/**/credential/**
+    - windows-agent/**/credential/**
+    - docs/economy/**
+    - docs/tokenomics/**
+    - "**/*token*"
+    - "**/*ledger*"
+    - "**/*entitlement*"
+  low_risk_auto_merge:
+    - docs/**
+    - "*.md"
+    - tests/fixtures/**
+    - .github/labels.yml
+
+review:
+  require_human_for_high_risk: true
+  require_human_for_contract_changes: true
+  require_human_for_tokenomics_changes: true
+  require_human_for_vpn_entitlement_changes: true
+  require_human_for_security_changes: true
+
+pr:
+  draft_by_default: true
+  branch_prefix: "ai/"
+  auto_merge_enabled: false
