@@ -109,13 +109,13 @@
 - **14.01 Node identity and enrollment:** user/device/worker identities; explicit opt-in; key lifecycle; revocation.
 - **14.02 Capability and resource registry:** OS/architecture; CPU/GPU/RAM; software; privacy-minimized telemetry; local resource budgets.
 - **14.03 Task catalogue and policy:** task schemas; eligibility; data minimization; signed manifests; task limits.
-- **14.04 Skill-based scheduler:** capability matching; reliability; cost/latency; load and resource-aware routing.
-- **14.05 Worker protocol and lifecycle:** offer/accept/decline; execute; pause/cancel; timeout/retry; submit.
-- **14.06 Result verification:** independent/redundant checks; deterministic validation; provenance; quality evaluation.
-- **14.07 Anti-fraud and Sybil resistance:** collusion/replay/duplicate detection; challenge tasks; explainable risk signals; false-positive review.
-- **14.08 Reputation and progression:** versioned Trust Score dimensions; confidence/decay; career levels; reason codes; appeal and human review.
-- **14.09 Worker security and consent:** sandbox; least privilege; signed tasks; explicit scope; resource caps; pause/revoke; audit.
-- **14.10 Reward event integration:** verified task settlement events to WS15; idempotency; disputes/reversals; no direct balance mutation.
+- **14.04 Skill-based scheduler:** 14.04.01 typed capability matching; 14.04.02 Trust Score band gates; 14.04.03 resource/thermal/battery/network budget; 14.04.04 latency/cost/fairness ranking; 14.04.05 stale capability handling.
+- **14.05 Worker protocol and lifecycle:** 14.05.01 enrollment-scoped heartbeat; 14.05.02 signed task manifest; 14.05.03 offer/accept/decline; 14.05.04 execute/pause/cancel; 14.05.05 timeout/retry/submit; 14.05.06 replay and idempotency controls.
+- **14.06 Result verification:** 14.06.01 deterministic checks; 14.06.02 independent cross-validation; 14.06.03 control-task ground truth; 14.06.04 validator qualification; 14.06.05 false-accept/false-reject measurement.
+- **14.07 Anti-fraud and Sybil resistance:** 14.07.01 known-answer controls; 14.07.02 no-answer controls; 14.07.03 behavioral anomaly detection; 14.07.04 collusion/replay/duplicate detection; 14.07.05 confidence-based review and appeals.
+- **14.08 Reputation and progression:** 14.08.01 append-only Trust Score event ledger; 14.08.02 reliability/integrity/stability/security dimensions; 14.08.03 bounded score/decay/policy versioning; 14.08.04 access bands/quarantine/reassessment; 14.08.05 XP ledger; 14.08.06 career tiers/qualification; 14.08.07 reason codes/appeals/human review.
+- **14.09 Worker security and consent:** sandbox; least privilege; signed tasks; explicit scope; resource caps; privacy-minimized heartbeat; pause/revoke; audit.
+- **14.10 Reward event integration:** verified task settlement events to WS15; validator bonus/hold contract; idempotency; disputes/reversals; no direct balance mutation.
 
 ## 15. Token Economy and Settlement
 - **15.01 Token/credit classification:** legal characterization; jurisdictions; transferability; redemption; consumer disclosures.
