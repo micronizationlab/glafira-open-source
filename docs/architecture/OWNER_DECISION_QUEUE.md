@@ -113,3 +113,17 @@ These decisions remain unanswered. The schema document is a reviewable proposal,
 57. Which good-faith participation rewards, consensus bonuses or refundable expert holds (if any) are approved? Define amounts, funding, hold/release/forfeit/refund rules and WS15 authorization.
 58. What vote/result retention and privacy policy applies to normalized answers, digests, participant identities and adjudication evidence?
 59. Is any B2B confidence/accuracy guarantee permitted, and what representative empirical evidence and ongoing monitoring must exist before making it?
+
+
+### WS16 B2B Campaign Platform decisions
+
+60. What business verification standard and jurisdictions apply before issuing B2B API credentials?
+61. Which task classes and data categories may be sold through B2B campaigns? Which sensitive/high-impact workloads are prohibited or require separate approval?
+62. Which validation levels and task-class thresholds may be offered, and what benchmark evidence is required before publishing confidence or accuracy claims?
+63. What customer pricing, worker compensation, platform fee, tax treatment, asset unit and budget caps are approved? How are quote expiry and price changes handled?
+64. Is the WS15 hold/reservation model sufficient, or is a regulated escrow/custody provider required? Which jurisdictions and legal reviews govern this?
+65. Which fiat/payment and (if any) crypto providers are permitted? What KYC/AML, sanctions, refund, chargeback, tax and custody obligations apply?
+66. What campaign data retention, geographic aggregation and worker privacy rules are approved? Are any location-based service classes permitted?
+67. What webhook signing, retry, ordering, delivery SLA, endpoint verification and customer data disclosure contract is required?
+68. Which service-level objectives for throughput, completion time and quality may be published, based on what pilot evidence?
+69. Which report statements may be called a certificate or guarantee, and what independent audit/certification regime supports them?
