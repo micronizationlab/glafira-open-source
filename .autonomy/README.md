@@ -5,11 +5,11 @@
 
 ## Canonical structure
 - `tasks/schema.json` and `tasks/examples/`: validated task contracts and illustrative instances.
-- `specs/`: invariants and acceptance criteria.
-- `policies/`: permissions, forbidden operations, approvals and data classification.
+- `specs/`: invariants, acceptance criteria and verification/toolchain matrix.
+- `policies/`: permissions, forbidden operations, approvals, data classification and disclaimer templates.
 - `orchestration/`: task state machine and dependency graph.
 - `eval/`: golden tasks, benchmarks and failure taxonomy.
-- `observability/`: metric catalog, privacy-aware log schema and alerts.
+- `observability/`: metric catalog, privacy-aware log schema, alerts, SEV definitions and dashboard panel specification.
 - `runbooks/`: critical incident procedures.
 - `budgets/`: model, sandbox and retry limits.
 - `releases/`: feature flags, canary and rollback policy.
