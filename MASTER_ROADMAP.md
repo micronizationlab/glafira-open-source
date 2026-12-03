@@ -127,3 +127,13 @@ Delivery gates:
 The owner-supplied 60–90 day horizon is a planning constraint, not a delivery commitment. Re-estimate after remaining audit files, staffing, hardware and dependency confirmation. iOS, voice, specialist personas, external OSINT, broad B2B UI, public compute and mass microtask rewards remain implementation-frozen.
 
 See [Architecture Audit 01 — Platform Boundaries and MVP Reconciliation](docs/architecture/ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md). This follow-up modifies the product-level MVP sequence; it does not invalidate the runtime abstraction, resource governor, privacy or Android benchmark requirements in LOCAL_AI_RUNTIME_V0_1_PLAN.md.
+
+
+
+## Owner requirements integration — architecture and implementation sequence
+
+Use the five logical planes in Product Topology. First make Contracts v1 executable (schemas, OpenAPI draft, compatibility tests and ADR for generation), then implement Core policy and concurrency-safe ledger foundations, then Android local intent routing and model profile benchmarks. In parallel, specify Internal Kadrovik evidence/reputation and External Kadrovik legal/data boundary without coupling their data domains.
+
+Model routing target: small → Android local; medium → server quantized; heavy → server full or evaluated LoRA; optional external Premium/special API only with explicit consent. Android Qwen profiles and server coding/general/reasoning candidates are listed in Architecture Audit 02. Do not select exact production model artifacts or server hardware without license, quality, resource and cost evidence.
+
+Agent least-privilege tests, Trace/Audit schema validation, ledger race/replay/concurrency tests, backup/restore and no-egress local-only tests are release gates. Do not mark these capabilities implemented merely because the architecture and schemas are merged.
