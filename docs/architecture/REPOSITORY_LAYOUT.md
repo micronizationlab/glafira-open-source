@@ -164,3 +164,7 @@ These are logical boundaries, not permission to create empty directories. Create
 - Keep customer OSINT data, worker/node telemetry and token accounting data in separate stores and access domains. Share only minimum settlement references.
 - Do not route person-search, account-enumeration or sensitive OSINT tasks to general user devices by default.
 - Do not implement Trust Score as an opaque single-number ban mechanism; retain evidence, reason codes, confidence, versioning and appeal.
+
+### WS14–WS15 data model
+
+The provisional relational data model, PostgreSQL DDL sketch, event-history requirements and ledger invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). This is architecture documentation only: do not create database packages, migrations or runtime dependencies until the database/deployment ADR, ownership, access policies, migrations and acceptance tests are approved.
