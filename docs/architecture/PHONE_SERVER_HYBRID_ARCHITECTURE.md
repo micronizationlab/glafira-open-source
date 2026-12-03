@@ -222,3 +222,16 @@ The server may run on owner-controlled hardware or another explicitly approved h
 ### Revised implementation and audit scope
 
 The next architecture audit must assess all four products independently and as one system: Android, iOS, GLAFIRA Desktop (Windows user client), GLAFIRA Mother (server), and GLAFIRA Mother Console (Windows server-management client). It must map each WS00–WS16 responsibility to one or more of these products, identify shared libraries/contracts, avoid duplicate sources of truth, and compare Windows packaging/update/security options for both desktop applications. Do not treat Desktop and Mother Console as one application.
+
+
+## Canonical five-product topology (normative cross-reference)
+
+This document's earlier phone/server split is a logical execution-tier view, not a complete product catalogue. The complete product family is five groups: **GLAFIRA Mobile (Android/iOS), GLAFIRA Desktop, GLAFIRA Mother, GLAFIRA Mother Console, and GLAFIRA Agent**. See [Product Topology](PRODUCT_TOPOLOGY.md) for canonical boundaries and interactions.
+
+- Desktop is the Windows end-user application.
+- Mother Console is a separate Windows administration application with a privileged identity, API, installer and update channel. It is not a Desktop admin mode.
+- Mother is the server platform, not a Windows GUI.
+- Agent is a separately installed node runtime for approved server/computer targets; it receives signed, scoped, expiring work from Mother and enforces local limits.
+- Mobile and Desktop remain useful for supported local work when Mother is offline.
+
+All product-to-product communication follows [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md). Agent enrollment, sandbox, revocation and update gates are defined in [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md). Backup/restore and performance evidence are governed by [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
