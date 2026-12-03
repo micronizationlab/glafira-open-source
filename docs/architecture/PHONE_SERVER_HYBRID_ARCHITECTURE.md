@@ -198,3 +198,27 @@ Define explicit states such as local, queued, submitted, running, awaiting_confi
 - What retention, encryption, backup and deletion rules apply to personal memory and server-side task data?
 
 Until these decisions are recorded, the architecture remains a proposal and the first implementation should stay local-first, modular and reversible.
+
+## 12. Product family and application topology (owner clarification)
+
+The product family explicitly includes four distinct roles. These names are architectural product boundaries, not optional future labels:
+
+1. **GLAFIRA Android / GLAFIRA iOS** — mobile user applications. They provide personal assistance, fast local interaction, offline capabilities and access to authorized GLAFIRA services.
+2. **GLAFIRA Desktop** — the Windows desktop application for end users. It is a first-class user client, not merely a server administration tool and not a renamed Mother console. It provides the desktop user experience and connects to GLAFIRA Mother when available while retaining appropriate local capabilities.
+3. **GLAFIRA Mother** — the server platform and central coordination/compute environment. It hosts server-side model routing, complex reasoning, agent execution, shared task coordination and approved server modules. It is the server product/role, not the Windows GUI.
+4. **GLAFIRA Mother Console** — the Windows desktop application used to configure, operate, monitor and administer a GLAFIRA Mother server. It is an administrative client/control plane, distinct from GLAFIRA Desktop. Administrative operations require a separate privileged identity, explicit authorization, audit trail and secure pairing; an ordinary user session must not implicitly gain Mother administrator rights.
+
+The server may run on owner-controlled hardware or another explicitly approved hosting arrangement. The Windows Mother Console connects to and manages the server; it does not mean that the server itself must be a Windows desktop application. The deployment OS/runtime remains an owner decision based on portability, security, cost and operational benchmarks.
+
+### Product interaction model
+
+- Mobile and GLAFIRA Desktop are peer user-facing clients with platform-appropriate local capability.
+- GLAFIRA Mother is the optional server-side source of truth for shared identity/device registry, server task execution and authoritative shared services as assigned by domain contracts.
+- GLAFIRA Mother Console is the privileged operator interface for Mother lifecycle, configuration, health, logs, backups, model/agent deployment and access control.
+- The user-facing GLAFIRA Desktop must not be merged conceptually or in code with Mother Console. They may share UI libraries and secure transport components, but must have separate app identities, permission scopes, navigation and release/installer boundaries.
+- Mobile/desktop users may work locally while Mother is unreachable; server-only work must show queued/unavailable/unknown status accurately.
+- Mother Console must expose server health and operational state without leaking private user content by default.
+
+### Revised implementation and audit scope
+
+The next architecture audit must assess all four products independently and as one system: Android, iOS, GLAFIRA Desktop (Windows user client), GLAFIRA Mother (server), and GLAFIRA Mother Console (Windows server-management client). It must map each WS00–WS16 responsibility to one or more of these products, identify shared libraries/contracts, avoid duplicate sources of truth, and compare Windows packaging/update/security options for both desktop applications. Do not treat Desktop and Mother Console as one application.
