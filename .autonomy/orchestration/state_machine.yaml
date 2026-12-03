@@ -1,0 +1,47 @@
+schema_version: "1.0"
+status: proposed_state_machine_contract
+queue_statuses: [pending, assigned, in_progress, blocked, review, approved, merged, failed, cancelled]
+lifecycle:
+  states: [NEW, PLANNED, IMPLEMENTING, BUILDING, TESTING, REVIEWING, HUMAN_APPROVAL_REQUIRED, APPROVED, MERGED, VERIFIED_IN_STAGING, DONE, FAILED, CANCELLED, BLOCKED]
+  transitions:
+    - {from: NEW, to: PLANNED, when: task_validated}
+    - {from: PLANNED, to: IMPLEMENTING, when: dependencies_satisfied_and_worker_assigned}
+    - {from: IMPLEMENTING, to: BUILDING, when: candidate_patch_created}
+    - {from: BUILDING, to: TESTING, when: build_passed}
+    - {from: TESTING, to: REVIEWING, when: required_tests_passed}
+    - {from: TESTING, to: FAILED, when: required_test_failed}
+    - {from: FAILED, to: IMPLEMENTING, when: bounded_retry_available_and_fix_assigned}
+    - {from: REVIEWING, to: HUMAN_APPROVAL_REQUIRED, when: approval_gate_applies}
+    - {from: REVIEWING, to: APPROVED, when: review_passed_and_no_human_gate}
+    - {from: HUMAN_APPROVAL_REQUIRED, to: APPROVED, when: exact_commit_approved}
+    - {from: APPROVED, to: MERGED, when: protected_merge_succeeds}
+    - {from: MERGED, to: VERIFIED_IN_STAGING, when: staging_verification_passed}
+    - {from: VERIFIED_IN_STAGING, to: DONE, when: evidence_and_records_complete}
+    - {from: PLANNED, to: BLOCKED, when: dependency_or_owner_decision_missing}
+    - {from: IMPLEMENTING, to: BLOCKED, when: required_capability_unavailable}
+    - {from: REVIEWING, to: FAILED, when: material_finding_requires_rework}
+    - {from: NEW, to: CANCELLED, when: owner_cancels}
+    - {from: PLANNED, to: CANCELLED, when: owner_cancels}
+    - {from: BLOCKED, to: PLANNED, when: blocker_resolved}
+    - {from: FAILED, to: CANCELLED, when: owner_cancels}
+  invariants:
+    - "Unlisted transitions are rejected."
+    - "Merge requires APPROVED and repository protection checks."
+    - "DONE requires post-merge verification; merge alone is not completion."
+    - "High/critical tasks cannot bypass HUMAN_APPROVAL_REQUIRED."
+    - "Retries and timeouts are bounded by the referenced budget."
+queue_mapping:
+  NEW: pending
+  PLANNED: pending
+  IMPLEMENTING: in_progress
+  BUILDING: in_progress
+  TESTING: in_progress
+  REVIEWING: review
+  HUMAN_APPROVAL_REQUIRED: blocked
+  APPROVED: approved
+  MERGED: merged
+  VERIFIED_IN_STAGING: merged
+  DONE: merged
+  BLOCKED: blocked
+  FAILED: failed
+  CANCELLED: cancelled
