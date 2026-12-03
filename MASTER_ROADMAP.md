@@ -11,7 +11,7 @@ Audit decomposition and missing capabilities; compare OSS alternatives; verify e
 ## Phase 2 — Architecture decisions
 Define service boundaries, API contracts, event formats and data ownership. Choose deployment profiles. Approve only components with evidence and replacement strategies. Publish architecture decision records.
 
-## Phase 3 — Minimal end-to-end prototype
+## Additional product architecture gates — WS13–WS15\n\nBefore implementation of the two Kadrovik products or token settlement, complete independent legal, privacy, abuse, security, economic and operational reviews. WS13 (external OSINT), WS14 (internal network workforce) and WS15 (token ledger) have separate owners/contracts/data domains and explicit integration gates. Do not use distributed personal devices for OSINT collection by default. Do not permit service components to mutate token balances directly.\n\n## Phase 3 — Minimal end-to-end prototype
 After Phase 2, select a minimal vertical slice demonstrating identity, one client, one model path, one tool path, policy enforcement, persistence and audit logging. Test failure, offline and recovery behavior.
 
 ## Phase 4 — Platform expansion
