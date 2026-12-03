@@ -91,3 +91,14 @@ The WS13–WS15 choices must be made independently where possible. A decision to
 44. Should Expert validation use independent multi-review, and is a refundable WS15 stake/hold acceptable? No token burn or pay-to-validate privilege is assumed.
 45. Is a five-minute heartbeat acceptable for a prototype, subject to battery/data/thermal tests and adaptive platform-specific cadence? What telemetry fields are permitted?
 46. Should FastAPI and PostgreSQL be evaluated as prototype candidates, or should the framework/database comparison remain fully open?
+
+### Additional WS14–WS15 data-model decisions
+
+47. What is the approved node identity/enrollment approach (opaque device ID, public-key-bound enrollment, key rotation and recovery)? Hardware-derived fingerprinting is not the default.
+48. Which device/task/result/security/audit data may be retained, for how long, and which data must be isolated or encrypted separately?
+49. What task lifecycle, retry policy and maximum assignment attempts are required? Which task classes require independent multi-validator verification?
+50. What validator independence, conflict-of-interest, collusion and appeal rules are mandatory before a result can be marked verified?
+51. Should the first WS15 implementation use non-transferable service credits? Define the asset unit, account types, holds, refunds and reversal authority only after legal/accounting review.
+52. Which database/deployment candidates should be evaluated, and what measured workload, backup/restore, concurrency, migration and operational-cost evidence is required before selection?
+
+These decisions remain unanswered. The schema document is a reviewable proposal, not permission to implement or a decision that PostgreSQL has been selected.
