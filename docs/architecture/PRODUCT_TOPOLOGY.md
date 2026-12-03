@@ -1,0 +1,51 @@
+# GLAFIRA Product Topology
+
+**Status:** canonical proposed product boundary; owner approval is still required for platform and technology decisions.
+**Applies to:** all workstreams WS00–WS16.
+
+This document is the single reference for the five GLAFIRA product groups. Android and iOS are two platform deliverables of one Mobile product group.
+
+## Five product groups
+
+| Product | Form | Primary user | Owns | Explicitly does not own |
+|---|---|---|---|---|
+| GLAFIRA Mobile | Android and iOS apps | Individual user | Personal interaction, local-first assistant, local personal memory, local task queue, device permissions and approvals | Mother administration, global task truth, Agent host privileges |
+| GLAFIRA Desktop | Windows user application | Individual user | Desktop interaction, local files and workflows, user-level device/task views | Mother administration, privileged infrastructure configuration |
+| GLAFIRA Mother | Server platform/process | Owner and authorized services | Shared server coordination, durable server tasks, device registry, policy enforcement, server model/tool adapters, authoritative domain services assigned to Mother | Windows GUI administration; local node execution delegated to Agent |
+| GLAFIRA Mother Console | Separate Windows admin application | Mother administrator/operator | Privileged Mother configuration, monitoring, backup/restore operations, deployment/update control, Agent inventory and revocation | Ordinary user chat, personal assistant client role, arbitrary host command execution |
+| GLAFIRA Agent | Installable node runtime for approved Windows/Linux/server targets | Node owner/operator; Mother scheduler | Local bounded execution, node health/capability reporting, resource enforcement, isolated workspace, signed result submission | Global task ownership, identity authority, permission issuance, ledger mutation, self-granted privileges |
+
+## Interaction model
+
+1. Mobile and Desktop are peer user clients. Both can perform supported local work when Mother is unavailable.
+2. Mother is an optional escalation and coordination tier. Basic local interaction must not depend on a server connection.
+3. Mother Console uses a dedicated privileged API and administrator identity. It is not a privileged mode of Desktop.
+4. Agent enrolls as a distinct node identity. Mother assigns signed, scoped, expiring task manifests; Agent validates the signature, local policy, consent and resource budget before execution.
+5. Mother owns the durable shared task lifecycle. Agent owns only local execution state and evidence for the assigned attempt.
+6. Agent reports results to Mother using idempotent submission. A revoked, expired or disconnected Agent cannot accept new privileged work; already-running work follows explicit cancellation/reconciliation policy.
+7. Mobile/Desktop may request pause or revocation through authorized APIs; they do not open arbitrary shells on Agent nodes.
+8. Mother Console displays operational metadata by default. Private prompts, personal memory and customer dossiers are excluded unless a separate permission and audited purpose explicitly allow access.
+
+## Product identity and trust separation
+
+- Each product has its own application/runtime identity, release artifact, update policy and capability manifest.
+- User sessions, administrator sessions, server service identities and Agent node credentials are distinct.
+- Mother Console is least-privileged by default; elevation/step-up is required only for sensitive operations.
+- Agent's OS-specific privileged adapters are isolated from its protocol and task parser.
+- The first Agent release target OS set must be explicitly approved; a Windows implementation does not imply Linux support.
+
+## Product-to-workstream ownership
+
+| Product | Primary WS responsibilities |
+|---|---|
+| Mobile | WS02 local inference adapter, WS03 personal memory, WS04 local task queue, WS06 device-side enforcement, WS07 pairing client, WS08 local backup/restore, WS09 mobile UI, WS10 capture/playback, WS11 local telemetry, WS12 mobile release |
+| Desktop | WS02 local inference adapter, WS03 local user knowledge, WS04 local task queue, WS05 local integrations, WS06 user/device security, WS07 bridge client, WS08 local backup/restore, WS09 user UI, WS10 desktop voice, WS11 telemetry, WS12 desktop release |
+| Mother | WS01 orchestration, WS02 server inference gateway, WS04 durable shared workflows, WS05 shared connectors, WS06 identity/policy authority, WS07 transport/control plane, WS08 server data/recovery, WS11 service observability, WS12 server deployment, WS13–WS16 gated server domains |
+| Mother Console | WS05 admin API client, WS06 privileged operator identity, WS07 secure admin connection, WS08 Mother backup/restore controls, WS09 admin UI, WS11 operational dashboards, WS12 deployment/update administration |
+| Agent | WS01 task protocol adapter only (not global planner), WS02 optional local inference capability, WS04 assigned-attempt execution only, WS05 allow-listed tools, WS06 node identity and local policy enforcement, WS07 authenticated node channel, WS08 task-artifact handling only, WS09 headless configuration/status, WS11 node telemetry, WS12 signed install/update |
+
+## Non-goals and rollout
+
+These boundaries do not require five independently deployed services or one service per WS. Mother starts as a modular monolith; Agent is a separate runtime because it executes on a separately administered node. Mobile/Desktop/Console are distinct apps. WS13–WS16 remain gated by independent legal, security and economic acceptance.
+
+See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
