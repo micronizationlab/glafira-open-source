@@ -216,3 +216,15 @@ check_balance is read-only. A cached value must carry a freshness timestamp; the
 ### Additional acceptance gates
 
 Test airplane-mode operation, typed-intent schema rejection, confidence/permission separation, stale balance display, duplicate financial request idempotency, selective context transmission, server timeout/restart/reconnect, device revocation, tenant isolation and backup/restore consistency. Measure phone RAM, battery, latency, storage and bandwidth alongside server cost and p50/p95 latency. No model size, provider, hosting model or performance claim is approved without evidence.
+
+## 13. Explicit product-family clarification
+
+The architecture scope includes distinct user clients and a server product:
+- GLAFIRA Android and iOS: mobile user applications.
+- GLAFIRA Desktop: Windows application for end users.
+- GLAFIRA Mother: server platform.
+- GLAFIRA Mother Console: separate Windows desktop application for operating and administering Mother.
+
+GLAFIRA Desktop and Mother Console are not interchangeable. They require separate app identities, user/admin privilege boundaries, release/install/update channels and user journeys. Mother Console administers the server; it is not the primary Windows user client. GLAFIRA Mother is the server platform and is not defined as a Windows GUI.
+
+The current audit is therefore not yet a complete product-family audit. The next audit pass must inspect the architecture of each product, map WS00–WS16 responsibilities and shared contracts, compare implementation/runtime/packaging/update alternatives, and test end-to-end flows across Android, iOS, Windows Desktop, Mother server and Mother Console. Include offline/local operation, server pairing, security, backup/restore, resource budgets and cost. This clarification is a required audit scope item, not a claim that these applications already exist as implemented deliverables.
