@@ -3,7 +3,7 @@
 **Status: draft WBS, pending user review and independent audit.** Numbering organizes work; it does not assert a final architecture. Split packages further when they have independent interfaces, risks, tests or ownership.
 
 ## 00. Project Governance
-- **00.01 Architecture governance:** 00.01.01 master architecture; 00.01.02 module interaction rules; 00.01.03 architecture decision records.
+- **00.01 Architecture governance:** 00.01.01 master architecture; 00.01.02 module interaction rules; 00.01.03 architecture decision records (ADR lifecycle, alternatives, evidence, owner approval).
 - **00.02 OSS registry:** 00.02.01 solution discovery; 00.02.02 alternatives comparison; 00.02.03 license review; 00.02.04 accepted/rejected/replaced registry.
 - **00.03 Independent audit:** 00.03.01 subproject audits; 00.03.02 system architecture; 00.03.03 security; 00.03.04 licenses; 00.03.05 cost/autonomy.
 - **00.04 Development governance:** 00.04.01 task rules; 00.04.02 PR/review/test rules; 00.04.03 versioning; 00.04.04 documentation.
@@ -38,7 +38,7 @@
 
 ## 05. Integration Hub
 - **05.01 APIs/protocols:** REST; WebSocket/streaming; internal events; API gateway.
-- **05.02 MCP/tools:** MCP client; MCP server; tool registry; permissions.
+- **05.02 MCP/tools:** MCP client; MCP server; tool registry; permissions; protocol adapter is not an authorization boundary.
 - **05.03 Plugins:** manifest/format; installation/update; isolation; compatibility.
 - **05.04 External services:** messengers; mail/calendar; file services; business/app integrations.
 
@@ -52,35 +52,38 @@
 ## 07. Device Bridge & Network
 - **07.01 Device communication:** Android–Windows; Android–iOS; Windows–Windows; pairing/trust.
 - **07.02 Network:** LAN; internet/remote access; NAT traversal; intermittent links.
-- **07.03 Synchronization:** messages; files; application state; conflict resolution.
+- **07.03 Synchronization:** sync contract; messages; files; application state; conflict resolution; platform lifecycle constraints.
 - **07.04 Remote control:** command channel; connection monitoring; secure disconnect; user consent.
 
 ## 08. Data & Backup
 - **08.01 Databases:** structured data; settings; event log; migrations.
 - **08.02 File storage:** user files; project files; attachments/media; metadata.
-- **08.03 Backup:** full/incremental; scheduling; integrity checks; encryption.
+- **08.03 Backup contract:** full/incremental; scheduling; retention; integrity checks; encryption.
 - **08.04 Recovery:** device restore; data restore; migration; restore verification.
 - **08.05 Remote storage:** provider adapters; synchronization; conflicts; retention/cost controls.
+- **08.06 Backup adapters:** candidate-specific integrations; process/CLI packaging and platform support review.
 
 ## 09. Client Applications & UI
-- **09.01 Android:** interface; background work; permissions; local model/memory integration.
+- **09.01 Android:** interface; background work; permissions; local model/memory integration; APK/AAB packaging.
 - **09.02 Windows Desktop Hub:** main UI; agent/device management; diagnostics; settings.
-- **09.03 Windows Agent:** system tasks; file access; background processes; sandbox/permissions.
-- **09.04 iOS:** interface; platform integrations; sync; platform restrictions.
+- **09.03 Windows Agent:** system tasks; file access; background processes; sandbox/permissions; native OS integration.
+- **09.04 iOS:** interface; platform integrations; sync; platform restrictions; native SwiftUI remains an option if shared UI fails accessibility gates.
 - **09.05 Design system:** 09.05.01 brand identity and visual principles; 09.05.02 design tokens and semantic status system; 09.05.03 component contracts (StatusChip, ApprovalCard, TaskCard, AgentCard, ModelBadge, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner, RecoveryBanner, DiagnosticsPanel); 09.05.04 platform adaptation (Android/iOS/Windows Desktop/Windows Agent/web-admin); 09.05.05 accessibility (WCAG 2.2 AA target plus native VoiceOver/TalkBack, focus, reduced motion, Dynamic Type); 09.05.06 design QA and cross-stack spike; 09.05.07 asset provenance and license ledger; 09.05.08 diagnostic privacy and sensitive-action interaction rules.
 - **09.06 Shared client logic:** 09.06.01 platform-neutral domain models/use cases; 09.06.02 typed networking and serialization; 09.06.03 state/event lifecycle contracts; 09.06.04 locality/provider/session metadata; 09.06.05 approval request presentation contracts (authoritative policy stays in Core); 09.06.06 platform capability interfaces (secure storage, files, notifications, background execution); 09.06.07 design-token bindings/code generation; 09.06.08 native accessibility and platform-security integration.
+- **09.07 Repository/build foundations:** 09.07.01 shared build logic; 09.07.02 reproducible toolchains/version catalogs; 09.07.03 package/application dependency graph; 09.07.04 release artifact configuration.
 
 ## 10. Voice & Multimodal
-- **10.01 Speech recognition:** Russian; multilingual; offline recognition; command detection.
-- **10.02 Speech synthesis:** Russian voices; multilingual voices; voice profiles; offline synthesis.
+- **10.01 Speech recognition:** recognition contract; Russian; multilingual; offline recognition; command detection; replaceable engine adapters (whisper.cpp candidate).
+- **10.02 Speech synthesis:** synthesis contract; Russian voices; multilingual voices; voice profiles; offline synthesis; replaceable engine adapters (Piper candidate).
 - **10.03 Audio:** recording; playback; noise processing; realtime audio.
 - **10.04 Images/documents:** image understanding; OCR; document extraction; file safety.
 - **10.05 Multimodal models:** audio input; image input; mixed input/output; capability routing.
+- **10.06 Model and voice assets:** provenance; exact model/voice versions; separate asset licenses; distribution and update policy.
 
 ## 11. Observability & Quality
 - **11.01 Monitoring:** component health; resource use; network metrics; alerts.
 - **11.02 Logging:** system events; agent actions; errors; privacy-safe retention.
-- **11.03 Testing:** unit; integration; system/end-to-end; compatibility.
+- **11.03 Testing:** unit; integration; system/end-to-end; compatibility; accessibility.
 - **11.04 Performance:** startup; memory; CPU/GPU; battery/network.
 - **11.05 AI quality:** response validation; task completion; regression/evaluation; safety checks.
 
@@ -90,6 +93,19 @@
 - **12.03 Updates:** version checks; downloads; signature verification; rollback.
 - **12.04 Component lifecycle:** install/disable; replace; dependency tracking; compatibility.
 - **12.05 Deployment:** local; self-hosted; containers; offline operation.
+- **12.06 Repository quality gates:** direct/transitive dependency license scans; asset/model provenance checks; SBOM and reproducible build evidence where feasible.
+
+## Repository package mapping
+
+The proposed directory boundaries and package responsibilities are documented in [Repository Layout Proposal](docs/architecture/REPOSITORY_LAYOUT.md). The layout is not an implementation mandate and does not approve any candidate technology.
+
+Key separations:
+- speech-to-text and text-to-speech are independent packages;
+- synchronization and backup have separate contracts and adapters;
+- MCP protocol integration is separate from Core authorization and sandboxing;
+- shared client/domain logic is separate from platform UI and native capabilities;
+- optional desktop UI and conditional shared UI are not assumed mandatory.
 
 ## WBS maintenance rules
-Each leaf package has one accountable owner, scope, inputs/outputs, dependencies, acceptance criteria, test evidence and audit status. Split work further when it cannot be estimated, reviewed or tested as one unit. Avoid duplicate ownership and overlapping responsibilities.
+
+Each leaf package has one accountable owner, scope, inputs/outputs, dependencies, acceptance criteria, test evidence and audit status. Split work further when it cannot be estimated, reviewed or tested as one unit. Avoid duplicate ownership and overlapping responsibilities. Create package directories only after the package boundary, owner, contract, tests and acceptance criteria are defined.
