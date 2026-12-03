@@ -157,3 +157,17 @@ The provisional schema and invariants are documented in [WS14–WS15 Data Model 
 - **15.11 Consensus reward settlement:** 15.11.01 signed idempotent WS14 consensus events; 15.11.02 optional base/consensus/expert reward policy; 15.11.03 refundable expert holds and release/forfeit/dispute lifecycle; 15.11.04 double-entry settlement, reconciliation and reversal tests.
 
 These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md).
+
+
+## 16. Kadrovik B2B Campaign Platform
+
+- **16.01 Tenant onboarding and access:** 16.01.01 business identity/representative verification; 16.01.02 tenant isolation and RBAC; 16.01.03 scoped API keys, rotation and revocation; 16.01.04 quotas, audit and abuse controls.
+- **16.02 Campaign builder and intake:** 16.02.01 visual campaign builder; 16.02.02 CSV/JSON import and preview; 16.02.03 versioned API contract; 16.02.04 schema validation, malware/content checks, deduplication and idempotency.
+- **16.03 Quotes and budget reservation:** 16.03.01 approved price/reward policy references; 16.03.02 quote and budget cap; 16.03.03 WS15 reservation/hold; 16.03.04 settlement, unused reserve release, refunds and disputes; 16.03.05 payment-provider/legal review.
+- **16.04 WS14 campaign execution integration:** 16.04.01 task decomposition; 16.04.02 task-class/validation policy mapping; 16.04.03 priority/fairness/capacity controls; 16.04.04 retry and ambiguous-result handling.
+- **16.05 Live dashboard and reporting:** 16.05.01 progress/status definitions; 16.05.02 throughput and queue metrics; 16.05.03 calibrated quality metrics; 16.05.04 privacy-safe coarse geographic aggregation; 16.05.05 budget and settlement projection.
+- **16.06 Results and webhooks:** 16.06.01 CSV/JSON export; 16.06.02 scoped result API; 16.06.03 signed versioned webhook events; 16.06.04 durable outbox, retries, deduplication and delivery console; 16.06.05 SSRF/egress defenses and endpoint rotation.
+- **16.07 Quality evidence and sensitive-data governance:** 16.07.01 quality report provenance; 16.07.02 benchmark/calibration evidence; 16.07.03 sensitive-data eligibility gate; 16.07.04 retention/deletion and incident response; 16.07.05 legal/security review and customer claim approval.
+- **16.08 Reliability and commercial validation:** 16.08.01 load/backpressure/failure recovery; 16.08.02 cost-per-verified-result model; 16.08.03 pilot SLOs and capacity evidence; 16.08.04 owner ADRs for stack, payments and custody.
+
+WS16 is a proposed customer-facing layer. It does not approve token rates, token/fiat conversion, escrow custody, payment rails, accuracy guarantees, throughput claims or a queue/runtime technology. See [WS16 B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
