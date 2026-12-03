@@ -1,0 +1,56 @@
+# Backup and Restore Verification Plan
+
+**Status:** mandatory acceptance plan before declaring backup/recovery production-ready.
+**Owner:** WS08; each data domain remains accountable for its export/restore semantics. Mother Console is an operator client, not the owner of all data.
+
+## Ownership
+
+- Mobile/Desktop own personal local data exports and device-local restore.
+- Mother owns server-side authoritative data and recovery point policy.
+- Mother Console initiates and monitors authorized Mother backup/restore operations.
+- Agent stores only bounded task artifacts/cache; it is not a backup authority for Mother or personal memory.
+- WS03 defines memory meaning, classification, retention and deletion. WS07 defines replication/reconnect delivery. WS08 defines backup, integrity, retention and restore.
+
+## Backup manifest requirements
+
+Every backup set records:
+- backup ID, schema version, source product/domain and source instance;
+- creation time, completion time, data range and full/incremental relationship;
+- encryption algorithm/version and key-wrapping metadata (never plaintext key);
+- object inventory, sizes, hashes and chunk references;
+- application/database schema versions and required migration chain;
+- retention/expiry policy and storage location identifier;
+- integrity/signature metadata and restore compatibility range.
+
+A successful upload is not a successful backup until inventory, hashes and completion metadata are verified.
+
+## Restore protocol
+
+1. Select a backup and verify its provenance, signature, completeness and integrity.
+2. Restore into an isolated clean target or temporary namespace; never overwrite the only live copy during validation.
+3. Verify schema compatibility and apply migrations in a controlled sequence.
+4. Validate referential integrity, object hashes, event sequence and domain invariants.
+5. For WS04 tasks, verify idempotency and state/attempt reconciliation.
+6. For WS15 ledger data, verify balanced postings, immutable history and projection rebuild; never restore only a cached balance.
+7. Compare restored counts/checksums and expected recovery point with the backup manifest.
+8. Promote restored state only after explicit operator approval and a successful smoke test.
+9. Record restore evidence, duration, errors, data-loss window and operator identity.
+
+## Required test scenarios
+
+- Full backup and clean restore on a new device/host.
+- Incremental chain restore with a missing/corrupt chunk (must fail safely).
+- Wrong passphrase/key or unavailable recovery key (no partial plaintext exposure).
+- Tampered manifest, object hash mismatch and signature failure.
+- Interrupted backup/upload and restart/resume.
+- Schema migration from previous supported version.
+- Restore while tasks are pending/running; reconcile without duplicate side effects.
+- Ledger restore with balanced postings and rebuilt projections.
+- Retention expiry and deletion propagation.
+- Restore to a different supported OS/architecture where portability is claimed.
+
+## Metrics and exit gates
+
+Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Define RPO/RTO only after representative data volumes and hardware are measured. Do not claim a backup is valid based only on file existence or successful upload.
+
+Each supported product/domain needs automated fixtures plus a documented clean-environment restore drill before production status.

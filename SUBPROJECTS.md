@@ -171,3 +171,24 @@ These packages do not approve majority thresholds, consensus task coverage, rewa
 - **16.08 Reliability and commercial validation:** 16.08.01 load/backpressure/failure recovery; 16.08.02 cost-per-verified-result model; 16.08.03 pilot SLOs and capacity evidence; 16.08.04 owner ADRs for stack, payments and custody.
 
 WS16 is a proposed customer-facing layer. It does not approve token rates, token/fiat conversion, escrow custody, payment rails, accuracy guarantees, throughput claims or a queue/runtime technology. See [WS16 B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
+
+
+## Canonical product boundaries and non-overlapping WS ownership
+
+Use [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md) as the authoritative five-product map and [Cross-Product Contracts](docs/architecture/CROSS_PRODUCT_CONTRACTS.md) for shared interfaces.
+
+- **WS01 AI Core:** plan/decompose/propose. It does not own persisted task status, retries, cancellation, worker leases or global completion.
+- **WS04 Workflow & Task Management:** sole owner of durable task lifecycle, attempts, dependencies, retries, cancellation, timeout/unknown-outcome reconciliation and recovery.
+- **WS14 Internal Kadrovik:** owns opt-in worker enrollment, capability/resource eligibility, scheduling/assignment, verification and reputation. Assignments are WS04 task attempts; WS14 does not create a second task state machine.
+- **WS03 Memory & Knowledge:** owns memory semantics, classification, provenance, retrieval, retention and deletion. It does not own network synchronization protocol.
+- **WS07 Device Bridge & Network:** owns pairing, authenticated transport, sync cursors, change delivery, reconnect and conflict metadata. It does not own backup/restore.
+- **WS08 Data & Backup:** owns persistence/migrations, backup manifest, encryption, retention, integrity, restore and restore verification. It does not own continuous sync or memory semantics.
+
+### WS09 product application work packages
+
+- **09.08 GLAFIRA Mother Console:** separate privileged Windows admin application; admin identity/session, dedicated admin API client, Mother configuration/monitoring, backup/restore operations, Agent inventory/revocation, signed installer/update channel and privileged-action audit. It is not the Desktop app with extra buttons.
+- **09.09 GLAFIRA Agent:** installable node runtime with platform-neutral protocol plus separately reviewed OS adapters (Windows and Linux/server targets only when approved); node identity, signed manifests, sandbox, resource/consent enforcement, pause/revoke, update/rollback and headless observability. It is not the Mother server or the Mother Console.
+- **09.10 GLAFIRA Desktop:** Windows user application, separate identity and release channel; no implicit Mother administration privileges.
+- **09.11 GLAFIRA Mobile:** Android/iOS user clients with platform-specific secure storage, background and accessibility behavior.
+
+These work packages do not approve platform support or frameworks. See [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md) for Agent acceptance tests.

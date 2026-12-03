@@ -13,3 +13,8 @@
 [SQLite](https://github.com/sqlite/sqlite), [PostgreSQL](https://github.com/postgres/postgres), [restic](https://github.com/restic/restic), [Kopia](https://github.com/kopia/kopia), [BorgBackup](https://github.com/borgbackup/borg), [MinIO](https://github.com/minio/minio).
 
 Audit license/terms, encryption, integrity, portability, restore drills, mobile fit and storage costs. Verify MinIO's current licensing and distribution terms before considering adoption.
+
+
+## Ownership boundary with WS03 and WS07
+
+WS08 owns persistence/migrations, backup/restore contracts, manifests, encryption, retention, integrity checks and restore verification. WS03 defines what memory/knowledge means and its classification/retention/deletion semantics. WS07 transports changes and reconciles synchronization cursors/conflicts. A successful sync is not a backup, and a successful backup upload is not a verified restore.

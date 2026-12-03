@@ -74,3 +74,20 @@ The product scope explicitly includes:
 Do not collapse GLAFIRA Desktop into Mother Console. The former is a user product; the latter is a privileged server-operations client. Plan separate application identities, privilege models, installers/releases, update channels and acceptance tests while reusing shared contracts where justified.
 
 The next audit must cover the architecture and development options for each product, including Windows UI/runtime/packaging/update alternatives, server host/deployment alternatives, pairing, offline behavior, permissions, backup/restore, resource usage and cost. Map every WS00–WS16 block to the product(s) that own its implementation.
+
+
+## Updated dependency-aware product sequence
+
+Use the canonical five-product boundaries in [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md) and contracts in [Cross-Product Contracts](docs/architecture/CROSS_PRODUCT_CONTRACTS.md). The delivery order is:
+
+1. Freeze product boundaries, trust zones, data classification and versioned contracts.
+2. Deliver Android local-first vertical slice with deterministic core and local persistence; model remains optional.
+3. Deliver Windows Desktop as a separate user client and prove Mobile/Desktop pairing.
+4. Deliver Mother modular-monolith server, durable WS04 tasks, identity/policy and one optional server inference path.
+5. Deliver GLAFIRA Agent only after enrollment, signed manifests, local policy, sandbox, resource caps, revocation and rollback tests pass.
+6. Deliver Mother Console as a separate privileged Windows app after the admin API, admin identity and audit model exist.
+7. Deliver iOS parity after native accessibility, background execution and secure-storage gates pass.
+8. Add voice/advanced retrieval and then independently gated WS13–WS16 tracks.
+9. Complete production hardening, SBOM, signing, restore drills, load/failure tests and measured SLOs.
+
+The detailed Agent gate, backup restore test plan and benchmark methodology are in [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). No numerical SLO or product framework is approved by this sequence.

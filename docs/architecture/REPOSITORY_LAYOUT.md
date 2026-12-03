@@ -179,3 +179,27 @@ The customer-facing B2B campaign, tenant, API, dashboard, reporting and webhook 
 
 - `docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md` defines the logical phone/server responsibility split, typed intent and task contracts, offline/reconciliation semantics, trust boundaries, per-workstream alternatives and acceptance tests.
 - This is a design document only. It does not create runtime packages or mandate a server deployment, model provider, database or paid infrastructure.
+
+
+## Canonical product application boundaries
+
+The target layout must represent the five product groups explicitly. The following is a boundary correction to the illustrative tree above; it does not authorize empty package shells or select a framework:
+
+```text
+apps/
+  android/                 # GLAFIRA Mobile / Android
+  ios/                     # GLAFIRA Mobile / iOS
+  desktop-windows/          # GLAFIRA Desktop, end-user app
+  mother-console-windows/   # separate privileged admin app
+  mother-server/            # GLAFIRA Mother modular-monolith server
+  agent/
+    protocol/               # platform-neutral manifest/task protocol
+    windows/                # Windows node runtime, if approved
+    linux/                  # Linux/server node runtime, if approved
+packages/
+  contracts/                # versioned schemas and generated bindings
+  core-shared/              # platform-neutral domain/use cases
+  policy-contract/          # policy interface; authoritative enforcement remains server/node-side
+```
+
+The exact directory names and languages remain subject to ADRs. Do not retain a single `desktop-tauri/` placeholder as a combined Desktop/Console product, and do not imply that `windows-agent/` provides a Linux server Agent. The five-product source of truth is [Product Topology](PRODUCT_TOPOLOGY.md); inter-product schemas and ownership are in [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md).
