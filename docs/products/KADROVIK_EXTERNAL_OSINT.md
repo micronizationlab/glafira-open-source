@@ -71,3 +71,13 @@ Pricing must be based on actual source costs, compute, review effort, abuse risk
 - Explainability and fairness review for any scoring.
 - Cost model and approved commercial/token pricing.
 - Explicit owner decision recorded in ADRs.
+
+
+
+## Explicit External Kadrovik boundary
+
+External Kadrovik covers OSINT, candidate reports, company checks, B2B API and customer-facing legal disclaimers. This scope does not merge it with WS14 Internal trust scoring or device routing.
+
+The baseline OSINT bot may read only public or specifically authorized sources. It must not access private personal data, leaked datasets, credentials, private accounts or unrelated user memory. Person-related candidate reports require a separately approved lawful purpose, proportionate data minimization, source-specific access terms, identity-match confidence, provenance, retention/deletion, correction and contestability. Legal disclaimers explain limitations; they do not replace a lawful basis or source authorization. External reports must not feed Internal Trust Score by default.
+
+Commercial B2B API access requires tenant isolation, purpose-bound scopes, audit, quotas, retention and a contract that prevents onward use outside the approved purpose. All token charges/refunds use WS15; this service never edits balances directly.
