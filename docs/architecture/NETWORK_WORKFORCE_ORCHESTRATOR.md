@@ -262,3 +262,10 @@ Cross-validation uses risk-tiered verification, not a universal majority rule. T
 - **Evidence:** persist consensus rounds and individual votes, policy version, participant set, normalized answer/digest, confidence, status, timestamps and adjudication provenance. See the relational proposal in [WORKFORCE_DATABASE_SCHEMA.md](WORKFORCE_DATABASE_SCHEMA.md).
 
 Claims such as “2 of 3 means over 95% accuracy,” “5–10x B2B quality,” or moderator-free expert arbitration are not established. Validate each task class against representative ground truth, correlated-error and collusion scenarios, false-accept/false-reject rates, calibration and cost before making service guarantees.
+
+
+## 2H. B2B campaign execution boundary
+
+B2B campaigns are customer-owned requests routed through a separate WS16 tenant/API and campaign layer. WS14 receives only validated, policy-approved task manifests and the minimum task payload needed for execution. WS14 retains authority over worker consent, capability matching, resource limits, validation, anti-fraud, appeals and reward-event emission. A customer priority flag cannot override these gates or bypass fairness/capacity policy.
+
+WS14 exposes only verified, policy-approved result events and minimum settlement references to WS16. It must not expose worker identity, device Trust Score, raw IP, precise location, private telemetry, honey-pot ground truth or internal fraud heuristics to customers. WS16 handles tenant-facing dashboards, export and webhooks; WS15 alone handles customer charges, held funds, worker rewards, refunds and reversals. See [WS16 B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md).
