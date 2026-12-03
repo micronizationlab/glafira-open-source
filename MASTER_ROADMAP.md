@@ -22,3 +22,24 @@ Independent security and license review; reproducible builds, signed artifacts, 
 
 ## Gate rule
 Do not begin broad implementation because a candidate appears in the catalogue. Each phase requires evidence and a recorded go/no-go decision.
+
+## Optimization path — first usable product
+
+The phase sequence above is refined by the independent architecture audit. The first implementation target is one end-to-end vertical slice, not parallel implementation of all workstreams:
+
+1. Select the first client and minimum device profile.
+2. Implement one local Core process with explicit module contracts.
+3. Connect one model provider through a replaceable adapter.
+4. Add one read-only tool, then one side-effecting tool guarded by deterministic authorization and exact-action owner approval.
+5. Persist task state and privacy-safe audit events locally.
+6. Export, back up and restore the data; verify restoration in an automated test.
+7. Exercise offline mode, provider timeout, restart, cancellation, duplicate commands and permission revocation.
+8. Measure startup, peak RAM, storage, battery/network use and task latency on the minimum supported device.
+
+Only after this slice passes should the project add memory/vector retrieval, voice, synchronization, remote bridge, MCP/plugin ecosystem, distributed workers or B2B services. These remain independently gated capabilities.
+
+**Service-splitting gate:** no module becomes a separately deployed service without an ADR showing a measured scaling, availability, security-isolation, legal-boundary or independent-release need and accounting for the added operational burden.
+
+**No-go conditions:** do not add a dependency or service merely because it appears in the OSS catalogue; do not make cloud inference, telemetry, large model downloads or paid infrastructure mandatory; do not claim performance, accuracy, accessibility or recovery success without reproducible evidence.
+
+See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md).
