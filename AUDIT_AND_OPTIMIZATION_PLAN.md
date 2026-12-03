@@ -151,3 +151,13 @@ These decisions should be polled individually. Until then, implementation should
 The strongest path is **less infrastructure, fewer simultaneous frameworks, explicit data ownership, one working vertical slice, measurable resource limits and evidence-gated expansion**. Keep the existing 00–16 workstream map, but treat it as a responsibility/WBS map—not as a deployment architecture.
 
 No vendor, runtime, database, framework, project license, token classification, price, SLA or legal basis is approved by this report.
+
+## 11. Corrections made during this audit
+
+- Added this audit and optimization plan and linked it from the repository README.
+- Corrected malformed literal newline escapes in the README document list and added the WS16 document link.
+- Added the modular-monolith-first topology and explicit service-splitting gate to the master architecture.
+- Refined the roadmap around one measurable end-to-end vertical slice and failure/recovery tests.
+- CI review exposed a Python regular-expression defect in `scripts/verify_wcag_contrast.py`: the hex digit range `[0-9A-Fa-F]` was invalid and caused the accessibility check to crash before evaluating colors. Corrected it to `[0-9A-Fa-f]`.
+- The corrected accessibility token workflow subsequently completed successfully on the new branch head. The license/provenance workflow was still running at the time of this report update; its final result must be checked separately.
+- No application runtime, package dependency, framework, project license, financial rule or token parameter was selected by these edits.
