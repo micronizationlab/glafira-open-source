@@ -4,7 +4,7 @@
   "title": "GLAFIRA Trace Event v1",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "trace_id", "user_id", "device_id", "agent_role", "tool_called", "input_hash", "output_hash", "policy_decision", "tokens_spent", "latency_ms", "model_version", "reviewer_decision", "timestamp"],
+  "required": ["schema_version", "trace_id", "user_id", "device_id", "agent_role", "tool_called", "input_hash", "output_hash", "policy_decision", "tokens_spent", "latency", "model_version", "reviewer_decision", "timestamp"],
   "properties": {
     "schema_version": { "const": "1.0" },
     "trace_id": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -17,7 +17,7 @@
     "policy_decision": { "type": "string", "enum": ["allow", "deny", "require_approval", "defer"] },
     "tokens_spent": { "type": "integer", "minimum": 0, "description": "Model/inference token usage only; not commercial ledger units." },
     "ledger_posting_ref": { "type": "string", "maxLength": 128, "description": "Optional reference to a separate authoritative ledger posting." },
-    "latency_ms": { "type": "integer", "minimum": 0 },
+    "latency": { "type": "integer", "minimum": 0 },
     "model_version": { "type": "string", "maxLength": 128 },
     "reviewer_decision": { "type": "string", "enum": ["not_required", "approved", "rejected", "needs_human_review"] },
     "timestamp": { "type": "string", "format": "date-time" },
