@@ -242,3 +242,7 @@ The orchestrator publishes signed, idempotent reward events. It does not directl
 - Trust-score explainability, appeal and anti-discrimination review.
 - Exactly-once economic settlement tests through WS15.
 - Explicit owner decision recorded in ADRs.
+
+## 7. Data model and persistence boundary
+
+The consolidated provisional relational model for users, enrolled devices, tasks, assignment attempts, independent verification and the WS15 settlement boundary is documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). It incorporates the owner's table sketches with privacy, lifecycle, audit and idempotency safeguards. PostgreSQL remains an evaluation candidate only. WS14 owns task/reputation events and publishes verified reward events; WS15 alone owns accounts, postings and balances. Do not implement direct balance mutation, worker-visible answer keys or destructive cascades for audit/financial history.
