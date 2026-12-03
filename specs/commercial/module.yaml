@@ -1,0 +1,12 @@
+schema_version: "1.0"
+module: commercial
+status: proposed_machine_readable_spec
+goals: [auditable_token_accounting, controlled_service_entitlements, transparent_payment_settlement]
+entities: [account, transaction, posting, hold, reversal, payment_confirmation, entitlement]
+invariants_ref: [.autonomy/specs/invariants.yaml]
+api: {source_of_truth: contracts/v1, rules: [idempotent_source_events, immutable_postings, no_client_authorized_balance_change]}
+events: [ledger_posted, hold_created, hold_released, payment_confirmed, payment_failed, settlement_reversed]
+constraints: [no_approved_token_classification_assumed, human_legal_accounting_gate, separate_wallet_projection_from_ledger]
+acceptance_ref: [.autonomy/specs/acceptance_criteria.yaml]
+tests: [unit, integration, economic, concurrency, contract, security]
+risks: [double_spend, duplicate_webhook, chargeback, legal_classification, inconsistent_balances]
