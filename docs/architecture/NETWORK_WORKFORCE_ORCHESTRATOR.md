@@ -246,3 +246,19 @@ The orchestrator publishes signed, idempotent reward events. It does not directl
 ## 7. Data model and persistence boundary
 
 The consolidated provisional relational model for users, enrolled devices, tasks, assignment attempts, independent verification and the WS15 settlement boundary is documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). It incorporates the owner's table sketches with privacy, lifecycle, audit and idempotency safeguards. PostgreSQL remains an evaluation candidate only. WS14 owns task/reputation events and publishes verified reward events; WS15 alone owns accounts, postings and balances. Do not implement direct balance mutation, worker-visible answer keys or destructive cascades for audit/financial history.
+
+
+## 2G. Cross-validation and consensus policy (proposal)
+
+Cross-validation uses risk-tiered verification, not a universal majority rule. The candidate modes are majority voting for suitable low-ambiguity tasks, calibrated weighted voting for selected higher-impact tasks, and qualified expert/human adjudication for unresolved or high-impact cases. Thresholds, participant counts, task coverage and reward amounts remain experiments until approved and measured.
+
+- **Majority mode:** independent assignments may be compared using a task-specific normalization/equivalence rule. A 2-of-3 match can resolve a round only when the task is sufficiently deterministic, validators are independent and the policy's calibrated acceptance threshold is met. Majority count alone does not prove a particular accuracy percentage.
+- **Weighted mode:** weights may consider validated task-class calibration, uncertainty, evidence quality and a bounded Trust Score contribution. Trust Score must not be the sole weight or allow a high-score minority to overrule reliable evidence automatically. Store the weight and score snapshot used for each vote, plus policy version.
+- **Expert mode:** qualified Specialists/Experts may review disputed or high-impact outputs. Qualification requires task-specific measured accuracy, current evidence, conflict checks and independence; XP or Trust Score alone is insufficient. Escalate unresolved cases to a human moderator or a separately validated adjudication process.
+- **Ambiguous outcomes:** preserve the round as AMBIGUOUS or REVIEW_REQUIRED; do not fabricate a winner. A later expert/human decision is linked to the earlier round and its evidence.
+- **Anomaly handling:** response speed, repeated answers and outlier status are signals for corroboration, not automatic rejection, score deductions or proof of collusion.
+- **Task quality:** disagreement triggers inspection of prompt clarity, schema, source-data quality and ambiguity. Do not automatically lower difficulty or let an LLM rewrite production tasks without a versioned review/validation gate.
+- **Rewards:** pay for good-faith participation according to an owner-approved WS15 policy. Consensus bonuses and expert holds are optional proposals; any hold, release, forfeiture, bonus or reversal is an idempotent WS15 ledger event. An outlier is not automatically unpaid or penalized.
+- **Evidence:** persist consensus rounds and individual votes, policy version, participant set, normalized answer/digest, confidence, status, timestamps and adjudication provenance. See the relational proposal in [WORKFORCE_DATABASE_SCHEMA.md](WORKFORCE_DATABASE_SCHEMA.md).
+
+Claims such as “2 of 3 means over 95% accuracy,” “5–10x B2B quality,” or moderator-free expert arbitration are not established. Validate each task class against representative ground truth, correlated-error and collusion scenarios, false-accept/false-reject rates, calibration and cost before making service guarantees.
