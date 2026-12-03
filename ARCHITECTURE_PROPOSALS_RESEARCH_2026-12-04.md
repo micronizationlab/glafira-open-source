@@ -120,3 +120,45 @@ Every [VERIFY] claim must be checked against the exact upstream repository, rele
 ## 12. Decision status
 
 No candidate is pre-approved. The project's own license remains **TBD**. No LICENSE file or license compatibility decision is implied. Implementation choices will be updated only after the owner explicitly accepts or rejects each decision block.
+
+
+## 13. Design system and visual foundation (WS09.05)
+
+Design is a system-level concern affecting security, trust, accessibility and operational clarity; it is not merely visual decoration. Establish the platform-independent design foundation before selecting the final UI framework.
+
+### Required artifacts
+- `BRAND.md`: identity rules, logo/flower usage, brand-green policy and prohibited visual patterns.
+- `DESIGN_PRINCIPLES.md`: information-first hierarchy, status clarity, owner authority, and explicit local/cloud transparency.
+- `tokens/`: platform-agnostic color, typography, spacing, radius, motion and semantic status tokens.
+- `components/`: behavioral/visual contracts for StatusChip, ApprovalCard, TaskCard, AgentCard, ModelBadge, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner and RecoveryBanner.
+- `platforms/`: adaptation rules for Android, iOS, Windows Desktop, Windows Agent and web/admin.
+- `accessibility/`: WCAG 2.2 AA target contract, screen-reader labels, focus/navigation policy, reduced motion and Dynamic Type.
+- `qa/`: design review checklist and accessibility test plan.
+
+### Visual and interaction constraints
+- Treat brand green as identity, never as a synonym for success.
+- Communicate every state using icon + text + semantic token; never rely on color alone.
+- Make owner approval, revoke, pause and restore actions visually explicit and distinguishable.
+- Distinguish local model, cloud provider, offline, quota and recovery states.
+- Use monospaced typography for diagnostics, IDs, token counts and trace data.
+- Design mobile-first for approximately 360dp width, then adapt to multi-pane desktop layouts.
+- Define dark/light themes, contrast, focus visibility, touch targets and reduced-motion behavior.
+
+### Candidate ecosystem (not approved)
+- Kotlin-centered: Compose Multiplatform + Material 3; Vico charts; Lucide/Tabler/Phosphor icon families; Inter and JetBrains Mono fonts; Style Dictionary for token compilation.
+- Flutter alternative: Flutter Material 3/Cupertino; fl_chart; the same icon/font families where license and packaging checks pass.
+- Tauri desktop/admin alternative: Tauri with Radix UI, shadcn/ui and Tailwind CSS; Lucide; Recharts, Chart.js or TanStack Table where required.
+
+All exact versions, upstream repositories, direct/transitive licenses, asset terms and platform support require verification. Do not infer a license solely from a package name or ecosystem convention. Fonts, icon packs, illustrations, logo/flower-derived marks and voice/model-like assets require provenance records and independent rights review.
+
+### Accessibility and framework decision gate
+iOS accessibility parity is an evidence gate, not an assumption. A Compose Multiplatform spike must test VoiceOver, Dynamic Type, semantic roles/labels, focus and navigation. If CMP fails the required accessibility bar, evaluate native SwiftUI for iOS while sharing domain logic through KMP. Flutter must be assessed for native integration, binary size, accessibility and plugin-license risks. Tauri must not be treated as the primary mobile strategy without production-grade mobile evidence.
+
+### Comparative design spike
+Implement one representative screen in each viable candidate stack, including an agent task card, status chip, quota meter, local/cloud model badge, approval dialog and recovery banner. Test light/dark themes, screen-reader labels, reduced motion and 200% zoom / Dynamic Type. Compare accessibility, performance, binary size, native integration, maintenance cost and license compatibility. Record reproducible evidence before framework selection.
+
+### Asset provenance ledger
+For each icon, font, illustration and identity asset record source, exact version, license, attribution requirements, permitted usage and platforms. MIT, Apache-2.0, ISC, SIL OFL and CC0 are acceptable candidate license families for initial screening, not blanket approval: verify exact terms and compatibility with the eventual project license. Logo/flower-derived identity marks require provenance and trademark/derivative-work review; an icon library license does not automatically clear a brand mark.
+
+### Status
+This proposal adds scope to WBS 09.05. It does not approve a framework, visual asset, font, icon pack, chart library or project license.
