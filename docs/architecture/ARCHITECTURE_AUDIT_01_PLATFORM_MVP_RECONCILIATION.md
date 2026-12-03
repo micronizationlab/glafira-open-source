@@ -241,3 +241,18 @@ The owner-approved release candidate must demonstrate:
 - Reproducible test artifacts on named hardware/builds.
 
 Merging this document or passing architecture checks does not mean runtime capabilities are implemented.
+
+
+## 15. Owner-confirmed five-plane architecture
+
+The project-level architecture is organized into five logical planes:
+
+1. **GLAFIRA Core — brain and policies.** Orchestration, identity/policy authority, durable task decisions, authorization and audit.
+2. **Bridge — secure exchange between devices and server.** Pairing, authenticated transport, synchronization and message delivery. Bridge does not make Core policy decisions.
+3. **Android/Desktop/iOS — thin clients.** User interaction, local permissions, status, approvals and bounded local operations. Android is first; Desktop has a distinct workstation/node role; iOS is deferred until the first path is stable.
+4. **Intelligence Center — models, knowledge and quality evaluation.** Model routing, local/server/optional external runtime adapters, approved knowledge retrieval and evaluation harness. It provides capabilities; it does not authorize side effects.
+5. **Commercial Network — tokens, VPN, billing and B2B.** A separate commercial domain with ledger, entitlement, payment and B2B interfaces, subject to independent legal, security and operational gates.
+
+These are logical architecture planes, not five mandatory deployable services. Start with a modular Core and explicit interfaces; extract processes only when isolation, scaling or deployment evidence justifies it. Bridge is a boundary/subsystem, Intelligence Center is a capability plane, and Commercial Network is a domain plane. Mother Console remains a separate privileged administration app and is not a sixth client role or part of Desktop.
+
+This five-plane view complements the five product groups in PRODUCT_TOPOLOGY.md; it does not replace their runtime identity and release boundaries. The Android-led vertical slice should cross only the minimum required interfaces and must not implement the entire Commercial Network or Intelligence Center in advance.
