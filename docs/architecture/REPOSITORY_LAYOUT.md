@@ -1,0 +1,136 @@
+# Repository Layout Proposal
+
+**Status: proposed repository organization; pending owner review and independent audit.**
+**Scope:** directory boundaries and package responsibilities only. This document does not approve frameworks, dependencies, licenses, deployment topology, or visual tokens.
+
+## Goals
+
+- Keep documentation, reusable packages, applications, tests, and build tooling distinct.
+- Define contracts before implementation-specific adapters.
+- Allow platform-specific implementations without leaking platform details into shared domain logic.
+- Keep candidates replaceable and record material choices in Architecture Decision Records (ADRs).
+- Avoid creating empty package shells or placeholder implementations before a package has an owner, contract, tests, and acceptance criteria.
+
+## Proposed tree
+
+```text
+glafira-open-source/
+├── docs/
+│   ├── design/
+│   │   ├── tokens.json                 # Future Style Dictionary source; not yet approved
+│   │   ├── asset-ledger.csv            # Asset provenance and license ledger
+│   │   ├── BRAND.md
+│   │   ├── DESIGN_PRINCIPLES.md
+│   │   ├── components/
+│   │   ├── accessibility/
+│   │   └── qa/
+│   └── architecture/
+│       ├── REPOSITORY_LAYOUT.md
+│       └── adr/
+│           ├── README.md
+│           └── 0000-template.md
+├── packages/
+│   ├── core-shared/
+│   ├── ui-compose/                     # Conditional on UI/accessibility decision
+│   ├── voice/
+│   │   ├── speech-to-text/
+│   │   └── text-to-speech/
+│   ├── sync/
+│   │   ├── sync-contract/
+│   │   ├── syncthing-adapter/          # Candidate only
+│   │   ├── backup-contract/
+│   │   └── restic-adapter/             # Candidate only; likely process/CLI boundary, not assumed API
+│   └── mcp/
+│       └── mcp-client-adapter/
+├── apps/
+│   ├── android/
+│   ├── ios/                            # Native SwiftUI remains an option
+│   ├── desktop-tauri/                  # Optional; only if selected
+│   └── windows-agent/
+├── build-logic/
+├── tests/
+│   ├── integration/
+│   ├── system/
+│   ├── compatibility/
+│   └── accessibility/
+└── scripts/
+    ├── generate_tokens.sh
+    └── check_licenses.py
+```
+
+The tree is a target proposal, not an instruction to create every directory immediately. Package names may be adjusted after interfaces and deployment boundaries are validated.
+
+## Package boundaries
+
+### `packages/core-shared/`
+
+Owns platform-neutral domain types, use cases, typed contracts, and state/event definitions that genuinely can be shared. It must not contain UI widgets, platform permission prompts, secret material, or authoritative security decisions delegated to presentation state. The authoritative Core enforces authorization at execution time.
+
+### `packages/ui-compose/`
+
+A conditional shared UI package. Compose Multiplatform and Material 3 remain candidates, not decisions. Keep it separable from domain logic. Select it only if the agreed iOS VoiceOver, Dynamic Type, semantic navigation, focus, performance, and packaging gates pass. Otherwise evaluate native SwiftUI for iOS while retaining shared KMP domain logic where justified.
+
+### Voice packages
+
+Speech recognition and speech synthesis are separate capabilities and separately replaceable packages:
+- `speech-to-text/`: recognition engine adapter (whisper.cpp is one candidate).
+- `text-to-speech/`: synthesis engine adapter (Piper is one candidate).
+
+Keep FFI/native bindings, model acquisition, runtime packaging, and model/voice asset licenses isolated and documented. Engine and model licenses are separate review items.
+
+### Sync and backup packages
+
+Do not treat synchronization and backup as the same operation:
+- `sync-contract/`: device/data synchronization semantics, conflict handling, lifecycle, and consistency guarantees.
+- `syncthing-adapter/`: optional adapter if Syncthing is selected and platform support is demonstrated.
+- `backup-contract/`: backup, retention, integrity, encryption, restore, and restore-verification semantics.
+- `restic-adapter/`: optional integration boundary. Do not assume Restic exposes an embeddable library/API suitable for every target; evaluate process/CLI invocation, packaging, platform support, and operational constraints.
+
+The contracts must not depend on a particular vendor. iOS background execution limitations must be explicitly represented; do not promise continuous background sync.
+
+### MCP package
+
+The MCP client adapter implements protocol interoperability only. MCP is not an authorization or isolation boundary. The Core must independently validate identity, permissions, exact action arguments, target resources, approval scope, and execution sandboxing.
+
+### Applications
+
+- `android/`: Android app and APK/AAB packaging.
+- `ios/`: iOS app; implementation may be shared UI or native SwiftUI depending on evidence and owner decision.
+- `desktop-tauri/`: optional Windows desktop/admin surface, only if Tauri is selected after comparison with alternatives.
+- `windows-agent/`: native Windows agent and OS-specific capabilities; keep privileged operations behind explicit Core policy and auditable interfaces.
+
+## Build, tests, and scripts
+
+- `build-logic/`: shared build conventions, version catalogs, compiler/toolchain policy, and reproducible build configuration. Avoid duplicating build logic across apps and packages.
+- `tests/`: cross-package integration, system/end-to-end, compatibility, and accessibility evidence. Unit tests remain close to the package they validate where practical.
+- `scripts/generate_tokens.sh`: invoke Style Dictionary only after the token schema and pipeline are approved; generated outputs must be reproducible and must not be edited manually.
+- `scripts/check_licenses.py`: inspect direct and transitive software dependencies, bundled assets, fonts, icons, native binaries, and model/voice artifacts. A script is an aid, not a substitute for human license review.
+
+## Design source of truth
+
+When approved, `docs/design/tokens.json` is the single authored token source for Style Dictionary. Generated Kotlin, Swift, and CSS outputs are derived artifacts. Do not commit speculative palette values as approved tokens. Include semantic roles, light/dark themes, typography, spacing, radius, motion, component mappings, and validated contrast pairs before treating the file as production-ready.
+
+`docs/design/asset-ledger.csv` records at minimum: asset identifier, asset type, source URL, exact version/revision, author, license identifier, license text/source, attribution, modifications, permitted use, target platforms, review status, reviewer, and review date. Include fonts, icons, illustrations, logos/marks, native binaries, and model/voice assets where applicable.
+
+## ADR governance
+
+Every material technology or boundary decision gets an ADR under `docs/architecture/adr/`. An ADR records:
+- status (proposed, accepted, rejected, superseded);
+- context and requirements;
+- decision owner and date;
+- alternatives considered, including doing nothing;
+- evidence and validation method;
+- exact upstream project, version, and direct/transitive license findings;
+- security, privacy, accessibility, platform, resource, maintenance, and cost consequences;
+- migration/exit strategy and triggers for reconsideration;
+- links to implementation, tests, and relevant issues/PRs.
+
+An ADR is not accepted merely because a dependency appears in a catalog, proposal, build file, or directory name. Owner approval is explicit.
+
+## Implementation gate
+
+Create a package only when its boundary, accountable owner, public contract, dependency direction, acceptance criteria, test strategy, and audit status are documented. Do not create empty shells or introduce dependencies solely to make the tree look complete.
+
+## Non-decisions
+
+This proposal does not select KMP/CMP, Material 3, Tauri, whisper.cpp, Piper, Syncthing, Restic, MCP SDKs, Style Dictionary, any license, or any production token values. All remain subject to independent review and explicit owner decisions.
