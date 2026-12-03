@@ -111,3 +111,12 @@ The project has three newly separated workstreams:
 - The token's legal classification, sale, redemption, transferability, fiat conversion and any AML/KYC/tax obligations require jurisdiction-specific legal and accounting review. No token type, price or purchase mechanism is approved.
 
 See [WS13 External Kadrovik](docs/products/KADROVIK_EXTERNAL_OSINT.md), [WS14 Internal Kadrovik](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md), and [WS15 Token Economy](docs/economy/TOKEN_ECONOMY.md).
+
+
+### WS14 operating model detail
+
+The internal workforce proposal now defines a provisional dynamic Trust Score (0–100; proposed enrollment baseline 50), access bands (0–39 restricted verification, 40–69 standard, 70–89 trusted, 90–100 elite), typed capability-based routing, control-task sampling experiments, anti-fraud evidence handling, XP/career progression and an enrollment-scoped heartbeat/task lifecycle. These values are calibration candidates only and require owner approval, threat-model review and false-positive/false-negative evaluation.
+
+Trust Score and XP are separate. Network type is a routing attribute, not a trust bonus; IP/location changes and root/emulator signals are not automatic fraud findings. No single control-task failure or behavioral anomaly automatically zeros a score or freezes an account. Quarantine is proportionate, reviewable and appealable.
+
+Heartbeat cadence (including the suggested five-minute interval), FastAPI and PostgreSQL remain unselected candidates. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
