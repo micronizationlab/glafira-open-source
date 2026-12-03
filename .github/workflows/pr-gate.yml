@@ -1,0 +1,37 @@
+name: PR Gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-gate-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  required-ci:
+    name: required-ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pull request candidate
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Validate architecture contracts
+        run: python scripts/validate_architecture_contracts.py
+
+      - name: Validate dependency and asset provenance
+        run: python scripts/check_licenses.py --strict
+
+      - name: Validate design token structure
+        run: python scripts/validate_design_tokens.py docs/design/tokens.json
+
+      - name: Check declared WCAG contrast pairs
+        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
