@@ -21,6 +21,8 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 ## Documents
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
+- [Repository layout and package boundaries (proposal)](docs/architecture/REPOSITORY_LAYOUT.md)
+- [Architecture Decision Records and template](docs/architecture/adr/README.md)
 - [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
 - [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Roadmap](MASTER_ROADMAP.md)
@@ -37,7 +39,7 @@ All listed projects are research candidates only. None is approved merely by app
 
 ## Help design the architecture
 
-**Everyone is invited to contribute.** The architecture is at an open research stage. We want practical proposals, not just endorsements of the technologies already listed.
+**Everyone is invited to contribute.** The architecture is at an open research stage. We want practical proposals, not just endorsements of the technologies already listed here.
 
 Please help us:
 - Find mature open-source projects that could replace a candidate currently listed here.
@@ -48,7 +50,7 @@ Please help us:
 
 ### Where to comment
 
-Use the [Architecture discussion index](https://github.com/micronizationlab/glafira-open-source/issues/14) and choose the issue for the relevant workstream (00–12). Each issue is a focused public discussion thread. You can comment, ask questions, challenge assumptions and submit alternatives there. If a proposal spans several areas, link the related discussions.
+Use the [Architecture discussion index](https://github.com/micronizationlab/glafira-open-source/issues/14) and choose the issue for the relevant workstream (00–12). Each issue is a focused public discussion thread. You can comment, ask questions, challenge assumptions and submit alternatives. If a proposal spans several areas, link the related discussions.
 
 For each technical proposal, please include where possible:
 1. Workstream/package number (for example, 03.02 or 06.04).
