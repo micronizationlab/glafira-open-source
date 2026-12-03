@@ -1,0 +1,57 @@
+# Dependency Management and Native Artifact Policy
+
+**Status:** proposed engineering policy; no framework or dependency is approved by this document.
+
+## 1. General rules
+
+- Add a dependency only after an ADR records the capability, alternatives, exact upstream repository, exact version/revision, direct and transitive licenses, supported targets, maintenance/security evidence, resource cost, and exit path.
+- Pin exact versions. Avoid dynamic versions, floating tags, unbounded version ranges, and unverified binary downloads.
+- Commit lockfiles and use locked/frozen installation in CI.
+- Keep repositories restricted to approved upstream registries. Do not add arbitrary Maven, npm, Cargo, or binary repositories without an ADR.
+- Enable dependency verification/checksums and dependency locking where supported by the selected build system.
+- Keep build plugins and runtime libraries separately inventoried.
+- Generate and retain an SBOM for every distributable build once build manifests exist.
+- A version catalog is a version declaration mechanism, not a license, vulnerability, or compatibility audit.
+
+## 2. Kotlin / Gradle
+
+If Kotlin Multiplatform or Compose is selected, use Gradle Version Catalogs (gradle/libs.versions.toml) for centralized plugin and library aliases. Also commit the Gradle Wrapper, wrapper distribution checksum, dependency lockfiles, and Gradle dependency-verification metadata.
+
+Do not create a catalog containing speculative versions. Populate it only after the corresponding framework/dependency ADR is accepted and the exact artifacts are confirmed in the official repositories.
+
+CI must use dependency locking and verification. Review plugin portal dependencies separately from Maven dependencies. Use platform source sets and explicit target declarations; do not assume an Android-compatible artifact is automatically valid for iOS or desktop.
+
+## 3. Web / Tauri
+
+If a web or Tauri surface is selected, choose one package manager and commit its lockfile (pnpm-lock.yaml for pnpm or package-lock.json for npm). CI must use frozen/clean installation. Pin Node.js and package-manager versions. Keep build-time tooling distinct from runtime dependencies and audit transitive packages.
+
+Do not introduce Radix UI, Tailwind, React, or Tauri until the relevant desktop/UI ADR is accepted.
+
+## 4. Rust / C++ and native engines
+
+Native engines are not ordinary Gradle resources. Treat each target build as a separately versioned, reproducible artifact with:
+- upstream repository and immutable release/tag/commit;
+- build recipe and toolchain versions;
+- target OS, architecture and ABI;
+- cryptographic checksum and signature/provenance evidence where available;
+- license and notice files;
+- SBOM and vulnerability review;
+- packaging, update and rollback procedure.
+
+Use platform-specific packaging and source-set conventions. Android .so, Apple .xcframework/framework artifacts, Windows .dll, and desktop .dylib/.so have different ABI, signing, sandbox and distribution requirements. Do not place all binaries into a generic src/main/resources/native directory. Do not load arbitrary downloaded libraries with System.loadLibrary or dlopen without integrity verification and an explicit trust policy.
+
+Prefer building from audited source in a controlled pipeline. If prebuilt binaries are used, verify their provenance and hashes before packaging. Model files and voice weights are separate artifacts with their own licenses, checksums and update lifecycle.
+
+## 5. Storage, database and vector search
+
+SQLite + FTS5 is a possible MVP baseline to evaluate, not an approved database decision. Vector search must be justified by measured retrieval requirements. For every candidate, verify the exact mobile/desktop bindings, extension loading model, ABI coverage, filtering/ANN behavior, data migration, encryption boundary and maintenance burden.
+
+Do not assume LanceDB has official supported Kotlin bindings or that sqlite-vec is production-ready on every target. Avoid a custom JNI/FFI bridge until the total maintenance and testing cost is compared with alternatives.
+
+## 6. License and provenance records
+
+Maintain two related but distinct records:
+- docs/dependencies/dependency-ledger.csv: software libraries, plugins, native engines, runtime tools and transitive packages.
+- docs/design/asset-ledger.csv: fonts, icons, images, logos, illustrations, model weights and other non-code assets.
+
+An SBOM complements these ledgers; it does not replace manual license interpretation or provenance review. Unknown, missing or conflicting license data must be treated as unresolved, never guessed from a badge or package description.
