@@ -32,3 +32,33 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 Scope validation → independent audit → OSS research → security/license/platform/performance/cost review → architecture decisions → implementation.
 
 All listed projects are research candidates only. None is approved merely by appearing in the catalogue. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
+
+
+## Help design the architecture
+
+**Everyone is invited to contribute.** The architecture is at an open research stage. We want practical proposals, not just endorsements of the technologies already listed.
+
+Please help us:
+- Find mature open-source projects that could replace a candidate currently listed here.
+- Suggest additional components or approaches that solve a missing requirement.
+- Compare alternatives and explain trade-offs, limitations and integration effort.
+- Identify missing capabilities, risks, security/privacy concerns and ways to simplify or improve the design.
+- Suggest combinations of existing projects that work better together than a custom implementation.
+
+### Where to comment
+
+Use the [Architecture discussion index](https://github.com/micronizationlab/glafira-open-source/issues) and choose the issue for the relevant workstream (00–12). Each issue is a focused public discussion thread. You can comment, ask questions, challenge assumptions and submit alternatives there. If a proposal spans several areas, link the related discussions.
+
+For each technical proposal, please include where possible:
+1. Workstream/package number (for example, 03.02 or 06.04).
+2. Project/repository link and the exact component/version reviewed.
+3. What requirement it solves and whether it replaces or complements an existing candidate.
+4. License and any restrictions relevant to the intended use.
+5. Maintenance/release activity and known security concerns.
+6. Supported platforms, offline/local operation and approximate resource requirements.
+7. Advantages, disadvantages, integration complexity and alternatives.
+8. Evidence: documentation, tests, benchmarks or real deployment experience.
+
+**No candidate is pre-approved.** Suggestions will be evaluated for fitness, security, license compatibility, maintainability, performance, platform support, autonomy and total cost. Please explain the reasoning behind recommendations; popularity alone is not enough.
+
+Respectful, evidence-based criticism is welcome. The goal is to design the strongest practical architecture using proven open-source solutions wherever they fit.
