@@ -134,3 +134,16 @@ Create a package only when its boundary, accountable owner, public contract, dep
 ## Non-decisions
 
 This proposal does not select KMP/CMP, Material 3, Tauri, whisper.cpp, Piper, Syncthing, Restic, MCP SDKs, Style Dictionary, any license, or any production token values. All remain subject to independent review and explicit owner decisions.
+
+
+## Dependency and automation foundation
+
+The repository now includes a separate software dependency ledger at `docs/dependencies/dependency-ledger.csv`; the design asset ledger remains separate. The design token source and its structural schema live at `docs/design/tokens.json` and `docs/design/tokens.schema.json`. The current token file is an intentionally empty scaffold: it does not select a palette, typography, framework or semantic values.
+
+The initial CI foundation validates token structure, declared WCAG contrast pairs, and license/provenance ledger completeness. It does not claim that a product UI is accessible or that all transitive licenses have been legally cleared. CycloneDX SBOM generation and platform build workflows must be added when actual build manifests and selected toolchains exist.
+
+See:
+- [Dependency management and native artifact policy](DEPENDENCY_MANAGEMENT.md)
+- [Framework and platform evaluation plan](FRAMEWORK_EVALUATION_PLAN.md)
+- [CI automation plan](CI_AUTOMATION.md)
+- [Owner decision queue](OWNER_DECISION_QUEUE.md)
