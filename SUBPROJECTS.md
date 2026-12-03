@@ -67,7 +67,7 @@
 - **09.02 Windows Desktop Hub:** main UI; agent/device management; diagnostics; settings.
 - **09.03 Windows Agent:** system tasks; file access; background processes; sandbox/permissions.
 - **09.04 iOS:** interface; platform integrations; sync; platform restrictions.
-- **09.05 Design system:** components; themes; adaptive layouts; accessibility.
+- **09.05 Design system:** 09.05.01 brand identity and visual principles; 09.05.02 design tokens and semantic status system; 09.05.03 component contracts (StatusChip, ApprovalCard, TaskCard, AgentCard, ModelBadge, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner, RecoveryBanner); 09.05.04 platform adaptation (Android/iOS/Windows Desktop/Windows Agent/web-admin); 09.05.05 accessibility (WCAG 2.2 AA target, screen readers, focus, reduced motion, Dynamic Type); 09.05.06 design QA and cross-stack spike; 09.05.07 asset provenance and license ledger.
 - **09.06 Shared client logic:** domain models; network layer; state management; platform abstraction.
 
 ## 10. Voice & Multimodal
