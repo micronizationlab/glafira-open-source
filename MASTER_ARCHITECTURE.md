@@ -23,6 +23,10 @@ This is a logical separation, not a prescribed deployment topology. Small instal
 - Version APIs and data formats; document migrations.
 - Treat protocol adoption (including MCP) as independent from authorization and sandboxing.
 - Keep secrets and encryption keys out of model context, logs and data-store payloads.
+- Keep speech recognition separate from speech synthesis behind independent contracts.
+- Keep synchronization semantics separate from backup/restore semantics; do not couple domain contracts to a particular sync or backup tool.
+- Keep shared domain/client logic independent of UI framework and OS-specific capabilities.
+- Build tooling and cross-platform test evidence are first-class repository concerns.
 
 ## High-level request flow
 Client → identity/authorization → task service → orchestration/context → policy-checked model/tool routing → execution → validation → persistence/audit → response.
@@ -37,20 +41,46 @@ Single-device/local-only; personal multi-device LAN; self-hosted remote access; 
 - Validate iOS accessibility requirements (VoiceOver, Dynamic Type and semantic navigation) before selecting a shared UI framework.
 - Define a platform-neutral backup/sync contract before selecting platform-specific implementations; do not assume continuous iOS background sync.
 - Evaluate mobile storage encryption at the application/OS layer; databases must not receive encryption keys.
+- Treat Windows Agent OS capabilities as a separate privileged boundary with least privilege, explicit consent, and audit evidence.
+- Evaluate packaging and process/CLI integration costs for native engines and backup tools on every target platform.
+
+## Repository organization proposal
+
+The proposed monorepo separates:
+- `docs/`: design specifications, architecture, ADRs, audits and provenance;
+- `packages/`: reusable domain/client contracts and replaceable adapters;
+- `apps/`: platform-specific deliverables;
+- `build-logic/`: shared build conventions and reproducible toolchains;
+- `tests/`: integration, system, compatibility and accessibility evidence;
+- `scripts/`: reproducible token generation and dependency/asset license checks.
+
+The detailed proposed tree and package boundaries are maintained in [docs/architecture/REPOSITORY_LAYOUT.md](docs/architecture/REPOSITORY_LAYOUT.md). The tree is a proposal, not a mandate to create empty package shells.
+
+### Package boundary principles
+- `core-shared` contains platform-neutral domain models/use cases and typed contracts, not authoritative authorization policy or secrets.
+- `ui-compose` is conditional on the UI framework decision and iOS accessibility evidence; native SwiftUI remains a fallback candidate.
+- Voice recognition and synthesis are separate replaceable packages with separately reviewed model/voice assets.
+- Sync and backup use separate contracts and adapters. Syncthing and Restic are candidates only; Restic integration must not be assumed to be an embeddable API.
+- MCP client adapters implement protocol interoperability only. Core enforces permissions, exact-argument approval, and execution isolation.
+- `desktop-tauri` is optional and only exists if selected after comparison.
+- Create a package only after its owner, boundary, contract, dependency direction, acceptance criteria and tests are defined.
+
+### Design and asset sources
+When approved, `docs/design/tokens.json` is the authored token source for Style Dictionary; generated platform outputs are derived and reproducible. The token file must not be treated as approved until semantic states, light/dark themes, typography, spacing, radius, motion, component mappings and contrast are reviewed.
+
+`docs/design/asset-ledger.csv` records provenance and license evidence for fonts, icons, illustrations, marks, native binaries, and model/voice assets. A license-check script is an aid, not a substitute for human review of exact versions, transitive dependencies, bundled assets and model terms.
 
 ## Architecture decisions
-Record alternatives, evidence, constraints, consequences, migration path, exact versions/licenses and review date for every material choice. Owner decisions are explicit and separate by block. The research update and decision log are linked from README.
+Record alternatives, evidence, constraints, consequences, migration path, exact versions/licenses and review date for every material choice. Use ADR statuses (proposed, accepted, rejected, superseded) and record the decision owner. A candidate in a catalogue, dependency declaration, package directory or merged proposal is not accepted by implication. Owner decisions are explicit and separate by block. ADR guidance and template are in [docs/architecture/adr/](docs/architecture/adr/).
 
 ## Separation from GLAFIRA AI HUB
 No existing code, dependencies or design decisions are inherited automatically. Reuse requires independent provenance, license, security, fitness and maintenance review.
-
 
 ## Design foundation (WS09.05)
 
 The design system is a platform-independent contract and must be defined before final UI-framework selection. It covers brand identity, principles, semantic tokens, reusable component contracts, platform adaptations, accessibility and QA. Brand colors must not encode operational success; every state needs icon + text + semantic token. Owner-controlled approval/revoke/pause/restore actions and local/cloud/offline/quota/recovery states must remain explicit. Mobile layouts target approximately 360dp width and scale to multi-pane desktop.
 
 Accessibility is a framework-selection gate: validate VoiceOver, Dynamic Type and semantic navigation on iOS. A shared Compose Multiplatform UI is conditional on passing this spike; otherwise evaluate native SwiftUI with shared KMP domain logic. Keep Flutter and Tauri as alternatives subject to platform-specific evidence. Maintain asset provenance for icons, fonts, illustrations and identity marks. No candidate stack or asset is approved by this design proposal.
-
 
 ## Design system and shared client logic — detailed constraints (WS09.05/09.06)
 
