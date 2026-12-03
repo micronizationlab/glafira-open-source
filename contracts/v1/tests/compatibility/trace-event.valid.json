@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0",
+  "trace_id": "trace-example-001",
+  "user_id": "usr-pseudo-001",
+  "device_id": "dev-pseudo-001",
+  "agent_role": "procurement",
+  "tool_called": "inventory.read",
+  "input_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "output_hash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "policy_decision": "allow",
+  "tokens_spent": 42,
+  "latency_ms": 185,
+  "model_version": "qwen2.5-1.5b-instruct-q4_k_m",
+  "reviewer_decision": "approved",
+  "timestamp": "2026-12-03T12:00:00Z"
+}
