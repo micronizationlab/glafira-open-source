@@ -104,3 +104,8 @@ For every contract family, maintain:
 8. generated client parity tests where code generation is selected.
 
 Breaking changes require a new major version, migration plan, compatibility window and owner approval. No framework, serialization format or API transport is selected by this document.
+
+
+## Sync conflict policy boundary
+
+WS07 owns replication protocol and reconciliation transport; WS03 owns memory semantics; WS08 owns persistence and backup. Conflict behavior is entity-specific. Immutable events are deduplicated and preserved; user-authored content may require explicit resolution; last-write-wins is permitted only for explicitly designated scalar preferences; identity, permissions, task lifecycle and ledger state require authoritative domain rules and must not use generic LWW. CRDT is an option only where domain invariants prove it safe. See [Local-First Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md).
