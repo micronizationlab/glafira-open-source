@@ -209,3 +209,21 @@ These additions clarify ownership without creating new workstreams or independen
 ### First delivery slice estimate
 
 The Android v0.1 vertical slice is estimated at 36–59 engineering person-days under the assumptions and exclusions in LOCAL_AI_RUNTIME_V0_1_PLAN.md, plus a 20–30% planning reserve for native/device/OS lifecycle rework. This is a rough-order-of-magnitude estimate, not a schedule or commitment. Re-estimate after hardware, model artifact and staffing are approved.
+
+
+## Follow-up audit 01 — WBS additions and MVP gates
+
+- **01.06 Core authority services:** user/account identity integration, device registry/enrollment/revocation, session/access grants and authoritative service API. WS06 owns identity/policy; Mother hosts the modular service boundary.
+- **04.06 Android-to-Core request journey:** authenticated request, task lifecycle, idempotency, unknown-outcome reconciliation and server-state freshness.
+- **05.06 Tool execution control:** allowlist/version registry, typed tool requests, execution-time authorization, sandbox profiles, budgets, approval, dry-run and result validation.
+- **06.04 Identity domain separation:** user, device, session, wallet reference, VPN entitlement/profile and agent role/capability as distinct resources and scopes.
+- **06.05 Independent reviewer controls:** deterministic policy/schema/PII/budget/source checks; model-based review is supplementary and cannot authorize side effects.
+- **08.06 P0 recovery controls:** consented export, secret lifecycle, restore audit, isolated restore and ledger invariant verification.
+- **09.06 Android MVP client:** enrollment/status/one request journey; local inference is optional and separately gated; chat, VPN and network service lifecycle must not be coupled into one fragile process.
+- **11.05 Trace and audit contract:** trace correlation, actor/device/task/tool references, input/output hashes, policy/reviewer decision, latency and model/runtime metadata; exclude raw content/secrets.
+- **13.01 Kadrovik.External boundary:** separate legal basis, source policy, retention, user-rights and abuse review.
+- **14.01 Kadrovik.Internal boundary:** trust evidence, task eligibility/routing, verification, quarantine recommendation; no direct identity, task-lifecycle or ledger authority.
+- **15.01 Token ledger invariants:** append-only postings, idempotency, accounting invariants, reversals, projections and reward evidence; implementation only after legal/product approval.
+- **15.02 VPN entitlement contract:** separate entitlement, device binding, quota/expiry, profile issuance/revocation and key lifecycle; implementation only after security/legal/operations approval.
+
+The single proposed product journey is Android enrollment → Mother authority → one policy-checked request/task → auditable status. Token purchase, VPN activation and internal node rewards are later gated extensions, not assumed launch prerequisites. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
