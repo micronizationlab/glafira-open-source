@@ -29,6 +29,7 @@ MANIFEST_NAMES = {
     "build.gradle", "build.gradle.kts", "settings.gradle.kts",
     "libs.versions.toml",
 }
+UNRESOLVED = {"", "UNKNOWN", "TBD", "NOASSERTION", "NONE"}
 
 
 def read_ledger(path: Path, required: set[str], label: str) -> list[dict[str, str]]:
@@ -49,11 +50,9 @@ def check_rows(rows: list[dict[str, str]], required_fields: set[str], label: str
         missing = [field for field in required_fields if not (row.get(field) or "").strip()]
         if missing:
             errors.append(f"{label} row {number}: empty fields: {', '.join(sorted(missing))}")
-        status = (row.get("review_status") or "").strip().lower()
-        if status in {"accepted", "approved", "distribution-approved"}:
-            license_value = row.get("license_spdx") or row.get("license_id") or ""
-            if not license_value.strip():
-                errors.append(f"{label} row {number}: approved item has no license identifier")
+        license_value = (row.get("license_spdx") or row.get("license_id") or "").strip()
+        if license_value.upper() in UNRESOLVED:
+            errors.append(f"{label} row {number}: unresolved license identifier")
     return errors
 
 
@@ -81,6 +80,18 @@ def scan_sboms() -> tuple[int, list[str]]:
             licenses = component.get("licenses") or []
             if not licenses:
                 errors.append(f"{path.relative_to(ROOT)}: {identity}: missing license declaration")
+                continue
+            resolved = False
+            for entry in licenses:
+                if entry.get("expression"):
+                    value = entry["expression"].strip()
+                else:
+                    license_data = entry.get("license") or {}
+                    value = (license_data.get("id") or license_data.get("name") or "").strip()
+                if value and value.upper() not in UNRESOLVED:
+                    resolved = True
+            if not resolved:
+                errors.append(f"{path.relative_to(ROOT)}: {identity}: license is unresolved")
     return count, errors
 
 
@@ -98,7 +109,6 @@ def main() -> int:
         errors += sbom_errors
 
         manifests = [p for p in ROOT.rglob("*") if p.is_file() and p.name in MANIFEST_NAMES]
-        # A repository with declared build manifests must provide an SBOM in strict mode.
         if args.strict and manifests and sbom_count == 0:
             errors.append("build/dependency manifests exist but no CycloneDX SBOM components were found")
 
