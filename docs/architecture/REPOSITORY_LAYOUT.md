@@ -203,3 +203,8 @@ packages/
 ```
 
 The exact directory names and languages remain subject to ADRs. Do not retain a single `desktop-tauri/` placeholder as a combined Desktop/Console product, and do not imply that `windows-agent/` provides a Linux server Agent. The five-product source of truth is [Product Topology](PRODUCT_TOPOLOGY.md); inter-product schemas and ownership are in [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md).
+
+
+## Local AI Runtime v0.1 boundaries
+
+The initial Android slice uses the existing WS02, WS03, WS06, WS09, WS11 and WS12 boundaries. Model Runtime Abstraction and Local Resource Governor are contracts inside WS02; KeyVault is inside WS06; Android lifecycle adapters live in WS09; telemetry evidence is owned by WS11. Do not create empty packages or separate services until implementation and an ADR justify them. See LOCAL_AI_RUNTIME_V0_1_PLAN.md.
