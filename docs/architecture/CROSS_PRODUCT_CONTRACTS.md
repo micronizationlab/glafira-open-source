@@ -120,3 +120,23 @@ Contracts are intended to be executable interface assets. Once transport and gen
 Mother-owned services are authoritative for shared user/account identity, device enrollment/revocation, sessions, global tasks, trust policy, token ledger (if approved) and VPN entitlements. Bridge is transport and sync delivery, not an authority. Clients may own personal local memory/preferences and bounded offline operations, but cannot mutate server balances, trust scores, global task state or VPN entitlements.
 
 Keep user, device, session, wallet/ledger, VPN entitlement/profile and agent role/capability as separate contract resources. Ledger balance is a projection of immutable postings; VPN entitlement is a separate scoped object and is never inferred from wallet balance. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
+
+
+
+## Contracts v1 executable baseline
+
+The canonical initial contract assets now live in [contracts/v1](../../contracts/v1/README.md): provisional OpenAPI surface, JSON Schemas for intent envelopes, trace events, ledger operations, agent capability manifests and model route decisions, plus compatibility fixtures. The OpenAPI server URL is a placeholder, not a deployment endpoint; authentication and transport deployment require ADR approval.
+
+### Intent and model routing
+
+Intent classification returns typed JSON and optional short text. The `buy_tokens` intent is a proposal only. `confidence` is never authorization. Core validates schema, amount/unit, account, policy, quote, idempotency and exact user approval before a side effect. Routing tiers are Android local for small tasks, server quantized for medium tasks, server full or evaluated LoRA for heavy tasks, and optional external API for Premium/special tasks. External egress requires explicit policy and user-visible consent; local-only mode cannot fall back silently.
+
+### Trace event fields
+
+The v1 trace event carries `trace_id`, opaque/pseudonymous `user_id` and `device_id`, `agent_role`, `tool_called`, `input_hash`, `output_hash`, `policy_decision`, `tokens_spent`, `latency_ms`, `model_version`, `reviewer_decision` and `timestamp`. Hashes replace raw content in general logs. `tokens_spent` is model/inference token usage; commercial ledger operations are separate immutable postings referenced independently. Policy and reviewer decisions are separate fields.
+
+### Ledger and agent contracts
+
+Ledger operation types are purchase, task_reward, vpn_spend, ai_spend, osint_spend, referral_bonus, penalty, expiration and burn. Idempotency and concurrency invariants apply to every posting. Agent capability manifests are expiring and revocable. VPN, OSINT, Procurement and Code agents have separate least-privilege scopes and explicit denied operations; Core and the execution boundary enforce them on every call.
+
+Generated Kotlin/Swift/C# SDKs remain deterministic outputs only after a generator ADR. Do not hand-edit generated DTOs or commit empty generated directories.
