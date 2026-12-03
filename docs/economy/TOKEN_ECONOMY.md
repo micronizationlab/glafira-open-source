@@ -80,3 +80,10 @@ Consensus and validation may generate reward/hold events, but WS14 is not a wall
 No numeric amount or payout formula from the cross-validation sketches is approved. Candidate amounts (including example base payments, bonuses and expert stakes) require owner approval, asset-unit definition, fraud/collusion analysis, cost and unit-economics modeling, and legal/accounting review. A refundable hold is distinct from a burn or fee; define its lifecycle, release conditions, dispute/appeal route and authority before implementation.
 
 Do not financially penalize a participant solely for being an answer outlier. Any adjustment requires validated evidence and a policy with notice, review and appeal. Consensus confidence or vote count is not itself a financial authorization; WS15 must accept only authenticated, policy-qualified, idempotent events.
+
+
+## B2B campaign budgets and reservations
+
+B2B campaign quotes, customer charges, worker rewards, platform fees, taxes and verification costs must be separate price components. WS16 may request a WS15-authorized budget reservation; only WS15 can create held/available/settled ledger postings, charge, release, refund or reverse funds. A wallet shown in the B2B dashboard is a derived account projection.
+
+A ledger hold/reservation is not automatically legally regulated escrow or conditional deposit. Do not market it as escrow until custody, provider, jurisdiction, licensing and legal/accounting requirements are reviewed. Fiat and crypto funding rails, token/fiat conversion, token value, reward rates and campaign pricing remain unapproved. See [WS16 B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md).
