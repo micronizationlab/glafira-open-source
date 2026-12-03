@@ -15,7 +15,7 @@
   ],
   "acceptance_criteria": [
     "The workflow is triggered by every pull_request event without path filters.",
-    "The workflow exposes a stable required check named PR Gate / required-ci.",
+    "The workflow exposes a stable required check named required-ci.",
     "The gate runs architecture, strict license/provenance, design-token structure, and declared contrast-pair validation.",
     "The workflow has read-only repository permissions and a bounded execution timeout.",
     "Existing specialized workflows remain unchanged.",
@@ -46,7 +46,7 @@
     "specs/observability/module.yaml"
   ],
   "required_checks": [
-    "PR Gate / required-ci"
+    "required-ci"
   ],
   "data_classification": "public",
   "external_egress": "denied",
