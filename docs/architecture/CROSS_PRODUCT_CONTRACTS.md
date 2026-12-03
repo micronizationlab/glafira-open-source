@@ -109,3 +109,14 @@ Breaking changes require a new major version, migration plan, compatibility wind
 ## Sync conflict policy boundary
 
 WS07 owns replication protocol and reconciliation transport; WS03 owns memory semantics; WS08 owns persistence and backup. Conflict behavior is entity-specific. Immutable events are deduplicated and preserved; user-authored content may require explicit resolution; last-write-wins is permitted only for explicitly designated scalar preferences; identity, permissions, task lifecycle and ledger state require authoritative domain rules and must not use generic LWW. CRDT is an option only where domain invariants prove it safe. See [Local-First Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md).
+
+
+## Generated SDK and compatibility pipeline
+
+Contracts are intended to be executable interface assets. Once transport and generator choices are approved by ADR, CI should validate canonical schemas, generate supported Kotlin/Swift/C# clients reproducibly, compile generated clients, detect schema-to-code drift and run backward/forward compatibility fixtures. Do not add empty generated directories or manually maintained duplicate DTOs before a consumer and generator are selected. Breaking changes require a major contract version and migration window.
+
+## Authority and domain separation
+
+Mother-owned services are authoritative for shared user/account identity, device enrollment/revocation, sessions, global tasks, trust policy, token ledger (if approved) and VPN entitlements. Bridge is transport and sync delivery, not an authority. Clients may own personal local memory/preferences and bounded offline operations, but cannot mutate server balances, trust scores, global task state or VPN entitlements.
+
+Keep user, device, session, wallet/ledger, VPN entitlement/profile and agent role/capability as separate contract resources. Ledger balance is a projection of immutable postings; VPN entitlement is a separate scoped object and is never inferred from wallet balance. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
