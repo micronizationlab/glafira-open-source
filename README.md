@@ -22,6 +22,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
 - [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
+- [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Roadmap](MASTER_ROADMAP.md)
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
