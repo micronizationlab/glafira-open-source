@@ -120,3 +120,7 @@ The internal workforce proposal now defines a provisional dynamic Trust Score (0
 Trust Score and XP are separate. Network type is a routing attribute, not a trust bonus; IP/location changes and root/emulator signals are not automatic fraud findings. No single control-task failure or behavioral anomaly automatically zeros a score or freezes an account. Quarantine is proportionate, reviewable and appealable.
 
 Heartbeat cadence (including the suggested five-minute interval), FastAPI and PostgreSQL remain unselected candidates. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
+
+### WS14–WS15 data model
+
+The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract are consolidated in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md). The schema is provisional: PostgreSQL is not selected, no migration is approved, user balances are derived from postings, and WS14 may only publish verified idempotent reward events to WS15.
