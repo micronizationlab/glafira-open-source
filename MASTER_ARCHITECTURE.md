@@ -91,3 +91,23 @@ UI diagnostics redact PII and secrets by default. Debug unlock may expose additi
 WS09.06 shared client logic may own platform-neutral domain models, use cases, typed network contracts, state/events, locality metadata, approval presentation models, platform capability interfaces and generated design-token bindings. It does not own authoritative authorization policy, secrets, or platform-specific accessibility behavior. Presentation state is never a security boundary.
 
 KMP + CMP remains a conditional candidate. Validate iOS VoiceOver, Dynamic Type, semantics, focus, nested scrolling, modal behavior, contrast, reduced motion, performance and package size. If CMP fails agreed criteria, evaluate native SwiftUI for iOS with KMP shared logic. WCAG 2.2 AA is a target complemented by native platform tests; one spike cannot establish full application compliance.
+
+
+## Kadrovik products and token economy (WS13–WS15)
+
+The project has three newly separated workstreams:
+
+- **WS13 External Kadrovik:** customer-facing B2B/B2C OSINT research and evidence-reporting service. It requires lawful-purpose and source-access gates, source provenance, identity-match confidence, data minimization, anti-doxxing/anti-stalking controls, correction/dispute paths, retention limits and jurisdiction-specific legal review. Maigret, Holehe, FSSP, Fedresurs and GAS "Pravosudie" are research candidates only; no connector or scraping method is approved by their mention.
+- **WS14 Internal Kadrovik:** control-plane service for opted-in network nodes. It handles enrollment, capability/resource profiles, task routing, bounded worker execution, result verification, anti-fraud, explainable reputation, appeals and task lifecycle. Device participation is explicit and revocable; worker tasks are signed, scoped, sandboxed and resource-limited.
+- **WS15 Token Economy:** authoritative ledger and settlement service. It records authorized issuance, verified rewards, holds, service charges, refunds, reversals and audit history. WS13 and WS14 publish authenticated idempotent events; neither may directly edit balances or mint credits.
+
+### Hard separation rules
+
+- External OSINT workloads are not generic distributed-worker tasks. No personal device is used for person-search, account enumeration, credential discovery or sensitive personal-data processing by default. Any exception requires a separate explicit legal, privacy, consent and security decision.
+- WS14 does not receive OSINT report content or customer dossiers by default. WS13 does not access node telemetry, worker identities or internal reputation records except for narrowly scoped, authorized service-to-ledger settlement metadata.
+- Trust Score is explainable, versioned and appealable; no single opaque heuristic may impose irreversible sanctions. Device self-reported capabilities are not treated as attestation.
+- Reward events are emitted only after verifiable task completion. Settlement is idempotent; disputes and reversals append linked transactions rather than rewriting history.
+- Token consumption alone does not prove deflation or economic sustainability. Issuance, reserves, liabilities, burn, treasury transfers, service provider settlement, velocity, demand and unit economics must be modeled separately.
+- The token's legal classification, sale, redemption, transferability, fiat conversion and any AML/KYC/tax obligations require jurisdiction-specific legal and accounting review. No token type, price or purchase mechanism is approved.
+
+See [WS13 External Kadrovik](docs/products/KADROVIK_EXTERNAL_OSINT.md), [WS14 Internal Kadrovik](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md), and [WS15 Token Economy](docs/economy/TOKEN_ECONOMY.md).
