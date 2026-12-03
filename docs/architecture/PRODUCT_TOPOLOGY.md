@@ -49,3 +49,10 @@ This document is the single reference for the five GLAFIRA product groups. Andro
 These boundaries do not require five independently deployed services or one service per WS. Mother starts as a modular monolith; Agent is a separate runtime because it executes on a separately administered node. Mobile/Desktop/Console are distinct apps. WS13–WS16 remain gated by independent legal, security and economic acceptance.
 
 See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
+
+
+## Authority clarification from follow-up audit 01
+
+Mother/Core is authoritative for shared/network domains: user/account identity, device enrollment and revocation, sessions/access grants, global task state, trust policy, token ledger (only if approved), and VPN entitlements. Bridge authenticates/transports/versioned messages and sync metadata; it does not grant those authorities. Clients may keep user-controlled local memory, preferences and bounded offline work, but cannot self-approve network, economic or privileged operations. Cached server state must expose freshness and cannot override revocation/expiry.
+
+Identity, device, session, wallet/ledger, VPN entitlement/profile and agent role/capability are separate entities with independent identifiers, scopes and lifecycle. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
