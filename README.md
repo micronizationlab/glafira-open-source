@@ -22,6 +22,8 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Architecture Audit 02 — owner requirements integration](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md)
 - [Contracts v1 — OpenAPI, JSON Schema and compatibility fixtures](contracts/v1/README.md)
 - [Agent Permission Matrix](docs/architecture/AGENT_PERMISSION_MATRIX.md)
+- [Coding Worker / Tester Agent System](docs/architecture/CODING_WORKER_TESTER_SYSTEM.md)
+- [Mandatory repository agent instructions](AGENTS.md)
 - [Project vision](PROJECT_VISION.md)
 - [Master architecture proposal](MASTER_ARCHITECTURE.md)
 - [Independent architecture audit and optimization plan](AUDIT_AND_OPTIMIZATION_PLAN.md)
