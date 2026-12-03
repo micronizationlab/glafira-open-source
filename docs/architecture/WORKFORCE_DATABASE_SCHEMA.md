@@ -249,3 +249,78 @@ No answers are implied. The owner must decide enrollment/identity, supported nod
 - [WS14 Internal Kadrovik](NETWORK_WORKFORCE_ORCHESTRATOR.md)
 - [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
 - [Repository Layout Proposal](REPOSITORY_LAYOUT.md)
+
+
+## 3.6 Consensus rounds and immutable votes (proposal)
+
+Consensus is a durable, versioned decision record for one task and one verification round. It supplements `task_verifications`; it does not replace assignment history or protected validation ground truth. A task may have multiple consensus rounds, including re-runs and arbitration, without overwriting earlier outcomes.
+
+```sql
+CREATE TABLE task_consensus (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE RESTRICT,
+    round_number INTEGER NOT NULL CHECK (round_number > 0),
+    previous_consensus_id UUID REFERENCES task_consensus(id) ON DELETE RESTRICT,
+    consensus_answer JSONB,
+    consensus_answer_digest BYTEA,
+    confidence_level NUMERIC(4,3)
+        CHECK (confidence_level IS NULL OR confidence_level BETWEEN 0 AND 1),
+    consensus_type VARCHAR(20) NOT NULL
+        CHECK (consensus_type IN ('MAJORITY', 'WEIGHTED', 'EXPERT')),
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING', 'RESOLVED', 'AMBIGUOUS',
+                          'ARBITRATION', 'REVIEW_REQUIRED', 'CANCELLED')),
+    policy_version VARCHAR(100) NOT NULL,
+    participant_count INTEGER NOT NULL DEFAULT 0 CHECK (participant_count >= 0),
+    resolved_by_type VARCHAR(30)
+        CHECK (resolved_by_type IS NULL OR resolved_by_type IN
+               ('CONSENSUS_POLICY', 'EXPERT', 'HUMAN', 'ASSISTIVE_MODEL')),
+    resolution_evidence_ref TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    resolved_at TIMESTAMPTZ,
+    UNIQUE (task_id, round_number),
+    CHECK ((status = 'RESOLVED' AND resolved_at IS NOT NULL)
+        OR status <> 'RESOLVED')
+);
+
+CREATE TABLE task_consensus_votes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    consensus_id UUID NOT NULL REFERENCES task_consensus(id) ON DELETE RESTRICT,
+    assignment_id UUID NOT NULL REFERENCES task_assignments(id) ON DELETE RESTRICT,
+    voter_device_id UUID NOT NULL REFERENCES devices(id) ON DELETE RESTRICT,
+    normalized_answer JSONB,
+    answer_digest BYTEA,
+    vote_weight NUMERIC(8,4) CHECK (vote_weight IS NULL OR vote_weight >= 0),
+    trust_score_snapshot SMALLINT
+        CHECK (trust_score_snapshot IS NULL OR trust_score_snapshot BETWEEN 0 AND 100),
+    voter_role VARCHAR(20) NOT NULL DEFAULT 'WORKER'
+        CHECK (voter_role IN ('WORKER', 'SPECIALIST', 'EXPERT', 'HUMAN_REVIEWER')),
+    vote_outcome VARCHAR(20) NOT NULL DEFAULT 'SUBMITTED'
+        CHECK (vote_outcome IN ('SUBMITTED', 'ACCEPTED', 'OUTLIER',
+                                'ABSTAINED', 'INVALIDATED')),
+    independence_group_ref TEXT,
+    submitted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (consensus_id, assignment_id),
+    UNIQUE (consensus_id, voter_device_id)
+);
+
+CREATE INDEX idx_task_consensus_task_round
+    ON task_consensus(task_id, round_number DESC);
+CREATE INDEX idx_task_consensus_status_created
+    ON task_consensus(status, created_at);
+CREATE INDEX idx_consensus_votes_voter_time
+    ON task_consensus_votes(voter_device_id, submitted_at DESC);
+```
+
+Implementation constraints:
+- `task_consensus` records one immutable round outcome and its policy version. Do not update a resolved answer to conceal disagreement; create a subsequent round or append an adjudication record.
+- `task_consensus_votes` records each participant separately. The JSON `votes` object from the initial sketch is deliberately not the authoritative vote store: relational rows support uniqueness, audit, independence checks and queryable evidence. The final normalized answer may be retained only where data classification permits; otherwise store a digest and protected object reference.
+- Enforce that each vote's assignment belongs to the same task as the consensus and that the assignment's device matches the voter device in a trusted transaction/service or database trigger. A plain row CHECK cannot enforce cross-table invariants.
+- A device may vote only once per round. Independence checks must also consider shared operator/account, repeated pairings, timing, referral/collusion signals and task-specific conflicts; distinct device IDs alone do not prove independence.
+- `vote_weight` and `trust_score_snapshot` are evidence snapshots, not permission to let Trust Score dominate correctness. The policy must be versioned, calibrated per task class, uncertainty-aware and guarded against correlated errors and high-score lock-in.
+- `confidence_level` is a calibrated policy output, not an empirical probability unless validated against representative labeled data. A 2-of-3 majority does not by itself establish 95% accuracy.
+- A disagreement, outlier vote or unusually fast response is not proof of misconduct. Preserve a good-faith base reward where policy allows; apply Trust Score changes only after independent evidence and review. Fast responses are anomaly signals for corroboration, not automatic rejection.
+- Expert stakes/holds, releases, bonuses, penalties and refunds are WS15 ledger operations only. WS14 may publish signed idempotent settlement events; it never changes balances. A hold is not a burn and needs explicit release/forfeit/appeal policy.
+- Expert review, human moderation and assistive-model analysis are distinct outcomes. A local/remote LLM may summarize evidence or suggest a rewording, but is not an authoritative arbiter until a separately validated policy explicitly permits it.
+- Do not automatically lower task difficulty or rewrite a task after disagreement. First inspect ambiguity, schema/prompt quality, source data and validator independence; any revised task is a new version/round with provenance.
+- No fixed 80% majority-vote task share, 5-token base reward, consensus bonus, expert stake, or B2B accuracy guarantee is approved. These are configurable experiment candidates subject to owner approval, WS15 unit economics, legal review and empirical calibration.
