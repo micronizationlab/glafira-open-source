@@ -174,3 +174,18 @@ The model/classifier does not execute tools, authorize itself, mutate balances o
 - Server-side coding/OSINT workers require isolation, least privilege, quotas, provenance and revocation.
 - B2B tenant data remains isolated from personal memory and other tenants.
 - See the hybrid architecture document for full request flow, block alternatives, open decisions and acceptance tests.
+
+## GLAFIRA product family: mandatory architecture boundaries
+
+The product is not only Android/mobile plus a server. The complete product family is:
+
+- **GLAFIRA Android / iOS:** mobile user clients.
+- **GLAFIRA Desktop:** first-class Windows user application, peer to mobile clients for personal work. It is not the Mother administration tool.
+- **GLAFIRA Mother:** the server platform for shared coordination, server-side inference, complex reasoning and approved agents/services.
+- **GLAFIRA Mother Console:** a separate Windows desktop administration application for configuring, operating and monitoring GLAFIRA Mother servers.
+
+Keep GLAFIRA Desktop and GLAFIRA Mother Console as separate applications with distinct app identities, user journeys, privilege scopes, release/install boundaries and threat models. Shared UI components and protocol libraries may be reused where appropriate. Mother Console requires privileged admin authentication and auditable actions; being a GLAFIRA Desktop user must not grant server administration rights.
+
+GLAFIRA Mother is the server role/platform, not the Windows GUI. Its host OS and deployment form are open decisions; the Windows Mother Console remotely manages the server. Mobile and Desktop clients must retain appropriate local/offline capabilities when Mother is unreachable.
+
+The next full audit must explicitly include all five deliverables (Android, iOS, Windows GLAFIRA Desktop, GLAFIRA Mother server, Windows GLAFIRA Mother Console) and map WS00–WS16 ownership, shared contracts, dependencies, packaging, update, security and deployment options across them.
