@@ -1,0 +1,69 @@
+# WS15 — Token Economy and Settlement
+
+**Status:** economic and ledger design proposal. No token classification, issuance, exchange rate, purchase mechanism, pricing, or reward schedule is approved.
+
+## 1. Purpose and boundaries
+
+WS15 is the authoritative accounting and settlement layer connecting services and network participants. It supports:
+- reward credits from verified internal network work (WS14);
+- payment for external services such as OSINT reports (WS13);
+- other owner-approved network services;
+- transparent balance history, holds, refunds, disputes and reversals.
+
+WS13 and WS14 must not directly mutate balances. They submit authenticated, idempotent business events to WS15. The ledger alone applies postings.
+
+## 2. Core accounting model
+
+Evaluate an append-only double-entry ledger (or an equivalently auditable accounting model) with:
+- immutable transaction IDs and idempotency keys;
+- accounts and explicit asset/credit definitions;
+- debit/credit postings and balance derivation;
+- holds/reservations before expensive work;
+- settlement only on the agreed service/task state;
+- refunds, disputes, reversals and adjustments as new linked entries;
+- reconciliation and tamper-evident audit history;
+- per-user, per-service and system-level limits.
+
+Do not overwrite historical transactions to "fix" balances. Correct them with linked reversal/adjustment records.
+
+## 3. Supply, issuance and sinks
+
+A token sink is not, by itself, an anti-inflation mechanism. Model the full supply and demand:
+- issuance sources, caps, schedules and authorization;
+- verified work rewards and fraud reversals;
+- service consumption/burn, fees or treasury transfers;
+- outstanding liabilities, reserves and unredeemed balances;
+- demand, velocity, concentration, churn and service capacity;
+- token purchase/redemption only if separately approved and legally supported.
+
+Distinguish token burn (permanent supply reduction), transfer to a treasury account, and payment to a service provider. They have different economic effects and must not be described interchangeably.
+
+The sample OSINT prices and reward logic are hypotheses, not a tariff. Price in tokens only after unit economics, service cost, abuse risk, taxes/fees, refund policy and token supply rules are modeled.
+
+## 4. Security and operational requirements
+
+- Authenticate service identities; authorize every posting by service, event type and scope.
+- Use idempotency and replay protection; reconcile duplicate, delayed and out-of-order events.
+- Separate customer balances, worker reward liabilities, treasury and system accounts.
+- Prevent negative balances except where an explicitly approved credit policy permits them.
+- Require holds before asynchronous work with uncertain cost; release or settle holds deterministically.
+- Rate-limit issuance and transfers; monitor wash activity, self-referrals, multi-account farming, collusion and chargeback abuse.
+- Keep a complete audit trail while minimizing personal data in ledger metadata.
+- Protect keys, signing credentials and administrative adjustment operations.
+- Provide exports, statements, dispute handling and operational reconciliation.
+
+## 5. Legal and business gates
+
+The legal nature of a token, consumer disclosures, custody, payments, fiat conversion, tax, AML/KYC and cross-border restrictions depend on jurisdiction and implementation. Obtain specialist legal/accounting review before selling tokens, promising redemption, transferring value between users, or marketing token yields. Do not assume calling it an internal utility token determines its legal status.
+
+The initial product may instead use non-transferable service credits, but this is an option for owner/legal evaluation, not a preselected classification.
+
+## 6. Acceptance evidence before implementation
+
+- Approved token/credit classification and jurisdiction matrix.
+- Issuance, sink, reserve and liability model with stress scenarios.
+- Unit economics for each paid service and worker task.
+- Ledger invariants and property-based/concurrency tests.
+- Idempotency, replay, refund, dispute and reconciliation tests.
+- Fraud and abuse model for rewards, purchases and referrals.
+- Explicit owner decision recorded in ADRs.
