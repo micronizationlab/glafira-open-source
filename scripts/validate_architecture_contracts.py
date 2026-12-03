@@ -70,7 +70,7 @@ def main() -> int:
     contracts = read("docs/architecture/CROSS_PRODUCT_CONTRACTS.md")
     if "does not own durable task status" not in contracts:
         errors.append("WS01/WS04/WS14 task ownership boundary is not explicit")
-    if "does not own transport" not in contracts:
+    if "does not own network synchronization protocol" not in contracts:
         errors.append("WS03/WS07/WS08 memory/sync/backup boundary is not explicit")
 
     if errors:
