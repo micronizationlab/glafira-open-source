@@ -67,3 +67,7 @@ The initial product may instead use non-transferable service credits, but this i
 - Idempotency, replay, refund, dispute and reconciliation tests.
 - Fraud and abuse model for rewards, purchases and referrals.
 - Explicit owner decision recorded in ADRs.
+
+## 7. Relational ledger schema reference
+
+The provisional account/transaction/posting model and its invariants are specified in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](../architecture/WORKFORCE_DATABASE_SCHEMA.md). The submitted single-row token_ledger sketch is retained as source material but is not adopted as the authoritative ledger: use immutable double-entry postings, per-asset balancing, idempotent source events, linked reversals and rebuildable balance projections. No token unit, transferability, issuance rule or reward amount is approved by this schema proposal.
