@@ -56,3 +56,27 @@ See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and L
 Mother/Core is authoritative for shared/network domains: user/account identity, device enrollment and revocation, sessions/access grants, global task state, trust policy, token ledger (only if approved), and VPN entitlements. Bridge authenticates/transports/versioned messages and sync metadata; it does not grant those authorities. Clients may keep user-controlled local memory, preferences and bounded offline work, but cannot self-approve network, economic or privileged operations. Cached server state must expose freshness and cannot override revocation/expiry.
 
 Identity, device, session, wallet/ledger, VPN entitlement/profile and agent role/capability are separate entities with independent identifiers, scopes and lifecycle. See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md.
+
+
+## Five-plane system architecture (owner clarification)
+
+The five product groups above sit within five logical architecture planes. These planes are responsibilities and contract boundaries, not a requirement to deploy five independent services.
+
+| Plane | Responsibility | Boundary |
+|---|---|---|
+| **GLAFIRA Core** | Brain, orchestration, identity and policy authority, durable task decisions, authorization and audit | Owns shared/network authority; delegates transport, model execution and node work |
+| **Bridge** | Secure exchange between devices and server: pairing, authenticated transport, synchronization and delivery | Transports versioned messages; does not become a policy or ledger authority |
+| **Clients — Android / Desktop / iOS** | User interaction, local permissions, status, approvals and bounded local capabilities | Thin clients; Android is first implementation target, Desktop follows by role, iOS is deferred |
+| **Intelligence Center** | Model routing, model/runtime adapters, knowledge and retrieval, evaluation and quality measurement | Supplies intelligence capabilities to Core and clients through versioned interfaces; model output cannot grant permissions |
+| **Commercial Network** | Token ledger/economy, VPN entitlements/services, billing/payment integration and B2B commercial interfaces | Separate commercial domain with its own ledger, entitlements, authorization, audit and legal/security gates |
+
+### Relationship between planes and product groups
+
+- GLAFIRA Core is the policy/orchestration authority; it may initially run as a modular monolith.
+- Bridge is a logical subsystem and secure protocol boundary; it is not another user-facing product.
+- Android, Desktop and iOS are clients, not independent sources of truth. Their local-only user data and offline behavior remain explicitly user-controlled.
+- Intelligence Center is a logical capability plane, not a synonym for Core and not necessarily a separately deployed service in the first release.
+- Commercial Network is a logical product/domain plane. Token, VPN, billing and B2B concerns must not be embedded as client-side business authority or mixed into model inference.
+- Mother Console remains a separate privileged administration application from the five logical planes and must not be conflated with an ordinary client.
+
+The initial vertical slice uses only the minimum interfaces required across these planes. Do not implement all five as separately deployed microservices. See `ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md` for delivery gates and unresolved approvals.
