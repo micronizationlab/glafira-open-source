@@ -31,6 +31,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Local AI Runtime v0.1 — scope, architecture and estimate](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md)
 - [Privacy-graded telemetry specification](docs/architecture/PRIVACY_TELEMETRY_SPEC.md)
 - [Model weights and runtime license ledger](docs/architecture/MODEL_LICENSE_LEDGER.md)
+- [Local-first synchronization semantics](docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md)
 - [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
 - [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Design token scaffold](docs/design/tokens.json)
