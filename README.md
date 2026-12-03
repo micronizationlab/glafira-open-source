@@ -76,3 +76,8 @@ For each technical proposal, please include where possible:
 **No candidate is pre-approved.** Suggestions will be evaluated for fitness, security, license compatibility, maintainability, performance, platform support, autonomy and total cost. Please explain the reasoning behind recommendations; popularity alone is not enough.
 
 Respectful, evidence-based criticism is welcome. The goal is to design the strongest practical architecture using proven open-source solutions wherever they fit.
+
+
+## Hybrid Phone + Server architecture
+
+The proposed two-tier operating model, local intent contracts, offline behavior, security boundaries, acceptance tests and development alternatives for WS01–WS16 are documented in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md). The phone remains local-first and useful offline; server processing is optional, selective and context-minimized. This remains a proposal pending owner decisions and benchmarks.
