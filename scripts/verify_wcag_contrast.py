@@ -6,7 +6,7 @@ import re
 import sys
 from pathlib import Path
 
-HEX = re.compile(r"^#[0-9A-Fa-F]{6}$")
+HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 
 def channel(value: int) -> float:
