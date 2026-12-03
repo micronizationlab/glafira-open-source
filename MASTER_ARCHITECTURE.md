@@ -189,3 +189,16 @@ Keep GLAFIRA Desktop and GLAFIRA Mother Console as separate applications with di
 GLAFIRA Mother is the server role/platform, not the Windows GUI. Its host OS and deployment form are open decisions; the Windows Mother Console remotely manages the server. Mobile and Desktop clients must retain appropriate local/offline capabilities when Mother is unreachable.
 
 The next full audit must explicitly include all five deliverables (Android, iOS, Windows GLAFIRA Desktop, GLAFIRA Mother server, Windows GLAFIRA Mother Console) and map WS00–WS16 ownership, shared contracts, dependencies, packaging, update, security and deployment options across them.
+
+
+## Canonical five-product topology and cross-product contracts
+
+The canonical product boundary is maintained in [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md). It defines five product groups: GLAFIRA Mobile (Android/iOS), GLAFIRA Desktop (Windows user app), GLAFIRA Mother (server platform), GLAFIRA Mother Console (separate privileged Windows admin app), and GLAFIRA Agent (installable node runtime). This section supersedes any older shorthand that grouped Desktop and Mother Console together or treated Agent only as a Windows UI subcomponent.
+
+The versioned contract responsibilities and task ownership rules are in [Cross-Product Contracts](docs/architecture/CROSS_PRODUCT_CONTRACTS.md). In particular:
+- WS01 proposes plans; WS04 owns durable task state, attempts, retries, cancellation and recovery; WS14 selects/validates worker nodes and assignments but does not own a parallel global task lifecycle.
+- WS03 owns memory/knowledge semantics, classification, provenance and retention; WS07 owns transport, sync cursors and reconnect/conflict delivery; WS08 owns persistence, backup, restore and restore verification.
+- Mother Console is a separate privileged client. GLAFIRA Desktop never inherits its administrative authority.
+- Agent executes signed, scoped, expiring manifests under local resource and consent policy; it does not own global task truth, identity authority or ledger balances.
+
+Before Agent implementation, follow [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md). Before claiming recovery or performance readiness, pass [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). These documents define evidence gates, not approved technologies or measured results.
