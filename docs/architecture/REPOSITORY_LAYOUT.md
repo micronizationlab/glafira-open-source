@@ -134,3 +134,48 @@ Create a package only when its boundary, accountable owner, public contract, dep
 ## Non-decisions
 
 This proposal does not select KMP/CMP, Material 3, Tauri, whisper.cpp, Piper, Syncthing, Restic, MCP SDKs, Style Dictionary, any license, or any production token values. All remain subject to independent review and explicit owner decisions.
+
+
+## Dependency and automation foundation
+
+The repository now includes a separate software dependency ledger at `docs/dependencies/dependency-ledger.csv`; the design asset ledger remains separate. The design token source and its structural schema live at `docs/design/tokens.json` and `docs/design/tokens.schema.json`. The current token file is an intentionally empty scaffold: it does not select a palette, typography, framework or semantic values.
+
+The initial CI foundation validates token structure, declared WCAG contrast pairs, and license/provenance ledger completeness. It does not claim that a product UI is accessible or that all transitive licenses have been legally cleared. CycloneDX SBOM generation and platform build workflows must be added when actual build manifests and selected toolchains exist.
+
+See:
+- [Dependency management and native artifact policy](DEPENDENCY_MANAGEMENT.md)
+- [Framework and platform evaluation plan](FRAMEWORK_EVALUATION_PLAN.md)
+- [CI automation plan](CI_AUTOMATION.md)
+- [Owner decision queue](OWNER_DECISION_QUEUE.md)
+
+
+## WS13–WS15 service boundaries
+
+The detailed service proposals live in:
+- [WS13 External Kadrovik — OSINT Product](../products/KADROVIK_EXTERNAL_OSINT.md)
+- [WS14 Internal Kadrovik — Network Workforce Orchestrator](NETWORK_WORKFORCE_ORCHESTRATOR.md)
+- [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
+
+These are logical boundaries, not permission to create empty directories. Create packages only after contracts, owners, threat models, acceptance tests and deployment profiles are agreed.
+
+- External Kadrovik owns lawful OSINT request handling, source connectors, identity matching, evidence provenance and customer reports. It calls WS15 through a narrow billing/settlement contract.
+- Internal Kadrovik owns opt-in node enrollment, capabilities, scheduling, task execution protocol, verification, reputation and appeals. It publishes verified reward events to WS15.
+- Token Ledger owns balances and postings. It accepts authenticated idempotent events from approved services; no other service may directly mutate balances or issue tokens.
+- Keep customer OSINT data, worker/node telemetry and token accounting data in separate stores and access domains. Share only minimum settlement references.
+- Do not route person-search, account-enumeration or sensitive OSINT tasks to general user devices by default.
+- Do not implement Trust Score as an opaque single-number ban mechanism; retain evidence, reason codes, confidence, versioning and appeal.
+
+### WS14–WS15 data model
+
+The provisional relational data model, PostgreSQL DDL sketch, event-history requirements and ledger invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). This is architecture documentation only: do not create database packages, migrations or runtime dependencies until the database/deployment ADR, ownership, access policies, migrations and acceptance tests are approved.
+
+
+### WS16 B2B Campaign Platform
+
+The customer-facing B2B campaign, tenant, API, dashboard, reporting and webhook proposal is documented in [WS16 Kadrovik B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md). It is a logical service boundary only; do not create package shells until owner, contract, threat model, deployment profile and acceptance gates are approved. WS16 orchestrates WS14 and uses WS15 for all financial reservations and settlement.
+
+
+### Hybrid Phone + Server architecture
+
+- `docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md` defines the logical phone/server responsibility split, typed intent and task contracts, offline/reconciliation semantics, trust boundaries, per-workstream alternatives and acceptance tests.
+- This is a design document only. It does not create runtime packages or mandate a server deployment, model provider, database or paid infrastructure.

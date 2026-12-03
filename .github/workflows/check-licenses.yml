@@ -1,0 +1,31 @@
+name: License and Provenance Check
+
+on:
+  pull_request:
+    paths:
+      - 'docs/dependencies/**'
+      - 'docs/design/asset-ledger.csv'
+      - '**/bom*.json'
+      - '**/*.cdx.json'
+      - '**/package.json'
+      - '**/*lock*'
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - '**/Cargo.toml'
+      - 'scripts/check_licenses.py'
+      - '.github/workflows/check-licenses.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  license-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate dependency and asset provenance
+        run: python scripts/check_licenses.py --strict

@@ -1,0 +1,27 @@
+name: Accessibility Token Checks
+
+on:
+  pull_request:
+    paths:
+      - 'docs/design/tokens.json'
+      - 'docs/design/tokens.schema.json'
+      - 'docs/design/accessibility/**'
+      - 'scripts/verify_wcag_contrast.py'
+      - 'scripts/validate_design_tokens.py'
+      - '.github/workflows/accessibility-check.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  token-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate token scaffold
+        run: python scripts/validate_design_tokens.py docs/design/tokens.json
+      - name: Check declared WCAG contrast pairs
+        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json

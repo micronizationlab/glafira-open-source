@@ -91,3 +91,101 @@ UI diagnostics redact PII and secrets by default. Debug unlock may expose additi
 WS09.06 shared client logic may own platform-neutral domain models, use cases, typed network contracts, state/events, locality metadata, approval presentation models, platform capability interfaces and generated design-token bindings. It does not own authoritative authorization policy, secrets, or platform-specific accessibility behavior. Presentation state is never a security boundary.
 
 KMP + CMP remains a conditional candidate. Validate iOS VoiceOver, Dynamic Type, semantics, focus, nested scrolling, modal behavior, contrast, reduced motion, performance and package size. If CMP fails agreed criteria, evaluate native SwiftUI for iOS with KMP shared logic. WCAG 2.2 AA is a target complemented by native platform tests; one spike cannot establish full application compliance.
+
+
+## Kadrovik products and token economy (WS13–WS15)
+
+The project has three newly separated workstreams:
+
+- **WS13 External Kadrovik:** customer-facing B2B/B2C OSINT research and evidence-reporting service. It requires lawful-purpose and source-access gates, source provenance, identity-match confidence, data minimization, anti-doxxing/anti-stalking controls, correction/dispute paths, retention limits and jurisdiction-specific legal review. Maigret, Holehe, FSSP, Fedresurs and GAS "Pravosudie" are research candidates only; no connector or scraping method is approved by their mention.
+- **WS14 Internal Kadrovik:** control-plane service for opted-in network nodes. It handles enrollment, capability/resource profiles, task routing, bounded worker execution, result verification, anti-fraud, explainable reputation, appeals and task lifecycle. Device participation is explicit and revocable; worker tasks are signed, scoped, sandboxed and resource-limited.
+- **WS15 Token Economy:** authoritative ledger and settlement service. It records authorized issuance, verified rewards, holds, service charges, refunds, reversals and audit history. WS13 and WS14 publish authenticated idempotent events; neither may directly edit balances or mint credits.
+
+### Hard separation rules
+
+- External OSINT workloads are not generic distributed-worker tasks. No personal device is used for person-search, account enumeration, credential discovery or sensitive personal-data processing by default. Any exception requires a separate explicit legal, privacy, consent and security decision.
+- WS14 does not receive OSINT report content or customer dossiers by default. WS13 does not access node telemetry, worker identities or internal reputation records except for narrowly scoped, authorized service-to-ledger settlement metadata.
+- Trust Score is explainable, versioned and appealable; no single opaque heuristic may impose irreversible sanctions. Device self-reported capabilities are not treated as attestation.
+- Reward events are emitted only after verifiable task completion. Settlement is idempotent; disputes and reversals append linked transactions rather than rewriting history.
+- Token consumption alone does not prove deflation or economic sustainability. Issuance, reserves, liabilities, burn, treasury transfers, service provider settlement, velocity, demand and unit economics must be modeled separately.
+- The token's legal classification, sale, redemption, transferability, fiat conversion and any AML/KYC/tax obligations require jurisdiction-specific legal and accounting review. No token type, price or purchase mechanism is approved.
+
+See [WS13 External Kadrovik](docs/products/KADROVIK_EXTERNAL_OSINT.md), [WS14 Internal Kadrovik](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md), and [WS15 Token Economy](docs/economy/TOKEN_ECONOMY.md).
+
+
+### WS14 operating model detail
+
+The internal workforce proposal now defines a provisional dynamic Trust Score (0–100; proposed enrollment baseline 50), access bands (0–39 restricted verification, 40–69 standard, 70–89 trusted, 90–100 elite), typed capability-based routing, control-task sampling experiments, anti-fraud evidence handling, XP/career progression and an enrollment-scoped heartbeat/task lifecycle. These values are calibration candidates only and require owner approval, threat-model review and false-positive/false-negative evaluation.
+
+Trust Score and XP are separate. Network type is a routing attribute, not a trust bonus; IP/location changes and root/emulator signals are not automatic fraud findings. No single control-task failure or behavioral anomaly automatically zeros a score or freezes an account. Quarantine is proportionate, reviewable and appealable.
+
+Heartbeat cadence (including the suggested five-minute interval), FastAPI and PostgreSQL remain unselected candidates. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
+
+### WS14–WS15 data model
+
+The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract are consolidated in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md). The schema is provisional: PostgreSQL is not selected, no migration is approved, user balances are derived from postings, and WS14 may only publish verified idempotent reward events to WS15.
+
+
+### WS14 cross-validation and consensus contract
+
+WS14 may resolve task outputs through policy-versioned majority, calibrated weighted, expert or human review, with explicit ambiguous outcomes. Each round and individual vote is auditable; disagreement does not automatically imply fraud. Trust Score is not a sole correctness weight, LLM analysis is assistive unless separately validated, and all rewards/holds/bonuses are WS15-authorized idempotent ledger events. See [consensus data model](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md) and [WS14 consensus policy](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md).
+
+
+### WS16 — B2B Campaign Platform
+
+WS16 provides tenant onboarding, campaign intake/import, quotes and budget reservations, campaign monitoring, result export, quality reporting and signed webhook delivery for approved distributed-workforce workloads. It orchestrates WS14 and settles only through WS15; it does not directly schedule devices or mutate balances. Sensitive-data eligibility, tenant isolation, webhook SSRF protection and evidence-based quality claims are mandatory gates. The B2B campaign proposal is documented in [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
+
+## Optimization baseline — modular monolith first
+
+The default first deployment topology is a **local-first modular monolith**, not a microservice fleet. The workstreams in this repository define responsibility and review ownership; they do not imply one independently deployed service per workstream.
+
+The initial Core process may host task lifecycle, orchestration, provider routing, policy checks, tool invocation, local memory, audit records and backup coordination behind explicit module contracts. Keep platform UI, model runtimes, provider APIs, storage, transports and external integrations replaceable through adapters.
+
+A separate bridge/server is introduced only when multi-device remote access or a distinct trust boundary requires it. Additional services require an ADR with a measurable trigger: independent scaling/availability, privileged execution isolation, legal/trust separation, independent release cadence, or a demonstrated resource bottleneck. The ADR must account for deployment, authentication, retries, schema evolution, observability, backup and incident-response overhead.
+
+For the first vertical slice, prefer SQLite + FTS5 and portable encrypted backup semantics. Add vector retrieval, distributed brokers, workflow engines, graph storage or server databases only after a representative benchmark or product requirement demonstrates that the simpler baseline is insufficient. Keep this as a recommendation, not an owner-approved technology selection.
+
+AI planning (WS01) and durable workflow execution (WS04) must have separate contracts: the planner proposes steps; the workflow layer owns persisted state, retries, cancellation and recovery. Integration protocols (WS05) never own authorization. Synchronization (WS07) never substitutes for backup/recovery (WS08). WS13–WS16 remain independently gated product tracks and do not block the personal assistant vertical slice by default.
+
+See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md) for block-by-block alternatives, service-splitting criteria, resource controls and the staged delivery sequence.
+
+
+## Hybrid Phone + GLAFIRA Server topology
+
+The detailed hybrid design is maintained in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
+
+- **Phone tier:** fast UI, small local model where measured viable, intent classification, typed command preparation, short answers, offline assistance, local task queue and personal control surface (including VPN, balance and task status through typed APIs).
+- **Optional server tier:** larger Qwen/DeepSeek candidates, complex reasoning, isolated coding agents, separately governed Kadrovik OSINT, B2B workloads, analytics and anti-fraud.
+- The phone remains useful without network/server access. Server escalation is selective, visible, consent/policy-controlled and context-minimized.
+- This split is logical before it is physical. Begin with modular processes and adapters; do not create microservices solely because a workload is assigned to the server tier.
+
+### Intent and execution boundary
+
+A local classifier may emit versioned typed intent data such as buy_tokens with an amount or check_balance. Schema validation checks intent allow-lists, required fields, types, units and ranges. Confidence is advisory only.
+
+The model/classifier does not execute tools, authorize itself, mutate balances or create permissions. A deterministic policy engine validates the exact action at execution time. Financial side effects require quote/limit checks, exact-action user confirmation, idempotency and the authoritative WS15 ledger boundary. Balance reads use the ledger as source of truth; cached values must show freshness.
+
+### Authority, privacy and resilience
+
+- Keep identity/device revocation, permissions, task lifecycle and WS15 ledger under single authoritative owners.
+- Do not send all chat or personal memory to the server; transmit only task-relevant allow-listed context.
+- Treat offline queue records as pending commands, not completed authoritative tasks.
+- Reconcile after reconnect using stable IDs and idempotency; never last-write-wins financial or permission facts.
+- Server-side coding/OSINT workers require isolation, least privilege, quotas, provenance and revocation.
+- B2B tenant data remains isolated from personal memory and other tenants.
+- See the hybrid architecture document for full request flow, block alternatives, open decisions and acceptance tests.
+
+## GLAFIRA product family: mandatory architecture boundaries
+
+The product is not only Android/mobile plus a server. The complete product family is:
+
+- **GLAFIRA Android / iOS:** mobile user clients.
+- **GLAFIRA Desktop:** first-class Windows user application, peer to mobile clients for personal work. It is not the Mother administration tool.
+- **GLAFIRA Mother:** the server platform for shared coordination, server-side inference, complex reasoning and approved agents/services.
+- **GLAFIRA Mother Console:** a separate Windows desktop administration application for configuring, operating and monitoring GLAFIRA Mother servers.
+
+Keep GLAFIRA Desktop and GLAFIRA Mother Console as separate applications with distinct app identities, user journeys, privilege scopes, release/install boundaries and threat models. Shared UI components and protocol libraries may be reused where appropriate. Mother Console requires privileged admin authentication and auditable actions; being a GLAFIRA Desktop user must not grant server administration rights.
+
+GLAFIRA Mother is the server role/platform, not the Windows GUI. Its host OS and deployment form are open decisions; the Windows Mother Console remotely manages the server. Mobile and Desktop clients must retain appropriate local/offline capabilities when Mother is unreachable.
+
+The next full audit must explicitly include all five deliverables (Android, iOS, Windows GLAFIRA Desktop, GLAFIRA Mother server, Windows GLAFIRA Mother Console) and map WS00–WS16 ownership, shared contracts, dependencies, packaging, update, security and deployment options across them.

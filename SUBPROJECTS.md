@@ -95,6 +95,39 @@
 - **12.05 Deployment:** local; self-hosted; containers; offline operation.
 - **12.06 Repository quality gates:** direct/transitive dependency license scans; asset/model provenance checks; SBOM and reproducible build evidence where feasible.
 
+## 13. External Kadrovik — OSINT Product (B2B/B2C)
+- **13.01 Product and lawful-use scope:** customer groups; permitted purposes; prohibited misuse; jurisdiction matrix.
+- **13.02 Source registry:** official registries; public records; source terms; API/availability; provenance; source-specific rate limits.
+- **13.03 Source adapters:** Maigret and Holehe research candidates; FSSP; Fedresurs; GAS "Pravosudie"; other reviewed public sources. No source is approved for automated collection by listing it here.
+- **13.04 Identity/entity resolution:** matching; ambiguity; confidence; human review; false-positive controls.
+- **13.05 Evidence and report engine:** provenance; timestamps; freshness; claim/evidence distinction; explainability; corrections and disputes.
+- **13.06 Privacy and abuse prevention:** purpose/authority gate; minimization; sensitive-data exclusion; tenant isolation; retention/deletion; audit; anti-doxxing and anti-stalking safeguards.
+- **13.07 Commercial service:** service tiers; cost model; approved pricing; token charge/refund integration through WS15 only.
+- **13.08 Quality and legal review:** source/legal matrix; accuracy; fairness; abuse tests; customer support and incident handling.
+
+## 14. Internal Kadrovik — Distributed Network Workforce Orchestrator
+- **14.01 Node identity and enrollment:** user/device/worker identities; explicit opt-in; key lifecycle; revocation.
+- **14.02 Capability and resource registry:** OS/architecture; CPU/GPU/RAM; software; privacy-minimized telemetry; local resource budgets.
+- **14.03 Task catalogue and policy:** task schemas; eligibility; data minimization; signed manifests; task limits.
+- **14.04 Skill-based scheduler:** 14.04.01 typed capability matching; 14.04.02 Trust Score band gates; 14.04.03 resource/thermal/battery/network budget; 14.04.04 latency/cost/fairness ranking; 14.04.05 stale capability handling.
+- **14.05 Worker protocol and lifecycle:** 14.05.01 enrollment-scoped heartbeat; 14.05.02 signed task manifest; 14.05.03 offer/accept/decline; 14.05.04 execute/pause/cancel; 14.05.05 timeout/retry/submit; 14.05.06 replay and idempotency controls.
+- **14.06 Result verification:** 14.06.01 deterministic checks; 14.06.02 independent cross-validation; 14.06.03 control-task ground truth; 14.06.04 validator qualification; 14.06.05 false-accept/false-reject measurement.
+- **14.07 Anti-fraud and Sybil resistance:** 14.07.01 known-answer controls; 14.07.02 no-answer controls; 14.07.03 behavioral anomaly detection; 14.07.04 collusion/replay/duplicate detection; 14.07.05 confidence-based review and appeals.
+- **14.08 Reputation and progression:** 14.08.01 append-only Trust Score event ledger; 14.08.02 reliability/integrity/stability/security dimensions; 14.08.03 bounded score/decay/policy versioning; 14.08.04 access bands/quarantine/reassessment; 14.08.05 XP ledger; 14.08.06 career tiers/qualification; 14.08.07 reason codes/appeals/human review.
+- **14.09 Worker security and consent:** sandbox; least privilege; signed tasks; explicit scope; resource caps; privacy-minimized heartbeat; pause/revoke; audit.
+- **14.10 Reward event integration:** verified task settlement events to WS15; validator bonus/hold contract; idempotency; disputes/reversals; no direct balance mutation.
+
+## 15. Token Economy and Settlement
+- **15.01 Token/credit classification:** legal characterization; jurisdictions; transferability; redemption; consumer disclosures.
+- **15.02 Ledger and accounts:** append-only accounting; balances; postings; idempotency; reconciliation; audit.
+- **15.03 Issuance policy:** authorized sources; caps; schedules; reward issuance; fraud reversals.
+- **15.04 Consumption and sinks:** OSINT service payments; other approved services; burn vs treasury transfer vs provider settlement.
+- **15.05 Pricing and unit economics:** service costs; worker rewards; fees/taxes; margins; capacity; token demand and velocity.
+- **15.06 Purchases/transfers/refunds:** payment integration; holds; refunds; disputes; chargeback handling; peer transfers only if approved.
+- **15.07 Fraud and economic controls:** self-referral; multi-account farming; collusion; wash activity; limits; monitoring.
+- **15.08 Security and reconciliation:** signed service events; replay protection; concurrent posting invariants; audit and reporting.
+- **15.09 Legal/accounting review:** AML/KYC and payment obligations where applicable; tax; custody; cross-border and consumer rules.
+
 ## Repository package mapping
 
 The proposed directory boundaries and package responsibilities are documented in [Repository Layout Proposal](docs/architecture/REPOSITORY_LAYOUT.md). The layout is not an implementation mandate and does not approve any candidate technology.
@@ -109,3 +142,32 @@ Key separations:
 ## WBS maintenance rules
 
 Each leaf package has one accountable owner, scope, inputs/outputs, dependencies, acceptance criteria, test evidence and audit status. Split work further when it cannot be estimated, reviewed or tested as one unit. Avoid duplicate ownership and overlapping responsibilities. Create package directories only after the package boundary, owner, contract, tests and acceptance criteria are defined.
+
+### WS14–WS15 data-model work packages
+
+- **14.11 Data model and persistence contract:** 14.11.01 user and verified external-identity lifecycle; 14.11.02 privacy-preserving device enrollment and key rotation; 14.11.03 task schema, protected validation material and lifecycle; 14.11.04 assignment attempts, result storage and independent verification; 14.11.05 Trust Score/XP/task event history and rebuildable projections; 14.11.06 migration, retention, backup/restore and access-policy tests.
+- **15.10 Ledger implementation contract:** 15.10.01 account/asset model; 15.10.02 immutable transactions and balanced debit/credit postings; 15.10.03 idempotent WS14/WS13 event intake; 15.10.04 holds, settlement, refunds, disputes and linked reversals; 15.10.05 concurrency, reconciliation and projection rebuild tests.
+
+The provisional schema and invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md). These WBS items do not approve PostgreSQL, a token classification or production implementation.
+
+
+### WS14 consensus and cross-validation work packages
+
+- **14.12 Consensus and adjudication:** 14.12.01 task-class verification policy (majority/weighted/expert); 14.12.02 normalized answer/equivalence contracts; 14.12.03 immutable consensus rounds and vote provenance; 14.12.04 validator independence, conflict and collusion controls; 14.12.05 confidence calibration and benchmark evaluation; 14.12.06 ambiguous-result escalation, human review and appeals; 14.12.07 anomaly corroboration and false-positive controls.
+- **15.11 Consensus reward settlement:** 15.11.01 signed idempotent WS14 consensus events; 15.11.02 optional base/consensus/expert reward policy; 15.11.03 refundable expert holds and release/forfeit/dispute lifecycle; 15.11.04 double-entry settlement, reconciliation and reversal tests.
+
+These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md).
+
+
+## 16. Kadrovik B2B Campaign Platform
+
+- **16.01 Tenant onboarding and access:** 16.01.01 business identity/representative verification; 16.01.02 tenant isolation and RBAC; 16.01.03 scoped API keys, rotation and revocation; 16.01.04 quotas, audit and abuse controls.
+- **16.02 Campaign builder and intake:** 16.02.01 visual campaign builder; 16.02.02 CSV/JSON import and preview; 16.02.03 versioned API contract; 16.02.04 schema validation, malware/content checks, deduplication and idempotency.
+- **16.03 Quotes and budget reservation:** 16.03.01 approved price/reward policy references; 16.03.02 quote and budget cap; 16.03.03 WS15 reservation/hold; 16.03.04 settlement, unused reserve release, refunds and disputes; 16.03.05 payment-provider/legal review.
+- **16.04 WS14 campaign execution integration:** 16.04.01 task decomposition; 16.04.02 task-class/validation policy mapping; 16.04.03 priority/fairness/capacity controls; 16.04.04 retry and ambiguous-result handling.
+- **16.05 Live dashboard and reporting:** 16.05.01 progress/status definitions; 16.05.02 throughput and queue metrics; 16.05.03 calibrated quality metrics; 16.05.04 privacy-safe coarse geographic aggregation; 16.05.05 budget and settlement projection.
+- **16.06 Results and webhooks:** 16.06.01 CSV/JSON export; 16.06.02 scoped result API; 16.06.03 signed versioned webhook events; 16.06.04 durable outbox, retries, deduplication and delivery console; 16.06.05 SSRF/egress defenses and endpoint rotation.
+- **16.07 Quality evidence and sensitive-data governance:** 16.07.01 quality report provenance; 16.07.02 benchmark/calibration evidence; 16.07.03 sensitive-data eligibility gate; 16.07.04 retention/deletion and incident response; 16.07.05 legal/security review and customer claim approval.
+- **16.08 Reliability and commercial validation:** 16.08.01 load/backpressure/failure recovery; 16.08.02 cost-per-verified-result model; 16.08.03 pilot SLOs and capacity evidence; 16.08.04 owner ADRs for stack, payments and custody.
+
+WS16 is a proposed customer-facing layer. It does not approve token rates, token/fiat conversion, escrow custody, payment rails, accuracy guarantees, throughput claims or a queue/runtime technology. See [WS16 B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).

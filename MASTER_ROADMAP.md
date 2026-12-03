@@ -11,7 +11,7 @@ Audit decomposition and missing capabilities; compare OSS alternatives; verify e
 ## Phase 2 — Architecture decisions
 Define service boundaries, API contracts, event formats and data ownership. Choose deployment profiles. Approve only components with evidence and replacement strategies. Publish architecture decision records.
 
-## Phase 3 — Minimal end-to-end prototype
+## Additional product architecture gates — WS13–WS15\n\nBefore implementation of the two Kadrovik products or token settlement, complete independent legal, privacy, abuse, security, economic and operational reviews. WS13 (external OSINT), WS14 (internal network workforce) and WS15 (token ledger) have separate owners/contracts/data domains and explicit integration gates. Do not use distributed personal devices for OSINT collection by default. Do not permit service components to mutate token balances directly.\n\n## Phase 3 — Minimal end-to-end prototype
 After Phase 2, select a minimal vertical slice demonstrating identity, one client, one model path, one tool path, policy enforcement, persistence and audit logging. Test failure, offline and recovery behavior.
 
 ## Phase 4 — Platform expansion
@@ -22,3 +22,55 @@ Independent security and license review; reproducible builds, signed artifacts, 
 
 ## Gate rule
 Do not begin broad implementation because a candidate appears in the catalogue. Each phase requires evidence and a recorded go/no-go decision.
+
+## Optimization path — first usable product
+
+The phase sequence above is refined by the independent architecture audit. The first implementation target is one end-to-end vertical slice, not parallel implementation of all workstreams:
+
+1. Select the first client and minimum device profile.
+2. Implement one local Core process with explicit module contracts.
+3. Connect one model provider through a replaceable adapter.
+4. Add one read-only tool, then one side-effecting tool guarded by deterministic authorization and exact-action owner approval.
+5. Persist task state and privacy-safe audit events locally.
+6. Export, back up and restore the data; verify restoration in an automated test.
+7. Exercise offline mode, provider timeout, restart, cancellation, duplicate commands and permission revocation.
+8. Measure startup, peak RAM, storage, battery/network use and task latency on the minimum supported device.
+
+Only after this slice passes should the project add memory/vector retrieval, voice, synchronization, remote bridge, MCP/plugin ecosystem, distributed workers or B2B services. These remain independently gated capabilities.
+
+**Service-splitting gate:** no module becomes a separately deployed service without an ADR showing a measured scaling, availability, security-isolation, legal-boundary or independent-release need and accounting for the added operational burden.
+
+**No-go conditions:** do not add a dependency or service merely because it appears in the OSS catalogue; do not make cloud inference, telemetry, large model downloads or paid infrastructure mandatory; do not claim performance, accuracy, accessibility or recovery success without reproducible evidence.
+
+See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md).
+
+
+## Hybrid Phone + Server delivery track
+
+The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) refines the roadmap without approving a provider, model size, hosting model or production financial flow.
+
+1. Define versioned typed intent, task, device identity, permission and balance-read contracts.
+2. Deliver Android local-first UI, offline state and deterministic intent router.
+3. Add contract tests for buy_tokens and check_balance, including invalid amount/unit, unknown intent, ambiguous parameters, low confidence and duplicate requests.
+4. Benchmark one small on-device model against deterministic classification on the minimum supported phone; do not choose model size from assumption.
+5. Prove a read-only balance path with explicit authoritative/cached freshness semantics.
+6. Prove a sandbox side-effect flow with exact quote, explicit user confirmation, idempotency and audit; real-money integration remains separately gated by legal/economic approval.
+7. Add optional authenticated server pairing and one server-only reasoning workflow, with selective context transfer and outage/reconnect tests.
+8. Add coding agents, OSINT, workforce and B2B as independently governed server modules only after their security, privacy, legal and operational gates.
+9. Benchmark phone RAM, battery, storage, bandwidth and p50/p95 latency; benchmark server throughput, GPU/RAM, operating cost and failure recovery before splitting services.
+
+**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; no duplicate ledger posting on retry; stale balance is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
+
+**Hosting decision:** GLAFIRA Server is a logical role. The owner must decide whether it is self-hosted, privately operated, optionally hosted, or a combination. Do not assume paid cloud resources or make server access mandatory for core phone features.
+
+## Product-family workstream: GLAFIRA Desktop and GLAFIRA Mother
+
+The product scope explicitly includes:
+1. GLAFIRA Android and GLAFIRA iOS — mobile user clients.
+2. GLAFIRA Desktop — Windows user-facing desktop application.
+3. GLAFIRA Mother — server platform for shared coordination, compute and approved server-side modules.
+4. GLAFIRA Mother Console — separate Windows desktop application for administration and operation of the Mother server.
+
+Do not collapse GLAFIRA Desktop into Mother Console. The former is a user product; the latter is a privileged server-operations client. Plan separate application identities, privilege models, installers/releases, update channels and acceptance tests while reusing shared contracts where justified.
+
+The next audit must cover the architecture and development options for each product, including Windows UI/runtime/packaging/update alternatives, server host/deployment alternatives, pairing, offline behavior, permissions, backup/restore, resource usage and cost. Map every WS00–WS16 block to the product(s) that own its implementation.
