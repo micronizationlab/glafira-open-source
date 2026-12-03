@@ -1,0 +1,251 @@
+# WS14–WS15 — Data model and PostgreSQL schema proposal
+
+**Status:** logical data model and illustrative PostgreSQL DDL. PostgreSQL is not selected; no schema is approved for production. This document consolidates the owner's five submitted table sketches and records integrity, privacy, lifecycle and accounting corrections.
+
+## 1. Design invariants
+
+1. Users are account owners; devices are separately enrolled, revocable worker nodes. User-level reputation is not device Trust Score evidence.
+2. Hardware-derived fingerprints (MAC, CPU/serial, OS fingerprint) are not identity. Use an opaque enrollment ID bound to a public key; support key rotation and revocation.
+3. Worker-visible task payloads never contain honey-pot answers, expected outputs or validator-only ground truth.
+4. Tasks support multiple assignment attempts. Retry, cancellation, expiry and reassignment preserve history.
+5. Verification is separate so multiple independent validators, disagreement, re-review and appeals can be represented. A worker cannot verify its own result.
+6. WS14 emits an authenticated, signed, idempotent reward event only after verification policy passes. WS14 never writes balances or ledger postings.
+7. WS15 is the sole financial source of truth: immutable transactions and double-entry postings. A displayed balance is a derived projection.
+8. Trust Score, XP/level, device capability, task difficulty and token accounting are distinct concepts.
+9. Use UTC timestamps (timestamptz), explicit lifecycle states, bounded JSON schemas and schema versions. Store large outputs in protected object storage with content digests.
+10. Foreign-key deletion must preserve financial, audit, verification and dispute history. Prefer revocation/deactivation over cascading deletion.
+
+## 2. Entity relationships
+
+- One user may own multiple enrolled devices.
+- One task may have multiple assignment attempts.
+- One assignment may have multiple independent verification records.
+- Verified completion may emit a WS15 business event, but that event can settle only once.
+- User-visible balances derive from WS15 postings, not from incrementing a field on users.
+
+## 3. Illustrative PostgreSQL DDL
+
+This is a schema-review starting point, not a production migration. It omits deployment-specific row-level security, cryptographic key management, deferred accounting triggers and full operational indexing.
+
+### 3.1 Users
+
+~~~sql
+CREATE TABLE users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    telegram_id VARCHAR(50) UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    status VARCHAR(20) NOT NULL DEFAULT 'ACTIVE'
+        CHECK (status IN ('ACTIVE', 'SUSPENDED', 'CLOSED')),
+    global_trust_score SMALLINT NOT NULL DEFAULT 50
+        CHECK (global_trust_score BETWEEN 0 AND 100),
+    total_xp BIGINT NOT NULL DEFAULT 0 CHECK (total_xp >= 0)
+);
+CREATE INDEX idx_users_telegram ON users(telegram_id)
+    WHERE telegram_id IS NOT NULL;
+~~~
+
+The submitted token_balance field is removed: it is not an independent source of truth. global_trust_score is a derived user summary, not a device score or authoritative event history. XP totals and career levels derive from append-only progression events; cached totals are optional. Telegram identity must be verified before binding and safely re-bindable through an audited flow.
+
+### 3.2 Devices
+
+~~~sql
+CREATE TABLE devices (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    enrollment_key_fingerprint BYTEA NOT NULL UNIQUE,
+    device_type VARCHAR(20) NOT NULL
+        CHECK (device_type IN ('PHONE', 'DESKTOP', 'VPS', 'OTHER')),
+    capabilities JSONB NOT NULL DEFAULT '{}'::jsonb,
+    capabilities_schema_version INTEGER NOT NULL DEFAULT 1
+        CHECK (capabilities_schema_version > 0),
+    network_class VARCHAR(20)
+        CHECK (network_class IN ('WIFI', 'ETHERNET', 'CELLULAR', 'OTHER', 'UNKNOWN')),
+    device_trust_score SMALLINT NOT NULL DEFAULT 50
+        CHECK (device_trust_score BETWEEN 0 AND 100),
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING', 'ONLINE', 'OFFLINE', 'PAUSED', 'REVOKED')),
+    consented_at TIMESTAMPTZ,
+    enrolled_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_heartbeat_at TIMESTAMPTZ,
+    agent_version VARCHAR(100),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_devices_status_score ON devices(status, device_trust_score DESC);
+CREATE INDEX idx_devices_user_status ON devices(user_id, status);
+~~~
+
+enrollment_key_fingerprint is an opaque enrollment identity/public-key fingerprint, not a hardware fingerprint. Do not store raw MAC addresses, serial numbers, persistent precise location or unrelated installed-app inventories as identity signals. capabilities is a typed, versioned resource profile, not an unrestricted hardware dump. Device Trust Score is a cached projection backed by versioned append-only events.
+
+### 3.3 Tasks and protected validation material
+
+~~~sql
+CREATE TABLE tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    task_type VARCHAR(50) NOT NULL,
+    task_schema_version INTEGER NOT NULL CHECK (task_schema_version > 0),
+    difficulty_level SMALLINT NOT NULL DEFAULT 1
+        CHECK (difficulty_level BETWEEN 1 AND 10),
+    min_trust_score SMALLINT CHECK (min_trust_score BETWEEN 0 AND 100),
+    payload JSONB NOT NULL,
+    payload_schema_version INTEGER NOT NULL DEFAULT 1
+        CHECK (payload_schema_version > 0),
+    required_capabilities JSONB NOT NULL DEFAULT '{}'::jsonb,
+    resource_limits JSONB NOT NULL DEFAULT '{}'::jsonb,
+    reward_policy_id VARCHAR(100) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'AVAILABLE', 'ASSIGNED', 'VERIFYING',
+                          'VERIFIED', 'DISPUTED', 'CANCELLED', 'EXPIRED')),
+    is_control_task BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    available_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    CHECK (expires_at IS NULL OR available_at IS NULL OR expires_at > available_at)
+);
+CREATE INDEX idx_tasks_available_difficulty
+    ON tasks(difficulty_level, created_at) WHERE status = 'AVAILABLE';
+
+CREATE TABLE task_validation_material (
+    task_id UUID PRIMARY KEY REFERENCES tasks(id) ON DELETE RESTRICT,
+    validation_payload JSONB NOT NULL,
+    schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+    access_policy_id VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+~~~
+
+difficulty_level describes complexity; min_trust_score is a separate eligibility threshold. reward_policy_id refers to a WS15-approved policy, not a worker-editable reward amount. Access to task_validation_material is restricted to the validation service and explicitly authorized operators.
+
+### 3.4 Assignments and independent verification
+
+~~~sql
+CREATE TABLE task_assignments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    task_id UUID NOT NULL REFERENCES tasks(id) ON DELETE RESTRICT,
+    device_id UUID NOT NULL REFERENCES devices(id) ON DELETE RESTRICT,
+    attempt_number INTEGER NOT NULL CHECK (attempt_number > 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'OFFERED'
+        CHECK (status IN ('OFFERED', 'ACCEPTED', 'EXECUTING', 'SUBMITTED',
+                          'VERIFYING', 'VERIFIED', 'REJECTED', 'DISPUTED',
+                          'CANCELLED', 'EXPIRED')),
+    assigned_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    accepted_at TIMESTAMPTZ,
+    started_at TIMESTAMPTZ,
+    submitted_at TIMESTAMPTZ,
+    verified_at TIMESTAMPTZ,
+    expires_at TIMESTAMPTZ,
+    execution_time_ms BIGINT CHECK (execution_time_ms IS NULL OR execution_time_ms >= 0),
+    result_payload JSONB,
+    result_schema_version INTEGER,
+    result_digest BYTEA,
+    result_object_ref TEXT,
+    UNIQUE (task_id, attempt_number)
+);
+CREATE INDEX idx_assignments_status_time ON task_assignments(status, assigned_at);
+CREATE INDEX idx_assignments_device_time ON task_assignments(device_id, assigned_at DESC);
+
+CREATE TABLE task_verifications (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    assignment_id UUID NOT NULL REFERENCES task_assignments(id) ON DELETE RESTRICT,
+    verifier_device_id UUID REFERENCES devices(id) ON DELETE RESTRICT,
+    verification_method VARCHAR(30) NOT NULL,
+    outcome VARCHAR(20) NOT NULL
+        CHECK (outcome IN ('PASS', 'FAIL', 'INCONCLUSIVE', 'CONFLICT')),
+    evidence_ref TEXT,
+    policy_version VARCHAR(100) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+~~~
+
+Enforce verifier-not-worker and independence rules transactionally in the service or a database trigger; a normal CHECK cannot compare another table. Define multi-validator independence, repeat-pair limits, collusion detection and human re-review. execution_time_ms is one signal, never proof of fraud or correctness. Large results belong in access-controlled storage with a digest, schema version and opaque reference.
+
+### 3.5 WS15 double-entry ledger
+
+The submitted single-row token_ledger(amount, balance_after) sketch is not sufficient as the authoritative ledger. A signed amount and mutable running balance make concurrent updates, reconciliation and audit correction fragile. Use accounts, immutable transactions and debit/credit postings:
+
+~~~sql
+CREATE TABLE ledger_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    owner_user_id UUID REFERENCES users(id) ON DELETE RESTRICT,
+    account_code VARCHAR(80) NOT NULL UNIQUE,
+    asset_code VARCHAR(30) NOT NULL,
+    account_type VARCHAR(30) NOT NULL
+        CHECK (account_type IN ('USER_AVAILABLE', 'USER_HELD', 'REWARD_PAYABLE',
+                                'TREASURY', 'ISSUANCE', 'BURN', 'CLEARING')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE ledger_transactions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    idempotency_key VARCHAR(200) NOT NULL UNIQUE,
+    source_service VARCHAR(50) NOT NULL,
+    source_event_id VARCHAR(200) NOT NULL,
+    reason VARCHAR(50) NOT NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'POSTED'
+        CHECK (status IN ('PENDING', 'POSTED', 'REVERSED')),
+    reverses_transaction_id UUID REFERENCES ledger_transactions(id) ON DELETE RESTRICT,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (source_service, source_event_id)
+);
+
+CREATE TABLE ledger_postings (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    transaction_id UUID NOT NULL REFERENCES ledger_transactions(id) ON DELETE RESTRICT,
+    account_id UUID NOT NULL REFERENCES ledger_accounts(id) ON DELETE RESTRICT,
+    side VARCHAR(6) NOT NULL CHECK (side IN ('DEBIT', 'CREDIT')),
+    amount_units BIGINT NOT NULL CHECK (amount_units > 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_ledger_postings_account_time
+    ON ledger_postings(account_id, created_at DESC);
+CREATE INDEX idx_ledger_transactions_reason_time
+    ON ledger_transactions(reason, created_at DESC);
+~~~
+
+Amounts are integer smallest units of a defined asset; scale and asset semantics require approval. Every posted transaction must balance debits and credits per asset. Enforce this atomically with a deferred constraint trigger or trusted posting procedure plus database permissions; a row-level CHECK is insufficient. Posted transactions/postings are append-only. Correct mistakes with linked reversal/adjustment transactions, never UPDATE/DELETE. Idempotency keys and unique source-event references prevent duplicate settlement. Holds, releases, settlements, refunds and disputes are explicit linked account movements.
+
+Balances are derived from postings. A materialized balance projection may be added for performance only if it can be rebuilt and reconciled; it is not authoritative. balance_after may appear in a non-authoritative statement projection, never as the accounting source of truth.
+
+## 4. Additional event records required
+
+The five submitted tables are a useful starting point, not a complete audit model. Define append-only records/contracts for:
+- device Trust Score events: dimension, evidence, confidence, reason, policy version, timestamp and appeal state;
+- user XP/progression events: source event, XP, policy version and reversals;
+- task lifecycle events: actor, previous/new state, timestamp, reason and correlation ID;
+- reward outbox events: signed WS14 event, stable ID, idempotency key, retry/delivery state and WS15 acknowledgement;
+- ledger dispute/reconciliation events and account holds;
+- Telegram identity verification/rebinding audit.
+
+These may be tables, event-store records or equivalent durable records; physical implementation remains open.
+
+## 5. Concurrency, indexing and retention
+
+- Add indexes only for measured query patterns; validate JSONB indexes with realistic query plans.
+- Use transaction-safe posting logic for concurrent settlement; never perform an unprotected read-modify-write balance update.
+- Define uniqueness/idempotency scopes for offers, assignment attempts, verification votes and reward events.
+- Define separate retention for heartbeat state, task payloads/results, security evidence, user identity and financial records.
+- Define tenant isolation, row-level access, encryption/key rotation, backup/restore and migration rollback/forward before production.
+
+## 6. Acceptance tests
+
+- Concurrent duplicate reward requests settle once only.
+- Every posted transaction balances per asset; projections reconcile to postings.
+- Reversals preserve and link to original transactions.
+- Workers cannot read validator ground truth or other workers' private results.
+- Workers cannot verify their own assignments; validator independence/collusion rules are tested.
+- Retries/timeouts/cancellations preserve prior assignment history.
+- Device revocation stops new offers and invalidates credentials without deleting audit/financial history.
+- Trust Score and XP projections rebuild from event history and policy versions.
+- Migrations, indexes, retention, backup and restore are tested against realistic volumes.
+
+## 7. Open owner decisions
+
+No answers are implied. The owner must decide enrollment/identity, supported node types, retention, validator independence, database/deployment choice, initial credit/token model and legal/accounting constraints. See the [Owner Decision Queue](OWNER_DECISION_QUEUE.md).
+
+## 8. Related architecture
+
+- [WS14 Internal Kadrovik](NETWORK_WORKFORCE_ORCHESTRATOR.md)
+- [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
+- [Repository Layout Proposal](REPOSITORY_LAYOUT.md)
