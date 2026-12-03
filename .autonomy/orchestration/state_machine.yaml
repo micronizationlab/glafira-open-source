@@ -2,10 +2,12 @@ schema_version: "1.0"
 status: proposed_state_machine_contract
 queue_statuses: [pending, assigned, in_progress, blocked, review, approved, merged, failed, cancelled]
 lifecycle:
-  states: [NEW, PLANNED, IMPLEMENTING, BUILDING, TESTING, REVIEWING, HUMAN_APPROVAL_REQUIRED, APPROVED, MERGED, VERIFIED_IN_STAGING, DONE, FAILED, CANCELLED, BLOCKED]
+  states: [NEW, PLANNED, ASSIGNED, IMPLEMENTING, BUILDING, TESTING, REVIEWING, HUMAN_APPROVAL_REQUIRED, APPROVED, MERGED, VERIFIED_IN_STAGING, DONE, FAILED, CANCELLED, BLOCKED]
   transitions:
     - {from: NEW, to: PLANNED, when: task_validated}
-    - {from: PLANNED, to: IMPLEMENTING, when: dependencies_satisfied_and_worker_assigned}
+    - {from: PLANNED, to: ASSIGNED, when: dependencies_satisfied_and_worker_selected}
+    - {from: ASSIGNED, to: IMPLEMENTING, when: scoped_worker_identity_and_capabilities_granted}
+    - {from: ASSIGNED, to: BLOCKED, when: no_eligible_worker_or_capability}
     - {from: IMPLEMENTING, to: BUILDING, when: candidate_patch_created}
     - {from: BUILDING, to: TESTING, when: build_passed}
     - {from: TESTING, to: REVIEWING, when: required_tests_passed}
@@ -33,6 +35,7 @@ lifecycle:
 queue_mapping:
   NEW: pending
   PLANNED: pending
+  ASSIGNED: assigned
   IMPLEMENTING: in_progress
   BUILDING: in_progress
   TESTING: in_progress
