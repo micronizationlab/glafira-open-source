@@ -95,6 +95,39 @@
 - **12.05 Deployment:** local; self-hosted; containers; offline operation.
 - **12.06 Repository quality gates:** direct/transitive dependency license scans; asset/model provenance checks; SBOM and reproducible build evidence where feasible.
 
+## 13. External Kadrovik — OSINT Product (B2B/B2C)
+- **13.01 Product and lawful-use scope:** customer groups; permitted purposes; prohibited misuse; jurisdiction matrix.
+- **13.02 Source registry:** official registries; public records; source terms; API/availability; provenance; source-specific rate limits.
+- **13.03 Source adapters:** Maigret and Holehe research candidates; FSSP; Fedresurs; GAS "Pravosudie"; other reviewed public sources. No source is approved for automated collection by listing it here.
+- **13.04 Identity/entity resolution:** matching; ambiguity; confidence; human review; false-positive controls.
+- **13.05 Evidence and report engine:** provenance; timestamps; freshness; claim/evidence distinction; explainability; corrections and disputes.
+- **13.06 Privacy and abuse prevention:** purpose/authority gate; minimization; sensitive-data exclusion; tenant isolation; retention/deletion; audit; anti-doxxing and anti-stalking safeguards.
+- **13.07 Commercial service:** service tiers; cost model; approved pricing; token charge/refund integration through WS15 only.
+- **13.08 Quality and legal review:** source/legal matrix; accuracy; fairness; abuse tests; customer support and incident handling.
+
+## 14. Internal Kadrovik — Distributed Network Workforce Orchestrator
+- **14.01 Node identity and enrollment:** user/device/worker identities; explicit opt-in; key lifecycle; revocation.
+- **14.02 Capability and resource registry:** OS/architecture; CPU/GPU/RAM; software; privacy-minimized telemetry; local resource budgets.
+- **14.03 Task catalogue and policy:** task schemas; eligibility; data minimization; signed manifests; task limits.
+- **14.04 Skill-based scheduler:** capability matching; reliability; cost/latency; load and resource-aware routing.
+- **14.05 Worker protocol and lifecycle:** offer/accept/decline; execute; pause/cancel; timeout/retry; submit.
+- **14.06 Result verification:** independent/redundant checks; deterministic validation; provenance; quality evaluation.
+- **14.07 Anti-fraud and Sybil resistance:** collusion/replay/duplicate detection; challenge tasks; explainable risk signals; false-positive review.
+- **14.08 Reputation and progression:** versioned Trust Score dimensions; confidence/decay; career levels; reason codes; appeal and human review.
+- **14.09 Worker security and consent:** sandbox; least privilege; signed tasks; explicit scope; resource caps; pause/revoke; audit.
+- **14.10 Reward event integration:** verified task settlement events to WS15; idempotency; disputes/reversals; no direct balance mutation.
+
+## 15. Token Economy and Settlement
+- **15.01 Token/credit classification:** legal characterization; jurisdictions; transferability; redemption; consumer disclosures.
+- **15.02 Ledger and accounts:** append-only accounting; balances; postings; idempotency; reconciliation; audit.
+- **15.03 Issuance policy:** authorized sources; caps; schedules; reward issuance; fraud reversals.
+- **15.04 Consumption and sinks:** OSINT service payments; other approved services; burn vs treasury transfer vs provider settlement.
+- **15.05 Pricing and unit economics:** service costs; worker rewards; fees/taxes; margins; capacity; token demand and velocity.
+- **15.06 Purchases/transfers/refunds:** payment integration; holds; refunds; disputes; chargeback handling; peer transfers only if approved.
+- **15.07 Fraud and economic controls:** self-referral; multi-account farming; collusion; wash activity; limits; monitoring.
+- **15.08 Security and reconciliation:** signed service events; replay protection; concurrent posting invariants; audit and reporting.
+- **15.09 Legal/accounting review:** AML/KYC and payment obligations where applicable; tax; custody; cross-border and consumer rules.
+
 ## Repository package mapping
 
 The proposed directory boundaries and package responsibilities are documented in [Repository Layout Proposal](docs/architecture/REPOSITORY_LAYOUT.md). The layout is not an implementation mandate and does not approve any candidate technology.
