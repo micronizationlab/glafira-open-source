@@ -11,6 +11,7 @@ on:
       - '**/*lock*'
       - '**/*.gradle'
       - '**/*.gradle.kts'
+      - 'gradle/libs.versions.toml'
       - '**/Cargo.toml'
       - 'scripts/check_licenses.py'
       - '.github/workflows/check-licenses.yml'
