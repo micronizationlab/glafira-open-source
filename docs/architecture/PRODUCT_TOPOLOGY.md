@@ -90,3 +90,6 @@ The Intelligence Center owns model routing, knowledge access and evaluation. The
 Model placement policy and candidate profiles are consolidated in [Architecture Audit 02](ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md). Local Android candidates are Qwen2.5 0.5B/1.5B/3B Instruct GGUF Q4_K_M with llama.cpp and a 1024–2048 context budget; Primary is 1.5B, Low-end 0.5B, High-end 3B. Output is schema-validated JSON plus short text. Server candidates are specialized by coding/general/reasoning tasks. Small tasks prefer Android local; medium tasks use server quantized models; heavy tasks use server full models or evaluated LoRA; external APIs remain optional premium/fallback routes with explicit egress policy.
 
 Agent permissions are centrally enforced by Core at execution time. The VPN Agent may read its entitlement but cannot spend tokens; OSINT Bot is limited to public/authorized sources and cannot access private personal data; Procurement Bot may read scoped sales/stock but price changes require exact approval; Code Bot may edit only its assigned sandbox and cannot run arbitrary commands.
+
+
+See [Agent Permission Matrix](AGENT_PERMISSION_MATRIX.md) for the owner-defined VPN, OSINT, Procurement and Code agent scopes and explicit denies.
