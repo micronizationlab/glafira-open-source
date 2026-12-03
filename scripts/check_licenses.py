@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Strict structural license/provenance checks for ledgers and CycloneDX SBOMs.
+
+This tool does not determine legal compatibility. It detects missing or unknown
+license/provenance data and requires human review records.
+"""
+import argparse
+import csv
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DEPENDENCY_LEDGER = ROOT / "docs/dependencies/dependency-ledger.csv"
+ASSET_LEDGER = ROOT / "docs/design/asset-ledger.csv"
+REQUIRED_DEPENDENCY = {
+    "component_id", "component_name", "upstream_url", "version_or_commit",
+    "component_type", "direct_or_transitive", "license_spdx",
+    "license_evidence_url", "platforms", "distribution_mode", "review_status",
+}
+REQUIRED_ASSET = {
+    "asset_id", "asset_type", "name", "source_url", "version_or_revision",
+    "license_id", "license_source_url", "permitted_use", "target_platforms",
+    "review_status",
+}
+MANIFEST_NAMES = {
+    "package.json", "pnpm-lock.yaml", "package-lock.json", "Cargo.toml",
+    "Cargo.lock", "requirements.txt", "poetry.lock", "Pipfile.lock",
+    "build.gradle", "build.gradle.kts", "settings.gradle.kts",
+    "libs.versions.toml",
+}
+
+
+def read_ledger(path: Path, required: set[str], label: str) -> list[dict[str, str]]:
+    if not path.exists():
+        raise ValueError(f"missing {label}: {path.relative_to(ROOT)}")
+    with path.open(newline="", encoding="utf-8") as handle:
+        reader = csv.DictReader(handle)
+        headers = set(reader.fieldnames or [])
+        missing = required - headers
+        if missing:
+            raise ValueError(f"{label}: missing columns: {', '.join(sorted(missing))}")
+        return [row for row in reader if any((v or "").strip() for v in row.values())]
+
+
+def check_rows(rows: list[dict[str, str]], required_fields: set[str], label: str) -> list[str]:
+    errors = []
+    for number, row in enumerate(rows, start=2):
+        missing = [field for field in required_fields if not (row.get(field) or "").strip()]
+        if missing:
+            errors.append(f"{label} row {number}: empty fields: {', '.join(sorted(missing))}")
+        status = (row.get("review_status") or "").strip().lower()
+        if status in {"accepted", "approved", "distribution-approved"}:
+            license_value = row.get("license_spdx") or row.get("license_id") or ""
+            if not license_value.strip():
+                errors.append(f"{label} row {number}: approved item has no license identifier")
+    return errors
+
+
+def scan_sboms() -> tuple[int, list[str]]:
+    files = sorted(ROOT.rglob("*.cdx.json"))
+    files += sorted(p for p in ROOT.rglob("*bom*.json") if p not in files)
+    errors = []
+    components_seen = set()
+    count = 0
+    for path in files:
+        try:
+            bom = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            errors.append(f"{path.relative_to(ROOT)}: cannot parse SBOM: {exc}")
+            continue
+        if bom.get("bomFormat") != "CycloneDX":
+            continue
+        for component in bom.get("components", []):
+            count += 1
+            identity = (component.get("purl") or component.get("bom-ref") or
+                        f"{component.get('name')}@{component.get('version')}")
+            if identity in components_seen:
+                errors.append(f"duplicate SBOM component identity: {identity}")
+            components_seen.add(identity)
+            licenses = component.get("licenses") or []
+            if not licenses:
+                errors.append(f"{path.relative_to(ROOT)}: {identity}: missing license declaration")
+    return count, errors
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--strict", action="store_true")
+    args = parser.parse_args()
+    errors = []
+    try:
+        deps = read_ledger(DEPENDENCY_LEDGER, REQUIRED_DEPENDENCY, "dependency ledger")
+        assets = read_ledger(ASSET_LEDGER, REQUIRED_ASSET, "asset ledger")
+        errors += check_rows(deps, REQUIRED_DEPENDENCY, "dependency ledger")
+        errors += check_rows(assets, REQUIRED_ASSET, "asset ledger")
+        sbom_count, sbom_errors = scan_sboms()
+        errors += sbom_errors
+
+        manifests = [p for p in ROOT.rglob("*") if p.is_file() and p.name in MANIFEST_NAMES]
+        # A repository with declared build manifests must provide an SBOM in strict mode.
+        if args.strict and manifests and sbom_count == 0:
+            errors.append("build/dependency manifests exist but no CycloneDX SBOM components were found")
+
+        print(f"Dependency ledger rows: {len(deps)}")
+        print(f"Asset ledger rows: {len(assets)}")
+        print(f"SBOM components inspected: {sbom_count}")
+        print(f"Build manifests found: {len(manifests)}")
+        if not deps and not assets and sbom_count == 0:
+            print("INFO: no dependencies/assets are currently declared; no license approval is implied.")
+    except (OSError, ValueError) as exc:
+        errors.append(str(exc))
+
+    if errors:
+        for error in errors:
+            print(f"ERROR: {error}", file=sys.stderr)
+        return 1
+    print("PASS: structural license/provenance checks completed. Human license review is still required.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
