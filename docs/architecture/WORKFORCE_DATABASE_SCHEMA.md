@@ -324,3 +324,83 @@ Implementation constraints:
 - Expert review, human moderation and assistive-model analysis are distinct outcomes. A local/remote LLM may summarize evidence or suggest a rewording, but is not an authoritative arbiter until a separately validated policy explicitly permits it.
 - Do not automatically lower task difficulty or rewrite a task after disagreement. First inspect ambiguity, schema/prompt quality, source data and validator independence; any revised task is a new version/round with provenance.
 - No fixed 80% majority-vote task share, 5-token base reward, consensus bonus, expert stake, or B2B accuracy guarantee is approved. These are configurable experiment candidates subject to owner approval, WS15 unit economics, legal review and empirical calibration.
+
+
+## 3.7 B2B tenants, campaigns and webhook outbox (proposal)
+
+The following logical tables support the WS16 campaign contract. They are illustrative and do not select PostgreSQL or authorize production migrations. Tenant identity and billing accounts remain separate from worker users/devices. WS15 remains authoritative for all financial balances and postings.
+
+```sql
+CREATE TABLE b2b_tenants (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    legal_name TEXT NOT NULL,
+    verification_status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CHECK (verification_status IN ('PENDING', 'VERIFIED', 'REJECTED',
+                                       'SUSPENDED', 'CLOSED')),
+    verification_policy_version VARCHAR(100) NOT NULL,
+    verified_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE b2b_campaigns (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES b2b_tenants(id) ON DELETE RESTRICT,
+    external_id VARCHAR(200),
+    name VARCHAR(200) NOT NULL,
+    task_type VARCHAR(50) NOT NULL,
+    validation_level VARCHAR(30) NOT NULL
+        CHECK (validation_level IN ('STANDARD', 'CROSS_CHECK_3', 'EXPERT')),
+    validation_policy_version VARCHAR(100) NOT NULL,
+    input_schema_version INTEGER NOT NULL CHECK (input_schema_version > 0),
+    payload_template JSONB NOT NULL,
+    reward_policy_id VARCHAR(100) NOT NULL,
+    quote_id VARCHAR(200),
+    budget_asset_code VARCHAR(30),
+    budget_cap_units BIGINT CHECK (budget_cap_units IS NULL OR budget_cap_units >= 0),
+    status VARCHAR(20) NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'QUOTED', 'RESERVED', 'QUEUED',
+                          'RUNNING', 'PAUSED', 'COMPLETED', 'CANCELLED',
+                          'FAILED', 'DISPUTED')),
+    idempotency_key VARCHAR(200) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    activated_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    UNIQUE (tenant_id, idempotency_key),
+    UNIQUE (tenant_id, external_id)
+);
+
+CREATE TABLE b2b_webhook_outbox (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenant_id UUID NOT NULL REFERENCES b2b_tenants(id) ON DELETE RESTRICT,
+    campaign_id UUID REFERENCES b2b_campaigns(id) ON DELETE RESTRICT,
+    event_id UUID NOT NULL UNIQUE,
+    event_type VARCHAR(100) NOT NULL,
+    schema_version INTEGER NOT NULL CHECK (schema_version > 0),
+    payload JSONB NOT NULL,
+    payload_digest BYTEA NOT NULL,
+    delivery_status VARCHAR(20) NOT NULL DEFAULT 'PENDING'
+        CHECK (delivery_status IN ('PENDING', 'DELIVERING', 'DELIVERED',
+                                   'RETRY', 'DEAD_LETTER', 'CANCELLED')),
+    attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+    next_attempt_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    delivered_at TIMESTAMPTZ,
+    last_error_code VARCHAR(100)
+);
+
+CREATE INDEX idx_b2b_campaigns_tenant_status
+    ON b2b_campaigns(tenant_id, status, created_at DESC);
+CREATE INDEX idx_b2b_webhook_delivery
+    ON b2b_webhook_outbox(delivery_status, next_attempt_at);
+```
+
+Implementation constraints:
+- Tenant verification status is not a substitute for scoped API-key authentication, representative authorization, MFA, tenant isolation or ongoing abuse monitoring. API secrets and webhook signing secrets belong in a secret manager; never store plaintext credentials in these rows.
+- Campaign quote and budget cap are references/limits, not ledger balances. WS15 owns reservations, holds, charges, releases, refunds and postings. Store WS15 transaction/event references separately with uniqueness/idempotency constraints when the settlement contract is finalized.
+- Campaign task rows must reference the originating campaign through a trusted relation (for example, a campaign-task association table or a nullable campaign ID with a strict FK). Enforce tenant ownership and task membership in service/transaction logic; do not trust tenant IDs supplied in payloads.
+- The outbox row is committed in the same transaction as the domain event/result state transition. A dispatcher signs and delivers it asynchronously. Retries retain the same event_id; clients deduplicate. Keep delivery attempts/errors in a separate append-only attempt log if operational/audit requirements demand it.
+- Webhook URLs and headers are tenant-controlled untrusted input. Validate destinations and enforce SSRF-safe egress at delivery time, including DNS rebinding/redirect defenses. Never log signing secrets or full sensitive payloads.
+- Store only the minimum customer-visible result in the webhook payload. Do not include worker IDs, device Trust Scores, raw IP/precise location, fraud rules, protected validation material or other tenants' data.
+- Dashboard counts and throughput should be derived from auditable task/campaign events with explicit denominators and time windows. Do not treat a webhook delivery state as the authoritative task completion state.
+- The example API and webhook remain illustrative. Final OpenAPI/JSON Schema contracts, event ordering semantics, retention, signature algorithm and retry schedule require separate versioned decisions.
