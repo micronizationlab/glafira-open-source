@@ -162,3 +162,21 @@ For each icon, font, illustration and identity asset record source, exact versio
 
 ### Status
 This proposal adds scope to WBS 09.05. It does not approve a framework, visual asset, font, icon pack, chart library or project license.
+
+## 14. Detailed visual design and shared UI strategy (WS09.05 / WS09.06)
+
+A second, more detailed community proposal refines the design foundation. The complete research-stage specification is recorded in [docs/design/DESIGN_SYSTEM_PROPOSAL.md](docs/design/DESIGN_SYSTEM_PROPOSAL.md).
+
+Key additions:
+- "Quiet Owner Console" is a proposed visual philosophy: information-first, restrained decoration, 4px spacing hypothesis, high-contrast hierarchy and approximately 360dp mobile layout.
+- Proposed palette separates identity green (#78B83A) from success green (#238343); exact values remain unapproved and require light/dark contrast testing.
+- Explicit semantic states include Active/Ready, Waiting/Attention, Error/Danger, Offline/Neutral, persistent Recovery Required and Quota Exhausted.
+- Local Model, Cloud Provider, Offline Mode and Syncing require visible locality/status indicators.
+- Candidate stack priority is KMP + CMP, conditional on iOS accessibility evidence; Flutter and Tauri remain alternatives. Native SwiftUI is the fallback UI candidate if CMP fails, while KMP may retain shared domain logic.
+- Candidate components/assets include Material 3, Vico, fl_chart, Recharts/Chart.js, TanStack Table, Lucide/Tabler/Phosphor, Inter, JetBrains Mono and Style Dictionary. All exact versions, licenses and asset provenance remain [VERIFY].
+- Required design artifacts include brand/principles docs, JSON tokens, component contracts, WCAG/accessibility contract, QA materials and an asset ledger.
+- The proposed two-day iOS Accessibility Spike must test VoiceOver, Dynamic Type, nested scrolling, modal focus, contrast, non-color cues, reduced motion, performance and binary size. Two days is an estimate only.
+- UI security requirements include default PII/secret redaction, exact-action approval prompts, accessible alternatives to hold-to-confirm, and persistent recovery visibility.
+- WS09.06 is expanded to platform-neutral domain/use-case models, typed networking/serialization, state/event contracts, locality metadata, approval request models, OS capability interfaces and token bindings. Presentation state is never a security boundary.
+
+No visual philosophy, color value, framework, package, asset or license is approved by this research update. WCAG 2.2 AA remains a target complemented by native assistive-technology testing; a single spike cannot prove full-product compliance.
