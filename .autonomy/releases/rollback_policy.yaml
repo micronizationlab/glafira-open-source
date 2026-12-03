@@ -1,0 +1,8 @@
+schema_version: "1.0"
+status: proposed_release_policy
+required_before_release: [previous_known_good_version, database_snapshot_or_verified_recovery_point_when_stateful, migration_rollback_or_forward_recovery_plan, exact_artifact_digest, operator_runbook, rollback_trigger_definition]
+rollback_triggers: [sev1_incident, approved_crash_or_error_threshold_breached, token_ledger_mismatch, payment_integrity_failure, vpn_authorization_integrity_failure, security_policy_violation]
+execution:
+  automatic_rollback: "Only after a separately implemented, tested controller and approved thresholds exist."
+  production_rollback: "Human authorization required for stateful or security-sensitive changes."
+  preserve_audit: true
