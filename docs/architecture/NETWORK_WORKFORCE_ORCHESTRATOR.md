@@ -44,6 +44,162 @@ The service discovers eligible worker capabilities, assigns bounded tasks, verif
 - Provide reason codes, notice, appeal, human review for severe sanctions, and a correction path for mistaken fraud flags.
 - Do not use protected traits or unrelated personal behavior in reputation.
 
+
+## 2A. Dynamic Trust Score — proposed initial model
+
+The following values preserve the owner's submitted starting point for controlled experiments. They are provisional calibration parameters, not an approved production policy. Store each score change as an auditable event with reason code, evidence reference, policy version, timestamp, confidence and appeal status.
+
+### Score range and initial value
+
+- Normalize the node's operational Trust Score to 0–100.
+- Proposed enrollment baseline: 50/100, subject to identity/enrollment checks. It is a probationary starting point, not proof of trust.
+- The score is calculated server-side from verified evidence. A worker heartbeat must never submit an authoritative current_trust_score.
+- Use separate dimensions (task reliability, result integrity, operational stability, and policy/security risk) and derive a bounded overall score. Keep dimensions visible to authorized operators; do not let a single opaque aggregate hide why a decision was made.
+- Apply bounded contributions, recency/decay, confidence weighting and anti-farming limits. Define minimum evidence and sample sizes before granting high-trust privileges. Do not allow unlimited uptime or repeated trivial tasks to farm the score.
+
+### Candidate score events
+
+| Submitted rule | Proposed handling |
+|---|---|
+| +2 for a task passing cross-validation | Candidate positive event only after independent verification; cap contribution by task class and time window |
+| +5 for seven days of background uptime | Replace uninterrupted background work with a capped reliability bonus for eligible, consented availability windows; do not penalize OS power management or user pauses |
+| +10 for 4G/5G | Do not add trust points for mobile IP/network type. Record network class as a task-routing capability/suitability attribute only; never infer B2B trust or identity from an IP class |
+| +1 per stable uptime hour | Replace uncapped hourly accrual with a small capped stability signal over a rolling window; uptime alone cannot raise a node to Elite |
+| −15 for a failed honey/control task | Candidate risk event only after validating task clarity, ground truth, delivery integrity and repeatability; one miss triggers review/reduced task scope, not automatic guilt |
+| −5 for sudden IP/location change | No automatic score penalty. IP changes and location estimates are noisy, privacy-sensitive and common on mobile networks; use narrowly scoped anomaly signals only where lawful and necessary |
+| −10 for emulator/root detection | Treat as an environment/capability signal, not proof of fraud. Many legitimate users run rooted or emulated environments; exclude the node only from task classes whose threat model requires stronger device integrity |
+| −20 for implausibly fast/repeated identical answers | Candidate anomaly signal. Compare against task complexity, network latency, client version and population distributions; require corroborating evidence before sanctions |
+
+The numeric weights must be evaluated using labeled benign/adversarial test data, false-positive/false-negative rates, and simulation of farming and collusion. Never silently rewrite historical score events when the formula changes; version the policy and record recalculation provenance.
+
+### Proposed access bands
+
+| Score | Proposed band | Permitted treatment |
+|---|---|---|
+| 0–39 | Quarantine / restricted verification | Pause high-value work; allow only safe, low-risk calibration or appeal/recovery tasks. Never assign meaningless or deceptive work as punishment |
+| 40–69 | Standard | Eligible for basic tasks whose requirements are met |
+| 70–89 | Trusted | Eligible for higher-value tasks subject to capability, verification and resource constraints |
+| 90–100 | Elite | May be eligible for high-assurance tasks and supervised validator duties after additional qualification |
+
+Thresholds are policy configuration, not hard-coded assumptions. A band never overrides task-specific capability, consent, legal restrictions or local resource limits. Quarantine must have a reason, review path, time limit/reassessment policy and appeal process.
+
+## 2B. Skill-Based Routing — task and node matching
+
+Use structured, typed capability fields and task requirements rather than a single opaque hardware_specs >= task_requirements comparison. The SQL below is illustrative only; production matching must validate each capability dimension, current resource budget, freshness and policy.
+
+| Task class | Example eligibility constraints | Candidate node class |
+|---|---|---|
+| Website availability probe | User-authorized target; suitable network path; low CPU/RAM; Trust Score ≥40; explicit network-use consent | Opted-in phones or desktops |
+| Image annotation | Supported display/input; stable connection; adequate CPU/RAM; Trust Score ≥60 | Tablets and desktops, or an explicitly suitable device |
+| Local model inference | Compatible GPU/runtime; available VRAM/RAM; model/license permission; thermal/power budget; Trust Score ≥75 | Capable workstations and gaming PCs |
+| Heavy parsing/compute | Approved workload; adequate RAM/CPU; stable availability; data-center/owner-operated server profile where required; Trust Score ≥85 | Opted-in VPS and servers |
+
+Routing must also consider data sensitivity, geographic/jurisdictional constraints, workload deadlines, price, expected reliability, fairness/load distribution and task duplication requirements. A network class or IP reputation is not a substitute for node identity or trust.
+
+Illustrative query shape (not executable production SQL):
+
+~~~sql
+SELECT node_id
+FROM eligible_nodes
+WHERE capability_match(node_capabilities, task_requirements)
+  AND trust_score >= :minimum_trust
+  AND consent_allows(:task_class)
+  AND resource_budget_available(:task_resources)
+  AND capability_report_is_fresh(:now)
+ORDER BY policy_rank DESC
+LIMIT :candidate_count;
+~~~
+
+The matching functions above represent policy/typed matching logic, not built-in SQL operators. Avoid selecting workers solely by descending Trust Score; use a policy-defined ranking that balances fit, quality, load, cost and fairness.
+
+## 2C. Honey Pots, control tasks and anti-fraud
+
+Control tasks are quality-measurement instruments, not a license for arbitrary deception or automatic punishment.
+
+### Control-task types
+
+1. Known-answer controls: reviewed image/text examples with unambiguous ground truth, versioned datasets and known annotation ambiguity.
+2. No-answer / impossible-condition controls: tasks whose correct result is explicitly not present or not found; verify that the prompt and input genuinely support that answer.
+3. Behavioral anomaly detection: response-time distributions, repeated payloads, duplicate patterns, replay signatures and cross-task consistency, evaluated against task class and network/client latency.
+4. Cross-validation: independent workers or trusted adjudicators review selected results; avoid correlated validators and collusion rings.
+
+### Sampling and sanctions
+
+- The submitted 10–15% control-task ratio is a candidate test range, not a universal production constant. Tune per task class, risk, cost, statistical power and user experience; disclose in the applicable participation terms that quality checks occur.
+- Keep control tasks representative and safe. Do not collect unrelated personal information, induce unsafe behavior or use controls to trick users into granting permissions.
+- A single wrong answer, a fast answer, a repeated answer or an IP change does not automatically zero a score or freeze an account.
+- Combine independent signals, preserve evidence, estimate confidence, allow re-test and human review for material sanctions, and provide a reasoned appeal.
+- Duplicate hardware/device identifiers are risk signals only. Do not assume a stable, globally unique hardware ID is available or lawful to collect. Prefer privacy-preserving app-generated enrollment credentials, attestation where supported, rate limits and Sybil-resistant controls.
+- Distinguish accidental quality failures, unsupported environments, compromised clients and deliberate fraud. Apply proportionate, reversible restrictions.
+
+## 2D. XP and career progression
+
+XP tracks accumulated participation/experience; Trust Score tracks current reliability. They are separate ledgers and must not be conflated.
+
+| Proposed career tier | XP range | Candidate privileges / gates |
+|---|---:|---|
+| Trainee | 0–499 XP | Basic, low-risk tasks; training and calibration |
+| Specialist | 500–1,999 XP | Broader task classes after Trust Score and capability gates; referral privileges only if separately approved |
+| Expert / Validator | 2,000+ XP | Eligible for advanced tasks and validator qualification; requires current Trust Score, task-specific accuracy and conflict-of-interest checks |
+
+The proposed progression goals (Trust Score ≥60 for Specialist and ≥80 for Expert) are candidate gates, not automatic promotions. XP awards must be tied to verified work, bounded by task class and protected against duplicate/replay farming. Multipliers (including the proposed 1.2×) are economic policy owned by WS15 and require unit-economics approval.
+
+### Expert validation rewards
+
+- Validators must be selected by qualification and independence, not XP alone.
+- Use multiple independent validators or an adjudicator for disputed/high-impact results.
+- A validator may optionally place a refundable stake/hold if WS15 later supports it; do not burn tokens or make payment a substitute for qualification.
+- Release the hold and award a bounded bonus only after the validation outcome is independently confirmed. Penalize collusion only with evidence and appeal.
+- Prevent reciprocal rings, self-validation, referral conflicts and repeated pairing. Track validator precision and calibration over time.
+- The final reward is an idempotent WS15 settlement event; WS14 never updates a token balance directly.
+
+## 2E. Heartbeat and worker protocol — illustrative flow
+
+The submitted five-minute heartbeat interval and FastAPI/PostgreSQL stack are hypotheses for a prototype, not approved requirements or technology selections.
+
+### Minimal heartbeat
+
+An opted-in worker may periodically report only what is needed for routing and health:
+- enrollment-scoped node identifier and authenticated session/sequence;
+- agent version and coarse OS/architecture capability;
+- task-relevant resource availability (coarse CPU/RAM/GPU budget), subject to user consent;
+- network class/quality where needed for a specific task;
+- local resource policy state (paused/available/limited) and heartbeat timestamp.
+
+Do not send a user-supplied Trust Score. Avoid continuous precise location, raw IP history, installed-app inventories, hardware serials, personal files, or unrelated telemetry. Network transport necessarily exposes connection metadata to infrastructure; retention and access must be minimized and documented.
+
+Heartbeat cadence should be adaptive/configurable by platform and task state, with backoff during idle/offline periods. Mobile clients must respect OS background-execution limits and user battery/data settings. A five-minute interval must be tested for battery, data, thermal impact and platform feasibility; iOS cannot promise uninterrupted background execution.
+
+### Task lifecycle
+
+1. Agent authenticates and sends a signed heartbeat/capability update.
+2. Gateway validates identity, freshness, sequence and local policy; registry stores the minimum required state.
+3. Scheduler matches an eligible task against typed capabilities, Trust Score band, consent, resource budget and task policy.
+4. Agent receives a signed task manifest with task ID, type, bounded payload/reference, input/output schema, expiry, resource limits and required permissions.
+5. Agent explicitly accepts or declines; local worker rechecks policy before execution and can pause/cancel.
+6. Result is returned with task ID, manifest version, output, execution metadata and integrity proof; no unnecessary device telemetry is attached.
+7. Verification service performs deterministic checks, control-task checks or independent cross-validation.
+8. Reputation service appends Trust Score/XP events with evidence and policy version.
+9. On verified completion, WS14 emits an authenticated idempotent reward event to WS15. WS15 alone records the financial posting and resulting balance.
+
+Never send arbitrary executable code or an unrestricted command in a task payload. Prefer declarative task types and typed, size-limited data references. The worker must be sandboxed and enforce local consent/resource policy independently of the server.
+
+### Illustrative stack candidates
+
+FastAPI and PostgreSQL may be evaluated for a prototype, but remain unselected. Compare operational cost, security maturity, mobile-agent protocol support, queue semantics, migrations, observability, backup/restore, offline behavior and scaling before recording an ADR. The SQL sketch and JSON examples are explanatory, not approved API/schema contracts.
+
+## 2F. Updated acceptance gates for these modules
+
+- Trust Score event ledger, versioning, bounded contribution/decay, anti-farming simulations and reproducible score calculation.
+- False-positive/false-negative evaluation for each anti-fraud signal; no automatic irreversible sanction from one signal.
+- Band transition, quarantine reassessment, appeal and human-review tests.
+- Routing conformance tests against device/task capability matrices and stale/missing telemetry.
+- Control-task ground-truth review, sampling-rate experiments and validator independence/collusion tests.
+- XP/Trust Score separation, tier qualification, promotion/demotion and reward idempotency tests.
+- Heartbeat privacy review and battery/data/thermal tests on supported Android/iOS/desktop profiles.
+- Signed manifest, replay protection, sandbox, cancellation, local resource enforcement and payload minimization tests.
+- WS15 settlement integration tests; no direct balance mutation in WS14.
+
 ## 3. Security and user control
 
 - Participation is opt-in and revocable. The user can pause work, cap resources, inspect task categories, and remove the node.
