@@ -62,3 +62,15 @@ The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_A
 **Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; no duplicate ledger posting on retry; stale balance is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
 
 **Hosting decision:** GLAFIRA Server is a logical role. The owner must decide whether it is self-hosted, privately operated, optionally hosted, or a combination. Do not assume paid cloud resources or make server access mandatory for core phone features.
+
+## Product-family workstream: GLAFIRA Desktop and GLAFIRA Mother
+
+The product scope explicitly includes:
+1. GLAFIRA Android and GLAFIRA iOS — mobile user clients.
+2. GLAFIRA Desktop — Windows user-facing desktop application.
+3. GLAFIRA Mother — server platform for shared coordination, compute and approved server-side modules.
+4. GLAFIRA Mother Console — separate Windows desktop application for administration and operation of the Mother server.
+
+Do not collapse GLAFIRA Desktop into Mother Console. The former is a user product; the latter is a privileged server-operations client. Plan separate application identities, privilege models, installers/releases, update channels and acceptance tests while reusing shared contracts where justified.
+
+The next audit must cover the architecture and development options for each product, including Windows UI/runtime/packaging/update alternatives, server host/deployment alternatives, pairing, offline behavior, permissions, backup/restore, resource usage and cost. Map every WS00–WS16 block to the product(s) that own its implementation.
