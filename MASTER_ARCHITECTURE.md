@@ -50,3 +50,14 @@ No existing code, dependencies or design decisions are inherited automatically. 
 The design system is a platform-independent contract and must be defined before final UI-framework selection. It covers brand identity, principles, semantic tokens, reusable component contracts, platform adaptations, accessibility and QA. Brand colors must not encode operational success; every state needs icon + text + semantic token. Owner-controlled approval/revoke/pause/restore actions and local/cloud/offline/quota/recovery states must remain explicit. Mobile layouts target approximately 360dp width and scale to multi-pane desktop.
 
 Accessibility is a framework-selection gate: validate VoiceOver, Dynamic Type and semantic navigation on iOS. A shared Compose Multiplatform UI is conditional on passing this spike; otherwise evaluate native SwiftUI with shared KMP domain logic. Keep Flutter and Tauri as alternatives subject to platform-specific evidence. Maintain asset provenance for icons, fonts, illustrations and identity marks. No candidate stack or asset is approved by this design proposal.
+
+
+## Design system and shared client logic — detailed constraints (WS09.05/09.06)
+
+The "Quiet Owner Console" is a research-stage visual direction, not an approved brand decision. Separate identity colors from semantic status colors; the proposed brand green (#78B83A) and success green (#238343) require contrast validation and owner review. State must be communicated by icon + text + semantic token. Local/cloud/offline/syncing, quota and persistent recovery states must remain explicit.
+
+UI diagnostics redact PII and secrets by default. Debug unlock may expose additional authorized diagnostics but must never disable secret redaction. Sensitive approvals bind to the exact action, arguments and resources. Hold-to-confirm is not the only permitted confirmation mechanism; accessible alternatives are required. Recovery-required state remains visible until resolution is verified.
+
+WS09.06 shared client logic may own platform-neutral domain models, use cases, typed network contracts, state/events, locality metadata, approval presentation models, platform capability interfaces and generated design-token bindings. It does not own authoritative authorization policy, secrets, or platform-specific accessibility behavior. Presentation state is never a security boundary.
+
+KMP + CMP remains a conditional candidate. Validate iOS VoiceOver, Dynamic Type, semantics, focus, nested scrolling, modal behavior, contrast, reduced motion, performance and package size. If CMP fails agreed criteria, evaluate native SwiftUI for iOS with KMP shared logic. WCAG 2.2 AA is a target complemented by native platform tests; one spike cannot establish full application compliance.
