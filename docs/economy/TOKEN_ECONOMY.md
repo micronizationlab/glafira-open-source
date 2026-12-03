@@ -71,3 +71,12 @@ The initial product may instead use non-transferable service credits, but this i
 ## 7. Relational ledger schema reference
 
 The provisional account/transaction/posting model and its invariants are specified in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](../architecture/WORKFORCE_DATABASE_SCHEMA.md). The submitted single-row token_ledger sketch is retained as source material but is not adopted as the authoritative ledger: use immutable double-entry postings, per-asset balancing, idempotent source events, linked reversals and rebuildable balance projections. No token unit, transferability, issuance rule or reward amount is approved by this schema proposal.
+
+
+## Cross-validation rewards and expert holds — policy boundary
+
+Consensus and validation may generate reward/hold events, but WS14 is not a wallet or ledger writer. Every base reward, consensus bonus, expert bonus, refundable stake/hold, release, forfeiture, refund or reversal must be authorized and settled by WS15 using signed idempotent source events and immutable double-entry postings.
+
+No numeric amount or payout formula from the cross-validation sketches is approved. Candidate amounts (including example base payments, bonuses and expert stakes) require owner approval, asset-unit definition, fraud/collusion analysis, cost and unit-economics modeling, and legal/accounting review. A refundable hold is distinct from a burn or fee; define its lifecycle, release conditions, dispute/appeal route and authority before implementation.
+
+Do not financially penalize a participant solely for being an answer outlier. Any adjustment requires validated evidence and a policy with notice, review and appeal. Consensus confidence or vote count is not itself a financial authorization; WS15 must accept only authenticated, policy-qualified, idempotent events.
