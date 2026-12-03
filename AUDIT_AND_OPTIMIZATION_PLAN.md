@@ -161,3 +161,58 @@ No vendor, runtime, database, framework, project license, token classification, 
 - CI review exposed a Python regular-expression defect in `scripts/verify_wcag_contrast.py`: the hex digit range `[0-9A-Fa-F]` was invalid and caused the accessibility check to crash before evaluating colors. Corrected it to `[0-9A-Fa-f]`.
 - The corrected accessibility token workflow subsequently completed successfully on the new branch head. The license/provenance workflow was still running at the time of this report update; its final result must be checked separately.
 - No application runtime, package dependency, framework, project license, financial rule or token parameter was selected by these edits.
+
+
+## 12. Hybrid Phone + Server architecture integration
+
+The owner supplied a two-tier operating model: the phone handles fast interaction, local intent classification, short answers, offline assistance and personal controls; the optional GLAFIRA Server handles larger-model reasoning, coding agents, Kadrovik OSINT, B2B workloads, analytics and anti-fraud. This is a logical responsibility split, not approval for rented infrastructure or a specific deployment.
+
+The detailed proposal, contracts, failure semantics, security requirements, block alternatives and acceptance tests are maintained in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
+
+Key recommendations:
+- Phone-first and offline-capable; server is an optional escalation tier, not a mandatory dependency.
+- Local intent classification produces versioned typed commands. Deterministic validation and the permission engine—not confidence scores or model text—decide whether an action may execute.
+- Escalation is selective and context-minimized; never forward all messages or personal memory by default.
+- Identity, permissions, durable task truth and WS15 ledger remain under single authoritative owners.
+- Side effects require exact-argument approval where appropriate, idempotency and auditable execution.
+- Offline queue/reconnect semantics distinguish pending, accepted, unknown outcome and completed states; financial or permission facts must never use last-write-wins.
+- Start as modular components; split server-side modules only after measured scaling, isolation, legal-boundary or release-ownership evidence.
+
+### Intent-router examples and safety contract
+
+The following are classification examples, not executable instructions or authorization:
+
+```json
+{"intent":"buy_tokens","amount":1000,"confidence":0.92}
+```
+
+```json
+{"intent":"check_balance","confidence":0.97}
+```
+
+buy_tokens is a proposed financial action: validate amount and explicit unit/currency, account, quote, limits and balance; obtain exact-action user confirmation; then delegate to the authoritative ledger/payment boundary with idempotency. No real-money integration is approved by this example.
+
+check_balance is read-only. A cached value must carry a freshness timestamp; the authoritative ledger remains the source of truth. Confidence is neither authorization nor a correctness guarantee. Missing/ambiguous fields, invalid ranges, unknown intents or uncalibrated low confidence must lead to rejection or clarification.
+
+### Revised block development options
+
+- WS01: small on-device intent router + typed planner; server complex planner only when needed.
+- WS02: quantized local inference behind a provider-neutral adapter; larger Qwen/DeepSeek candidates behind an optional server gateway; select only after license and hardware benchmarks.
+- WS03: local encrypted SQLite/FTS5 baseline; server knowledge retrieval is scoped and never implicitly receives personal memory.
+- WS04: local durable queue first; distributed workflow engine only for proven long-running jobs.
+- WS05: typed capability adapters on both tiers; MCP is interoperability, not authorization.
+- WS06: device keys and local permissions plus server device registry, revocation, quotas and execution-time policy.
+- WS07: authenticated LAN pairing first; remote relay/P2P only when requirements justify it.
+- WS08: encrypted export/restore on phone; optional remote backup; sync remains distinct from backup.
+- WS09: Android-first fast UI; desktop/server console later; cross-platform UI choice gated by real accessibility and resource evidence.
+- WS10: push-to-talk and local STT/TTS first; heavier server processing optional.
+- WS11: privacy-safe local logs; server metrics/traces opt-in and allow-listed.
+- WS12: signed mobile updates and rollback; isolated reproducible server/worker deployments where needed.
+- WS13: phone as approval/client surface; OSINT source adapters isolated and legally reviewed on server.
+- WS14: phone may inspect/approve; workers are opt-in, quota-bound and revocable; no always-on personal-device compute assumption.
+- WS15: phone balance/confirmation UX; sole authoritative double-entry ledger on trusted backend; no model/UI/worker balance writes.
+- WS16: phone is not the B2B execution tier; tenant-isolated server platform reuses WS14/WS15 contracts without duplicating execution or ledger.
+
+### Additional acceptance gates
+
+Test airplane-mode operation, typed-intent schema rejection, confidence/permission separation, stale balance display, duplicate financial request idempotency, selective context transmission, server timeout/restart/reconnect, device revocation, tenant isolation and backup/restore consistency. Measure phone RAM, battery, latency, storage and bandwidth alongside server cost and p50/p95 latency. No model size, provider, hosting model or performance claim is approved without evidence.
