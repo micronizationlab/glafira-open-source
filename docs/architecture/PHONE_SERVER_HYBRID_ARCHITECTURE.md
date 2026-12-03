@@ -1,0 +1,200 @@
+# Hybrid Phone + GLAFIRA Server Architecture
+
+**Status:** architecture proposal for owner review; no runtime, provider, model size, hosting model, database, financial operation or deployment topology is approved by this document.
+
+## 1. Product principle
+
+GLAFIRA is a two-tier hybrid system:
+
+- **Phone:** autonomous, local-first personal assistant and control surface. It remains useful when the server or network is unavailable.
+- **GLAFIRA Server:** optional user-controlled compute and coordination tier for workloads that exceed the phone's practical resource, data-access or collaboration limits.
+
+The server supplements the phone; it must not be a mandatory dependency for ordinary personal assistance, local tasks or safe offline workflows. “Server” is a logical role, not a commitment to rented cloud infrastructure. It may be self-hosted, privately operated or hosted only after an explicit owner decision and cost/privacy review.
+
+## 2. Responsibility split
+
+### Phone tier
+
+- Fast UI and immediate interaction.
+- Small, quantized on-device model where benchmarks justify it.
+- Intent classification, entity/parameter extraction and confidence estimation.
+- Short answers and local offline assistance.
+- Local task queue, task status and user-visible confirmations.
+- Local memory access subject to privacy policy.
+- VPN, balance and task control through typed application APIs, never direct model-generated shell commands.
+- Secure storage of device credentials and locally available data.
+- Explicit indication when a request is local, queued for server, or awaiting synchronization.
+
+### Server tier
+
+- Larger Qwen / DeepSeek model candidates and other replaceable inference providers.
+- Complex reasoning and multi-step planning.
+- Coding bots and repository automation in isolated workspaces.
+- Kadrovik OSINT workloads through separately approved source adapters and legal/privacy controls.
+- B2B workflows with tenant isolation and customer-facing data boundaries.
+- Analytics and anti-fraud signals, with human review for consequential decisions.
+- Shared coordination for distributed tasks, subject to quotas, audit and revocation.
+
+These are workload categories, not approvals to deploy named models, collect particular OSINT sources, or automate consequential decisions.
+
+## 3. Request routing
+
+Recommended request path:
+
+1. Phone UI captures the user request.
+2. Local intent router classifies the request and extracts a typed payload.
+3. Deterministic schema validation checks required fields, types, ranges and allowed enum values.
+4. A local policy/routing layer decides whether the request can be handled locally, needs clarification, or may be escalated to the server.
+5. Before escalation, the client minimizes context and checks the task's data-sharing policy.
+6. Server authenticates the paired device, applies server-side authorization and quotas, and routes to an approved model/agent adapter.
+7. Tool execution is isolated and separately policy-checked; model output alone never authorizes a side effect.
+8. Results return with task ID, status, provenance and any required confirmation.
+9. Phone persists the user-visible result and reconciles queued state idempotently.
+
+Do not forward every chat message or the entire personal memory to the server. Escalation is selective and task-scoped. The user must be able to see when data leaves the device and disable remote processing.
+
+## 4. Typed intent contract
+
+Illustrative payloads:
+
+```json
+{
+  "intent": "buy_tokens",
+  "amount": 1000,
+  "confidence": 0.92
+}
+```
+
+```json
+{
+  "intent": "check_balance",
+  "confidence": 0.97
+}
+```
+
+Recommended conceptual envelope (the exact wire format remains an ADR):
+
+```json
+{
+  "schema_version": 1,
+  "request_id": "opaque-id",
+  "intent": "check_balance",
+  "parameters": {},
+  "confidence": 0.97,
+  "origin": "on_device",
+  "requires_confirmation": false
+}
+```
+
+Contract rules:
+
+- `intent` is a stable allow-listed identifier, never free-form executable text.
+- `parameters` are validated against a versioned schema for that intent.
+- `amount` is an integer or decimal representation with explicit unit/currency and range; never infer units silently.
+- `confidence` is a model estimate, not authorization, proof of correctness or a permission grant.
+- Missing or ambiguous parameters trigger clarification, not execution.
+- Low confidence triggers clarification or a safe read-only fallback; thresholds must be calibrated on a representative test set, not guessed.
+- Unknown intent/schema versions are rejected safely.
+- Every side-effecting request carries an idempotency key and exact target/arguments.
+- Logs store minimal metadata and must not leak secrets or full private prompts by default.
+
+### Example behavior
+
+**buy_tokens:** classification only prepares a proposed purchase request. A deterministic financial policy validates amount, unit, account, available balance, price/fees and limits. The user confirms the exact quote and action. A trusted ledger/payment component executes once using idempotency protection. Model confidence cannot authorize purchase or mutate a balance.
+
+**check_balance:** read-only request. The phone may display a locally cached balance only with a visible freshness timestamp, or fetch the authoritative balance from the ledger service. It must not present stale cached data as current. Read access still follows account/device authorization.
+
+## 5. Authority and data ownership
+
+- Identity, device pairing and revocation have one authoritative owner.
+- Permissions are enforced by deterministic policy at execution time, not by a model or UI label.
+- Task lifecycle has one authoritative durable state owner; local offline queue entries are pending commands, not competing completed tasks.
+- Token/economic balances remain exclusively owned by the WS15 double-entry ledger; no model, UI, WS14 worker or analytics job writes balances directly.
+- Server model gateway routes inference but does not own user identity, permissions, balances or task truth.
+- Analytics and anti-fraud produce evidence/signals, not silent irreversible decisions.
+- B2B tenant data is isolated from personal user memory and from other tenants.
+
+## 6. Offline, synchronization and failure semantics
+
+Define explicit states such as local, queued, submitted, running, awaiting_confirmation, completed, failed, cancelled and needs_reconciliation.
+
+- Offline-safe local actions continue locally.
+- Server-only tasks are clearly queued or unavailable; never imply they ran.
+- Retry is bounded and idempotent. Duplicate delivery must not duplicate purchases, postings, worker assignments or external side effects.
+- Cancellation and permission revocation must be checked before execution and at appropriate long-running checkpoints.
+- Reconnection reconciles by stable request/task IDs and authoritative server state.
+- Conflicts are surfaced; do not use last-write-wins for financial, permission or task-completion facts.
+- Server outage must not corrupt local data or block unrelated local features.
+- Timeouts distinguish “not accepted”, “accepted but status unknown”, and “completed”; unknown outcome requires status reconciliation, not blind replay.
+
+## 7. Security and privacy requirements
+
+- Device pairing with mutual authentication and encrypted transport.
+- Device-scoped credentials, rotation and revocation.
+- Request signatures or authenticated sessions, replay protection, idempotency and bounded quotas.
+- Least-privilege server agents, isolated workspaces and constrained network/file access.
+- Secrets, API keys, private memory and authentication tokens are excluded from model context and ordinary logs.
+- Explicit consent and data minimization for remote inference; disclose which fields/context are transmitted.
+- Tenant isolation for B2B and separate trust boundaries for OSINT and code execution.
+- Anti-fraud decisions require explainable evidence, appeal/human-review paths and false-positive monitoring.
+- Financial and other high-impact actions require deterministic validation and exact-action user approval.
+- MCP or any transport protocol is interoperability only, never an authorization boundary.
+
+## 8. Block-by-block development options
+
+| Block | Phone-first baseline | Server/hybrid extension | Alternatives / decision gate |
+|---|---|---|---|
+| WS01 AI Core | Small intent router and typed task planner | Complex planner/agent coordinator | Hand-built finite state machine first; Koog or LangGraph only after a working vertical slice and measured need |
+| WS02 AI Engines | Quantized small local model; deterministic fallback | Larger Qwen/DeepSeek candidates behind provider-neutral gateway | llama.cpp / platform-native runtime on device; Ollama for managed desktop/server local inference; vLLM for capable GPU server; LiteLLM as optional gateway |
+| WS03 Memory | Encrypted local store, SQLite + FTS5 baseline | Shared/server knowledge stores with explicit access scope | sqlite-vec or LanceDB only when semantic retrieval is measured to improve outcomes; personal memory is not automatically uploaded |
+| WS04 Workflow | Durable local queue and state machine | Durable distributed execution and worker coordination | In-process executor first; Temporal only for proven long-running distributed workflows |
+| WS05 Integration | Typed local capability adapters | Authenticated server connectors and agent tools | Direct REST/WebSocket adapters; MCP for interoperability, not security |
+| WS06 Identity/Security | OS-backed device keys, local permissions, exact-action confirmation | Device registry, policy enforcement, quotas, audit and revocation | Native keystores/libsodium; OPA/Casbin only if policy complexity warrants |
+| WS07 Bridge | LAN pairing and encrypted device channel | Remote access, relay and multi-device synchronization | WebRTC/libp2p/Headscale only after NAT/remote-access requirements are demonstrated |
+| WS08 Backup | Local encrypted export and tested restore | Optional remote encrypted backup target | Restic/Kopia adapters for desktop/server; sync is not backup |
+| WS09 UI | Fast Android-first UI and explicit connectivity/task state | Desktop operations console and B2B interfaces | Native Android + SwiftUI vs Compose Multiplatform vs Flutter; choose from vertical-slice benchmarks and accessibility evidence |
+| WS10 Voice | Push-to-talk, local STT/TTS where feasible | Server transcription/synthesis for heavier workloads | whisper.cpp, sherpa-onnx, Vosk candidates; always-on voice is not a v1 assumption |
+| WS11 Observability | Local privacy-safe event log and counters | Server metrics, traces and anti-fraud evidence | OpenTelemetry opt-in; no default prompt/private-memory telemetry |
+| WS12 Lifecycle | Signed app updates, rollback, constrained model downloads | Reproducible server/agent deployment and isolated worker images | Native packaging; containers for server workloads only where useful |
+| WS13 Kadrovik OSINT | Phone as secure client/approval surface only | Isolated OSINT service/adapters with source provenance | Manual research workflow first; source-by-source legal/privacy review before automation |
+| WS14 Network Workforce | Phone can inspect/approve tasks; no always-on worker assumption | Opt-in workers with quotas, revocation, verification and consensus | Central controlled workers first; personal devices never become free always-on compute by default |
+| WS15 Token Economy | Read-only balance view and exact confirmation UX | Authoritative double-entry ledger, reservations and reconciliation | Internal non-transferable accounting only if needed; no token/fiat peg, custody, issuance or pricing assumption |
+| WS16 B2B Campaigns | No B2B execution burden on phone | Tenant-isolated campaign API, reporting and signed webhooks | Thin layer over WS14/WS15 contracts; no duplicate execution or ledger |
+
+## 9. Delivery sequence
+
+1. Freeze typed domain contracts for identity, intent, task, permissions and balance reads.
+2. Build the Android local-first shell with offline status and a deterministic intent router.
+3. Add the two example intents as contract tests: `buy_tokens` and `check_balance`; test invalid amount, missing unit, unknown intent, low confidence and duplicate request.
+4. Implement one local model adapter and benchmark it against deterministic/rule-based classification on the minimum phone.
+5. Prove one safe read-only flow end to end, including stale-balance behavior.
+6. Prove one side-effecting sandbox flow with exact quote, explicit confirmation, idempotency and audit; do not connect real money until separate legal/economic approval.
+7. Add optional server pairing and one server-only reasoning task, with data-minimization and offline/reconnect tests.
+8. Add coding agents, OSINT, workforce and B2B only as independently gated server modules.
+9. Benchmark phone/server latency, RAM, storage, battery, bandwidth, failure rate and operating cost before selecting model sizes or splitting services.
+
+## 10. Acceptance tests
+
+- Phone remains usable with airplane mode enabled.
+- A local intent is parsed and validated without server connectivity.
+- Unknown intents, invalid types/ranges and ambiguous requests are rejected or clarified.
+- Confidence never bypasses authorization or confirmation.
+- A duplicate `buy_tokens` request cannot create duplicate ledger postings.
+- `check_balance` clearly distinguishes current authoritative balance from stale cached data.
+- Remote escalation transmits only allow-listed task context and is visible/controllable by the user.
+- Server outage, timeout, restart and reconnect do not lose or duplicate tasks.
+- Device revocation blocks future requests and long-running privileged execution.
+- Personal memory and B2B tenant data do not cross boundaries.
+- Restore from backup preserves task/ledger consistency and audit provenance.
+
+## 11. Open owner decisions
+
+- Is the GLAFIRA Server exclusively self-hosted/user-controlled, optionally hosted, or both?
+- What is the minimum supported phone hardware and acceptable RAM/battery/latency envelope?
+- Which tasks are permitted to leave the phone, and what context categories are prohibited?
+- Which model/runtime is selected after device/server benchmarks and license review?
+- What exact units, quote semantics, legal model and confirmation UX apply to token purchase? No financial implementation is authorized by the sample intent alone.
+- What offline actions are allowed, and which require online authoritative state?
+- What retention, encryption, backup and deletion rules apply to personal memory and server-side task data?
+
+Until these decisions are recorded, the architecture remains a proposal and the first implementation should stay local-first, modular and reversible.
