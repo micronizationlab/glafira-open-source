@@ -1,0 +1,15 @@
+schema_version: "1.0"
+status: proposed_verification_catalog
+required_test_categories: [unit, integration, contract, economic, security, static_analysis, secret_scanning]
+additional_categories: [regression, migration, backup_restore, acceptance, flaky_detection]
+tool_candidates_by_stack:
+  python: [ruff, mypy, bandit]
+  kotlin_android: [ktlint, detekt, android_lint]
+  csharp: [dotnet_format, roslyn_analyzers]
+  repository_wide: [semgrep, codeql, trivy, gitleaks]
+rules:
+  - "These are candidates, not claims that tools are installed or workflows are active."
+  - "Select tools only for languages and artifacts actually present; pin versions before CI enforcement."
+  - "A tool result is tied to the exact candidate commit and recorded with version, command and exit status."
+  - "Missing or unavailable checks are marked skipped/not_applicable with a reason, never passed."
+  - "Security and secret scanning fail closed according to separately approved severity policy."

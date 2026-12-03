@@ -1,0 +1,9 @@
+schema_version: "1.0"
+status: proposed_alert_catalog
+alerts:
+  - {id: token_ledger_mismatch, signal: token_ledger_mismatches, severity: SEV1, action: stop_affected_ledger_operations_and_escalate_to_human, threshold: TBD}
+  - {id: double_spend_attempt_spike, signal: double_spend_attempts, severity: SEV2, action: preserve_evidence_and_review_idempotency_controls, threshold: TBD}
+  - {id: vpn_activation_failure, signal: vpn_activation_failures, severity: SEV2, action: inspect_core_approval_payment_settlement_and_entitlement_audit, threshold: TBD}
+  - {id: payment_webhook_failure, signal: payment_webhook_failures, severity: SEV1, action: pause_affected_settlement_path_and_escalate, threshold: TBD}
+  - {id: android_crash_or_anr, signal: [android_crash_rate, android_anr_rate], severity: SEV2, action: halt_rollout_if_approved_gate_is_breached, threshold: TBD}
+  - {id: sandbox_budget_exhaustion, signal: sandbox_resource_usage, severity: SEV3, action: stop_task_and_record_budget_exceeded, threshold: configured_task_budget}

@@ -1,0 +1,22 @@
+schema_version: "1.0"
+status: proposed_baseline
+criteria:
+  token_ledger:
+    - {id: ledger-entry-per-balance-change, given: "A balance mutation is requested", when: "The operation commits", then: "Immutable balanced postings and audit correlation exist atomically", tests: [unit, integration, economic, concurrency]}
+    - {id: duplicate-spend-is-idempotent, given: "A spend is concurrent or replayed", when: "The ledger processes it", then: "At most one posting set commits; retry returns original result or deterministic conflict", tests: [integration, economic, concurrency]}
+  vpn_entitlement:
+    - {id: activation-requires-authority, given: "Client requests VPN activation without Core approval and settled spend or verified payment", when: "Core evaluates request", then: "Activation is denied and denial is auditable", tests: [contract, integration, security]}
+    - {id: entitlement-expiry, given: "Entitlement has expired", when: "Protected resource is requested", then: "Authoritative service denies access", tests: [unit, integration]}
+    - {id: revocation-audit, given: "Authorized revocation occurs", when: "Revocation commits", then: "Audit event records actor, reason, target, policy version and timestamp without secrets", tests: [integration, observability]}
+    - {id: client-forgery-denied, given: "Client submits forged entitlement", when: "Core validates it", then: "Request is rejected", tests: [security, contract]}
+  device_trust:
+    - {id: quarantine-excludes-routing, given: "Device is quarantined", when: "Task router selects eligible devices", then: "Device receives no new tasks or token-earning work", tests: [policy, integration, economic]}
+    - {id: trust-evidence-retained, given: "Trust score changes", when: "Decision is stored", then: "Evidence, reason codes, confidence, policy version and review path are retained", tests: [unit, audit]}
+  contracts:
+    - {id: android-core-compatibility, then: "Android payloads validate against versioned Core contracts and compatibility fixtures", tests: [contract, compatibility]}
+    - {id: desktop-core-compatibility, then: "Desktop payloads validate against versioned Core contracts and compatibility fixtures", tests: [contract, compatibility]}
+    - {id: breaking-change-gate, then: "Breaking changes use a new contract version, migration notes and explicit compatibility window", tests: [contract, compatibility]}
+  backup_restore:
+    - {id: restore-integrity, then: "Restored snapshot passes integrity checks without exposing key material", tests: [backup, restore, security]}
+  android:
+    - {id: battery-guard, then: "Battery/resource guard is deterministic, observable and does not silently disable safety controls", tests: [unit, integration, device]}

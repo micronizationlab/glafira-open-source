@@ -1,0 +1,40 @@
+schema_version: "1.0"
+status: proposed_policy_contract
+default: deny
+precedence: [explicit_deny, human_approval_gate, task_scope, role_capability, default_deny]
+roles:
+  worker:
+    can_read: [task_scoped_repository_files, approved_specs, approved_contracts]
+    can_modify: ["src/**", "tests/**", "docs/**"]
+    cannot_modify: ["infra/secrets/**", "production/**", "payments/provider_keys/**"]
+    can_execute: [named_build_tools, named_test_tools, named_static_analysis_tools]
+    cannot_execute: [arbitrary_shell, unrestricted_network, production_commands]
+    can_merge: false
+    can_deploy: false
+  tester:
+    can_read: [immutable_candidate_commit, test_fixtures, approved_sanitized_logs]
+    can_modify: []
+    can_execute: [approved_test_tools, approved_scanners]
+    can_merge: false
+    can_deploy: false
+  docs_bot:
+    can_read: [task_scoped_repository_files, approved_specs]
+    can_modify: ["docs/**"]
+    cannot_modify: ["infra/secrets/**", "production/**"]
+    can_merge: false
+  security_bot:
+    can_read: [approved_source, dependency_metadata, sanitized_logs]
+    can_modify: []
+    can_execute: [approved_security_scanners]
+    can_merge: false
+  deploy_bot:
+    can_read: [approved_release_artifacts, release_metadata]
+    can_modify: []
+    can_deploy: [staging_only_after_approval]
+    production_deploy: false
+enforcement:
+  - "Task grants may narrow but never expand role permissions."
+  - "Actual repository paths require explicit per-task grants; illustrative paths do not imply those directories exist."
+  - "Denied paths always override allowed globs."
+  - "Enforcement occurs outside the model at orchestrator and execution boundary."
+  - "Approval binds to exact commit, action, arguments, target and expiry."

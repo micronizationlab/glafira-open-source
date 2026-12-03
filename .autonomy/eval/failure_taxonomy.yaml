@@ -1,0 +1,4 @@
+schema_version: "1.0"
+status: proposed_failure_taxonomy
+failure_types: [build_error, test_error, contract_error, policy_violation, security_risk, spec_mismatch, hallucination, timeout, budget_exceeded, human_rejected, flaky_test, environment_issue]
+required_fields: [failure_id, task_id, attempt_id, failure_type, severity, evidence_ref, root_cause_summary, code_spec_test_or_environment, corrective_action, regression_test_required, owner, status]

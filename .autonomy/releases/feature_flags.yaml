@@ -1,0 +1,14 @@
+schema_version: "1.0"
+status: proposed_flag_catalog
+defaults: disabled
+flags:
+  enable_new_token_ledger: {risk: critical, approval_required: true}
+  enable_vpn_entitlement_v2: {risk: critical, approval_required: true}
+  enable_kadrovik_honeypot: {risk: high, approval_required: true}
+  enable_android_local_llm: {risk: medium, approval_required: true}
+  enable_desktop_bandwidth_share: {risk: high, approval_required: true}
+  enable_b2b_api: {risk: high, approval_required: true}
+rules:
+  - "This catalog does not implement a feature-flag service."
+  - "Flags default to disabled until owner-approved implementation and tests exist."
+  - "A flag cannot bypass Core authorization, data classification or approval gates."
