@@ -446,3 +446,31 @@ Proceed in this order: **canonical five-product architecture → contracts/secur
 This sequence minimizes early infrastructure and paid-service cost, avoids duplicate frameworks and services, proves the core interaction before expanding, and gives Agent a first-class role without confusing it with Mother or either Windows client.
 
 No runtime technology, model provider, database, project license, token classification, payment rail, legal basis or performance target is approved by this audit. Those remain explicit owner decisions backed by ADRs and measurements.
+
+
+## 17. Remediation work added to PR #19
+
+The following architecture corrections are now included in this PR branch (they are proposed contracts and plans, not runtime implementations):
+
+- `docs/architecture/PRODUCT_TOPOLOGY.md`: canonical five-product boundary and product-to-WS responsibility map.
+- `docs/architecture/CROSS_PRODUCT_CONTRACTS.md`: versioning, idempotency, task envelope/lifecycle, producer/consumer ownership and explicit WS01/WS04/WS14 plus WS03/WS07/WS08 boundaries.
+- `docs/architecture/AGENT_SECURITY_LIFECYCLE.md`: enrollment, node credentials, signed manifests, sandboxing, resource limits, revocation, offline rules, updates and acceptance tests.
+- `docs/architecture/BACKUP_RESTORE_VERIFICATION.md`: backup manifest, isolated restore protocol, integrity checks, recovery evidence and clean-environment test scenarios.
+- `docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md`: device/host matrix, startup, memory, CPU/GPU, battery, latency, throughput and reproducibility method.
+- Master architecture, hybrid architecture, repository layout, roadmap, WBS and WS03/04/07/08/09 READMEs now link to or state the canonical boundaries.
+- `scripts/validate_architecture_contracts.py` and `.github/workflows/architecture-contract-check.yml` add a PR check that runs specifically when architecture documents and ownership definitions change.
+
+### Remediation status
+
+| Finding | Action in this PR | Status |
+|---|---|---|
+| Product family inconsistency | Canonical topology plus master/hybrid/layout/roadmap/WBS references | Addressed in documentation |
+| Missing cross-product contracts | Contract families, task lifecycle and ownership rules | Addressed as proposed v1 contract |
+| WS01/WS04/WS14 overlap | Planner vs durable workflow vs worker assignment boundary | Addressed in documentation |
+| WS03/WS07/WS08 overlap | Memory semantics vs synchronization transport vs backup/restore | Addressed in documentation |
+| Agent security lifecycle | Enrollment, signed scope, sandbox, limits, revocation and rollback tests | Design gate documented; implementation remains future work |
+| Backup/restore evidence | Clean restore scenarios and verification requirements | Test plan documented; executable restore remains future work |
+| Performance evidence | Reproducible benchmark matrix and measurements | Test plan documented; measurements remain future work |
+| CI did not run on audit docs | New path-filtered Architecture Contract Checks workflow | Workflow added; PR run result must be verified |
+
+No Agent runtime, backup engine, model, database, framework, OS support matrix, numerical SLO or legal/economic decision is approved by these documentation changes.
