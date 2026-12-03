@@ -83,3 +83,8 @@ Define a KeyVault abstraction in WS06. Compare platform-backed key APIs per OS a
 ## Model artifact terms
 
 Review model weights, tokenizers, adapters, quantized derivatives and voice assets independently from runtime code. Use MODEL_LICENSE_LEDGER.md; exact revision and distribution mode are mandatory inputs to any model approval.
+
+
+## Explicit GLAFIRA AI HUB separation for WS09
+
+Do not copy, rename, wrap or port UI implementation from GLAFIRA AI HUB into this repository by default. Treat AI HUB screenshots, interaction patterns and lessons as research inputs only. Any proposed reuse requires a separate source/provenance and license audit, architecture/security review, dependency review and isolated proof-of-concept demonstrating that the reused code does not import AI HUB technical debt or runtime assumptions. The Open Source UI is designed and validated independently. Compare Compose Multiplatform, shared KMP domain logic with native SwiftUI, Flutter and other viable options against the same Android/iOS accessibility, lifecycle, performance and packaging tests. No framework is selected by this rule.
