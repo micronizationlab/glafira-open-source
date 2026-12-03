@@ -102,3 +102,14 @@ The WS13–WS15 choices must be made independently where possible. A decision to
 52. Which database/deployment candidates should be evaluated, and what measured workload, backup/restore, concurrency, migration and operational-cost evidence is required before selection?
 
 These decisions remain unanswered. The schema document is a reviewable proposal, not permission to implement or a decision that PostgreSQL has been selected.
+
+
+### Additional WS14 cross-validation and consensus decisions
+
+53. Which task classes are eligible for majority, weighted and expert validation, and what minimum independence/sample-size requirements apply to each?
+54. What evidence and benchmark results are required to calibrate consensus confidence and task-class acceptance thresholds? What false-accept/false-reject targets are acceptable?
+55. Which factors may influence weighted voting, and what cap prevents Trust Score from dominating answer quality? How are calibration drift and correlated errors monitored?
+56. What expert qualification, conflict-of-interest, independence, human escalation and appeal requirements are mandatory?
+57. Which good-faith participation rewards, consensus bonuses or refundable expert holds (if any) are approved? Define amounts, funding, hold/release/forfeit/refund rules and WS15 authorization.
+58. What vote/result retention and privacy policy applies to normalized answers, digests, participant identities and adjudication evidence?
+59. Is any B2B confidence/accuracy guarantee permitted, and what representative empirical evidence and ongoing monitoring must exist before making it?
