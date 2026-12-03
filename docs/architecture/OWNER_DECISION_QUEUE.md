@@ -78,3 +78,16 @@ These blocks are intentionally scheduled after the user has finished supplying a
 37. What economic invariants and reporting must be visible to the owner (supply, liabilities, reserves, issuance, burn, velocity, service margin, reward cost)?
 
 The WS13–WS15 choices must be made independently where possible. A decision to build one service does not automatically approve the other service or a token sale/transfer model.
+
+
+### Additional WS14 operating-policy decisions
+
+38. Should the enrollment baseline remain Trust Score 50/100, and should the four proposed access bands be 0–39, 40–69, 70–89 and 90–100?
+39. Which Trust Score dimensions and evidence should be visible to the owner and node operator? What score decay, contribution caps and minimum sample sizes are acceptable?
+40. Should network type (4G/5G) be used only for routing suitability, with no reputation bonus? Confirm that IP/geolocation changes and root/emulator signals are not automatic penalties.
+41. What control-task sampling rate should be tested by task class? The suggested 10–15% is an experiment range, not a fixed global requirement.
+42. What review and appeal path is required before quarantine, suspension or account freeze? Which actions require human approval?
+43. Confirm XP thresholds (Trainee 0–499; Specialist 500–1,999; Expert 2,000+) and whether the proposed Trust Score gates (60 and 80) are appropriate.
+44. Should Expert validation use independent multi-review, and is a refundable WS15 stake/hold acceptable? No token burn or pay-to-validate privilege is assumed.
+45. Is a five-minute heartbeat acceptable for a prototype, subject to battery/data/thermal tests and adaptive platform-specific cadence? What telemetry fields are permitted?
+46. Should FastAPI and PostgreSQL be evaluated as prototype candidates, or should the framework/database comparison remain fully open?
