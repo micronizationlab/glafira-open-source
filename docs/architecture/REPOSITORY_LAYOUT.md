@@ -147,3 +147,20 @@ See:
 - [Framework and platform evaluation plan](FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](CI_AUTOMATION.md)
 - [Owner decision queue](OWNER_DECISION_QUEUE.md)
+
+
+## WS13–WS15 service boundaries
+
+The detailed service proposals live in:
+- [WS13 External Kadrovik — OSINT Product](../products/KADROVIK_EXTERNAL_OSINT.md)
+- [WS14 Internal Kadrovik — Network Workforce Orchestrator](NETWORK_WORKFORCE_ORCHESTRATOR.md)
+- [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
+
+These are logical boundaries, not permission to create empty directories. Create packages only after contracts, owners, threat models, acceptance tests and deployment profiles are agreed.
+
+- External Kadrovik owns lawful OSINT request handling, source connectors, identity matching, evidence provenance and customer reports. It calls WS15 through a narrow billing/settlement contract.
+- Internal Kadrovik owns opt-in node enrollment, capabilities, scheduling, task execution protocol, verification, reputation and appeals. It publishes verified reward events to WS15.
+- Token Ledger owns balances and postings. It accepts authenticated idempotent events from approved services; no other service may directly mutate balances or issue tokens.
+- Keep customer OSINT data, worker/node telemetry and token accounting data in separate stores and access domains. Share only minimum settlement references.
+- Do not route person-search, account-enumeration or sensitive OSINT tasks to general user devices by default.
+- Do not implement Trust Score as an opaque single-number ban mechanism; retain evidence, reason codes, confidence, versioning and appeal.
