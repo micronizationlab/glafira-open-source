@@ -47,3 +47,34 @@ For every framework or component choice, bring:
 - alternatives, including defer/build-nothing.
 
 The queue is not a survey to answer all at once. The owner may defer any decision. A deferred decision remains Proposed and blocks only the dependent implementation.
+
+
+## Additional owner decisions — Kadrovik and token economy (WS13–WS15)
+
+These blocks are intentionally scheduled after the user has finished supplying architecture material. They are not an invitation to resume the poll early.
+
+### WS13 — External OSINT product
+20. Which customer use cases are in scope at launch: organization due diligence, self-checks, HR/recruiting, security/compliance, investor research? Which are explicitly out of scope?
+21. What lawful-purpose/authority standard must a customer satisfy before person-related checks?
+22. Should the initial release focus on organizations and self-checks, deferring broad third-party person dossiers until safeguards and legal review pass?
+23. Which sources are allowed, and which must be excluded (including account-enumeration tools, court materials, enforcement records and sensitive categories)?
+24. What report fields, retention period, correction/appeal process and human-review requirements are acceptable?
+25. Is automated risk scoring permitted at all? If yes, what decisions must it never make autonomously?
+
+### WS14 — Internal network workforce
+26. Which node types may participate: personal phones, desktops, owner-operated VPS, third-party servers?
+27. What explicit opt-in, resource limits, quiet hours, pause/revoke and task visibility must every worker have?
+28. Which task categories are allowed for distributed user devices, and which are prohibited?
+29. What evidence is sufficient to verify task completion and node capability? What independent/redundant verification is required?
+30. How should Trust Score be dimensioned, explained, aged/decayed, appealed and corrected? Which sanctions require human review?
+31. Are career levels and rewards desired, and what rights/limits should each level grant?
+
+### WS15 — Token economy
+32. Is the first implementation a non-transferable internal service-credit ledger, or should transferable tokens be evaluated? No legal classification is assumed.
+33. Which issuance sources are allowed, what caps/reserves apply, and who can authorize issuance?
+34. For OSINT and other services, should payment be a burn, treasury transfer, or provider settlement? These are economically different.
+35. Are purchases, peer-to-peer transfers, redemption or fiat conversion in scope? Each requires separate legal and accounting review.
+36. What happens on failed tasks, disputed results, refunds, chargebacks, fraud reversals and account closure?
+37. What economic invariants and reporting must be visible to the owner (supply, liabilities, reserves, issuance, burn, velocity, service margin, reward cost)?
+
+The WS13–WS15 choices must be made independently where possible. A decision to build one service does not automatically approve the other service or a token sale/transfer model.
