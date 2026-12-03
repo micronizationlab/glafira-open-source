@@ -148,3 +148,29 @@ For the first vertical slice, prefer SQLite + FTS5 and portable encrypted backup
 AI planning (WS01) and durable workflow execution (WS04) must have separate contracts: the planner proposes steps; the workflow layer owns persisted state, retries, cancellation and recovery. Integration protocols (WS05) never own authorization. Synchronization (WS07) never substitutes for backup/recovery (WS08). WS13–WS16 remain independently gated product tracks and do not block the personal assistant vertical slice by default.
 
 See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md) for block-by-block alternatives, service-splitting criteria, resource controls and the staged delivery sequence.
+
+
+## Hybrid Phone + GLAFIRA Server topology
+
+The detailed hybrid design is maintained in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
+
+- **Phone tier:** fast UI, small local model where measured viable, intent classification, typed command preparation, short answers, offline assistance, local task queue and personal control surface (including VPN, balance and task status through typed APIs).
+- **Optional server tier:** larger Qwen/DeepSeek candidates, complex reasoning, isolated coding agents, separately governed Kadrovik OSINT, B2B workloads, analytics and anti-fraud.
+- The phone remains useful without network/server access. Server escalation is selective, visible, consent/policy-controlled and context-minimized.
+- This split is logical before it is physical. Begin with modular processes and adapters; do not create microservices solely because a workload is assigned to the server tier.
+
+### Intent and execution boundary
+
+A local classifier may emit versioned typed intent data such as buy_tokens with an amount or check_balance. Schema validation checks intent allow-lists, required fields, types, units and ranges. Confidence is advisory only.
+
+The model/classifier does not execute tools, authorize itself, mutate balances or create permissions. A deterministic policy engine validates the exact action at execution time. Financial side effects require quote/limit checks, exact-action user confirmation, idempotency and the authoritative WS15 ledger boundary. Balance reads use the ledger as source of truth; cached values must show freshness.
+
+### Authority, privacy and resilience
+
+- Keep identity/device revocation, permissions, task lifecycle and WS15 ledger under single authoritative owners.
+- Do not send all chat or personal memory to the server; transmit only task-relevant allow-listed context.
+- Treat offline queue records as pending commands, not completed authoritative tasks.
+- Reconcile after reconnect using stable IDs and idempotency; never last-write-wins financial or permission facts.
+- Server-side coding/OSINT workers require isolation, least privilege, quotas, provenance and revocation.
+- B2B tenant data remains isolated from personal memory and other tenants.
+- See the hybrid architecture document for full request flow, block alternatives, open decisions and acceptance tests.
