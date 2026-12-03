@@ -133,7 +133,7 @@ Intent classification returns typed JSON and optional short text. The `buy_token
 
 ### Trace event fields
 
-The v1 trace event carries `trace_id`, opaque/pseudonymous `user_id` and `device_id`, `agent_role`, `tool_called`, `input_hash`, `output_hash`, `policy_decision`, `tokens_spent`, `latency_ms`, `model_version`, `reviewer_decision` and `timestamp`. Hashes replace raw content in general logs. `tokens_spent` is model/inference token usage; commercial ledger operations are separate immutable postings referenced independently. Policy and reviewer decisions are separate fields.
+The v1 trace event carries `trace_id`, opaque/pseudonymous `user_id` and `device_id`, `agent_role`, `tool_called`, `input_hash`, `output_hash`, `policy_decision`, `tokens_spent`, `latency` (milliseconds), `model_version`, `reviewer_decision` and `timestamp`. Hashes replace raw content in general logs. `tokens_spent` is model/inference token usage; commercial ledger operations are separate immutable postings referenced independently. Policy and reviewer decisions are separate fields.
 
 ### Ledger and agent contracts
 
