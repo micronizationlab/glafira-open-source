@@ -52,3 +52,12 @@ Record exact hardware, OS/build, power mode, thermal state, runtime, model file/
 ## Acceptance policy
 
 First establish baselines on the minimum supported hardware. Then owner-approved SLOs must specify cold/warm startup, idle/peak RAM, p95 latency, battery budget, storage/network ceiling, server concurrency and Agent task limits. No hard-coded performance claim is accepted without reproducible artifacts and a test environment description.
+
+
+## Android local-first acceptance additions
+
+The first benchmark gate is the Local AI Runtime v0.1 vertical slice. Include a model-disabled cold launch, airplane-mode command/memory path, no-network egress audit, low-memory pressure, low battery, thermal throttling, background/foreground transitions, process death/restart, cancellation during native inference, corrupt model artifact and backup/restore.
+
+Report time-to-interactive separately from model download/load and time-to-first-token. The proposed cold interactive target under 5 seconds is a hypothesis to measure on a named minimum device, not an approved SLO. Report zero observed crashes only with the exact test corpus, run count and environment; do not generalize it into an absolute guarantee. Attach raw JSON/CSV results and device/build metadata.
+
+See [Local AI Runtime v0.1](LOCAL_AI_RUNTIME_V0_1_PLAN.md) for the full acceptance gate and rough engineering estimate.

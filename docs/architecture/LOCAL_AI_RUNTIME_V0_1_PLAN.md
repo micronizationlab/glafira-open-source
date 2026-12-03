@@ -1,0 +1,105 @@
+# Local AI Runtime v0.1 — Scope, Architecture and Delivery Estimate
+
+**Status:** proposed delivery baseline; no runtime, model, framework, license or hardware profile is approved.
+
+## 1. Goal and scope
+
+Prove one useful local-first AI vertical slice on a real Android device before expanding the platform or ecosystem. v0.1 is a single-device Android proof of capability, not a complete five-product ecosystem.
+
+Included:
+- minimal Android interaction shell and deterministic local command path;
+- provider-neutral model-runtime contract and one replaceable Android backend adapter;
+- optional local inference; the app remains usable when no model is installed or loaded;
+- structured local memory and full-text search;
+- local permission/key boundaries and privacy-minimized diagnostics;
+- resource governance for memory, CPU, thermal state, battery, storage and foreground/background lifecycle;
+- reproducible tests on an explicitly selected minimum Android device.
+
+The thin UI shell is permitted as a testable surface. Advanced UI, cross-platform shared UI, voice, multi-device sync, remote Mother, Agent, OSINT, workforce and token-economy implementation are not v0.1 dependencies.
+
+## 2. Ownership
+
+| Concern | Owner | Boundary |
+|---|---|---|
+| Intent interpretation and plan proposal | WS01 | Produces typed plans; does not own runtime lifecycle, resource reservations or authorization |
+| Model Runtime Abstraction | WS02 | Provider-neutral load/run/stream/cancel/unload/capability contract; backend code stays in adapters |
+| Local Resource Governor | WS02, platform adapters in WS09 | Resource budgets and deterministic admission/degradation; OS APIs are adapters |
+| Personal memory | WS03 | Structured records, provenance, retention/deletion and search; vector index is optional derived data |
+| Durable tasks | WS04 | Owns task state, attempts, retry/cancel/reconciliation |
+| KeyVault and authorization | WS06 | Owns secret/key operations and permissions; business modules never receive raw key bytes |
+| Android lifecycle/UI | WS09 | Thin shell, permissions and platform lifecycle adapters |
+| Measurements and acceptance | WS11 | Startup, RAM, thermal, battery, crash, offline and recovery evidence |
+| Packaging and model distribution | WS12 | Verifiable artifacts, hashes, provenance, license notices and rollback |
+
+Do not create a separate deployed service or workstream solely for runtime abstraction or resource governance. Keep both as independently testable WS02 contracts until an ADR proves a split is necessary.
+
+## 3. Model Runtime Abstraction
+
+Define a backend-neutral contract for capability discovery, artifact verification, resource-aware preparation, asynchronous load, typed generation/streaming, cancellation, unload and health reporting. Required states: unavailable, checking, downloading, verifying, ready-to-load, loading, ready, running, degraded, unloading and failed.
+
+Backend-specific types must not leak into WS01, WS03 or UI. Capability negotiation is explicit; identical outputs or feature parity across backends are not promised.
+
+llama.cpp is a strong candidate for the first Android spike, not an approved dependency and not the only possible production path. Compare it with ONNX Runtime and other candidates using exact versions, model formats, ABI/device compatibility, native crash behavior, package size, license and real-device benchmarks. JNI/NDK integration is a measured implementation option, not an architectural assumption. MLX/Core ML are later Apple-platform candidates, not Android dependencies.
+
+## 4. Local Resource Governor
+
+Inputs include available memory, CPU load, thermal status, battery/charging/saver state, foreground/background state, model/context/KV-cache estimate, user limits and free storage.
+
+Deterministic decisions: allow, allow-degraded, defer, reject or unload-required. The governor may shorten context/output budgets, lower concurrency, unload idle models, pause downloads or defer inference. It may not silently enable cloud fallback, upload prompts or override local-only settings.
+
+Android WorkManager, thermal and battery APIs are platform adapters, not a universal scheduler contract. Background inference is best-effort; continuous execution is not promised.
+
+## 5. Memory v0.1
+
+Start with structured local storage and deterministic full-text search. SQLite + FTS5 is a candidate baseline subject to encryption, migration and benchmark review. Do not select Chroma, Qdrant, Milvus, DuckDB or a vector extension by analogy alone.
+
+Records need stable IDs, owner/scope, classification, provenance, timestamps, retention/deletion state and schema version. Embeddings and vector indexes, if later justified, are rebuildable derived indexes and never the only copy of memory. Key material stays outside the database.
+
+## 6. Security and privacy
+
+- All tool side effects pass WS06 authorization at execution time; model output is untrusted.
+- KeyVault owns API credentials, database-encryption keys and device-authentication key operations.
+- Android Keystore and Apple Keychain/Secure Enclave are platform candidates; exact APIs, non-exportability and recovery behavior require platform ADRs.
+- Raw key bytes never reach business modules, model context, logs or analytics.
+- Local-only mode must be enforceable and testable in airplane mode.
+- Telemetry is metadata-only by default; prompt/response capture is off unless separately and explicitly enabled.
+
+## 7. Android acceptance gate
+
+Test on a named physical minimum device. Record OS/build, RAM/storage, battery/thermal state, app build, model hash/quantization and settings.
+
+1. Cold launch with model absent reaches an interactive deterministic shell.
+2. Airplane mode supports core local commands, structured memory and any installed local inference without network calls.
+3. Missing/corrupt/wrong-hash model is rejected safely without app-wide crash.
+4. Model load/inference is exercised under low memory, low battery, thermal and storage pressure.
+5. Background/foreground, process death and restart reconcile state without duplicate execution.
+6. Cancellation during load/generation releases native resources.
+7. Locked/denied/invalidated key access has no plaintext fallback.
+8. Database migration, backup, clean restore and corrupt-backup rejection pass.
+9. Network capture confirms no prompt/response egress in local-only mode.
+10. Repeated runs produce crash/ANR and benchmark artifacts.
+
+The proposed cold app-to-interactive target under 5 seconds and zero observed offline crashes are provisional hypotheses, not approved SLOs. Measure first, define device/test conditions, then request owner approval. Zero observed crashes applies only to the documented test corpus and repetitions.
+
+## 8. Rough engineering estimate
+
+Assumptions: one experienced Android/native engineer, part-time test/review support, existing repository CI, no production UI polish, no remote server and no model training. These are person-days, not calendar dates.
+
+| Work package | Estimate |
+|---|---:|
+| Contracts, ADR and device/test profile | 3–5 |
+| Runtime interface, state machine and fake-backend tests | 4–6 |
+| Android native backend spike and one load/generate path | 8–14 |
+| Resource governor and Android lifecycle adapters | 5–8 |
+| Structured memory, FTS and migrations | 4–7 |
+| KeyVault boundary and local-only network controls | 4–7 |
+| Benchmark harness, device runs, recovery and fixes | 8–12 |
+| **Total vertical slice** | **36–59 person-days** |
+
+Add 20–30% planning reserve for native ABI/device compatibility, model packaging or OS lifecycle rework. Model weights, device procurement, legal review and external infrastructure are excluded. Do not turn this estimate into a date until device profile, model candidate and staffing are approved.
+
+## 9. Deferred and go/no-go
+
+Deferred: iOS/Windows, UI framework selection, Mother deployment, cloud inference, multi-device sync/CRDT choice, voice, vector retrieval, Agent, WS13–WS16 implementation and production SLOs.
+
+Proceed only after owner approval of the minimum Android device, model-artifact candidate, data classification, local storage/key strategy and acceptance corpus. If the runtime fails, reduce model/context/resource requirements or replace the adapter before expanding scope. Do not add an engine, vector DB, cloud fallback or cross-platform UI framework merely because it appears in a proposal.

@@ -1,0 +1,53 @@
+# Privacy-Graded Telemetry Specification
+
+**Status:** proposed privacy contract; implementation and legal review required.
+**Owner:** WS11 with WS06 and each product data owner.
+
+## 1. Default
+
+Operational telemetry must not collect prompts, model responses, memory contents, retrieved document text, file contents, credentials, tokens, encryption keys, private contact data or raw tool arguments by default. Content-bearing diagnostics are local-only unless the owner explicitly configures a remote destination.
+
+## 2. Data classes
+
+| Class | Examples | Default handling |
+|---|---|---|
+| T0 operational metadata | app version, OS family, coarse duration, exit code, component state | Local retention; remote only under explicit telemetry setting |
+| T1 pseudonymous identifiers | rotating installation ID, task correlation ID, device alias | Local by default; remote only with purpose, retention and access controls |
+| T2 sensitive metadata | model ID, memory count, tool name, resource use, endpoint category, security reason | Minimized and access-controlled; remote only after explicit policy/owner opt-in |
+| T3 user content | prompts, responses, memory text, retrieved chunks, file names/content, tool arguments/results | Never by default; separate time-bounded diagnostic consent, preview and redaction required |
+| T4 secrets/auth material | API keys, tokens, private keys, cookies, passwords, encryption key bytes | Prohibited from logs, telemetry, traces, crash reports and diagnostic bundles |
+
+## 3. Required controls
+
+- Separate local diagnostics from remote telemetry export.
+- A model, plugin, server or feature flag cannot enable content capture; only the trusted settings/policy path can.
+- T3 capture requires informed, time-bounded consent for a named purpose, preview of included categories and cancellation.
+- Redact secrets as defense-in-depth; redaction is not permission to collect T4.
+- Use allow-listed event schemas; never serialize arbitrary objects or full request/exception payloads.
+- Prefer bounded enums, counters, durations and resource measurements over free-form strings.
+- Use rotating identifiers; cross-product correlation requires an approved purpose.
+- Define retention, deletion, access roles, encryption and export destination for every telemetry store.
+- Support local export without automatic upload.
+- Mother Console excludes private prompts and memory from operational views by default.
+- Crash reporters/native backtraces must not include heap dumps or prompt/secret-bearing buffers by default.
+
+## 4. Event envelope
+
+Events contain schema version, event type, timestamp precision, product/component version, severity, stable reason/error code, optional rotating correlation ID, bounded numeric measurements, data classification and retention class. Free-form fields are prohibited unless explicitly allow-listed.
+
+## 5. Acceptance tests
+
+1. Seed unique synthetic prompt/response/secret strings and assert absence from logs, metrics, traces, crash breadcrumbs and default exports.
+2. Capture network traffic in local-only mode; verify no telemetry or inference payload leaves the device.
+3. Verify remote telemetry is off unless owner-configured.
+4. Verify T3 export requires explicit consent, category preview and cancellation.
+5. Verify T4 patterns are rejected and never persisted.
+6. Verify retention expiry and deletion.
+7. Verify Mother Console excludes private prompts/memory by default.
+8. Verify schemas reject unknown free-form payload fields.
+
+## 6. Ownership and open decisions
+
+WS11 owns event schemas, collection/export controls and tests. WS06 owns identity, authorization, secret classification and diagnostic access. WS03 owns memory classification/deletion. WS07 transports only authorized classified events. WS08 owns durable retention and restore for telemetry stores.
+
+Remote destination, retention periods, lawful basis, analytics/crash vendor and default local retention window require owner/legal decisions. No vendor or remote collection is approved here.

@@ -192,3 +192,20 @@ Use [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md) as the authoritati
 - **09.11 GLAFIRA Mobile:** Android/iOS user clients with platform-specific secure storage, background and accessibility behavior.
 
 These work packages do not approve platform support or frameworks. See [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md) for Agent acceptance tests.
+
+
+## Additional work packages from the follow-up architecture review
+
+These additions clarify ownership without creating new workstreams or independently deployed services.
+
+- **02.01.05 Model Runtime Abstraction:** backend-neutral capability discovery, artifact verification, load/run/stream/cancel/unload lifecycle, health/error states and adapter contract. llama.cpp, ONNX Runtime, MLX/Core ML and other engines remain candidates pending ADR and target-specific benchmarks.
+- **02.01.06 Local Resource Governor:** memory/CPU/thermal/battery/storage/foreground-state inputs; deterministic allow/degrade/defer/reject/unload decisions; concurrency, context and cache budgets. Android/iOS/Windows OS APIs are platform adapters, not the policy authority.
+- **03.01.06 Structured local memory baseline:** schema/versioning, provenance, retention/deletion and deterministic full-text search. Vector indexes, if later approved, are derived and rebuildable.
+- **06.03.05 KeyVault contract:** key creation/use/rotation/revocation and platform-backed secure storage; raw key bytes are not exposed to business modules. Android Keystore and Apple secure-storage capabilities require platform ADRs.
+- **07.03.01 Sync consistency contract:** change identity/order, causal metadata, conflict classes, tombstones, replay/idempotency and reconnect reconciliation. WS07 owns protocol/transport semantics; WS03 owns memory meaning; WS08 owns persistence/backup. Do not select CRDT or last-write-wins before domain conflict analysis.
+- **11.04 Privacy-graded telemetry:** data classes T0–T4, default content exclusion, consented diagnostic capture, redaction, retention/deletion and leak tests per PRIVACY_TELEMETRY_SPEC.md.
+- **12.05 Model artifact supply chain:** exact model revision/hash, tokenizer/config/adapter/quantization provenance, license/usage terms, distribution mode and re-review triggers, linked to MODEL_LICENSE_LEDGER.md.
+
+### First delivery slice estimate
+
+The Android v0.1 vertical slice is estimated at 36–59 engineering person-days under the assumptions and exclusions in LOCAL_AI_RUNTIME_V0_1_PLAN.md, plus a 20–30% planning reserve for native/device/OS lifecycle rework. This is a rough-order-of-magnitude estimate, not a schedule or commitment. Re-estimate after hardware, model artifact and staffing are approved.

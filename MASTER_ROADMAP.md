@@ -91,3 +91,21 @@ Use the canonical five-product boundaries in [Product Topology](docs/architectur
 9. Complete production hardening, SBOM, signing, restore drills, load/failure tests and measured SLOs.
 
 The detailed Agent gate, backup restore test plan and benchmark methodology are in [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). No numerical SLO or product framework is approved by this sequence.
+
+
+## Local AI Runtime v0.1 — revised delivery gate
+
+The first executable milestone is the Android single-device vertical slice defined in [Local AI Runtime v0.1](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md). It is deliberately narrower than the five-product target: thin test UI, deterministic local path, replaceable model-runtime adapter, optional local inference, structured memory, KeyVault/policy boundary, local resource governor, privacy-safe diagnostics and recovery tests.
+
+Delivery order inside this milestone:
+1. Confirm minimum physical Android device, OS version, data classification and acceptance corpus.
+2. Approve ADRs for runtime abstraction, first backend spike, local persistence/key strategy and model artifact terms.
+3. Implement runtime contract with fake backend and lifecycle/state tests.
+4. Benchmark one Android backend candidate on the minimum device; retain a deterministic no-model path.
+5. Add resource governor, structured memory and KeyVault boundary.
+6. Verify airplane-mode operation, low-memory/thermal/battery behavior, process death/restart, cancellation, backup/restore and privacy telemetry.
+7. Only after the gate passes, decide whether to expand UI, add a second platform or begin multi-device sync.
+
+WS13–WS16 are deferred implementation tracks, not deleted from the architecture or WBS. Their documents remain research proposals; no implementation work starts before the Android v0.1 gate and separate legal/security/economic approvals. Voice, multi-device sync, Agent and remote Mother are also later gates. A minimal UI shell is allowed to test the vertical slice; advanced UI and framework selection are deferred.
+
+The external review's under-5-second cold interactive target and zero observed offline crashes are provisional hypotheses. Baseline them on named hardware before the owner approves numeric SLOs.
