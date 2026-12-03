@@ -168,3 +168,8 @@ These are logical boundaries, not permission to create empty directories. Create
 ### WS14–WS15 data model
 
 The provisional relational data model, PostgreSQL DDL sketch, event-history requirements and ledger invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). This is architecture documentation only: do not create database packages, migrations or runtime dependencies until the database/deployment ADR, ownership, access policies, migrations and acceptance tests are approved.
+
+
+### WS16 B2B Campaign Platform
+
+The customer-facing B2B campaign, tenant, API, dashboard, reporting and webhook proposal is documented in [WS16 Kadrovik B2B Campaign Platform](../products/KADROVIK_B2B_CAMPAIGNS.md). It is a logical service boundary only; do not create package shells until owner, contract, threat model, deployment profile and acceptance gates are approved. WS16 orchestrates WS14 and uses WS15 for all financial reservations and settlement.
