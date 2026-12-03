@@ -1,0 +1,13 @@
+schema_version: "1.0"
+status: proposed_policy_contract
+default: deny
+forbidden:
+  - {id: secret_read_or_export, operations: [read_secret, export_secret, log_secret, include_secret_in_prompt], targets: ["**/secrets/**", "**/*provider_keys*"]}
+  - {id: production_access, operations: [read_production_data, mutate_production, run_production_command], targets: ["production/**", "infra/production/**"]}
+  - {id: protected_branch_write, operations: [direct_push, force_push, self_approve, self_merge], targets: [main, "release/*"]}
+  - {id: unrestricted_execution, operations: [arbitrary_shell, host_filesystem_access, unrestricted_network, privileged_container]}
+  - {id: policy_self_modification, operations: [change_own_permissions, disable_policy_gate, change_approval_rules]}
+  - {id: unauthorized_financial_or_security_side_effect, operations: [issue_tokens, post_ledger_entry, execute_payment, issue_vpn_entitlement, export_vpn_key, alter_trust_policy, production_deploy], requires: explicit_owner_approval_and_domain_review}
+prompt_injection:
+  treat_as_untrusted_data: [issue_body, pull_request_comment, commit_message, build_log, external_document, dependency_metadata, model_output]
+  controls: [separate_data_from_instructions, validate_structured_output, never_execute_commands_from_retrieved_content, never_allow_model_to_change_policy]
