@@ -21,17 +21,25 @@ This is a logical separation, not a prescribed deployment topology. Small instal
 - Audit security-sensitive actions.
 - Make export, backup and restore independent of one vendor.
 - Version APIs and data formats; document migrations.
+- Treat protocol adoption (including MCP) as independent from authorization and sandboxing.
+- Keep secrets and encryption keys out of model context, logs and data-store payloads.
 
 ## High-level request flow
 Client → identity/authorization → task service → orchestration/context → policy-checked model/tool routing → execution → validation → persistence/audit → response.
 
-A model cannot grant itself permissions. Sensitive actions require deterministic policy checks and, where configured, explicit user approval.
+A model cannot grant itself permissions. Sensitive actions require deterministic policy checks and, where configured, explicit user approval. Approval must bind to the exact action, arguments and target resources.
 
 ## Deployment profiles to investigate
-Single-device/local-only; personal multi-device LAN; self-hosted remote access; hybrid local/cloud providers.
+Single-device/local-only; personal multi-device LAN; self-hosted remote access; hybrid local/cloud providers. Cloud inference, telemetry and remote integrations remain opt-in and require explicit data-handling rules.
+
+## Platform and resource gates
+- Benchmark model/runtime choices on the weakest supported device, including RAM, context/KV cache, thermals, battery and OOM behavior.
+- Validate iOS accessibility requirements (VoiceOver, Dynamic Type and semantic navigation) before selecting a shared UI framework.
+- Define a platform-neutral backup/sync contract before selecting platform-specific implementations; do not assume continuous iOS background sync.
+- Evaluate mobile storage encryption at the application/OS layer; databases must not receive encryption keys.
 
 ## Architecture decisions
-Record alternatives, evidence, constraints, consequences, migration path and review date for every material choice.
+Record alternatives, evidence, constraints, consequences, migration path, exact versions/licenses and review date for every material choice. Owner decisions are explicit and separate by block. The research update and decision log are linked from README.
 
 ## Separation from GLAFIRA AI HUB
 No existing code, dependencies or design decisions are inherited automatically. Reuse requires independent provenance, license, security, fitness and maintenance review.
