@@ -4,6 +4,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Rect;
+
+import java.io.File;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -40,17 +45,19 @@ public class AndroidSmokeInstrumentationTest {
     }
 
     private void resetStateWithoutStoppingInstrumentation() throws Exception {
-        appContext().getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit();
+        assertTrue("Could not reset test preferences",
+            appContext().getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
+                .edit()
+                .clear()
+                .commit());
         device.pressBack();
     }
 
-    private void launchWithoutForceStop() throws Exception {
+    private UiObject2 launchWithoutForceStop() throws Exception {
         device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
         UiObject2 title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 10000);
         assertNotNull("Application did not render its main screen", title);
+        return title;
     }
 
     private void tapIncrement() throws Exception {
@@ -80,17 +87,34 @@ public class AndroidSmokeInstrumentationTest {
     @Test
     public void test02LaunchRendersFirstFrame() throws Exception {
         resetStateWithoutStoppingInstrumentation();
-        launchWithoutForceStop();
+        UiObject2 title = launchWithoutForceStop();
+        device.waitForIdle();
 
-        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
-        boolean rendered = false;
-        while (android.os.SystemClock.uptimeMillis() < deadline) {
-            rendered = appContext().getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
-                .getBoolean("first_frame_rendered", false);
-            if (rendered) break;
-            Thread.sleep(100);
+        File screenshot = new File(appContext().getCacheDir(), "glafira-first-frame.png");
+        assertTrue("Could not capture the first rendered frame", device.takeScreenshot(screenshot));
+        Bitmap bitmap = BitmapFactory.decodeFile(screenshot.getAbsolutePath());
+        assertNotNull("First-frame screenshot could not be decoded", bitmap);
+
+        Rect bounds = title.getVisibleBounds();
+        int left = Math.max(0, bounds.left);
+        int top = Math.max(0, bounds.top);
+        int right = Math.min(bitmap.getWidth(), bounds.right);
+        int bottom = Math.min(bitmap.getHeight(), bounds.bottom);
+        assertTrue("Title is outside the captured screen", right > left && bottom > top);
+
+        int firstColor = bitmap.getPixel(left, top);
+        boolean visiblePixelsDiffer = false;
+        for (int y = top; y < bottom && !visiblePixelsDiffer; y++) {
+            for (int x = left; x < right; x++) {
+                if (bitmap.getPixel(x, y) != firstColor) {
+                    visiblePixelsDiffer = true;
+                    break;
+                }
+            }
         }
-        assertTrue("First frame was never drawn", rendered);
+        bitmap.recycle();
+        assertTrue("Title region contains no rendered text pixels", visiblePixelsDiffer);
+        assertTrue("Could not remove first-frame screenshot", screenshot.delete());
     }
 
     @Test
