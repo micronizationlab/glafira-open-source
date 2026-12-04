@@ -30,7 +30,7 @@ jobs:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
           fetch-depth: 0
           persist-credentials: false
 
@@ -45,14 +45,16 @@ jobs:
           pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
           current_head="$(jq -r '.head.sha' <<< "$pr_json")"
           current_base="$(jq -r '.base.ref' <<< "$pr_json")"
-          checked_out_head="$(git rev-parse HEAD)"
-          test "$checked_out_head" = "$current_head" || {
-            echo "PR head changed while the workflow was starting; refusing a stale audit."
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<< "$pr_json")"
+          checked_out_merge="$(git rev-parse HEAD)"
+          test -n "$current_merge" && test "$checked_out_merge" = "$current_merge" || {
+            echo "PR merge tree changed or is unavailable; refusing to validate a stale/non-merge tree."
             exit 1
           }
           git fetch origin "$current_base"
           {
             echo "head_sha=$current_head"
+            echo "test_merge_sha=$current_merge"
             echo "base_ref=$current_base"
           } >> "$GITHUB_OUTPUT"
 
@@ -84,7 +86,7 @@ jobs:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.changes.outputs.head_sha }}
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -150,7 +152,7 @@ jobs:
       - name: Checkout exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.changes.outputs.head_sha }}
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
           persist-credentials: false
 
       - name: Set up Java
@@ -221,7 +223,7 @@ jobs:
       - name: Checkout verifier for exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.changes.outputs.head_sha }}
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
           persist-credentials: false
 
       - name: Require hardware acceleration (same as GLAFIRA Android CI)
@@ -299,7 +301,7 @@ jobs:
       - name: Checkout verifier for exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.changes.outputs.head_sha }}
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
           persist-credentials: false
 
       - name: Require hardware acceleration (same as GLAFIRA Android CI)
