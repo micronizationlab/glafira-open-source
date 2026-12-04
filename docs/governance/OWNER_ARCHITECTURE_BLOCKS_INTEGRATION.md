@@ -38,7 +38,7 @@ The following artifacts already exist on the default branch and must be reused a
 | Worker/tester and GitHub automation | `docs/architecture/CODING_WORKER_TESTER_SYSTEM.md`, `docs/architecture/CI_AUTOMATION.md`, `.github/ai-policy.json`, `.github/workflows/trusted-pr-policy-audit.yml` | Current accepted bot scope is narrow; do not expand permissions by documentation implication. |
 | Agent permissions/security | `docs/architecture/AGENT_PERMISSION_MATRIX.md`, `AGENT_SECURITY_LIFECYCLE.md` | Reuse the existing least-privilege and role boundaries. |
 | Model license evidence | `docs/architecture/MODEL_LICENSE_LEDGER.md` | Model runtime and model-weight licenses remain separate review items. |
-| Mother Desktop | `docs/architecture/GLAFIRA_MOTHER_DESKTOP.md` (proposed in PR #47) | Keep Mother Console distinct from user-facing Desktop and Agent. |
+| Mother Desktop | `docs/architecture/GLAFIRA_MOTHER_DESKTOP.md` (owner-provided architecture direction; documentation only; not implemented) | Keep Mother Console distinct from user-facing Desktop and Agent. |
 
 ## 3. Reconciliation of the supplied blocks
 
@@ -50,7 +50,7 @@ These do not need duplicate ADRs:
 - **Native Kotlin Android; no Python runtime in Android production:** accepted in ADR-0001 and ADR-0002.
 - **Qwen model baseline:** ADR-0001 records the v0.1 general model and separate Qwen2.5-Coder 14B/7B profiles. It does not establish one universal “Qwen2.5-Coder model core”.
 - **PostgreSQL durable authority and Redis transient-only role:** accepted in ADR-0001.
-- **Small, constrained GitHub policy-audit bot scenario:** accepted in ADR-0001. It is read-only and does not authorize autonomous code changes or merges.
+- **Small, constrained GitHub policy-audit bot scenario:** accepted in ADR-0001 as trusted policy inspection, not autonomous code changes. The current workflow also publishes commit statuses and contains an exact-head squash-merge step with scoped write permissions; that merge capability expands the earlier read-only boundary and must be reconciled explicitly with ADR-0001.
 
 ### 3.2 Existing direction that still needs explicit owner reconciliation
 
@@ -58,8 +58,8 @@ These do not need duplicate ADRs:
 |---|---|---|
 | Tauri/Rust Desktop | Tauri v2 appears as a target direction in architecture material and Mother Desktop documentation, but the Owner Decision Queue still asks whether to accept it or compare native Windows alternatives. | Resolve the queue item; then create a new ADR only if the owner confirms the decision and evidence requirements are met. |
 | Qwen2.5-Coder as model core | Coder 14B and 7B profiles are already listed in ADR-0001. General-purpose and Android model choices are separately defined. | Clarify whether “model core” means coding-only default, general orchestration model, or a family of task-specific profiles. Update the model matrix and license ledger; do not collapse distinct roles. |
-| GitHub Actions bot kit | Existing accepted automation is intentionally limited to trusted read-only PR policy audit. | Any worker/tester/reviewer workflow expansion requires a separate security design, permission review, sandbox/budget model and owner approval. |
-| Expanded Active MVP | The supplied list includes Token Ledger, VPN Entitlement, Kadrovik.Internal and Desktop Node. ADR-0001 currently places WS13–WS15 outside v0.x, defers Desktop/iOS and permits only one read-only bot scenario. | This is a material scope conflict. Do not overwrite ADR-0001 or claim the expanded list is accepted until the owner explicitly resolves whether this is a new MVP baseline or a later phase. |
+| GitHub Actions bot kit | Existing automation performs trusted policy inspection, publishes commit statuses, and includes an exact-head squash-merge step with scoped write permissions. The merge capability expands the earlier read-only boundary and requires explicit reconciliation with ADR-0001. | Any worker/tester/reviewer workflow expansion requires a separate security design, permission review, sandbox/budget model and owner approval. |
+| Expanded Active MVP | The supplied list includes Token Ledger, VPN Entitlement, Kadrovik.Internal and Desktop Node. ADR-0001 currently places WS13–WS15 outside v0.x and defers Desktop/iOS; its original read-only bot boundary has since been expanded by the current trusted workflow's status publication and scoped exact-head merge step, which still requires explicit reconciliation. | This is a material scope conflict. Do not overwrite ADR-0001 or claim the expanded list is accepted until the owner explicitly resolves whether this is a new MVP baseline or a later phase. |
 | Token Ledger invariant | Token/economy material exists, but ADR-0001 excludes WS13–WS15 from v0.x. | Preserve ledger invariants as a future design constraint; implementation priority depends on the scope decision and a dedicated accepted ADR/spec. |
 | VPN entitlement Core-only | The authority boundary is consistent with ADR-0002 and product/security architecture: clients and VPN Agent must not mint or grant entitlements. | Consolidate the rule in the cross-product contract and a focused spec/ADR if it changes or adds a material invariant. |
 | Backup & Recovery P0 | Backup/restore requirements and verification material already exist. | Retain P0 as a proposed delivery priority; reconcile the exact data inventory, encryption/key recovery, restore authorization and evidence with the existing backup specification. |
@@ -74,7 +74,7 @@ The supplied proposal suggests this scope:
 - **Proposed experimental:** Kadrovik.External OSINT, Intelligence Center, ChatGPT integration, minimal B2B API, advanced micro-tasks.
 - **Proposed frozen:** iOS, Voice Assistant, SMM Specialist, Accountant, Medical/Scientific Consultant, Lawyer, Commercial Director, gamified UI, elaborate B2B cabinet, mass reviews/registrations, and purchase of 2× RTX 3090 before cloud validation.
 
-This proposed scope is not yet reconciled with ADR-0001. In particular, ADR-0001 states that WS13–WS15 are outside v0.x, Desktop/iOS are later, and the only accepted GitHub bot scenario is read-only PR policy audit. The expanded MVP would change delivery commitments and must therefore be explicitly confirmed before it is promoted to an accepted scope freeze.
+This proposed scope is not yet reconciled with ADR-0001. In particular, ADR-0001 states that WS13–WS15 are outside v0.x, Desktop/iOS are later, and the current trusted PR policy workflow performs policy inspection, publishes commit statuses and includes a scoped exact-head merge step; broader worker/tester automation remains unapproved. The expanded MVP would change delivery commitments and must therefore be explicitly confirmed before it is promoted to an accepted scope freeze.
 
 Until that confirmation, use the accepted ADR-0001 v0.1 baseline for implementation planning. Do not interpret this draft list as permission to start frozen or experimental work.
 
@@ -85,13 +85,13 @@ Use the existing repository layout and naming conventions. Prefer updating exist
 | Artifact type | Canonical location / action | Content |
 |---|---|---|
 | ADRs | `docs/architecture/adr/` | One decision per file, sequential numbering after ADR-0002; alternatives, evidence, consequences, owner approval and revisit conditions. |
-| Core specification | Existing Core/architecture documents and `contracts/v1/` | Core authority, task lifecycle, persistence, API and acceptance requirements. Create a dedicated spec only if a clear gap remains. |
+| Core specification | [`specs/core/module.yaml`](../../specs/core/module.yaml), existing Core/architecture documents and `contracts/v1/` | Reconcile the machine-readable Core module spec and its ledger/entitlement constraints with the shared contracts before drafting any additional specification. |
 | Android specification | Existing `docs/architecture/ANDROID_BACKEND_BOUNDARY.md` and Android docs | Auth, chat streaming, local model adapter, offline queue, native resource governor and client-side authority limits. |
-| Mother Console specification | `docs/architecture/GLAFIRA_MOTHER_DESKTOP.md` (PR #47) | Owner administration UI; must remain separate from user-facing Desktop and Agent. |
+| Mother Console specification | `docs/architecture/GLAFIRA_MOTHER_DESKTOP.md` (owner-provided architecture direction; documentation only; not implemented) | Owner administration UI; must remain separate from user-facing Desktop and Agent. |
 | Desktop Node specification | Existing Agent lifecycle/security and product topology docs | Node enrollment, heartbeat, signed task manifest, bounded execution, resource limits and revocation. |
 | Bot specification | Existing worker/tester system and CI automation docs | Threat model, trusted/untrusted workflow boundary, permissions, sandbox, budgets, audit and human approval. |
-| Token invariants | Existing economy/contract material; add a focused spec only after scope confirmation | Append-only ledger, idempotency, no client mutation, reconciliation and audit. |
-| VPN entitlement | Existing cross-product/security contracts; add focused spec if needed | Core-only grant/revoke authority; Agent validates and enforces but never issues or spends tokens. |
+| Token invariants | [`specs/core/module.yaml`](../../specs/core/module.yaml), existing economy/contract material; add a focused spec only after scope confirmation | Reconcile the existing Core module's ledger constraints first; preserve append-only ledger, idempotency, no client mutation, reconciliation and audit. |
+| VPN entitlement | [`specs/core/module.yaml`](../../specs/core/module.yaml), existing cross-product/security contracts; add focused spec if needed | Reconcile the existing Core module's entitlement constraints first; Core alone grants/revokes, while Agent validates and enforces but never issues or spends tokens. |
 | Backup & Recovery | `docs/architecture/BACKUP_RESTORE_VERIFICATION.md` | Snapshot schema, encryption, key recovery, restore authorization, disaster scenarios and verification. |
 | Scope freeze | New `docs/governance/MVP_SCOPE_FREEZE.md` after owner reconciliation | Active / experimental / frozen scope, explicit exclusions, change-control rule and superseded baseline links. |
 | Release gate | New `docs/governance/RELEASE_GATE_CHECKLIST.md` after mapping current CI and verification evidence | Required checks, security/legal gates, backup restore proof, owner approval and release evidence. |
@@ -111,7 +111,7 @@ The source proposal's backlog should be converted into issues only after the sco
 3. Consolidate Core-only VPN entitlement authority and negative client tests.
 4. Reconcile Backup & Recovery P0 requirements with the existing verification document.
 5. Define a release gate based on checks that actually exist; distinguish required evidence from planned checks.
-6. Reconcile bot policy and workflow expansion with the existing trusted read-only policy audit.
+6. Reconcile bot policy and workflow expansion with the current trusted policy inspection, commit-status publication and scoped exact-head merge behavior.
 
 ### P1 — product specifications and operational contracts
 
@@ -167,7 +167,7 @@ The current `.github/ai-policy.json` remains the policy source until an explicit
 | Order | PR | Scope | Gate |
 |---|---|---|---|
 | 1 | PR #40 — PR Gate regression runner and trusted merge workflow hardening | Execute required Python suites, preserve independent static-validation results, and add a trusted exact-head squash-merge step with narrowly scoped write permissions; this expands the previously read-only bot scope and must be reconciled with ADR-0001 and the accepted bot boundary | CI + Python regression checks; workflow and policy changes use the reserved-path owner gate |
-| 2 | PR #44 — governance integration register and dependency-graph corrections | Map supplied blocks to existing repository artifacts, expose scope conflicts and validate dependency-edge semantics | Documentation/configuration checks; no product runtime changes |
+| 2 | PR #44 — governance integration register and dependency-graph corrections | Map supplied blocks to existing repository artifacts, expose scope conflicts and validate dependency-edge semantics; workflow changes already on `main` are not part of this PR | Documentation/configuration checks; no product runtime changes |
 | 3 | Scope freeze + release gate | Publish accepted active/experimental/frozen scope and evidence-based release checklist | Requires owner resolution of the ADR-0001 scope conflict |
 | 4 | Focused ADR/spec reconciliation | Only decisions explicitly accepted by owner and not already recorded | One decision/spec concern per PR where practical |
 | 5 | GitHub bot policy/workflow kit | Separate trusted policy, worker/tester/reviewer sandbox and permissions | Security review and explicit owner approval |

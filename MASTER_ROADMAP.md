@@ -51,21 +51,22 @@ See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATIO
 
 ## Hybrid Phone + Server delivery track
 
-The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) refines the roadmap without approving a provider, model size, hosting model or production financial flow.
+The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) refines the roadmap without approving a provider, model size, hosting model or production financial flow. The v0.x scope exclusion for WS13–WS15 in ADR-0001 takes precedence: token balance, purchase, issuance, transfer and settlement flows are deferred and must not be treated as v0.1 implementation or acceptance targets.
 
-1. Define versioned typed intent, task, device identity, permission and balance-read contracts.
+1. Define versioned typed intent, task, device identity and permission contracts for the approved non-commercial v0.1 slice.
 2. Deliver Android local-first UI, offline state and deterministic intent router.
-3. Add contract tests for buy_tokens and check_balance, including invalid amount/unit, unknown intent, ambiguous parameters, low confidence and duplicate requests.
+3. Add contract tests for the selected non-economic intents, including malformed payloads, unknown intent, ambiguous parameters, low confidence and duplicate requests.
 4. Benchmark one small on-device model against deterministic classification on the minimum supported phone; do not choose model size from assumption.
-5. Prove a read-only balance path with explicit authoritative/cached freshness semantics.
-6. Prove a sandbox side-effect flow with exact quote, explicit user confirmation, idempotency and audit; real-money integration remains separately gated by legal/economic approval.
+5. Prove one read-only, non-economic Core operation with explicit authoritative/cached freshness semantics.
+6. Prove one sandbox side-effect flow unrelated to token purchase or settlement, with explicit user confirmation, idempotency and audit.
 7. Add optional authenticated server pairing and one server-only reasoning workflow, with selective context transfer and outage/reconnect tests.
-8. Add coding agents, OSINT, workforce and B2B as independently governed server modules only after their security, privacy, legal and operational gates.
+8. Add coding agents and other independently governed modules only after their security, privacy, legal and operational gates.
 9. Benchmark phone RAM, battery, storage, bandwidth and p50/p95 latency; benchmark server throughput, GPU/RAM, operating cost and failure recovery before splitting services.
 
-**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; no duplicate ledger posting on retry; stale balance is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
+**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; duplicate commands do not duplicate side effects; stale authoritative and cached-fallback data are visibly marked with freshness state; after a failed refresh, verify that cached fallback is clearly labeled as stale and never presented as current; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
 
 **Hosting decision:** GLAFIRA Server is a logical role. The owner must decide whether it is self-hosted, privately operated, optionally hosted, or a combination. Do not assume paid cloud resources or make server access mandatory for core phone features.
+
 
 ## Product-family workstream: GLAFIRA Desktop and GLAFIRA Mother
 
@@ -152,19 +153,19 @@ WS13–WS16 are preserved under docs/research/ and outside scope v0.x. Their bac
 
 ## Owner-approved GLAFIRA / РРС 90-day sequence and scope freeze — 2026-12-04
 
-For the GLAFIRA / РРС product MVP, the detailed owner-provided sequence in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md) takes precedence over earlier generic sequencing where they conflict.
+For the GLAFIRA / РРС product MVP, the accepted v0.x scope in ADR-0001 is authoritative. The earlier owner-provided 90-day proposal in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md) remains a planning input only where it does not conflict with ADR-0001. It does not override the explicit deferral of WS13–WS15 or authorize financial flows.
 
-1. **Days 1–15:** scope freeze, architecture/security audit, scope register, MVP definition of done, Android local-model policy, token ledger invariants and Kadrovik.External legal review.
-2. **Days 16–30:** Python Core skeleton: users/devices, ledger, task queue, Trust Score v0, heartbeat API, audit log, VPN entitlement v0 and backup snapshot schema.
-3. **Days 31–45:** Android alpha: chat, local intent router, structured output, payment sandbox, VPN toggle, background service, resource governor and basic restore.
-4. **Days 46–60:** Desktop Node alpha: tray agent, heartbeat, permitted task execution, phone pairing and minimal node status UI.
-5. **Days 61–75:** Kadrovik.Internal alpha: fingerprint, honeypot, cross-validation, quarantine, trust events and anti-fraud rules.
-6. **Days 76–90:** closed beta target of 50–200 users, only approved payment flow, metrics, crash/ANR monitoring and token-economy review; B2B pilot API only if stable.
+1. **Days 1–15:** confirm the v0.1 scope and definition of done; complete Core/Android contracts, security boundaries and resource budgets. Research-only work on Token and Kadrovik remains outside implementation scope.
+2. **Days 16–30:** implement the Python Core foundation for users/devices, enrollment and revocation, task lifecycle, permissions, audit events and backup snapshot schema. Do not add ledger, payment or VPN-entitlement flows to v0.1.
+3. **Days 31–45:** deliver the Android shell, local intent routing, structured output, offline behavior, resource governor and restore path. No payment sandbox or token-balance workflow is part of v0.1.
+4. **Days 46–60:** add authenticated Android ↔ Core pairing and one bounded server workflow; Desktop/Mother Console work follows only the accepted client sequencing and does not displace Android/Core gates.
+5. **Days 61–75:** harden task idempotency, permission revocation, backup/restore, privacy and failure recovery; measure phone/server resource and latency budgets.
+6. **Days 76–90:** conduct a closed validation phase only if the v0.1 acceptance gates pass. No user-count, payment, token-economy or B2B launch target is implied.
 
 ### Scope freeze
 
-- **Active MVP:** GLAFIRA Core, GLAFIRA Bridge, Android client, Desktop tray/Node agent, Token Ledger, VPN Entitlement, Kadrovik.Internal alpha, Backup and Recovery baseline.
-- **Experimental:** Kadrovik.External OSINT, Intelligence Center, ChatGPT integration, minimal B2B API, advanced micro-tasks.
-- **Frozen:** iOS, Voice Assistant, SMM Specialist, Accountant, Medical/Scientific Consultant, Lawyer, Commercial Director, gamified UI, elaborate B2B cabinet, mass reviews/registrations and purchase of 2× RTX 3090 before cloud validation.
+- **Active v0.1:** Android-first client, Python Core, authenticated device enrollment, task lifecycle, deterministic permissions, selected local/server inference adapters, backup and recovery, and required governance/CI controls.
+- **Research/backlog only:** WS13–WS16, including Token Ledger/economy, Kadrovik.Internal/External, workforce/network execution and B2B campaign flows. They require separate scope decisions, contracts and security/legal gates before implementation.
+- **Deferred/frozen:** token issuance, purchase, transfer, balance and settlement; VPN entitlement tied to token spend; external OSINT; broad B2B; iOS and voice; specialist personas and other capabilities listed as frozen in their respective accepted decisions.
 
-Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize Android critical path, then Mother Console as the administrative control plane and Desktop Node as a distinct network agent. iOS and voice remain frozen pending a separate decision. This 90-day horizon is a planning target, not a delivery guarantee.
+Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize Android and Core acceptance gates; keep Mother Console as a distinct administrative control plane and Desktop Node as a separate product/agent boundary. This 90-day horizon is a planning target, not a delivery guarantee.
