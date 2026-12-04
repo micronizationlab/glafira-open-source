@@ -4,7 +4,7 @@
 **Status:** owner-provided architecture direction; documentation only  
 **Implementation status:** not implemented or verified by this document
 
-> **Current test-topology clarification (ADR-0004):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0004](adr/0004-android-mother-desktop-sync-policy.md).
+> **Current test-topology clarification (ADR-0005):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
 
 ## 1. Purpose and product boundary
 
@@ -19,7 +19,7 @@ Keep these products distinct:
 - **GLAFIRA Core:** policy and task authority according to the accepted Core and Bridge specifications. A desktop UI must not bypass Core authorization boundaries.
 - **GLAFIRA Server / remote Mother control plane:** not a third application in the current Android + Mother Desktop integration-test setup. Any future separately deployed server/service topology requires its own explicit architecture decision.
 
-The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0004. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
+The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0005. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
 
 ## 2. Candidate desktop foundation — pending ADR acceptance
 
@@ -50,7 +50,7 @@ Do not put secrets, authorization decisions or unrestricted process execution in
 
 ### 3.2 Mother connection
 
-For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0004. A remote Mother control-plane connection is not required to launch or exercise the current pair.
+For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0005. A remote Mother control-plane connection is not required to launch or exercise the current pair.
 
 If a remote Mother control plane is introduced in a separately approved future deployment, the client must connect to its authoritative endpoints over authenticated TLS, show the selected server identity/environment, connection health, authenticated owner identity, permission scope and last successful synchronization. Administrative operations must be authorized by the owning service and recorded in its audit trail; hiding a UI control is not authorization.
 
