@@ -56,10 +56,14 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--paths-json", required=True,
-                        help="JSON array of changed repository-relative paths")
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--paths-json", help="JSON array of changed repository-relative paths")
+    source.add_argument("--stdin-nul", action="store_true", help="Read NUL-delimited paths from stdin")
     args = parser.parse_args()
-    paths = json.loads(args.paths_json)
+    import sys
+    paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\\0")
+             if args.stdin_nul else json.loads(args.paths_json))
+    paths = [path for path in paths if path]
     if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
         parser.error("--paths-json must be a JSON array of strings")
     print(json.dumps(classify_paths(paths), sort_keys=True))
