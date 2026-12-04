@@ -195,7 +195,7 @@ class DesignTokenValidationTests(unittest.TestCase):
         result = self.run_validator(data, json.dumps(schema))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("minimum must be a finite number", result.stderr)
- 
+
     def test_non_object_token_roots_fail_without_traceback(self):
         for root in ([], None, "tokens", 7):
             with self.subTest(root=root):
