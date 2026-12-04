@@ -10,7 +10,7 @@ AREAS = ("architecture", "licenses", "accessibility", "policy", "android")
 
 
 def classify_path(path: str) -> set[str]:
-    p = path.replace("\\\\", "/")
+    p = path.replace("\\", "/")
     if p.startswith("./"):
         p = p[2:]
     selected: set[str] = set()
