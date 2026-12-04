@@ -35,7 +35,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         block = re.search(r"(?ms)^  required-ci:\n(.*)\Z", self.source)
         self.assertIsNotNone(block)
         self.assertIn("needs: [changes, static-checks, android-build, android-smoke, android-persistence]", block.group(1))
-        self.assertIn("failure", block.group(1))
+        self.assertIn('!= "success" and STATIC_RESULT != "skipped"', block.group(1))
         self.assertIn("skipped", block.group(1))
 
 
