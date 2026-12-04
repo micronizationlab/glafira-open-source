@@ -23,7 +23,7 @@ The owner selected **option 2**:
 - **iOS and Windows Agent** are later-stage deliverables, not first-release requirements.
 - A **Web client is excluded** from the first-release platform scope.
 
-This decision is consistent with the previously accepted Q84 local-first deployment decision recorded in PR #52. It does not by itself select a specific process topology, server packaging, network protocol or hosting product.
+This decision refines the previously accepted Q84 local-first deployment decision recorded in PR #52: Q84 establishes that a mandatory remote server/cloud is not required; Q85 establishes Windows Desktop and Android as first-release clients and permits their local-LAN connection over home Wi-Fi. This does not require public-internet access or a cloud service. Cross-device data synchronization beyond the client/server interaction, process topology, server packaging, network protocol and hosting product remain separately specified.
 
 ### 2. Minimum Android device — owner decision Q86
 
