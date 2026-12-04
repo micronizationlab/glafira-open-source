@@ -144,3 +144,23 @@ Agent least-privilege tests, Trace/Audit schema validation, ledger race/replay/c
 This supersedes earlier candidate-only statements. Delivery order: (1) Android shell and lifecycle instrumentation; (2) FastAPI modular Core; (3) PostgreSQL durable state and Redis transient functions; (4) Ollama server model; (5) authenticated Android ↔ Core API; (6) llama.cpp Android model integration; (7) local/self-hosted deployment and restore drill. Server starts with Qwen2.5-14B-Instruct; Qwen2.5-32B-Instruct is a measured upgrade only. No extra orchestrator, vector database, message broker, client platform or hosted model provider is a v0.1 dependency without a new ADR.
 
 WS13–WS16 are preserved under docs/research/ and outside scope v0.x. Their backlog issues remain open. See STATUS.md and ADR-0001.
+
+
+## Owner-approved GLAFIRA / РРС 90-day sequence and scope freeze — 2026-12-04
+
+For the GLAFIRA / РРС product MVP, the detailed owner-provided sequence in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md) takes precedence over earlier generic sequencing where they conflict.
+
+1. **Days 1–15:** scope freeze, architecture/security audit, scope register, MVP definition of done, Android local-model policy, token ledger invariants and Kadrovik.External legal review.
+2. **Days 16–30:** Python Core skeleton: users/devices, ledger, task queue, Trust Score v0, heartbeat API, audit log, VPN entitlement v0 and backup snapshot schema.
+3. **Days 31–45:** Android alpha: chat, local intent router, structured output, payment sandbox, VPN toggle, background service, resource governor and basic restore.
+4. **Days 46–60:** Desktop Node alpha: tray agent, heartbeat, permitted task execution, phone pairing and minimal node status UI.
+5. **Days 61–75:** Kadrovik.Internal alpha: fingerprint, honeypot, cross-validation, quarantine, trust events and anti-fraud rules.
+6. **Days 76–90:** closed beta target of 50–200 users, only approved payment flow, metrics, crash/ANR monitoring and token-economy review; B2B pilot API only if stable.
+
+### Scope freeze
+
+- **Active MVP:** GLAFIRA Core, GLAFIRA Bridge, Android client, Desktop tray/Node agent, Token Ledger, VPN Entitlement, Kadrovik.Internal alpha, Backup and Recovery baseline.
+- **Experimental:** Kadrovik.External OSINT, Intelligence Center, ChatGPT integration, minimal B2B API, advanced micro-tasks.
+- **Frozen:** iOS, Voice Assistant, SMM Specialist, Accountant, Medical/Scientific Consultant, Lawyer, Commercial Director, gamified UI, elaborate B2B cabinet, mass reviews/registrations and purchase of 2× RTX 3090 before cloud validation.
+
+Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize Android critical path, then Mother Console as the administrative control plane and Desktop Node as a distinct network agent. iOS and voice remain frozen pending a separate decision. This 90-day horizon is a planning target, not a delivery guarantee.
