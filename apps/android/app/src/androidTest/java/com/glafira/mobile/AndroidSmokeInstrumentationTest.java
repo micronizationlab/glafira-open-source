@@ -4,6 +4,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Rect;
@@ -54,9 +55,20 @@ public class AndroidSmokeInstrumentationTest {
     }
 
     private UiObject2 launchWithoutForceStop() throws Exception {
-        device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
-        UiObject2 title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 10000);
-        assertNotNull("Application did not render its main screen", title);
+        device.pressHome();
+        Intent launchIntent = appContext().getPackageManager().getLaunchIntentForPackage(PACKAGE);
+        assertNotNull("Launcher activity is not registered for " + PACKAGE, launchIntent);
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        InstrumentationRegistry.getInstrumentation().startActivitySync(launchIntent);
+
+        assertTrue("Application package did not become foreground",
+            device.wait(Until.hasObject(By.pkg(PACKAGE)), 10000));
+        UiObject2 title = device.wait(Until.findObject(By.desc("GLAFIRA READY")), 10000);
+        if (title == null) {
+            title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 3000);
+        }
+        assertNotNull("Application did not render its main screen; hierarchy: "
+            + device.dumpWindowHierarchyToString(), title);
         return title;
     }
 
