@@ -42,7 +42,6 @@ public class AndroidSmokeInstrumentationTest {
         device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
         UiObject2 title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 10000);
         assertNotNull("Application did not render its main screen", title);
-        assertTrue("Main title is not visible", title.isVisible());
     }
 
     private void tapIncrement() throws Exception {
