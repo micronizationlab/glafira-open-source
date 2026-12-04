@@ -57,8 +57,11 @@ def publish_commit_status(repository, token, head_sha, state, description):
     )
     with urlopen(request, timeout=20) as response:
         result = json.loads(response.read().decode("utf-8"))
-    if result.get("sha") != head_sha or result.get("context") != "trusted-pr-policy-audit":
-        raise RuntimeError("Trusted policy status was not attached to the verified head SHA")
+    # The commit-status create response does not include a `sha` field.
+    # The request URL above is already scoped to the verified head SHA; verify
+    # the returned decision fields instead of rejecting a valid GitHub response.
+    if result.get("state") != state or result.get("context") != "trusted-pr-policy-audit":
+        raise RuntimeError("GitHub did not confirm the requested trusted policy status")
 
 
 def changed_paths_and_patch_lines(base_sha, head_sha):
