@@ -3,6 +3,7 @@
 We welcome contributions from developers, architects, security researchers, maintainers and users.
 
 ## Before posting
+- For any code or documentation pull request, read and follow the [Independent Pull Request Policy](docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md). All PRs must be single-subject, independently based on `main`, and created by the repository owner account `@micronizationlab` by default (or an explicitly owner-designated orchestrator). Contributors hand off a completed branch by commenting on its governing GitHub issue/task with the subject, branch, exact head SHA, changed paths and verification evidence, then wait for explicit acceptance. Do not open a PR directly.
 - Read the project vision, master architecture proposal, WBS and component selection process.
 - Search the existing workstream issues to avoid duplicate discussions.
 - Keep one focused proposal per comment or issue where practical.

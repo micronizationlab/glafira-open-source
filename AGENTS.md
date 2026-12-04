@@ -8,9 +8,10 @@
 Before starting every work cycle, every worker, tester, reviewer and orchestrator MUST read:
 1. this `AGENTS.md`;
 2. [Autonomy Control Plane](.autonomy/README.md), including the task schema, applicable policies, state machine, budgets and acceptance criteria;
-3. [Coding Worker / Tester Agent System](docs/architecture/CODING_WORKER_TESTER_SYSTEM.md);
-4. the task's governing module spec under `specs/`, contracts and accepted ADRs;
-5. the current task description, dependency state and relevant open findings.
+3. [Independent Pull Request Policy](docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md);
+4. [Coding Worker / Tester Agent System](docs/architecture/CODING_WORKER_TESTER_SYSTEM.md);
+5. the task's governing module spec under `specs/`, contracts and accepted ADRs;
+6. the current task description, dependency state and relevant open findings.
 
 Re-read the files if the branch changes, instructions are updated, or a new cycle begins. If a required file is unavailable or instructions conflict, stop the affected action and report the exact conflict. Do not guess.
 

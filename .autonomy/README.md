@@ -28,6 +28,9 @@
 ## Explicit non-claims
 This merge does not implement a queue, orchestrator, sandbox runner, network firewall, vault, dashboard, alert delivery, feature-flag service, canary deployment or automatic rollback. Those need separate implementation tasks, threat models, ADRs and acceptance tests.
 
+## Existing governance
+- [Independent Pull Request Policy](../docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md)
+
 ## Existing architecture
 - [Coding Worker / Tester System](../docs/architecture/CODING_WORKER_TESTER_SYSTEM.md)
 - [Agent Permission Matrix](../docs/architecture/AGENT_PERMISSION_MATRIX.md)
