@@ -312,6 +312,8 @@ def main():
     # Always use a fresh API snapshot, never stale event payload fields.
     pull = fetch_pull_request(repository, pr_number, token)
     pr_author = pull["user"]["login"]
+    if not isinstance(pr_author, str) or not pr_author.strip():
+        raise ValueError("PR author login is missing; cannot verify reviewer independence")
     base_sha = pull["base"]["sha"]
     head_sha = pull["head"]["sha"]
     base_ref = pull["base"]["ref"]
@@ -339,7 +341,9 @@ def main():
     owner_comments = fetch_all_issue_comments(repository, pr_number, token)
     repository_owner = repository.split("/", 1)[0]
     if has_owner_approval(owner_comments, repository_owner, head_sha):
-        approvals = sorted(set(approvals + [repository_owner]))
+        # Owner attestation is an explicit owner decision; normalize casing so
+        # the report and specialist-gate comparison remain deterministic.
+        approvals = sorted(set(approvals + [repository_owner.casefold()]))
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
