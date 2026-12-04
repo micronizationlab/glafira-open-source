@@ -1,6 +1,6 @@
 # Owner Decision Queue
 
-**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md); the 40 follow-up decisions are accepted in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). Do not ask these decisions again. WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005.
+**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md); the 40 follow-up decisions are accepted in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). Do not ask these decisions again. WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005. Owner decisions 41–52 are accepted in [ADR-0008](adr/0008-privacy-backup-remote-access-and-contribution-governance.md).
 
 > **RRS scope freeze:** RRS is out of scope until v1.0. WS13–WS16 research has moved to [experimental RRS archive](../experimental/rrs/README.md). Historical queue entries are retained for traceability only.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
@@ -21,7 +21,7 @@
 ### Gate 3 — Data, security and recovery
 8. **Resolved by ADR-0006 decision 17:** recovery key/owner backup only; no support bypass or service-side encryption reset; loss of all recovery material means loss of encrypted data.
 9. **Resolved by ADR-0007 decisions 14–17:** envelope encryption, Argon2id-derived KEK, random DEK, full SQLite encryption, per-device keys and app-level authentication.
-10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
+10. **Resolved by ADR-0008 decisions 41–45:** diagnostic retention classes/redaction, owner-controlled conversation retention and archive, metadata-first tool logs with temporary debug capture, protected local plus optional additional backup destinations, 14 automatic daily snapshots and bounded manual snapshots.
 
 ### Gate 4 — Framework and implementation choices
 11. **Deferred/resolved by ADR-0006 decision 46:** if iOS is reopened after Android/Core stabilization, use KMP domain logic + native SwiftUI. iOS is frozen for the current stage.
@@ -34,7 +34,7 @@
 ### Gate 5 — Distribution and governance
 17. **Resolved by ADR-0007 decisions 2, 3, 36–38:** Android signed direct APK for MVP; Mother signed updater with owner-confirmed install; Linux primary for separately deployed Server; exact Windows build support only after tests.
 18. **Resolved by ADR-0007 decision 39:** Apache-2.0 selected as project-level license direction, subject to dependency compatibility and notices audit before publishing the LICENSE file.
-19. Which third-party assets (fonts, icons, logo/flower mark, voice/model weights) may be bundled, and which must remain user-supplied/downloaded?
+19. **Resolved by ADR-0008 decision 51:** system/project-owned assets preferred; third-party assets require provenance and license records in ASSETS_LEDGER.md and the machine-readable asset ledger. Model weights remain separately governed by MODEL_LICENSE_LEDGER.md.
 
 ## Evidence required before each decision
 
