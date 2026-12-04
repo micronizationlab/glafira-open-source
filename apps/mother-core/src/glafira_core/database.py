@@ -1,0 +1,62 @@
+"""SQLite bootstrap and health checks for Mother Local."""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+
+SCHEMA_VERSION = 1
+
+
+class Database:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def _connect(self) -> sqlite3.Connection:
+        if str(self.path) == ":memory:":
+            raise ValueError("A file-backed SQLite database is required for the local Core")
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        connection = sqlite3.connect(self.path, timeout=5.0)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        connection.execute("PRAGMA busy_timeout = 5000")
+        return connection
+
+    def initialize(self) -> None:
+        with self._connect() as connection:
+            mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+            if str(mode).lower() != "wal":
+                raise RuntimeError("SQLite WAL mode could not be enabled")
+
+            current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if current_version > SCHEMA_VERSION:
+                raise RuntimeError("Database schema is newer than this Core version")
+            if current_version == 0:
+                connection.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS core_metadata (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL
+                    )
+                    """
+                )
+                connection.execute(
+                    "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+                    ("schema_version", str(SCHEMA_VERSION)),
+                )
+                connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def check_ready(self) -> bool:
+        try:
+            with self._connect() as connection:
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if version != SCHEMA_VERSION:
+                    return False
+                row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key = ?",
+                    ("schema_version",),
+                ).fetchone()
+                return row is not None and row["value"] == str(SCHEMA_VERSION)
+        except (OSError, sqlite3.Error, RuntimeError):
+            return False
