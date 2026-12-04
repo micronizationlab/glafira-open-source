@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Validate GLAFIRA design tokens against the repository's JSON Schema subset and palette contract."""
+"""Validate GLAFIRA tokens against the repository's fail-closed JSON Schema subset and palette contract."""
 import json
+import math
 import re
 import sys
 from pathlib import Path
 
-REQUIRED = {"color", "typography", "spacing", "radius", "motion", "accessibility"}
-SCHEMA_KEYWORDS = {"$schema", "$id", "title", "description", "type", "required", "properties", "additionalProperties", "items", "minItems", "maxItems", "uniqueItems", "minLength", "pattern", "minimum", "maximum", "enum", "const"}
+REQUIRED = {"$schema", "$description", "color", "typography", "spacing", "radius", "motion", "accessibility"}
+SCHEMA_KEYWORDS = {
+    "$schema", "$id", "title", "description", "type", "required", "properties",
+    "additionalProperties", "items", "minItems", "maxItems", "uniqueItems",
+    "minLength", "pattern", "minimum", "maximum", "enum", "const",
+}
 SCHEMA_TYPES = {"object", "array", "string", "number"}
-HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 EXPECTED_PAIRS = {
     "primary text on canvas": ("color.text.primary.value", "color.surface.canvas.value"),
     "secondary text on panel": ("color.text.secondary.value", "color.surface.panel.value"),
@@ -26,6 +30,10 @@ def fail(path: str, message: str) -> None:
     raise ValueError(f"{path}: {message}")
 
 
+def reject_nonstandard_constant(value):
+    fail("$", f"non-standard JSON numeric constant {value!r} is not permitted")
+
+
 def resolve_path(data, dotted_path):
     value = data
     for part in dotted_path.split("."):
@@ -36,7 +44,7 @@ def resolve_path(data, dotted_path):
 
 
 def validate_schema_definition(schema, path="$schema"):
-    """Reject unsupported or malformed schema keywords instead of silently ignoring them."""
+    """Validate the exact JSON Schema keyword subset implemented below."""
     if not isinstance(schema, dict):
         fail(path, "schema definition must be an object")
     unknown = set(schema) - SCHEMA_KEYWORDS
@@ -44,8 +52,12 @@ def validate_schema_definition(schema, path="$schema"):
         fail(path, f"unsupported JSON Schema keywords: {', '.join(sorted(unknown))}")
     if "type" in schema and schema["type"] not in SCHEMA_TYPES:
         fail(path, f"unsupported schema type: {schema['type']!r}")
-    if "required" in schema and (not isinstance(schema["required"], list) or not all(isinstance(x, str) for x in schema["required"])):
-        fail(path, "required must be an array of strings")
+    if "required" in schema:
+        required = schema["required"]
+        if not isinstance(required, list) or not all(isinstance(x, str) for x in required):
+            fail(path, "required must be an array of strings")
+        if len(required) != len(set(required)):
+            fail(path, "required property names must be unique")
     if "properties" in schema:
         if not isinstance(schema["properties"], dict):
             fail(path, "properties must be an object")
@@ -54,21 +66,44 @@ def validate_schema_definition(schema, path="$schema"):
     if "items" in schema:
         validate_schema_definition(schema["items"], f"{path}.items")
     if "additionalProperties" in schema and not isinstance(schema["additionalProperties"], bool):
-        validate_schema_definition(schema["additionalProperties"], f"{path}.additionalProperties")
+        fail(path, "schema-valued additionalProperties is unsupported; use true or false")
+    for keyword in ("minItems", "maxItems", "minLength"):
+        if keyword in schema:
+            value = schema[keyword]
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                fail(path, f"{keyword} must be a nonnegative integer")
+    if "minItems" in schema and "maxItems" in schema and schema["minItems"] > schema["maxItems"]:
+        fail(path, "minItems cannot exceed maxItems")
+    if "uniqueItems" in schema and not isinstance(schema["uniqueItems"], bool):
+        fail(path, "uniqueItems must be a boolean")
+    if "pattern" in schema:
+        if not isinstance(schema["pattern"], str):
+            fail(path, "pattern must be a string")
+        try:
+            re.compile(schema["pattern"])
+        except re.error as exc:
+            fail(path, f"invalid pattern: {exc}")
+    for keyword in ("minimum", "maximum"):
+        if keyword in schema:
+            value = schema[keyword]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                fail(path, f"{keyword} must be a finite number")
+    if "minimum" in schema and "maximum" in schema and schema["minimum"] > schema["maximum"]:
+        fail(path, "minimum cannot exceed maximum")
     if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
         fail(path, "enum must be a non-empty array")
 
 
 def validate_schema(instance, schema, path="$"):
-    """Validate the JSON Schema keywords used by tokens.schema.json (draft 2020-12 subset)."""
+    """Apply the supported JSON Schema subset; unsupported keywords fail during preflight."""
     if not isinstance(schema, dict):
         fail(path, "schema node must be an object")
     expected_type = schema.get("type")
     type_checks = {
-        "object": lambda v: isinstance(v, dict),
-        "array": lambda v: isinstance(v, list),
-        "string": lambda v: isinstance(v, str),
-        "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+        "object": lambda value: isinstance(value, dict),
+        "array": lambda value: isinstance(value, list),
+        "string": lambda value: isinstance(value, str),
+        "number": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value),
     }
     if expected_type in type_checks and not type_checks[expected_type](instance):
         fail(path, f"expected {expected_type}")
@@ -91,7 +126,7 @@ def validate_schema(instance, schema, path="$"):
             fail(path, f"must contain at least {schema['minItems']} items")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
             fail(path, f"must contain at most {schema['maxItems']} items")
-        if schema.get("uniqueItems") and len({json.dumps(v, sort_keys=True) for v in instance}) != len(instance):
+        if schema.get("uniqueItems") and len({json.dumps(value, sort_keys=True) for value in instance}) != len(instance):
             fail(path, "items must be unique")
         if "items" in schema:
             for index, value in enumerate(instance):
@@ -99,9 +134,11 @@ def validate_schema(instance, schema, path="$"):
     if isinstance(instance, str):
         if len(instance) < schema.get("minLength", 0):
             fail(path, f"must contain at least {schema['minLength']} characters")
-        if "pattern" in schema and not re.search(schema["pattern"], instance):
-            fail(path, f"does not match pattern {schema['pattern']!r}")
+        if "pattern" in schema and re.fullmatch(schema["pattern"], instance) is None:
+            fail(path, f"does not fully match pattern {schema['pattern']!r}")
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
+        if not math.isfinite(instance):
+            fail(path, "number must be finite")
         if instance < schema.get("minimum", float("-inf")):
             fail(path, f"must be >= {schema['minimum']}")
         if instance > schema.get("maximum", float("inf")):
@@ -131,17 +168,19 @@ def main() -> int:
     token_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path("docs/design/tokens.json")
     schema_path = token_path.with_name("tokens.schema.json")
     try:
-        data = json.loads(token_path.read_text(encoding="utf-8"))
-        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        data = json.loads(token_path.read_text(encoding="utf-8"), parse_constant=reject_nonstandard_constant)
+        schema = json.loads(schema_path.read_text(encoding="utf-8"), parse_constant=reject_nonstandard_constant)
         validate_schema_definition(schema)
         if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
             fail("$schema", "must declare JSON Schema draft 2020-12")
+        if schema.get("type") != "object" or not isinstance(schema.get("properties"), dict):
+            fail("$schema", "root schema must define an object and its properties")
         validate_schema(data, schema)
         validate_palette_bindings(data)
         missing = REQUIRED - set(data)
         if missing:
             fail("$", f"missing top-level sections: {', '.join(sorted(missing))}")
-        print(f"PASS: {token_path} conforms to {schema_path}; all {len(EXPECTED_PAIRS)} required contrast fixtures match palette tokens.")
+        print(f"PASS: {token_path} conforms to the supported schema contract in {schema_path}; all {len(EXPECTED_PAIRS)} required contrast fixtures match palette tokens.")
         return 0
     except (OSError, json.JSONDecodeError, KeyError, TypeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
