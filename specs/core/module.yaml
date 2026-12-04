@@ -9,7 +9,7 @@ api:
   implementation: python_fastapi
   rules: [versioned_schema, fail_closed_on_unknown_authority_or_scope, backward_compatibility_fixtures, authenticate_each_client_session]
 events: [task_state_changed, policy_decision_recorded, ledger_posted, entitlement_issued, entitlement_revoked]
-constraints: [deny_by_default, idempotent_operations, atomic_ledger_postings, no_secret_logging, human_gates_for_high_risk]
+constraints: [deny_by_default, idempotent_operations, atomic_ledger_postings, no_secret_logging, human_gates_for_high_risk, owner_approval_for_agent_creation_and_role_scopes, owner_approval_for_high_impact_actions, server_authoritative_shared_memory, manual_cross_device_file_transfer, no_secret_egress_to_external_models]
 acceptance_ref: [.autonomy/specs/acceptance_criteria.yaml]
 tests: [unit, integration, contract, economic, concurrency, security, regression]
 risks: [double_spend, privilege_escalation, replay, policy_bypass, inconsistent_projection]
