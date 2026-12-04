@@ -88,7 +88,12 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: gradle -p apps/android connectedDebugAndroidTest
+          script: |
+            gradle -p apps/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.glafira.mobile.AndroidSmokeInstrumentationTest
+            gradle -p apps/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.glafira.mobile.PersistedStateSetupTest
+            adb shell am force-stop com.glafira.mobile
+            gradle -p apps/android connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.glafira.mobile.PersistedStateVerifyTest
+            adb shell dumpsys battery reset
 
       - name: Upload policy and Android test reports
         if: always()
