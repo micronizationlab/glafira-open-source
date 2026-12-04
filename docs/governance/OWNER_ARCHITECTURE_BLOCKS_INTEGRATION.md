@@ -59,7 +59,7 @@ These do not need duplicate ADRs:
 | Tauri/Rust Desktop | Tauri v2 appears as a target direction in architecture material and Mother Desktop documentation, but the Owner Decision Queue still asks whether to accept it or compare native Windows alternatives. | Resolve the queue item; then create a new ADR only if the owner confirms the decision and evidence requirements are met. |
 | Qwen2.5-Coder as model core | Coder 14B and 7B profiles are already listed in ADR-0001. General-purpose and Android model choices are separately defined. | Clarify whether “model core” means coding-only default, general orchestration model, or a family of task-specific profiles. Update the model matrix and license ledger; do not collapse distinct roles. |
 | GitHub Actions bot kit | Existing automation performs trusted policy inspection, publishes commit statuses, and includes an exact-head squash-merge step with scoped write permissions. The merge capability expands the earlier read-only boundary and requires explicit reconciliation with ADR-0001. | Any worker/tester/reviewer workflow expansion requires a separate security design, permission review, sandbox/budget model and owner approval. |
-| Expanded Active MVP | The supplied list includes Token Ledger, VPN Entitlement, Kadrovik.Internal and Desktop Node. ADR-0001 currently places WS13–WS15 outside v0.x, defers Desktop/iOS and permits only one read-only bot scenario. | This is a material scope conflict. Do not overwrite ADR-0001 or claim the expanded list is accepted until the owner explicitly resolves whether this is a new MVP baseline or a later phase. |
+| Expanded Active MVP | The supplied list includes Token Ledger, VPN Entitlement, Kadrovik.Internal and Desktop Node. ADR-0001 currently places WS13–WS15 outside v0.x and defers Desktop/iOS; its original read-only bot boundary has since been expanded by the current trusted workflow's status publication and scoped exact-head merge step, which still requires explicit reconciliation. | This is a material scope conflict. Do not overwrite ADR-0001 or claim the expanded list is accepted until the owner explicitly resolves whether this is a new MVP baseline or a later phase. |
 | Token Ledger invariant | Token/economy material exists, but ADR-0001 excludes WS13–WS15 from v0.x. | Preserve ledger invariants as a future design constraint; implementation priority depends on the scope decision and a dedicated accepted ADR/spec. |
 | VPN entitlement Core-only | The authority boundary is consistent with ADR-0002 and product/security architecture: clients and VPN Agent must not mint or grant entitlements. | Consolidate the rule in the cross-product contract and a focused spec/ADR if it changes or adds a material invariant. |
 | Backup & Recovery P0 | Backup/restore requirements and verification material already exist. | Retain P0 as a proposed delivery priority; reconcile the exact data inventory, encryption/key recovery, restore authorization and evidence with the existing backup specification. |
@@ -74,7 +74,7 @@ The supplied proposal suggests this scope:
 - **Proposed experimental:** Kadrovik.External OSINT, Intelligence Center, ChatGPT integration, minimal B2B API, advanced micro-tasks.
 - **Proposed frozen:** iOS, Voice Assistant, SMM Specialist, Accountant, Medical/Scientific Consultant, Lawyer, Commercial Director, gamified UI, elaborate B2B cabinet, mass reviews/registrations, and purchase of 2× RTX 3090 before cloud validation.
 
-This proposed scope is not yet reconciled with ADR-0001. In particular, ADR-0001 states that WS13–WS15 are outside v0.x, Desktop/iOS are later, and the only accepted GitHub bot scenario is read-only PR policy audit. The expanded MVP would change delivery commitments and must therefore be explicitly confirmed before it is promoted to an accepted scope freeze.
+This proposed scope is not yet reconciled with ADR-0001. In particular, ADR-0001 states that WS13–WS15 are outside v0.x, Desktop/iOS are later, and the current trusted PR policy workflow performs policy inspection, publishes commit statuses and includes a scoped exact-head merge step; broader worker/tester automation remains unapproved. The expanded MVP would change delivery commitments and must therefore be explicitly confirmed before it is promoted to an accepted scope freeze.
 
 Until that confirmation, use the accepted ADR-0001 v0.1 baseline for implementation planning. Do not interpret this draft list as permission to start frozen or experimental work.
 
@@ -111,7 +111,7 @@ The source proposal's backlog should be converted into issues only after the sco
 3. Consolidate Core-only VPN entitlement authority and negative client tests.
 4. Reconcile Backup & Recovery P0 requirements with the existing verification document.
 5. Define a release gate based on checks that actually exist; distinguish required evidence from planned checks.
-6. Reconcile bot policy and workflow expansion with the existing trusted read-only policy audit.
+6. Reconcile bot policy and workflow expansion with the current trusted policy inspection, commit-status publication and scoped exact-head merge behavior.
 
 ### P1 — product specifications and operational contracts
 
