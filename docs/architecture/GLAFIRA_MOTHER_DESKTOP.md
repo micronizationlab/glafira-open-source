@@ -4,19 +4,22 @@
 **Status:** owner-provided architecture direction; documentation only  
 **Implementation status:** not implemented or verified by this document
 
+> **Current test-topology clarification (ADR-0004):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0004](adr/0004-android-mother-desktop-sync-policy.md).
+
 ## 1. Purpose and product boundary
 
-GLAFIRA Mother Desktop is the Windows-first desktop administration and operations client for the owner-operated GLAFIRA-Mother control plane. It provides the owner's desktop interface to Mother services; it is not the Mother server itself and does not become an independent authority for identity, policy, provider routing, permissions, token issuance or ledger state.
+GLAFIRA Mother Desktop is the Windows-first owner-facing Mother desktop application for the current integration-test configuration. It includes a small local Mother core and its own desktop interface; it is not a separately deployed GLAFIRA Server application. It does not become an independent authority for identity, policy, provider routing, permissions, token issuance or ledger state beyond the responsibilities explicitly assigned to its local Mother core.
 
 Keep these products distinct:
 
-- **GLAFIRA-Mother (server/control plane):** authoritative network services and APIs described in the project's accepted Mother/network specifications.
-- **GLAFIRA Mother Desktop:** owner's desktop administration client for the Mother control plane, including operational views and owner-authorized administration.
-- **GLAFIRA Desktop:** the separate user-facing desktop companion; it is not the Mother administration client.
-- **GLAFIRA Agent:** a subordinate execution worker, not a second Mother or a replacement for the desktop client.
-- **GLAFIRA Core:** policy and task authority according to the accepted Core and Bridge specifications. A desktop UI must not bypass Core/Mother authorization boundaries.
+- **GLAFIRA Mother Desktop:** the Windows application under test, including its local Mother core and owner-facing desktop interface.
+- **GLAFIRA Android:** the phone application under test, with its own mobile core and local SQLite.
+- **GLAFIRA Desktop:** the separate user-facing desktop companion, where applicable; it is not automatically the same product as Mother Desktop.
+- **GLAFIRA Agent:** a subordinate execution worker, not a second Mother or a replacement for either application.
+- **GLAFIRA Core:** policy and task authority according to the accepted Core and Bridge specifications. A desktop UI must not bypass Core authorization boundaries.
+- **GLAFIRA Server / remote Mother control plane:** not a third application in the current Android + Mother Desktop integration-test setup. Any future separately deployed server/service topology requires its own explicit architecture decision.
 
-The desktop client may connect to the owner's remote Mother server and to explicitly configured local AI services on the same workstation. These are separate connection targets and trust boundaries.
+The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0004. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
 
 ## 2. Candidate desktop foundation — pending ADR acceptance
 
@@ -47,23 +50,25 @@ Do not put secrets, authorization decisions or unrestricted process execution in
 
 ### 3.2 Mother connection
 
-Mother Desktop connects to the authoritative Mother control-plane endpoints over authenticated TLS. It must show the selected server identity/environment, connection health, authenticated owner identity, permission scope and last successful synchronization. Administrative operations must be authorized by Mother and recorded in its audit trail; hiding a UI control is not authorization.
+For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0004. A remote Mother control-plane connection is not required to launch or exercise the current pair.
+
+If a remote Mother control plane is introduced in a separately approved future deployment, the client must connect to its authoritative endpoints over authenticated TLS, show the selected server identity/environment, connection health, authenticated owner identity, permission scope and last successful synchronization. Administrative operations must be authorized by the owning service and recorded in its audit trail; hiding a UI control is not authorization.
 
 The client must fail closed when server identity, authentication, authorization or operation outcome is uncertain. Retrying a write requires an idempotency key or an explicit status reconciliation. Do not infer success from a timeout.
 
 ### 3.3 Local AI connection
 
-The preferred first integration is to reuse an existing FastAPI + Ollama stack where one is part of the accepted deployment, rather than embedding another model runtime or building a second orchestration backend.
+The preferred first integration is to reuse the accepted local Core/model runtime rather than embedding another model runtime or building a second orchestration backend.
 
-- Connect to a remote configured FastAPI endpoint over TLS using its existing authenticated contract. Never send credentials over plain HTTP to a remote endpoint.
-- Prefer routing local inference requests through Core so the same policy, project isolation, authorization and audit controls apply. A direct local Ollama connection is allowed only when a separately enforced local authorization boundary validates the user, project, data classification, model and exact request before any prompt or file is sent; client-side UI filtering alone is never sufficient.
-- Treat remote Mother/FastAPI and local Ollama as different endpoints with independent health, credentials, trust and policy.
-- Keep model/provider selection and task authorization under the existing Core/provider-routing policy. The UI may request a model or display configuration, but must not bypass policy or silently substitute providers. When direct local inference is enabled, the independent local authorization boundary must enforce the same applicable policy and produce an auditable decision.
+- Local AI availability is device-specific. Android can use only models/services actually installed and supported on the phone while Mother Desktop is unavailable.
+- Mother Desktop uses its local runtime and explicitly configured local AI services according to the accepted Core/provider-routing policy.
+- A remote configured FastAPI endpoint, if used in a future deployment, must use its existing authenticated contract over TLS. Never send credentials over plain HTTP to a remote endpoint.
+- Prefer routing inference requests through the applicable local Core so policy, project isolation, authorization and audit controls apply. A direct local model connection is allowed only when a separately enforced local authorization boundary validates the user, project, data classification, model and exact request before any prompt or file is sent; client-side UI filtering alone is never sufficient.
 - Local model availability does not imply permission to use private project data. Apply project isolation and data-sharing rules before sending prompts or files.
-- Default local Ollama access to loopback only. Do not expose an unauthenticated Ollama endpoint to LAN/WAN. If remote access is deliberately enabled later, require an authenticated, encrypted and owner-approved gateway.
-- Surface offline state, selected model, endpoint and actionable connection errors. Never report an inference as completed until the backend confirms its result.
+- Default local model service access to loopback only. Do not expose an unauthenticated model endpoint to LAN/WAN. If remote access is deliberately enabled later, require an authenticated, encrypted and owner-approved gateway.
+- Surface offline state, selected model, endpoint and actionable connection errors. Never report an inference as completed until the local backend confirms its result.
 
-Ollama's OpenAI compatibility is the minimal-integration path. A direct llama.cpp/llama-server adapter may be evaluated later behind the same provider-neutral interface; it is not a prerequisite for the first Mother Desktop milestone.
+The exact model runtime and adapter remain governed by the relevant accepted architecture decisions; this section does not select an additional runtime.
 
 ### 3.4 Reference projects, not embedded dependencies
 
@@ -105,13 +110,14 @@ GitHub Releases is the initial distribution choice, not a permanent requirement.
 
 ## 6. UI and operational behavior
 
-Mother Desktop should provide an owner-oriented administration interface rather than duplicating the consumer chat client. Initial screen groups may include:
+Mother Desktop should provide an owner-oriented interface for the local Mother runtime and approved operations rather than duplicating the consumer chat client. Initial screen groups may include:
 
-- Mother server connection and environment identity;
+- local Mother core health and runtime status;
+- Android Bridge connection and synchronization status;
 - service health and operational status;
-- account/device administration and revocation;
+- account/device administration where supported by accepted local Core contracts;
 - task/network overview and bounded worker status;
-- model/provider configuration visibility and local Ollama health;
+- model/provider configuration visibility and local model health;
 - token ledger and billing views with read-only-by-default presentation;
 - approvals and audit history;
 - release/update status and diagnostics.
@@ -124,9 +130,9 @@ Mother Desktop has one persistent Windows notification-area (system tray) entry.
 
 ### Authenticated health source and local status channel
 
-- A dedicated **Mother Connectivity Monitor** component is responsible for authenticated Mother health checks while the tray launcher is running, including when both Desktop and Server windows are closed. The monitor is a distinct, least-privilege component; it is not the Server administration console and cannot perform administrative operations.
-- The monitor uses a dedicated read-only health credential/scope stored with Windows-protected credential storage. It must not receive, cache or share Mother administrator credentials, signing keys or general-purpose API tokens.
-- The monitor calls only the configured Mother health endpoint over authenticated TLS, validates the configured server identity, and emits a minimal status record: environment/server identifier, online/offline/error state, request generation, check timestamp and expiry. It must not forward prompts, user data or administrative payloads.
+- A dedicated **Mother Connectivity Monitor** component may report the health of an explicitly configured Mother endpoint while the tray launcher is running. For the current local test configuration, local Mother core health and Android Bridge connectivity are distinct status signals and must not be misrepresented as a remote-server health check.
+- The monitor uses a dedicated read-only health credential/scope when a remote endpoint is configured. It must not receive, cache or share Mother administrator credentials, signing keys or general-purpose API tokens.
+- The monitor calls only the configured health endpoint over authenticated TLS when that endpoint is remote, validates the configured server identity, and emits a minimal status record: environment/server identifier, online/offline/error state, request generation, check timestamp and expiry. It must not forward prompts, user data or administrative payloads.
 - The monitor publishes status to the tray launcher through a local Windows named pipe (or an equivalently ACL-protected local IPC mechanism). Restrict access to the current owner account and the exact launcher identity; validate message schema and freshness. Do not expose a local unauthenticated HTTP status endpoint.
 - The launcher consumes status only; it cannot request elevated operations through the monitor channel. If the monitor is unavailable, its credential is invalid, the IPC channel is untrusted or the status expires, the flower must show gray (or red when a verified error is reported), never green.
 - The monitor and launcher lifecycle must be visible in the app's diagnostics. Startup-at-login remains opt-in; no hidden background service is installed without owner consent.
@@ -134,50 +140,41 @@ Mother Desktop has one persistent Windows notification-area (system tray) entry.
 ### Tray icon and connection status
 
 - The flower is the persistent entry point to the application; do not create separate tray icons for Desktop and Server.
-- The flower changes color according to the actual connection state:
-  - **Green:** the configured Mother/server connection is online and has passed its health check.
+- The flower changes color according to the actual configured status signal:
+  - **Green:** the configured target (local Mother core or explicitly configured remote endpoint) is online and has passed its health check.
   - **Gray:** offline, disconnected or not currently verified as online.
   - **Red:** an explicit connection or service error has been detected.
 - Do not show green merely because the local desktop process is running. The color reflects verified service connectivity, not application process state.
-- If Mother and a separately configured local AI backend have different health states, the tray's primary color reflects Mother connectivity; the opened switcher or interface must show the local AI status separately.
+- If Mother core and Android Bridge have different health states, the interface must show them separately; the primary tray signal must be clearly identified and must not hide the other state.
 - Provide an accessible tooltip/status description so color is not the only means of communicating state.
 
-### Two-position interface switcher
+### Interface switcher
 
-Clicking the flower opens a compact switcher with exactly two destinations:
-
-1. **Desktop** — opens the regular user-facing Windows GLAFIRA Desktop interface.
-2. **Server** — opens the GLAFIRA server/Mother administration interface.
-
-Selecting a destination launches or activates a separately identified application. GLAFIRA Desktop and the Server/Mother administration console must have distinct executable/package identities, application IDs, signing identities, credential stores, permission/capability scopes and update channels. The switcher must not host them as two views inside one shared application/runtime identity. A dedicated tray launcher may own the single flower icon and activate the appropriate separately identified application; the child applications must not create duplicate tray icons. The launcher is navigation only and does not share privileged credentials or elevate the Desktop process.
-
-The switcher is a launcher/navigation surface, not a third full application mode. The flower remains available in the dedicated tray launcher so the owner can switch between Desktop and Server again.
+The current Android + Mother Desktop test pair does not require a third Server application or a three-process launcher. Any future switcher between separately packaged Desktop and Server products requires a separate approved product-boundary decision. A launcher must not imply that a Server application exists in the current test setup.
 
 ### Lifecycle and behavior
 
-- Closing or minimizing the active interface window returns the application to the tray; it does not silently stop Mother services or background connectivity monitoring.
-- An explicit **Exit** command is separate from closing/minimizing. The tray launcher is the lifecycle coordinator: Exit must stop the Mother Connectivity Monitor, cancel and await completion of authenticated polling, expire the last status, close the local IPC channel, remove the flower icon and terminate the launcher. Separately launched Desktop and Server applications remain open; Exit must not send them an implicit quit signal. Each child application retains responsibility for its own process lifecycle.
-- If the Mother server is offline, the flower shows gray (or red for a detected error); the switcher remains available so the owner can still open the Desktop interface and inspect the Server interface's offline/diagnostic state.
-- Switching between Desktop and Server must preserve each interface's session/navigation state where practical and must not duplicate messages, commands, background jobs or service processes.
-- Enforce a Windows single-instance lock for the tray launcher (for example, a named mutex). A second launch must signal and activate the existing launcher, never create a second flower/tray process or duplicate connectivity monitoring. Each separately identified child application must also enforce single-instance activation for its own app identity.
+- Closing or minimizing the active interface window returns the application to the tray only if tray mode is implemented and enabled; it does not silently stop local Mother services or background connectivity monitoring.
+- An explicit **Exit** command is separate from closing/minimizing. Its lifecycle effects must be documented and must not terminate a separately managed process without owner-visible confirmation.
+- If the configured Mother target is offline, the flower shows gray (or red for a detected error); local diagnostics remain accessible.
+- Switching between available interfaces must preserve each interface's session/navigation state where practical and must not duplicate messages, commands, background jobs or service processes.
+- Enforce a Windows single-instance lock for each application identity. A second launch must activate the existing process rather than duplicate it.
 - Tray health checks must carry a monotonically increasing request sequence/generation. Apply a response only if it belongs to the newest outstanding check; discard late responses from older checks. A verified-online state expires after a defined freshness TTL and returns to gray until a newer successful check arrives.
-- The two destinations must retain their own authorization and data boundaries. Showing the Server interface does not grant administrative rights by itself; Mother still authenticates and authorizes every administrative operation.
 - Startup-at-login remains opt-in and reversible. The tray icon must not imply hidden microphone capture, screen capture or unrestricted background activity.
 
 ### Acceptance criteria for the tray experience
 
 - A single GLAFIRA flower icon is visible in the Windows notification area while the client is running in tray mode.
-- Green/gray/red status reflects verified online/offline/error state and is also available as accessible text.
-- Clicking the flower presents exactly two destinations: Desktop and Server.
-- Desktop opens the regular Windows GLAFIRA Desktop interface; Server opens the GLAFIRA server/Mother administration interface.
-- Closing either interface returns to the tray without terminating the launcher; explicit Exit stops the monitor and authenticated polling, removes the tray icon and terminates the launcher while separately launched Desktop and Server applications remain open.
+- Green/gray/red status reflects a verified configured target and is also available as accessible text.
+- The current test setup does not require a third Server application.
+- Closing/minimizing and explicit Exit have distinct, documented lifecycle behavior.
 - Switching destinations does not create duplicate service processes or bypass authorization.
 
 ## 7. Delivery sequence
 
-1. **Specification and contract alignment:** reconcile Mother Desktop with Mother server, Core, Bridge, identity, audit and existing GLAFIRA Desktop boundaries.
+1. **Specification and contract alignment:** align Mother Desktop's local core with Android, Core and Bridge boundaries; any future remote Mother service requires a separate decision.
 2. **Scaffold after ADR acceptance:** implement the desktop shell and frontend using the exact stack and versions approved in the accepted architecture decision record. The candidate list in section 2 is not a mandatory acceptance target; if the ADR selects an alternative, scaffold and test that approved alternative.
-3. **Read-only connectivity:** implement authenticated Mother health/status and local Ollama/FastAPI health checks with explicit endpoint identity.
+3. **Local connectivity:** implement authenticated/local health status for Mother core and Bridge with explicit endpoint identity and clear separation of their health states.
 4. **Owner UI foundation:** navigation, environment indicator, connection state, accessible layout and diagnostics.
 5. **Authorized operations:** add one service contract at a time, with permission checks, confirmation, idempotency and audit evidence.
 6. **Release pipeline:** signed Windows artifacts, updater manifest, key custody and signature-failure tests.
@@ -187,11 +184,12 @@ No phase is complete merely because its design is documented.
 
 ## 8. Acceptance criteria
 
-- Mother Desktop is clearly separated from the Mother server, GLAFIRA Desktop and GLAFIRA Agent.
+- Mother Desktop is clearly separated from GLAFIRA Android, GLAFIRA Desktop and GLAFIRA Agent.
+- The current integration-test pair works without a third GLAFIRA Server application.
+- Mother Desktop uses its local Mother core; Android retains its own mobile core and local SQLite.
 - The application uses the exact desktop stack and versions approved by the accepted architecture decision record and passes reproducible CI checks for that chosen stack. No candidate stack is mandatory before the ADR is accepted.
-- Mother API requests use authenticated TLS and server-side authorization; sensitive actions are audited.
-- Local Ollama access is explicitly configured and does not expose an unauthenticated service beyond loopback by default.
-- FastAPI and Ollama connection failures are distinguishable from Mother server failures.
+- Local Bridge requests use the accepted device authentication and Core authorization boundaries; any future remote requests use authenticated TLS and server-side authorization.
+- Local AI access is explicitly configured and does not expose an unauthenticated service beyond loopback by default.
 - Provider routing, project isolation and owner approval cannot be bypassed through the desktop UI.
 - Secrets are protected by the OS and never appear in frontend storage or logs.
 - Release artifacts are signed; invalid or missing signatures are rejected.
@@ -200,12 +198,12 @@ No phase is complete merely because its design is documented.
 
 ## 9. Explicit non-goals
 
-- Replacing GLAFIRA-Mother server services with a desktop process.
+- Requiring a third, separately deployed GLAFIRA Server application for the current Android + Mother Desktop integration test.
 - Replacing the separate user-facing GLAFIRA Desktop client.
 - Turning Mother Desktop into a second Core or an independent policy authority.
 - Embedding Jan or NativeLab as mandatory runtime dependencies.
 - Bundling or downloading large language models as part of the initial desktop installer.
-- Exposing Ollama directly to the public internet.
+- Exposing a local model endpoint directly to the public internet.
 - Implementing new token, wallet, VPN, identity or scheduler services solely in the desktop UI.
 
 ---
