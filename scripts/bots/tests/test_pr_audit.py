@@ -117,7 +117,7 @@ class PrAuditTests(unittest.TestCase):
             owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
