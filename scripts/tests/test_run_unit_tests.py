@@ -30,10 +30,10 @@ class UnitTestRunnerTests(unittest.TestCase):
             root = Path(directory)
             for relative_dir, _ in groups:
                 (root / relative_dir).mkdir(parents=True)
-            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
-                 patch.object(run_unit_tests, "ROOT", root), \\
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \
+                 patch.object(run_unit_tests, "ROOT", root), \
                  patch.object(run_unit_tests, "load_test_suite",
-                              side_effect=[(suite, 1) for suite in suites]) as discover, \\
+                              side_effect=[(suite, 1) for suite in suites]) as discover, \
                  patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
                 self.assertEqual(run_unit_tests.main(), 0)
 
@@ -54,10 +54,10 @@ class UnitTestRunnerTests(unittest.TestCase):
             root = Path(directory)
             for relative_dir, _ in groups:
                 (root / relative_dir).mkdir(parents=True)
-            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
-                 patch.object(run_unit_tests, "ROOT", root), \\
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \
+                 patch.object(run_unit_tests, "ROOT", root), \
                  patch.object(run_unit_tests, "load_test_suite",
-                              side_effect=[(suite, 1) for suite in suites]), \\
+                              side_effect=[(suite, 1) for suite in suites]), \
                  patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
                 self.assertEqual(run_unit_tests.main(), 1)
 
