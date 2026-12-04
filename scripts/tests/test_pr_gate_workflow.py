@@ -45,6 +45,17 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
 
     def test_policy_gate_explicitly_loads_pr_audit_tests(self):
         self.assertIn("python -m unittest scripts.bots.tests.test_pr_audit -v", self.source)
+    
+    def test_trusted_policy_workflow_automatically_merges_only_after_a_pass(self):
+        workflow = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "trusted-pr-policy-audit.yml"
+        source = workflow.read_text(encoding="utf-8")
+        self.assertIn("pull-requests: write", source)
+        self.assertIn("trusted-pr-policy-audit", source)
+        self.assertIn("gh api --method PUT", source)
+        self.assertIn("EXPECTED_HEAD_SHA", source)
+        self.assertIn("github.event.workflow_run.conclusion == 'success'", source)
+        self.assertIn("merge_method=squash", source)
+        self.assertIn("This PR touches an owner-reserved path", Path(__file__).resolve().parents[2].joinpath("scripts/bots/pr_audit.py").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
