@@ -1,4 +1,8 @@
+import subprocess
+import sys
+import tempfile
 import unittest
+from pathlib import Path
 
 from scripts.check_android_instrumentation_readiness import is_ready
 
@@ -31,6 +35,25 @@ class AndroidInstrumentationReadinessTests(unittest.TestCase):
             "owner_attestation": "owner reviewed commit abc123",
         }))
 
+    def test_non_string_feature_entries_fail_closed(self):
+        base = {"status": "ready", "required_features": ["chat"],
+                "implemented_features": ["chat"], "evidence": ["tests/chat"],
+                "owner_attestation": "owner reviewed"}
+        for field, value in (("required_features", [{}]), ("implemented_features", [None])):
+            candidate = dict(base)
+            candidate[field] = value
+            self.assertFalse(is_ready(candidate))
+
+    def test_invalid_utf8_manifest_reports_not_ready_without_crashing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            manifest = Path(directory) / "readiness.json"
+            manifest.write_bytes(bytes([255]))
+            result = subprocess.run(
+                [sys.executable, "scripts/check_android_instrumentation_readiness.py", str(manifest)],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout.strip(), "ready=false")
     def test_empty_evidence_or_attestation_fails_closed(self):
         base = {
             "status": "ready",
