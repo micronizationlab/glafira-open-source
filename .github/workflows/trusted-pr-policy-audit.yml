@@ -8,6 +8,12 @@ on:
     types: [submitted, dismissed]
   issue_comment:
     types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to re-audit
+        required: true
+        type: number
   push:
     branches: [main]
     paths:
@@ -30,7 +36,7 @@ jobs:
   resolve:
     name: resolve-trusted-pr-context
     if: >-
-      github.event_name != 'push' &&
+      github.event_name == 'workflow_dispatch' ||
       (github.event.pull_request != null || github.event.issue.pull_request != null)
     runs-on: ubuntu-latest
     outputs:
@@ -43,7 +49,7 @@ jobs:
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -123,5 +129,5 @@ jobs:
           set -euo pipefail
           gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" --jq '.[].number' |
           while read -r pr; do
-            gh workflow run trusted-pr-policy-audit.yml --ref main -f pull_request_number="$pr"
+            gh workflow run trusted-pr-policy-audit.yml --ref main -f pr_number="$pr"
           done
