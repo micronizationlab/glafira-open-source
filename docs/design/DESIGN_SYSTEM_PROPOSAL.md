@@ -24,7 +24,10 @@ The visual language and semantic tokens apply to:
 - GLAFIRA Android
 - GLAFIRA iOS
 - GLAFIRA Desktop (Windows user application)
-- GLAFIRA Mother Console / Windows Agent surfaces where GLAFIRA identity is presented
+- GLAFIRA Mother Console (separate privileged Windows administration application)
+- GLAFIRA Agent (installable node runtime on approved targets; its existing configuration, health and task-status surfaces use the same readable status language whether exposed through a GUI, CLI or service interface)
+
+The Agent design boundary covers only existing configuration and status surfaces. It does not require a graphical interface or approve additional deployment targets.
 
 The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. No production UI framework is selected for Android or iOS. Jetpack Compose appears in the archived historical logo source only; it is not a framework decision for this repository. Android and iOS options must be evaluated against accessibility, lifecycle, performance, packaging and maintainability requirements, then approved in an evidence-backed ADR by the owner.
 
