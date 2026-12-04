@@ -54,7 +54,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
 - [Audit standard](AUDIT_STANDARD.md)
-- [License policy](LICENSE_POLICY.md)
+- [License policy](LICENSE_POLICY.md)\n- [ASSETS_LEDGER — asset provenance and licensing](docs/design/ASSETS_LEDGER.md)
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
