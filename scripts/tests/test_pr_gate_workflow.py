@@ -11,7 +11,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         cls.source = WORKFLOW.read_text(encoding="utf-8")
 
     def test_instrumentation_is_blocked_until_real_product_readiness_is_attested(self):
-        self.assertIn("android_instrumentation: \${{ steps.readiness.outputs.ready }}", self.source)
+        self.assertIn("android_instrumentation: " + "$" + "{{ steps.readiness.outputs.ready }}", self.source)
         self.assertIn("check_android_instrumentation_readiness.py", self.source)
         self.assertIn("needs.changes.outputs.android_instrumentation == 'true'", self.source)
         self.assertEqual(self.source.count("needs.changes.outputs.android_instrumentation == 'true'"), 2)
@@ -33,7 +33,8 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         block = re.search(r"(?ms)^  required-ci:\n(.*)\Z", self.source)
         self.assertIsNotNone(block)
         for result in ("STATIC_RESULT", "ANDROID_BUILD_RESULT", "ANDROID_SMOKE_RESULT", "ANDROID_PERSISTENCE_RESULT"):
-            self.assertIn(f'[[ "\${result}" == "success" || "\${result}" == "skipped" ]]', block.group(1))
+            expected = '[[ "' + "$" + result + '" == "success" || "' + "$" + result + '" == "skipped" ]]'
+            self.assertIn(expected, block.group(1))
         self.assertIn("needs: [changes, static-checks, android-build, android-smoke, android-persistence]", block.group(1))
 
 
