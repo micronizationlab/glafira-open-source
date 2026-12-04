@@ -1,6 +1,6 @@
 # Token network — product and ledger specification
 
-**Stable ID:** `token-network`  
+**Stable ID:** `token-network`
 **Status:** research/specification only. No live wallet, issuance, payment, cash redemption or production service is authorized by this document.
 
 ## Product definition
