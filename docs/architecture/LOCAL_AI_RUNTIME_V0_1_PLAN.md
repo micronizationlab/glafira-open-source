@@ -102,7 +102,7 @@ Add 20–30% planning reserve for native ABI/device compatibility, model packagi
 
 ## 9. Deferred and go/no-go
 
-Deferred: iOS/Windows, UI framework selection, Mother deployment, cloud inference, multi-device sync/CRDT choice, voice, vector retrieval, Agent, WS13–WS16 implementation and production SLOs.
+Deferred from this Android runtime slice: iOS implementation, Mother runtime implementation, cloud inference, voice, vector retrieval, Agent product implementation, WS13–WS16 implementation and production SLOs. Mother Desktop UI technology is separately selected as React + TypeScript + Vite in ADR-0007. The Stage 1 synchronization protocol is separately selected as a versioned Operation Log + tombstones with durable-commit ACK; this Android runtime plan does not implement that Bridge protocol.
 
 The runtime/model baseline has owner approval in ADR-0001. Before release, confirm the minimum Android device, data classification, local storage/key strategy and acceptance corpus. If the selected runtime fails measured device gates, return the adapter/model choice to the owner with evidence before replacing it. Do not add an engine, vector DB, cloud fallback or cross-platform UI framework merely because it appears in a proposal.
 
