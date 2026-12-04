@@ -265,33 +265,25 @@ def has_owner_approval(comments, repository_owner, head_sha, now=None):
 
 
 def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
-    """Accept an explicit, immutable owner size exception for one exact PR head."""
-    owner = repository_owner.casefold()
+    """Accept an immutable repository-owner exception for one exact PR head.
+
+    Exceptions do not expire while the head SHA remains unchanged. Revocation
+    is performed by deleting the exception comment; no reversible revoke
+    comment is supported, so deleting a revoke cannot resurrect old approval.
+    """
     approve = f"/size-exception {head_sha}"
-    revoke = f"/size-revoke {head_sha}"
-    decision = False
-    ordered = sorted(
-        comments,
-        key=lambda item: (item.get("updated_at") or item.get("created_at") or "", item.get("id", 0)),
-    )
-    for comment in ordered:
+    for comment in comments:
         user = comment.get("user") or {}
-        login = (user.get("login") or "").casefold()
         if (
             user.get("type") != "User"
-            or login != owner
             or comment.get("author_association") != "OWNER"
             or not comment.get("created_at")
             or comment.get("updated_at") != comment.get("created_at")
-            or not _recent(comment.get("updated_at") or comment.get("created_at"), now)
         ):
             continue
-        body = (comment.get("body") or "").strip()
-        if body == approve:
-            decision = True
-        elif body == revoke:
-            decision = False
-    return decision
+        if (comment.get("body") or "").strip() == approve:
+            return True
+    return False
 
 
 def _safe_markdown_path(path):
@@ -410,6 +402,16 @@ def main():
         with open(summary_path, "a", encoding="utf-8") as stream:
             stream.write("\n".join(lines) + "\n")
 
+    print(json.dumps(report, ensure_ascii=True))
+    # Re-read the authoritative PR head and owner comments immediately before
+    # publishing. If an exception was revoked (comment deleted) or the head
+    # moved while this audit ran, fail closed instead of publishing stale success.
+    latest_pull = fetch_pull_request(repository, pr_number, token)
+    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    if latest_pull["head"]["sha"] != head_sha or latest_pull["base"]["sha"] != base_sha:
+        raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
+    if has_owner_size_exception(latest_comments, repository_owner, head_sha) != owner_size_exception:
+        raise RuntimeError("Owner size-exception comments changed during audit; refusing to publish a stale decision")
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
