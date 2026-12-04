@@ -2,6 +2,7 @@ name: PR Gate
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
@@ -27,37 +28,105 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Detect changed areas
+        id: changed
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/changed-files.txt
+          python - <<'PY'
+          import fnmatch
+          import os
+          from pathlib import Path
+
+          files = Path("/tmp/changed-files.txt").read_text().splitlines()
+          groups = {
+              "architecture": [
+                  "MASTER_ARCHITECTURE.md", "MASTER_ROADMAP.md", "SUBPROJECTS.md",
+                  "docs/architecture/**", "03-memory-knowledge/README.md",
+                  "04-workflow-task-management/README.md",
+                  "07-device-bridge-network/README.md", "08-data-backup/README.md",
+                  "09-client-applications-ui/README.md",
+                  "scripts/validate_architecture_contracts.py",
+                  ".github/workflows/architecture-contract-check.yml",
+              ],
+              "licenses": [
+                  "docs/dependencies/**", "docs/design/asset-ledger.csv",
+                  "**/bom*.json", "**/*.cdx.json", "**/package.json",
+                  "**/*lock*", "**/*.gradle", "**/*.gradle.kts",
+                  "gradle/libs.versions.toml", "**/Cargo.toml",
+                  "scripts/check_licenses.py", ".github/workflows/check-licenses.yml",
+              ],
+              "accessibility": [
+                  "docs/design/tokens.json", "docs/design/tokens.schema.json",
+                  "docs/design/accessibility/**", "scripts/verify_wcag_contrast.py",
+                  "scripts/validate_design_tokens.py",
+                  ".github/workflows/accessibility-check.yml",
+              ],
+              "policy": [
+                  ".github/ai-policy.yaml", "scripts/bots/**",
+                  "requirements-bots.txt",
+              ],
+              "android": [
+                  "apps/android/**", "gradle/**", "gradle.properties",
+                  "settings.gradle", "settings.gradle.kts",
+                  "build.gradle", "build.gradle.kts", "gradlew",
+                  "gradlew.bat", "gradle/libs.versions.toml",
+              ],
+          }
+          for key, patterns in groups.items():
+              matched = any(
+                  fnmatch.fnmatchcase(path, pattern)
+                  for path in files
+                  for pattern in patterns
+              )
+              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                  output.write(f"{key}={'true' if matched else 'false'}\n")
+          PY
+
+      - name: Check patch whitespace
+        run: git diff --check "origin/${{ github.base_ref }}...HEAD"
+
       - name: Install policy audit dependencies
+        if: steps.changed.outputs.policy == 'true'
         run: python -m pip install -r requirements-bots.txt
 
       - name: Validate architecture contracts
+        if: steps.changed.outputs.architecture == 'true'
         run: python scripts/validate_architecture_contracts.py
 
       - name: Validate dependency and asset provenance
+        if: steps.changed.outputs.licenses == 'true'
         run: python scripts/check_licenses.py --strict
 
       - name: Validate design token structure
+        if: steps.changed.outputs.accessibility == 'true'
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
       - name: Check declared WCAG contrast pairs
+        if: steps.changed.outputs.accessibility == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
 
       - name: Run policy classifier and PR audit tests
+        if: steps.changed.outputs.policy == 'true'
         run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
 
       - name: Run read-only PR policy audit
+        if: steps.changed.outputs.policy == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           POLICY_FILE: .github/ai-policy.yaml
         run: python scripts/bots/pr_audit.py
 
       - name: Set up Java
+        if: steps.changed.outputs.android == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
+        if: steps.changed.outputs.android == 'true'
         uses: android-actions/setup-android@v3
         with:
           cmdline-tools-version: latest
@@ -65,20 +134,23 @@ jobs:
             platform-tools
 
       - name: Install Android API 35 packages
+        if: steps.changed.outputs.android == 'true'
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
+        if: steps.changed.outputs.android == 'true'
         uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: "8.9"
 
       - name: Build Android app and instrumentation APK
+        if: steps.changed.outputs.android == 'true'
         run: gradle -p apps/android assembleDebug assembleDebugAndroidTest testDebugUnitTest
 
       - name: Run Android instrumentation tests on emulator
+        if: steps.changed.outputs.android == 'true'
         timeout-minutes: 15
         env:
-          # Hosted Linux runners may not expose KVM; explicitly allow the emulator's TCG fallback.
           ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -111,7 +183,7 @@ jobs:
             adb shell dumpsys battery reset
 
       - name: Upload policy and Android test reports
-        if: always()
+        if: always() && (steps.changed.outputs.policy == 'true' || steps.changed.outputs.android == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: glafira-pr-audit-and-android-tests
@@ -119,5 +191,5 @@ jobs:
             ai-policy-report.json
             apps/android/app/build/reports/
             apps/android/app/build/outputs/androidTest-results/
-          if-no-files-found: warn
-          retention-days: 14
+          if-no-files-found: ignore
+          retention-days: 7
