@@ -5,6 +5,7 @@
 - **Decision owner:** Repository owner
 - **Related decisions:** ADR-0001, ADR-0002, ADR-0003; owner decisions 20–32
 - **Scope:** Current GLAFIRA Open Source Android + GLAFIRA Mother Desktop integration-test configuration
+- **Refinement:** ADR-0007 supersedes section 2 below on conflict authority; all other topology, queue, journal and retention decisions remain in force unless separately refined.
 
 ## Context
 
@@ -26,14 +27,11 @@ Each application has its own local runtime/core and SQLite database. Mother Desk
 - When connectivity returns, Bridge automatically resumes synchronization.
 - This decision does not claim that every AI feature is available offline: capabilities requiring a model or service that is not present locally remain unavailable until that dependency is available.
 
-### 2. Conflict authority — owner decision 21
+### 2. Conflict authority — historical decision, refined by ADR-0007
 
-For data explicitly designated as shared/synchronizable between the two applications, **GLAFIRA Mother Desktop is authoritative**.
+The original Mother-wins rule below is superseded by [ADR-0007 decisions 4 and 7](0007-core-server-bridge-security-release-decisions.md). For shared user-owned records, apply valid CRDT merge semantics first; then use domain-specific conflict policy. Mother Desktop is the current local coordination endpoint, but it must not silently replace concurrent Android changes. Security/economic domains use their designated authoritative Core/domain service and are excluded from generic client-side merge.
 
-- If both applications changed the same shared record, the Mother Desktop version wins.
-- The winner is determined by authority, not by the newest timestamp.
-- The conflicting Android version is replaced by the Mother Desktop version during reconciliation.
-- Android-only local data that is not designated for synchronization remains under Android's local control and is not overwritten by this rule.
+The original owner answer is retained here only as decision history, not as the active conflict algorithm.
 
 ### 3. Offline change queue — owner decisions 22, 27–29
 
