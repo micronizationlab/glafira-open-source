@@ -24,7 +24,9 @@
     "docs/design/assets/glafira-flower.svg",
     "docs/design/source/android/GlafiraFlowerLogo.kt",
     "docs/design/asset-ledger.csv",
-    "docs/architecture/REPOSITORY_LAYOUT.md"
+    "docs/architecture/REPOSITORY_LAYOUT.md",
+    "README.md",
+    "MASTER_ARCHITECTURE.md"
   ],
   "acceptance_criteria": [
     "The original five-petal Compose flower source is preserved with historical repository, PR and commit provenance.",
@@ -36,7 +38,12 @@
     "The contrast checker runs in fail-closed mode and every approved pair meets its declared threshold.",
     "Cross-platform principles distinguish shared semantics from native platform implementations.",
     "Asset licensing and trademark uncertainty remain explicit in the asset ledger and are not falsely marked cleared.",
-    "The document does not claim that every UI screen is implemented or that accessibility compliance is complete."
+    "The document does not claim that every UI screen is implemented or that accessibility compliance is complete.",
+    "The schema constrains all required nested color, typography, spacing, radius and motion tokens; missing or malformed required tokens fail validation.",
+    "The validator rejects non-standard JSON constants, non-finite numeric thresholds, malformed schema bounds, schema-valued additionalProperties and unsupported keywords.",
+    "The regression suite verifies duplicate pair names using distinct objects and is invoked directly by CI so a missing or renamed test file fails rather than yielding zero discovered tests.",
+    "Design and architecture entry-point documentation describes the owner-approved visual direction and starter tokens accurately without implying that a production Android UI toolkit is selected.",
+    "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
@@ -52,7 +59,9 @@
     "docs/design/assets/glafira-flower.svg",
     "docs/design/source/android/GlafiraFlowerLogo.kt",
     "docs/design/asset-ledger.csv",
-    "docs/architecture/REPOSITORY_LAYOUT.md"
+    "docs/architecture/REPOSITORY_LAYOUT.md",
+    "README.md",
+    "MASTER_ARCHITECTURE.md"
   ],
   "forbidden_paths": [
     ".autonomy/policies/**",
@@ -84,5 +93,5 @@
     "design-reviewer",
     "license-reviewer"
   ],
-  "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented."
+  "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented. The owner-approved scope also includes correcting directly affected README/master-architecture/brand guidance so the enforced checks and framework-selection boundary are accurately documented."
 }
