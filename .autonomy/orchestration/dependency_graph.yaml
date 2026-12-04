@@ -1,13 +1,15 @@
 schema_version: "1.0"
 status: proposed_dependency_graph
 edges:
-  - {from: "Token Ledger", to: "VPN Entitlement", reason: "Activation may require settled token spend; Core approval remains authoritative."}
-  - {from: "Installation Identity / Device Enrollment", to: "Trust Score", reason: "Trust evaluation may consume revocable enrollment and task evidence; hardware fingerprinting is not used and installation identity is not proof of a person."}
-  - {from: "Trust Score", to: "Task Routing", reason: "Routing consumes policy-qualified trust and quarantine state."}
-  - {from: "Contracts", to: "Android Client", reason: "Android integration depends on versioned contracts and compatibility fixtures."}
-  - {from: "Contracts", to: "Desktop Client", reason: "Desktop integration depends on versioned contracts and compatibility fixtures."}
-  - {from: "Backup Schema", to: "Restore Tests", reason: "Restore verification depends on a versioned backup schema."}
+  - {edge_type: hard_prerequisite, from: "Token Ledger", to: "VPN Entitlement", reason: "Activation may require settled token spend; Core approval remains authoritative."}
+  - {edge_type: evidence_only, from: "Installation Identity / Device Enrollment", to: "Trust Score", reason: "Trust evaluation may consume revocable enrollment and task evidence; hardware fingerprinting is not used and installation identity is not proof of a person."}
+  - {edge_type: hard_prerequisite, from: "Trust Score", to: "Task Routing", reason: "Routing consumes policy-qualified trust and quarantine state."}
+  - {edge_type: hard_prerequisite, from: "Contracts", to: "Android Client", reason: "Android integration depends on versioned contracts and compatibility fixtures."}
+  - {edge_type: hard_prerequisite, from: "Contracts", to: "Desktop Client", reason: "Desktop integration depends on versioned contracts and compatibility fixtures."}
+  - {edge_type: hard_prerequisite, from: "Backup Schema", to: "Restore Tests", reason: "Restore verification depends on a versioned backup schema."}
 rules:
-  - "A task cannot start before hard dependencies are DONE or explicitly waived by owner."
+  - "Only edges with edge_type=hard_prerequisite block task starts; all edges must declare an edge_type."
+  - "Edges with edge_type=evidence_only provide optional evidence and must never block task start or require a dependency waiver."
+  - "A task cannot start before all hard_prerequisite dependencies are DONE or explicitly waived by owner."
   - "A dependency waiver is audited and cannot waive security, legal or human approval gates."
-  - "Cycles are invalid unless modeled as a coordinated milestone."
+  - "Unknown edge types and cycles are invalid unless modeled as a coordinated milestone."
