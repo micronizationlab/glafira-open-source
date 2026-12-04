@@ -420,10 +420,10 @@ def main():
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
-    # Fetch grants and reviews again immediately before status publication.
-    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
-    # Revalidate review state; the status is scoped to the synthetic merge SHA.
+    # Revalidate review state first, then fetch owner grants as the final API read
+    # before status publication. The write is still not atomic with that read.
     latest_reviews = fetch_all_reviews(repository, pr_number, token)
+    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     latest_approvals = has_human_approval(
         latest_reviews,
         pr_author,
