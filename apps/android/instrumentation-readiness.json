@@ -1,0 +1,13 @@
+{
+  "status": "blocked",
+  "required_features": [
+    "real_chat_ui_and_message_lifecycle",
+    "provider_runtime_with_secret_safe_configuration",
+    "agent_execution_and_task_lifecycle",
+    "persistent_owner_memory"
+  ],
+  "implemented_features": [],
+  "evidence": [],
+  "owner_attestation": null,
+  "notes": "The current MainActivity is a demonstration counter. Do not enable emulator instrumentation until every required feature is implemented, covered by feature-level tests, and this file is updated with evidence and owner attestation."
+}
