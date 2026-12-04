@@ -8,6 +8,9 @@ from pathlib import Path
 
 import requests
 
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
 from scripts.bots.common.policy import classify_risk, load_policy
 
 API = "https://api.github.com"
