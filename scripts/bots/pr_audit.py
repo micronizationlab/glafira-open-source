@@ -17,6 +17,7 @@ from scripts.bots.common.policy import classify_risk, load_policy
 
 API = "https://api.github.com"
 APPROVAL_MAX_AGE = timedelta(days=7)
+ACTIVE_CHECK_ID = None
 
 
 def _git(*args):
@@ -30,6 +31,56 @@ def _git(*args):
         timeout=30,
         shell=False,
     ).stdout
+
+
+def budget_exceeded(policy, files, patch_lines):
+    budgets = policy["budgets"]
+    return (
+        len(files) > int(budgets["max_files_changed"])
+        or patch_lines > int(budgets["max_patch_lines"])
+    )
+
+
+def create_pending_check(repository, token, head_sha):
+    payload = {"name": "trusted-pr-policy-audit", "head_sha": head_sha, "status": "in_progress"}
+    request = Request(
+        f"{API}/repos/{repository}/check-runs",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urlopen(request, timeout=20) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if result.get("head_sha") != head_sha or not result.get("id"):
+        raise RuntimeError("Could not create trusted audit check on the verified PR head SHA")
+    return result["id"]
+
+
+def complete_check(repository, token, check_id, head_sha, conclusion, summary):
+    request = Request(
+        f"{API}/repos/{repository}/check-runs/{check_id}",
+        data=json.dumps({
+            "status": "completed",
+            "conclusion": conclusion,
+            "output": {"title": "Trusted PR policy audit: " + conclusion.upper(), "summary": summary},
+        }).encode("utf-8"),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+        },
+        method="PATCH",
+    )
+    with urlopen(request, timeout=20) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if result.get("head_sha") != head_sha:
+        raise RuntimeError("Trusted audit check completion did not match the verified head SHA")
 
 
 def changed_paths_and_patch_lines(base_sha, head_sha):
@@ -253,8 +304,15 @@ def main():
         base_sha = pull["base"]["sha"]
         head_sha = pull["head"]["sha"]
         base_ref = pull["base"]["ref"]
+    elif os.environ.get("PR_NUMBER"):
+        pr_number = int(os.environ["PR_NUMBER"])
+        pull = fetch_pull_request(repository, pr_number, token)
+        pr_author = pull["user"]["login"]
+        base_sha = pull["base"]["sha"]
+        head_sha = pull["head"]["sha"]
+        base_ref = pull["base"]["ref"]
     else:
-        raise RuntimeError("This audit only supports pull request events and pull request comments")
+        raise RuntimeError("This audit only supports pull request events, comments and explicit PR dispatches")
     if base_ref != "main":
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
     expected_base = os.environ.get("EXPECTED_BASE_SHA", "")
@@ -263,6 +321,8 @@ def main():
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
     if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
         raise ValueError("Malformed PR base/head SHA")
+    global ACTIVE_CHECK_ID
+    ACTIVE_CHECK_ID = create_pending_check(repository, token, head_sha)
 
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
@@ -284,11 +344,8 @@ def main():
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
-    budget_exceeded = (
-        len(files) > int(budgets["max_files_changed"])
-        or patch_lines > int(budgets["max_patch_lines"])
-    )
-    if budget_exceeded:
+    over_budget = budget_exceeded(policy, files, patch_lines)
+    if over_budget:
         result["blocked"] = True
         result["reasons"].append("Configured changed-file or patch-line budget exceeded.")
     report = {
@@ -301,7 +358,7 @@ def main():
         "changed_files": files,
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
-        "budget_warning": budget_exceeded,
+        "budget_warning": over_budget,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -334,31 +391,11 @@ def main():
 
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
-    check_payload = {
-        "name": "trusted-pr-policy-audit",
-        "head_sha": head_sha,
-        "status": "completed",
-        "conclusion": conclusion,
-        "output": {
-            "title": "Trusted PR policy audit: " + report["status"].upper(),
-            "summary": "\n".join(result["reasons"]) if result["reasons"] else "Policy checks passed for the verified base/head revision.",
-        },
-    }
-    check_request = Request(
-        f"{API}/repos/{repository}/check-runs",
-        data=json.dumps(check_payload).encode("utf-8"),
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Content-Type": "application/json",
-        },
-        method="POST",
+    complete_check(
+        repository, token, ACTIVE_CHECK_ID, head_sha, conclusion,
+        "\\n".join(result["reasons"]) if result["reasons"] else "Policy checks passed for the verified base/head revision.",
     )
-    with urlopen(check_request, timeout=20) as response:
-        check_result = json.loads(response.read().decode("utf-8"))
-    if check_result.get("head_sha") != head_sha:
-        raise RuntimeError("Trusted audit check was not attached to the verified PR head SHA")
+    ACTIVE_CHECK_ID = None
     return 1 if result["blocked"] else 0
 
 
@@ -367,4 +404,12 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception as exc:
         print(f"PR policy audit failed closed: {exc}", file=sys.stderr)
+        if ACTIVE_CHECK_ID:
+            try:
+                repository = os.environ.get("GITHUB_REPOSITORY", "")
+                token = os.environ.get("GITHUB_TOKEN", "")
+                head_sha = os.environ.get("EXPECTED_HEAD_SHA", "")
+                complete_check(repository, token, ACTIVE_CHECK_ID, head_sha, "failure", f"Audit failed closed: {exc}")
+            except Exception as check_exc:
+                print(f"Could not finalize trusted audit check: {check_exc}", file=sys.stderr)
         sys.exit(1)
