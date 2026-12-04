@@ -100,3 +100,18 @@
 - Agent isolation: bounded in-process workers only for restricted typed operations; arbitrary code, shell, repository, network or tool access requires a separate process/container with resource, filesystem, network and secret scopes.
 
 **Implementation status: NOT IMPLEMENTED / NOT VERIFIED by this documentation update.** No frontend packages, local Core transport, process supervisor, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is declared implemented here. Each must be evidenced by code and tests before its status changes.
+
+
+## 6. Начало реализации Mother Local Core — отдельная ветка
+
+**Статус:** реализован первый исполняемый каркас, ожидает интеграции и проверки в целевом окружении; в `main` пока не включён.
+
+- Ветка: `feat/core-local-foundation`
+- Последний проверенный commit на момент записи: `5a67e124749b248e91b8d35ecacdbf8a4197c8e8`
+- Код: `apps/mother-core/` — Python/FastAPI local profile, SQLite schema bootstrap v1, loopback-only health endpoints, проверка Host/Origin.
+- Зависимости PostgreSQL, Redis, Docker и AI-модель не требуются и не подключаются.
+- Добавлены 5 unit/API тестов в `apps/mother-core/tests/test_core.py`.
+- **Проверка:** 5 тестов прошли в локальном проверочном окружении Python 3.13.5 после исправления фиксации SQLite-транзакции. Это не подтверждает целевой Python 3.12, Windows 10, sidecar lifecycle или CI: эти проверки ещё не выполнялись. Тесты пока не включены в обязательный корневой test runner.
+- Не реализованы: авторизация/сессионный секрет Mother, task queue/dispatcher, агенты, память, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
+
+До прохождения Python 3.12/Windows и CI проверок этот каркас нельзя считать принятым или готовым к релизу.

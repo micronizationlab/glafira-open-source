@@ -23,7 +23,8 @@
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/__main__.py",
-    "apps/mother-core/tests/test_core.py"
+    "apps/mother-core/tests/test_core.py",
+    "docs/IMPLEMENTATION_REGISTER.md"
   ],
   "acceptance_criteria": [
     "The Core runs on Python 3.12 using the accepted FastAPI modular-monolith baseline.",
@@ -37,7 +38,8 @@
   ],
   "allowed_paths": [
     ".autonomy/tasks/examples/core-local-foundation-001.json",
-    "apps/mother-core/**"
+    "apps/mother-core/**",
+    "docs/IMPLEMENTATION_REGISTER.md"
   ],
   "forbidden_paths": [
     "AGENTS.md",
