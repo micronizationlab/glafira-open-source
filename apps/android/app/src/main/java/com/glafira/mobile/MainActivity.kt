@@ -43,8 +43,9 @@ class MainActivity : Activity() {
             setTextColor(Color.DKGRAY)
         }
 
+        var displayedCounter = preferences.getInt("counter", 0)
         fun renderCounter() {
-            counter.text = "Counter: " + preferences.getInt("counter", 0)
+            counter.text = "Counter: " + displayedCounter
         }
         renderCounter()
 
@@ -52,12 +53,20 @@ class MainActivity : Activity() {
             id = R.id.incrementButton
             text = "Increment"
             setOnClickListener {
-                val nextCounter = preferences.getInt("counter", 0) + 1
+                val previousCounter = displayedCounter
+                val nextCounter = previousCounter + 1
                 val saved = preferences.edit().putInt("counter", nextCounter).commit()
                 if (!saved) {
+                    // SharedPreferences updates its in-memory map before disk I/O.
+                    // Restore the last confirmed value so retries and recreation
+                    // cannot expose a value that commit() did not persist.
+                    preferences.edit().putInt("counter", previousCounter).apply()
+                    displayedCounter = previousCounter
+                    renderCounter()
                     Toast.makeText(this@MainActivity, "Unable to save counter", Toast.LENGTH_SHORT).show()
                     return@setOnClickListener
                 }
+                displayedCounter = nextCounter
                 renderCounter()
             }
         }
