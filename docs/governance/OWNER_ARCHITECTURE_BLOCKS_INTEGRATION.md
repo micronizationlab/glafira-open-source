@@ -184,3 +184,64 @@ No PR in this sequence should combine unrelated documentation, workflows and app
 - It does not resume a paused project audit.
 
 This register exists to make the next owner decisions and implementation PRs traceable, bounded and consistent with the repository's current accepted baseline.
+
+## 8. Reconciliation of the complete GLAFIRA Mother owner survey (decisions 1–83)
+
+**Source:** `micronizationlab/glafira-ai-hub`, branch `docs/glafira-mother-requirements-1-71`, file `docs/GLAFIRA_MOTHER_ARCHITECTURE_REQUIREMENTS.md`, updated through decision 83 on 2026-12-04. This source is an owner-provided requirements record. Its content is integrated into this repository at the owner's explicit direction; this does not merge repositories, import code, or change the accepted v0.1 implementation scope.
+
+The survey is not copied as a second master specification. Its requirements are reconciled into the canonical artifacts below. A survey answer expresses desired behavior; it does not prove implementation, select an unapproved dependency, override an accepted ADR, or authorize a new release.
+
+### 8.1 Canonical destination map
+
+| Survey decisions | Subject | Canonical destination / treatment |
+|---|---|---|
+| 1–3, 10, 13, 36–37, 49, 63–64, 79–83 | Mother autonomy, agent roster, assignment, disagreement handling, quality and lifecycle | `MASTER_ARCHITECTURE.md`; `AGENT_PERMISSION_MATRIX.md`; `AGENT_SECURITY_LIFECYCLE.md`; `CODING_WORKER_TESTER_SYSTEM.md`; Core/security contracts |
+| 4, 29–30, 38, 65, 76 | Model/provider selection, compute placement, external data sharing, free-first resource search | `MASTER_ARCHITECTURE.md`; `LOCAL_AI_RUNTIME_V0_1_PLAN.md`; `PRIVACY_TELEMETRY_SPEC.md`; `MODEL_LICENSE_LEDGER.md`; ADR gates |
+| 5, 17, 22, 33, 43, 50–52, 77 | Shared memory, knowledge graph, trusted-agent access, provenance, conflict handling and owner-controlled deletion | `MASTER_ARCHITECTURE.md`; `LOCAL_FIRST_SYNC_SEMANTICS.md`; `CROSS_PRODUCT_CONTRACTS.md`; privacy and backup specifications |
+| 6, 21, 24, 29, 38, 67–68 | Self-hosted foundation, optional free resources, portability, capacity and monitoring | `MASTER_ARCHITECTURE.md`; `GLAFIRA_RRS_TARGET_ARCHITECTURE.md`; performance and deployment plans; no paid dependency implied |
+| 7, 14, 34, 59–60 | Architecture review, learning from evidence, experiments, standards and change control | `MASTER_ARCHITECTURE.md`; ADR process; architecture audit and workstream quality gates |
+| 8–9, 18, 26, 39–42, 48, 57, 65 | External communication, commercial/legal operations, strategy, administration, priorities and risk approval | `MASTER_ARCHITECTURE.md`; `AGENT_PERMISSION_MATRIX.md`; Core authorization and audit contracts; legal/economic gates |
+| 11–12, 25, 28, 39, 41, 56 | RRS purpose, new projects, internal economy, messenger boundary, control center and parallel projects | Product topology, target architecture, roadmap and the separately gated WS13–WS16 specifications; no v0.1 scope expansion |
+| 16, 44–45, 61–62 | Updates, release approval, backup-before-install, isolated testing and documentation | `BACKUP_RESTORE_VERIFICATION.md`; Mother Desktop release specification; CI/release governance |
+| 19–20, 22, 69–71, 75 | Offline operation, server Mother availability, device identity, connectivity, revocation and remote lock | `PRODUCT_TOPOLOGY.md`; `PHONE_SERVER_HYBRID_ARCHITECTURE.md`; `LOCAL_FIRST_SYNC_SEMANTICS.md`; `AGENT_SECURITY_LIFECYCLE.md`; Bridge contracts |
+| 23, 30, 42, 53–55, 66 | Identity, external providers, personal data, least privilege, configuration and secrets | ADR-0002; `AGENT_PERMISSION_MATRIX.md`; `PRIVACY_TELEMETRY_SPEC.md`; `CROSS_PRODUCT_CONTRACTS.md`; security module spec |
+| 27, 31–32, 40, 43, 46–47, 54, 66–67 | Material audit, backup, monitoring, notification, incident response and configuration history | `BACKUP_RESTORE_VERIFICATION.md`; `PRIVACY_TELEMETRY_SPEC.md`; `MASTER_ARCHITECTURE.md`; observability contracts |
+| 58 | Task dependencies, critical path and blockers | Core task lifecycle and workflow contracts; roadmap/WBS |
+| 70 | Manual cross-device file transfer | `LOCAL_FIRST_SYNC_SEMANTICS.md` and cross-product contracts; explicitly separate from memory synchronization |
+| 72–74 | Voice control, explicit activation, voice identity and strong confirmation | Master architecture and WS10 voice requirements; runtime/model/voice assets remain separately license- and platform-gated |
+| 78 | Maximum Mother autonomy with owner-controlled high-impact boundaries | Master architecture, Core policy, approval and audit contracts |
+| 79–83 | Agent disagreement review, owner-only creation, owner-approved roles, emergency restriction, performance rating | Agent permission matrix, lifecycle and worker/tester specifications |
+
+### 8.2 Conflicts within the survey and controlling interpretation
+
+Later, more specific owner decisions refine earlier broad statements. The following interpretation is controlling:
+
+| Earlier statement | Later decision | Reconciled rule |
+|---|---|---|
+| 3 and 36: Mother may connect, disable, replace or create agents autonomously | 80 and 82 | Only the owner creates agents. Mother may temporarily restrict an agent to contain a security threat; ordinary disablement, removal or replacement requires owner approval. |
+| 13: Mother forms and manages the agent team | 80–81 | Mother manages assignment and workload only within the owner-approved roster; it may propose new agents, roles and scopes but cannot create or activate them without owner approval. |
+| 15: material expert disagreements are sent to the owner | 79 | Mother first evaluates evidence and expertise, then seeks independent review if needed; unresolved material disagreements and owner-reserved decisions are escalated. |
+| 64: executor checks and accepts its own work | 63–64 and the independent tester model | Executor self-check is a pre-submission gate only. Independent testers, deterministic CI and authorized acceptance remain separate; a worker cannot approve or merge its own change. |
+| 37: rating may influence assignment and replacement | 81–83 | Evidence-based rating may inform recommendations and workload proposals; it cannot silently alter roles, permissions, create agents or remove agents. |
+
+### 8.3 Requirements that do not override the accepted v0.1 baseline
+
+- ADR-0001 and ADR-0002 remain accepted and authoritative for the v0.1 Python/FastAPI/PostgreSQL/Redis/Ollama server and native Kotlin/llama.cpp Android baseline.
+- Full offline capability, voice, iOS, Windows Desktop/Agent expansion and the broader RRS operating model are target requirements. They must be delivered in staged, platform-specific slices with measurable evidence; they do not imply that every target is in v0.1.
+- The owner-approved long-term internal economy, Token/GCU, VPN, Kadrovik and B2B capabilities remain behind their existing independent scope, legal, security and economic gates. Survey requirement 25 explicitly defers Token/GCU and does not reopen WS13–WS16 scope.
+- The survey's free-first constraint is a design constraint, not proof that free cloud services provide sufficient durability, security, capacity or contractual rights. Do not make a free cloud provider mandatory until reviewed.
+- Voice biometrics are optional additional evidence, never the sole factor for critical operations. Always-on microphone listening is not the default.
+- Shared memory synchronization and file transfer are separate mechanisms: server-authoritative memory reconciles changes after reconnect; cross-device files are transferred manually on request.
+- Requirements for external model use do not authorize secret disclosure or unrestricted transfer of personal/sensitive data. Apply data classification, minimization, owner policy, applicable law and provider terms.
+
+### 8.4 Acceptance and traceability rule
+
+For each requirement promoted into implementation:
+1. identify the owning workstream and authoritative service;
+2. define versioned API/data contracts and permission scopes;
+3. state owner approval gates and failure/rollback behavior;
+4. add deterministic positive and negative acceptance tests;
+5. distinguish proposed, accepted, implemented and verified status;
+6. update the relevant canonical specification and this register when the source requirement changes.
+
+The original survey remains a traceability source, not a second authority or a claim of implementation. The next owner interview must start only after this reconciliation is reviewed against the current architecture and the unresolved decision queue is regenerated from the reconciled baseline.
