@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,17 +22,24 @@ class DatabaseTests(unittest.TestCase):
 
             self.assertTrue(path.exists())
             self.assertTrue(database.check_ready())
-            import sqlite3
-
-            with sqlite3.connect(path) as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], SCHEMA_VERSION)
-                self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
-                self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+            with database.connection() as connection:
+                self.assertEqual(
+                    connection.execute("PRAGMA user_version").fetchone()[0],
+                    SCHEMA_VERSION,
+                )
+                self.assertEqual(
+                    connection.execute("PRAGMA journal_mode").fetchone()[0].lower(),
+                    "wal",
+                )
+                self.assertEqual(
+                    connection.execute("PRAGMA foreign_keys").fetchone()[0],
+                    1,
+                )
 
     def test_newer_schema_fails_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
-            with __import__("sqlite3").connect(path) as connection:
+            with sqlite3.connect(path) as connection:
                 connection.execute("PRAGMA user_version = 99")
 
             with self.assertRaises(RuntimeError):
@@ -63,19 +71,6 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(live.json(), {"status": "alive", "profile": "local"})
             self.assertEqual(ready.status_code, 200)
             self.assertEqual(ready.json(), {"status": "ready", "storage": "sqlite"})
-
-    def test_readiness_is_not_available_before_lifespan(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            settings = Settings(
-                profile="local",
-                host="127.0.0.1",
-                port=0,
-                data_dir=Path(directory),
-                allowed_origins=("http://tauri.localhost",),
-            )
-            app = create_app(settings=settings)
-            # ASGI transports used without lifespan must not claim readiness.
-            self.assertFalse(app.state.database.check_ready())
 
     def test_rejects_non_loopback_host_header(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

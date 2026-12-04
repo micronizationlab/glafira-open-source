@@ -10,16 +10,21 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from .config import DEFAULT_ALLOWED_ORIGINS, Settings, load_settings
+from .config import Settings, load_settings
 from .database import Database
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or "," in value or "@" in value:
         return False
-    parsed = urlsplit(f"//{value}")
-    if parsed.path or parsed.query or parsed.fragment or not parsed.hostname:
+    try:
+        parsed = urlsplit(f"//{value}")
+        if parsed.path or parsed.query or parsed.fragment or not parsed.hostname:
+            return False
+        _ = parsed.port  # Reject malformed or out-of-range ports.
+    except ValueError:
         return False
+
     hostname = parsed.hostname.lower()
     if hostname == "localhost":
         return True

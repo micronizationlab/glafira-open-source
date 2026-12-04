@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 
 SCHEMA_VERSION = 1
@@ -23,8 +25,16 @@ class Database:
         connection.execute("PRAGMA busy_timeout = 5000")
         return connection
 
+    @contextmanager
+    def connection(self) -> Iterator[sqlite3.Connection]:
+        connection = self._connect()
+        try:
+            yield connection
+        finally:
+            connection.close()
+
     def initialize(self) -> None:
-        with self._connect() as connection:
+        with self.connection() as connection:
             mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
             if str(mode).lower() != "wal":
                 raise RuntimeError("SQLite WAL mode could not be enabled")
@@ -49,7 +59,7 @@ class Database:
 
     def check_ready(self) -> bool:
         try:
-            with self._connect() as connection:
+            with self.connection() as connection:
                 version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                 if version != SCHEMA_VERSION:
                     return False
