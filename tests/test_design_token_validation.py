@@ -116,6 +116,12 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["accessibility"]["contrastPairs"][0]["foreground"] = malformed
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
+    def test_unanchored_schema_pattern_uses_search_semantics(self):
+        schema = self.schema_copy()
+        schema["properties"]["motion"]["properties"]["principle"]["properties"]["value"]["pattern"] = "state"
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_unsupported_schema_keyword_fails_closed(self):
         schema = self.schema_copy()
         schema["patternProperties"] = {}
