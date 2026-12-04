@@ -187,11 +187,11 @@ jobs:
             adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
             adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee /tmp/android-smoke.log
-            grep -Eq 'OK ([1-9][0-9]* tests?)' /tmp/android-smoke.log
+            grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' /tmp/android-smoke.log
             adb shell am force-stop com.glafira.mobile
             adb shell service check package | grep -q "found"
             adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee /tmp/android-persistence.log
-            grep -Eq 'OK ([1-9][0-9]* tests?)' /tmp/android-persistence.log
+            grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' /tmp/android-persistence.log
             adb shell dumpsys battery reset
 
       - name: Upload Android test reports
