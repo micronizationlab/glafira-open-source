@@ -1,0 +1,17 @@
+name: Review Event Relay
+
+# This workflow intentionally has no secrets, no write permissions, no checkout,
+# and no candidate-code execution. The trusted workflow_run consumer performs
+# the actual audit from the default branch.
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Signal review event completion
+        run: echo "Review event received; trusted workflow_run will re-audit the PR."
