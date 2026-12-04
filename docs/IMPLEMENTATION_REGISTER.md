@@ -60,3 +60,17 @@
 6. После этого обновить readiness-манифест доказательствами и включить instrumentation для реальных пользовательских сценариев.
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
+
+
+## Owner-approved Android + Mother Desktop architecture decisions (2026-12-04)
+
+[ADR-0005](architecture/adr/0005-android-mother-desktop-sync-policy.md) records owner decisions 20–32 for the current two-app test configuration:
+- GLAFIRA Android runs on the phone and GLAFIRA Mother Desktop runs on the Windows laptop; there is no third separately deployed GLAFIRA Server application in this test pair.
+- Each application has its own local core/runtime and SQLite. Android remains locally usable while the laptop is off.
+- Bridge uses the selected REST + WebSocket communication approach and resumes synchronization automatically after reconnection.
+- Mother Desktop wins conflicts only for records explicitly designated as shared/synchronized; Android-only local data remains local.
+- Android's outbound queue starts at 1 MiB, is owner-adjustable, warns near capacity and blocks only new sync-dependent changes when full. Existing queued work is not silently discarded.
+- Full synchronization history is kept only on Mother Desktop for 90 days and then deleted without archive. Android keeps operational queue/retry state only.
+- Only errors/conflicts trigger notifications; queue size/capacity is visible only in Mother Desktop; no manual sync command exists.
+
+**Implementation status remains NOT IMPLEMENTED / NOT VERIFIED** unless executable code and tests prove otherwise. These owner decisions do not change the implementation facts in sections 1–3: the current Android shell is still a smoke-test scaffold, and Android–Mother Desktop pairing, Bridge transport, offline reconciliation, queue enforcement and the Mother Desktop runtime are not established as working product features by documentation alone.
