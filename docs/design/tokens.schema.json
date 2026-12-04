@@ -657,8 +657,8 @@
       "properties": {
         "contrastPairs": {
           "type": "array",
-          "minItems": 9,
-          "maxItems": 9,
+          "minItems": 11,
+          "maxItems": 11,
           "uniqueItems": true,
           "items": {
             "type": "object",
@@ -680,7 +680,9 @@
                   "warning text on panel",
                   "danger text on panel",
                   "info text on panel",
-                  "offline text on panel"
+                  "offline text on panel",
+                  "focus indicator on panel",
+                  "focus indicator on canvas"
                 ]
               },
               "foreground": {
@@ -693,7 +695,7 @@
               },
               "minRatio": {
                 "type": "number",
-                "minimum": 4.5,
+                "minimum": 3,
                 "maximum": 21
               }
             },
