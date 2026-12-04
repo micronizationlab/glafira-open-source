@@ -51,7 +51,8 @@
     "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens.",
     "The validator implements JSON Schema pattern search semantics (patterns are not implicitly anchored), while color/dimension patterns use explicit strict-end expressions to reject trailing characters and newlines.",
     "The required contrast set includes focus-indicator foreground/background pairs against both panel and canvas; non-text focus indicators enforce at least 3:1 while text/status pairs enforce at least 4.5:1.",
-    "A missing pair test preserves the required array length with a distinct duplicate-name entry so the exact-name set check, not minItems, is what detects the omission."
+    "A missing pair test preserves the required array length with a distinct duplicate-name entry so the exact-name set check, not minItems, is what detects the omission.",
+    "The token document's `$schema` is pinned to `./tokens.schema.json`; remote, missing, or path-escaping schema references fail CI."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
