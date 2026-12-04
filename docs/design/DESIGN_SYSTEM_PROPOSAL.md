@@ -26,11 +26,13 @@ The visual language and semantic tokens apply to:
 - GLAFIRA Desktop (Windows user application)
 - GLAFIRA Mother Console / Windows Agent surfaces where GLAFIRA identity is presented
 
-The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use native accessibility, focus, navigation, lifecycle and control conventions on each platform. Android's selected UI baseline is Kotlin + Jetpack Compose.
+The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. Android's selected UI baseline is Kotlin + Jetpack Compose. The iOS UI implementation strategy remains open: shared UI and native UI approaches may be evaluated against the repository layout, accessibility, performance and maintainability requirements before an owner decision. This document does not preselect either approach.
 
-## 3. Semantic token source
+## 3. Semantic token source and current CI boundary
 
-The canonical starter token file is [tokens.json](tokens.json), validated against [tokens.schema.json](tokens.schema.json). It contains the historical brand/surface palette, semantic status colors, spacing and shape roles, and declared light-theme contrast pairs.
+The canonical starter token file is [tokens.json](tokens.json). [tokens.schema.json](tokens.schema.json) documents the intended token structure, but the current CI does **not** validate tokens.json against that JSON Schema. The current structural validator checks valid JSON, required top-level sections and that accessibility.contrastPairs is an array. The contrast checker evaluates the literal foreground/background hex values for each pair that is present. It does not require the complete approved pair set, reject an empty pair list in the current workflow invocation, or bind fixture colors dynamically to palette token values.
+
+Accordingly, these checks are limited validation, not full schema enforcement or proof that palette changes remain synchronized with contrast fixtures. Schema enforcement, required-pair enforcement, palette-to-fixture binding and regression tests for removed/changed pairs remain follow-up CI work and must be delivered in a separately scoped, owner-approved PR because they are outside this design task's allowed paths.
 
 Key historical values:
 - Brand green: #78B83A
@@ -84,17 +86,17 @@ Do not claim WCAG compliance or full redesign completion without platform-specif
 
 ## 7. Asset provenance and ownership
 
-Every asset must be recorded in asset-ledger.csv with source, exact revision, ownership/permission basis, attribution, modifications, permitted use and target platforms. The project owner has confirmed ownership of the original GLAFIRA flower source and authorized its preservation, modification and use across GLAFIRA platforms. The historical source commit and derived SVG are recorded separately. This owner authorization concerns the GLAFIRA source and does not grant rights to third-party ICQ wordmarks, artwork or other proprietary materials.
+Every asset must be recorded in asset-ledger.csv with source, exact revision, ownership/permission basis, attribution, modifications, permitted use and target platforms. The project owner has confirmed ownership of the original GLAFIRA flower source and authorized its preservation, modification and use across GLAFIRA platforms. The historical source commit and derived SVG are recorded separately. This owner authorization concerns the GLAFIRA source and does not grant rights to third-party ICQ wordmarks, artwork or other proprietary materials. Separate legal and trademark review remains pending; owner authorization is not a substitute for that review.
 
 Fonts and icon packages remain candidates until exact upstream package, version, asset-level terms and transitive licenses are verified. Do not add dependencies solely because they appear in this design document.
 
 ## 8. Implementation boundaries
 
 - Android: Kotlin + Jetpack Compose, with native Android lifecycle and accessibility.
-- iOS: platform-native implementation using the shared semantic language; framework choice is not made by this document.
+- iOS: the UI framework is deliberately undecided; evaluate shared and native approaches while preserving native accessibility and platform interaction behavior.
 - Windows Desktop and Mother Console: platform-appropriate native controls and accessibility; keep end-user and administrative application identities separate.
 - Shared design tokens may be compiled into platform-specific outputs only after the generator, version and reproducible invocation are approved.
 
 ## 9. Remaining work and non-claims
 
-This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, or that legal/trademark review is complete. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA and license review remain separately verifiable tasks.
+This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, that legal/trademark review is complete, or that CI fully validates the token schema and palette-bound contrast pairs. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA, legal review and the CI hardening described above remain separately verifiable tasks.
