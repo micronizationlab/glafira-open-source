@@ -74,7 +74,7 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
         return ["Android model manifest: models must be a non-empty array"]
     required = {
         "id", "source_url", "source_revision", "file_name", "quantization",
-        "expected_sha256", "sha256_verified", "license_id",
+        "expected_sha256", "sha256_verified", "sha256_evidence_url", "license_id",
         "license_evidence_url", "permitted_use", "release_status",
     }
     for index, model in enumerate(models):
@@ -92,12 +92,14 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
             errors.append(f"{label}: unresolved license identifier")
         if not str(model["license_evidence_url"]).startswith("https://"):
             errors.append(f"{label}: license_evidence_url must be HTTPS")
+        if not str(model["sha256_evidence_url"]).startswith("https://"):
+            errors.append(f"{label}: sha256_evidence_url must be HTTPS")
         if not isinstance(model["sha256_verified"], bool):
             errors.append(f"{label}: sha256_verified must be a boolean")
         elif not model["sha256_verified"] and not str(model["release_status"]).startswith("blocked"):
             errors.append(f"{label}: unverified model digest must remain release-blocked")
-        if model["sha256_verified"] and str(model["release_status"]).startswith("blocked"):
-            errors.append(f"{label}: verified model digest must not be the only release blocker")
+        if model["sha256_verified"] and "digest-verification" in str(model["release_status"]):
+            errors.append(f"{label}: verified model digest cannot remain blocked for digest verification")
     return errors
 
 
