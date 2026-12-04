@@ -3,12 +3,12 @@
   "scenario": {
     "id": "pr-policy-audit",
     "trigger": "workflow_run_and_owner_issue_comment",
-    "mode": "read_only",
-    "report": "commit_status_artifact_and_job_summary",
+    "mode": "trusted_policy_gate_with_automatic_merge",
+    "report": "commit_status_artifact_job_summary_and_merge_result",
     "comments": false,
     "code_changes": false,
     "create_pull_requests": false,
-    "auto_merge": false
+    "auto_merge": true
   },
   "budgets": {
     "max_files_changed": 20,
@@ -53,27 +53,25 @@
     ]
   },
   "review": {
-    "require_human_for_high_risk": true,
-    "require_human_for_contract_changes": true,
-    "require_human_for_tokenomics_changes": true,
-    "require_human_for_vpn_entitlement_changes": true,
-    "require_human_for_security_changes": true,
-    "required_approvers": {
-      "require_human_for_contract_changes": [
-        "micronizationlab"
-      ],
-      "require_human_for_tokenomics_changes": [
-        "micronizationlab"
-      ],
-      "require_human_for_vpn_entitlement_changes": [
-        "micronizationlab"
-      ],
-      "require_human_for_security_changes": [
-        "micronizationlab"
-      ]
-    }
+    "owner_required_paths": [
+      ".github/ai-policy.json",
+      ".github/workflows/**",
+      "scripts/bots/**",
+      "src/security/**",
+      "src/core/wallet/**",
+      "src/core/vpn/**",
+      "src/core/permissions/**",
+      "payments/provider_keys/**",
+      "docs/economy/**",
+      "**/*token*",
+      "**/*ledger*",
+      "**/*entitlement*",
+      "**/authorization/**",
+      "**/*.pem",
+      "**/*.key"
+    ]
   },
   "pr": {
-    "auto_merge_enabled": false
+    "auto_merge_enabled": true
   }
 }
