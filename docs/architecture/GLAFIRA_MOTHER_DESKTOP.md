@@ -4,6 +4,8 @@
 **Status:** owner-provided architecture direction; documentation only  
 **Implementation status:** not implemented or verified by this document
 
+> **Follow-up architecture decisions (ADR-0007):** Mother Desktop launches the Python/FastAPI Core as a supervised local sidecar/service; one Core codebase supports local, LAN and server profiles. React + TypeScript + Vite is the selected frontend. Server is a future deployment profile and does not alter the current two-app Stage 1 test topology. ADR-0007 governs Core lifecycle, domain authority, encryption, pairing, backup, model routing, updates and Windows support.
+
 > **Current test-topology clarification (ADR-0005):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
 
 ## 1. Purpose and product boundary
