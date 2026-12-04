@@ -2,7 +2,6 @@ import copy
 import fnmatch
 import os
 
-import yaml
 
 DEFAULT_POLICY = {
     "version": 1,
@@ -23,6 +22,7 @@ DEFAULT_POLICY = {
         "require_human_for_tokenomics_changes": True,
         "require_human_for_vpn_entitlement_changes": True,
         "require_human_for_security_changes": True,
+        "owner_approved_prs": [],
     },
     "pr": {"draft_by_default": True, "branch_prefix": "ai/", "auto_merge_enabled": False},
 }
@@ -38,29 +38,43 @@ def _deep_update(base, override):
 
 
 def load_policy(path):
-    policy = copy.deepcopy(DEFAULT_POLICY)
-    if not path or not os.path.exists(path):
-        return policy
+    if not path or not os.path.isfile(path):
+        raise FileNotFoundError(f"Required policy file is missing: {path!r}")
     with open(path, encoding="utf-8") as stream:
-        data = yaml.safe_load(stream) or {}
+        data = __import__("yaml").safe_load(stream)
     if not isinstance(data, dict):
         raise ValueError("AI policy must be a YAML mapping")
-    _deep_update(policy, data)
+    required = {"version", "paths", "review", "budgets"}
+    missing = sorted(required - data.keys())
+    if missing:
+        raise ValueError(f"AI policy is missing required sections: {', '.join(missing)}")
+    policy = _deep_update(copy.deepcopy(DEFAULT_POLICY), data)
+    if policy["version"] != 1:
+        raise ValueError(f"Unsupported AI policy version: {policy['version']!r}")
+    for section in ("forbidden", "high_risk", "low_risk_auto_merge"):
+        patterns = policy["paths"].get(section)
+        if not isinstance(patterns, list) or any(not isinstance(item, str) or not item for item in patterns):
+            raise ValueError(f"paths.{section} must be a list of non-empty strings")
+    for key in ("max_files_changed", "max_patch_lines"):
+        value = policy["budgets"].get(key)
+        if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+            raise ValueError(f"budgets.{key} must be a non-negative integer")
+    if not isinstance(policy["review"].get("require_human_for_high_risk"), bool):
+        raise ValueError("review.require_human_for_high_risk must be a boolean")
     return policy
 
 
 def matches_pattern(path, pattern):
-    path = path.replace(os.sep, "/")
-    if path.startswith("./"):
-        path = path[2:]
-    pattern = pattern.replace(os.sep, "/")
-    if pattern.startswith("**/"):
-        # Match both repository-root files and files in nested directories.
-        return fnmatch.fnmatchcase(path, pattern) or fnmatch.fnmatchcase(path, pattern[3:])
-    if pattern.endswith("/**"):
-        prefix = pattern[:-3].rstrip("/")
-        return path == prefix or path.startswith(prefix + "/")
-    return fnmatch.fnmatchcase(path, pattern)
+    normalized_path = path.replace("\\", "/").lstrip("./").casefold()
+    normalized_pattern = pattern.replace("\\", "/").casefold()
+    if not normalized_path or not normalized_pattern:
+        return False
+    if fnmatch.fnmatchcase(normalized_path, normalized_pattern):
+        return True
+    # Git-style **/ also matches a repository-root path with no directory prefix.
+    if normalized_pattern.startswith("**/"):
+        return fnmatch.fnmatchcase(normalized_path, normalized_pattern[3:])
+    return False
 
 
 def any_match(paths, patterns):
@@ -68,15 +82,16 @@ def any_match(paths, patterns):
 
 
 def classify_risk(policy, paths):
-    if not paths:
+    normalized = [path.replace("\\", "/") for path in paths if path]
+    if not normalized:
         return "low"
     rules = policy.get("paths", {})
-    if any_match(paths, rules.get("forbidden", [])):
+    if any_match(normalized, rules.get("forbidden", [])):
         return "forbidden"
-    if any_match(paths, rules.get("high_risk", [])):
+    if any_match(normalized, rules.get("high_risk", [])):
         return "high"
     low_patterns = rules.get("low_risk_auto_merge", [])
-    if all(any(matches_pattern(path, pattern) for pattern in low_patterns) for path in paths):
+    if all(any(matches_pattern(path, pattern) for pattern in low_patterns) for path in normalized):
         return "low"
     return "medium"
 
