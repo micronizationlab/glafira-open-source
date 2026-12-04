@@ -384,6 +384,7 @@ def main():
         raise ValueError("PR author login is missing; cannot verify reviewer independence")
     base_ref = pull["base"]["ref"]
     head_sha = pull["head"]["sha"]
+    merge_sha = pull.get("merge_commit_sha") or ""
     if base_ref != "main":
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
     # Pull-request payloads can retain an old base.sha after main advances.
@@ -392,8 +393,8 @@ def main():
     base_sha = fetch_branch_sha(repository, base_ref, token)
     if base_sha != expected_base or head_sha != expected_head:
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
-    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
-        raise ValueError("Malformed PR base/head SHA")
+    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha, merge_sha)):
+        raise ValueError("Malformed PR base/head/merge SHA; PR merge ref must exist before policy audit")
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
         raise ValueError("PR-number owner exceptions are prohibited; authorize the exact head through a human review")
@@ -414,16 +415,7 @@ def main():
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
     owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association"))
-    shared_head_prs = shared_head_pr_numbers(
-        fetch_all_open_pull_requests(repository, token), pr_number, head_sha
-    )
     result = evaluate(policy, files, approvals)
-    if shared_head_prs:
-        result["blocked"] = True
-        result["reasons"].append(
-            "This head SHA is shared with other open PRs; commit-scoped audit status cannot authorize multiple PRs: "
-            + ", ".join(f"#{number}" for number in shared_head_prs)
-        )
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
@@ -437,13 +429,13 @@ def main():
         "pull_request": pr_number,
         "base_sha": base_sha,
         "head_sha": head_sha,
+        "merge_sha": merge_sha,
         "risk": result["risk"],
         "changed_files": files,
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
         "budget_exceeded": over_budget,
         "budget_exception_applied": budget_exception_applied,
-        "shared_head_pull_requests": shared_head_prs,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -452,22 +444,16 @@ def main():
     # publishing. If an exception was revoked (comment deleted) or the head
     # moved while this audit ran, fail closed instead of publishing stale success.
     latest_pull = fetch_pull_request(repository, pr_number, token)
-    latest_reviews = fetch_all_reviews(repository, pr_number, token)
     latest_base_ref = latest_pull["base"]["ref"]
+    latest_merge_sha = latest_pull.get("merge_commit_sha") or ""
     latest_base_sha = fetch_branch_sha(repository, latest_base_ref, token)
     if (
         latest_pull["head"]["sha"] != head_sha
         or latest_base_ref != base_ref
         or latest_base_sha != base_sha
+        or latest_merge_sha != merge_sha
     ):
         raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
-    latest_approvals = has_human_approval(
-        latest_reviews,
-        pr_author,
-        policy.get("allowed_actor_associations", ["OWNER", "MEMBER", "COLLABORATOR"]),
-        policy.get("forbidden_actors", []),
-        head_sha,
-    )
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
@@ -478,6 +464,17 @@ def main():
         raise RuntimeError("Open PRs sharing this head changed during audit; refusing to publish a stale decision")
     # Fetch owner grants last, after every other API read and immediately before status publication.
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    # Review state is the last API read before publishing. The separate PR
+    # review protection remains authoritative at merge time; this status is
+    # scoped to the PR's synthetic merge SHA, not its potentially shared head SHA.
+    latest_reviews = fetch_all_reviews(repository, pr_number, token)
+    latest_approvals = has_human_approval(
+        latest_reviews,
+        pr_author,
+        policy.get("allowed_actor_associations", ["OWNER", "MEMBER", "COLLABORATOR"]),
+        policy.get("forbidden_actors", []),
+        head_sha,
+    )
     if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")):
         latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
@@ -515,7 +512,7 @@ def main():
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
-        repository, token, head_sha, conclusion,
+        repository, token, merge_sha, conclusion,
         "; ".join(result["reasons"]) if result["reasons"] else "Policy checks passed for verified revisions.",
     )
     return 1 if result["blocked"] else 0
