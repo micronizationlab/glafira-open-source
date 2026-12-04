@@ -1,0 +1,68 @@
+name: Contract Compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'apps/**'
+      - 'core/**'
+      - 'server/**'
+      - 'pyproject*.toml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/contracts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'contracts/**'
+      - 'apps/**'
+      - 'core/**'
+      - 'server/**'
+      - 'pyproject*.toml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract-static-and-compatibility:
+    name: contract-static-and-compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate OpenAPI and JSON Schema references
+        uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          spec: contracts/v1/openapi.yaml
+          fail-on: ERR
+          allow-external-refs: false
+      - name: Detect breaking OpenAPI changes
+        if: github.event_name == 'pull_request'
+        uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          base: 'origin/${{ github.base_ref }}:contracts/v1/openapi.yaml'
+          revision: 'HEAD:contracts/v1/openapi.yaml'
+          fail-on: WARN
+          review: false
+      - name: Generate TypeScript types from canonical contract
+        run: |
+          npx --yes openapi-typescript@7.8.0 contracts/v1/openapi.yaml --output "${{ runner.temp }}/glafira-openapi.d.ts"
+          test -s "${{ runner.temp }}/glafira-openapi.d.ts"
+      - name: Schemathesis runtime gate readiness
+        shell: bash
+        run: |
+          if [[ -z "${GLAFIRA_ASGI_APP:-}" || -z "${GLAFIRA_API_BASE_URL:-}" ]]; then
+            echo "::notice::Schemathesis API fuzzing is pending: no executable FastAPI ASGI entrypoint/base URL is configured yet. This is NOT a passed runtime API test."
+            exit 0
+          fi
+          python -m pip install --disable-pip-version-check "schemathesis==4.4.2"
+          schemathesis run contracts/v1/openapi.yaml --url "$GLAFIRA_API_BASE_URL" --max-time 120 --max-failures 10
+        env:
+          GLAFIRA_ASGI_APP: ${{ vars.GLAFIRA_ASGI_APP }}
+          GLAFIRA_API_BASE_URL: ${{ vars.GLAFIRA_API_BASE_URL }}
