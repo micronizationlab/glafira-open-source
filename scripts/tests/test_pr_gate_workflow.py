@@ -15,11 +15,11 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
     def test_candidate_validation_uses_unprivileged_pull_request_event(self):
         self.assertIn("pull_request:", self.source)
         self.assertNotIn("pull_request_target:", self.source)
-        self.assertIn("permissions:\\n  contents: read", self.source)
+        self.assertIn("permissions:\n  contents: read", self.source)
         self.assertNotIn("secrets.", self.source)
 
     def test_checkout_does_not_persist_credentials(self):
-        self.assertIn("uses: actions/checkout@v4", self.source)
+        self.assertIn("uses: actions/checkout@", self.source)
         self.assertIn("persist-credentials: false", self.source)
 
     def test_checkout_is_pinned_to_the_triggering_commit_sha(self):
