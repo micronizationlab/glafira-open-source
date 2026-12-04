@@ -32,7 +32,7 @@ The desktop shell/host choice is owner-approved: Tauri 2 + Rust for Mother Deskt
 - Zustand for ephemeral client/UI state;
 - TanStack Query for remote and local service data fetching, cache, invalidation and synchronization.
 
-If the accepted ADR selects Tauri, use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. If the ADR selects another shell, use a maintained starter for that selected stack and do not apply Tauri-specific setup instructions. In either case, review maintenance activity, dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Do not treat a template as an approved runtime dependency until that review is recorded.
+Use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. Review maintenance activity, exact dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Tauri shell approval does not automatically approve a template or its transitive dependencies.
 
 Zustand must not become a second source of truth for server-owned state. TanStack Query caches data returned by Mother/FastAPI/Ollama; authoritative changes remain on the service that owns the data. UI-only transient state (open panels, selected tab, temporary filters) belongs in Zustand or component state.
 
@@ -78,7 +78,7 @@ The exact model runtime and adapter remain governed by the relevant accepted arc
 
 ## 4. Secure updater and release distribution
 
-A production-distributed Mother Desktop build must have a secure update path. If the accepted ADR selects Tauri, use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel. If another shell is selected, use an updater supported by that shell and preserve every trust, signing, rotation, recovery and publication guarantee below; do not apply Tauri-specific configuration to a non-Tauri build.
+A production-distributed Mother Desktop build must use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel, preserving every trust, signing, rotation, recovery and publication guarantee below.
 
 Expected release flow:
 

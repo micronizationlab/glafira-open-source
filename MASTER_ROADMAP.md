@@ -1,6 +1,14 @@
 # Master Roadmap
 
-**Status: proposed sequence; no dates or delivery commitments.**
+**Status: historical roadmap reconciled to owner-approved scope. No dates or delivery commitments.**
+
+## Current owner-approved delivery sequence — ADR-0006
+
+1. Stage 1: GLAFIRA Android + GLAFIRA Mother Desktop, each with its own local core/SQLite, connected through Bridge; prove offline operation, queue/reconnect and acceptance. No third separately deployed server is part of this test configuration.
+2. Stage 2: expand and stabilize Mother Desktop/Core after Stage 1 acceptance.
+3. Stage 3: RRS only after Stage 1 acceptance and explicit v1.0 scope reopening. **RRS is out of scope until v1.0.** WS13–WS16 are frozen under docs/experimental/rrs and are not active planning or implementation work.
+
+This sequence and [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) supersede older Android-only, server-first and RRS scheduling language elsewhere in this historical roadmap. The remaining sections are retained as background/proposals only where consistent with ADR-0005 and ADR-0006.
 
 ## Phase 0 — Scope and governance
 Confirm boundaries, goals, platforms, non-goals, contribution rules and measurable acceptance criteria.
@@ -11,9 +19,9 @@ Audit decomposition and missing capabilities; compare OSS alternatives; verify e
 ## Phase 2 — Architecture decisions
 Define service boundaries, API contracts, event formats and data ownership. Choose deployment profiles. Approve only components with evidence and replacement strategies. Publish architecture decision records.
 
-## Additional product architecture gates — WS13–WS15
+## Frozen RRS archive — WS13–WS16
 
-Before implementation of the two Kadrovik products or token settlement, complete independent legal, privacy, abuse, security, economic and operational reviews. WS13 (external OSINT), WS14 (internal network workforce) and WS15 (token ledger) have separate owners/contracts/data domains and explicit integration gates. Do not use distributed personal devices for OSINT collection by default. Do not permit service components to mutate token balances directly.
+WS13–WS16 are out of active scope until v1.0. Their specifications are preserved under docs/experimental/rrs for historical reference only. Do not schedule their legal, product, technical or implementation planning before Stage 1 acceptance and a new owner-approved ADR. If reopened later, they require separate legal, privacy, abuse, security, economic and operational gates.
 
 ## Phase 3 — Minimal end-to-end prototype
 After Phase 2, select a minimal vertical slice demonstrating identity, one client, one model path, one tool path, policy enforcement, persistence and audit logging. Test failure, offline and recovery behavior.
@@ -40,7 +48,7 @@ The phase sequence above is refined by the independent architecture audit. The f
 7. Exercise offline mode, provider timeout, restart, cancellation, duplicate commands and permission revocation.
 8. Measure startup, peak RAM, storage, battery/network use and task latency on the minimum supported device.
 
-Only after this slice passes should the project add memory/vector retrieval, voice, synchronization, remote bridge, MCP/plugin ecosystem, distributed workers or B2B services. These remain independently gated capabilities.
+Only after the Stage 1 slice passes should the project add post-MVP memory extensions, voice, MCP/plugin ecosystem and other later capabilities. The current Android + Mother Desktop Bridge, offline queue and synchronization acceptance are already in Stage 1 under ADR-0005/0006; RRS/distributed workers and B2B remain frozen until v1.0.
 
 **Service-splitting gate:** no module becomes a separately deployed service without an ADR showing a measured scaling, availability, security-isolation, legal-boundary or independent-release need and accounting for the added operational burden.
 
@@ -78,7 +86,7 @@ The product scope explicitly includes:
 
 Do not collapse GLAFIRA Desktop into Mother Console. The former is a user product; the latter is a privileged server-operations client. Plan separate application identities, privilege models, installers/releases, update channels and acceptance tests while reusing shared contracts where justified.
 
-The next audit must cover the architecture and development options for each product, including Windows UI/runtime/packaging/update alternatives, server host/deployment alternatives, pairing, offline behavior, permissions, backup/restore, resource usage and cost. Map every WS00–WS16 block to the product(s) that own its implementation.
+The next audit must cover the architecture and development options for each product, including Windows UI/runtime/packaging/update alternatives, server host/deployment alternatives, pairing, offline behavior, permissions, backup/restore, resource usage and cost. Map active WS00–WS12 only; WS13–WS16 are frozen and archived until v1.0.
 
 
 ## Updated dependency-aware product sequence
@@ -146,7 +154,7 @@ Agent least-privilege tests, Trace/Audit schema validation, ledger race/replay/c
 
 ## Owner-approved v0.1 baseline — 2026-12-04
 
-This supersedes earlier candidate-only statements. Delivery order: (1) Android shell and lifecycle instrumentation; (2) FastAPI modular Core; (3) PostgreSQL durable state and Redis transient functions; (4) Ollama server model; (5) authenticated Android ↔ Core API; (6) llama.cpp Android model integration; (7) local/self-hosted deployment and restore drill. Server starts with Qwen2.5-14B-Instruct; Qwen2.5-32B-Instruct is a measured upgrade only. No extra orchestrator, vector database, message broker, client platform or hosted model provider is a v0.1 dependency without a new ADR.
+For the current acceptance stage, the concrete test pair is GLAFIRA Android + GLAFIRA Mother Desktop, each with its own local core and SQLite, connected through Bridge. Android remains usable while the laptop is off. There is no third separately deployed GLAFIRA Server application in this test configuration. Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node. A separately deployed Python/FastAPI/PostgreSQL Core is a later deployment profile and must not be silently introduced into the current test topology. Local/remote model providers and exact model availability remain subject to approved provider policy, license and device evidence. No extra orchestrator, vector database, message broker, client platform or hosted provider is a v0.1 dependency without a new ADR.
 
 WS13–WS16 are frozen until v1.0 and preserved under docs/experimental/rrs/. Their backlog issues are not active assignments. See STATUS.md, Product Scope Freeze and ADR-0006.
 
@@ -164,8 +172,8 @@ The following 90-day GLAFIRA / РРС proposal is retained as historical materia
 
 ### Scope freeze
 
-- **Active v0.1:** Android-first client, Python Core, authenticated device enrollment, task lifecycle, deterministic permissions, selected local/server inference adapters, backup and recovery, and required governance/CI controls.
+- **Active first stage:** GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, two local cores/SQLite stores, offline operation, durable queue/reconnect, memory/task/security requirements, privacy, backup/restore and acceptance evidence. This does not assert implementation is complete.
 - **Frozen until v1.0:** WS13–WS16, including Token Ledger/economy, Kadrovik.Internal/External, workforce/network execution and B2B campaign flows. No implementation or active planning before Stage 1 acceptance and a new owner-approved ADR.
 - **Deferred/frozen:** token issuance, purchase, transfer, balance and settlement; VPN entitlement tied to token spend; external OSINT; broad B2B; iOS and voice; specialist personas and other capabilities listed as frozen in their respective accepted decisions.
 
-Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize Android and Core acceptance gates; keep Mother Console as a distinct administrative control plane and Desktop Node as a separate product/agent boundary. This 90-day horizon is a planning target, not a delivery guarantee.
+Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize the Android + Mother Desktop acceptance gate; keep Mother Console as a distinct administrative control plane and Desktop Node as a separate future product/agent boundary. This 90-day horizon is a planning target, not a delivery guarantee.

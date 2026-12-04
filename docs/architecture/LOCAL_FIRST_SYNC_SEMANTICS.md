@@ -58,7 +58,7 @@ A retry after timeout must query the change/task idempotency key before reapplyi
 
 ## 6. Decision gate
 
-Before implementing multi-device sync, inventory replicated entity types and their invariants, choose conflict behavior per type, document owner authority and create executable test vectors. Then compare operation-log, field-merge and CRDT approaches against those vectors. Do not select a database or transport as a substitute for defining semantics.
+Before implementing each replicated entity, inventory its invariants, select and document the CRDT type/operation model where ADR-0006 approves CRDT, define authority and create executable merge/test vectors. For security/economic domains, specify authoritative state transitions and append-only event handling instead. Do not select a database or transport as a substitute for defining semantics.
 
 ## 7. Owner-approved Android + Mother Desktop synchronization boundary
 

@@ -5,6 +5,10 @@
 
 This document is the single reference for the five GLAFIRA product groups. Android and iOS are two platform deliverables of one Mobile product group.
 
+## Current Android + Mother Desktop test-profile override
+
+For the current Stage 1 acceptance configuration, use only GLAFIRA Android on the phone and GLAFIRA Mother Desktop on Windows. Each has its own local core and SQLite; Bridge connects them. No third separately deployed GLAFIRA Server is required. This current topology is normative under [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md); broader server-product descriptions below are target/future boundaries, not a requirement to deploy a server now.
+
 ## Five product groups
 
 | Product | Form | Primary user | Owns | Explicitly does not own |
@@ -40,7 +44,7 @@ This document is the single reference for the five GLAFIRA product groups. Andro
 |---|---|
 | Mobile | WS02 local inference adapter, WS03 personal memory, WS04 local task queue, WS06 device-side enforcement, WS07 pairing client, WS08 local backup/restore, WS09 mobile UI, WS10 capture/playback, WS11 local telemetry, WS12 mobile release |
 | Desktop | WS02 local inference adapter, WS03 local user knowledge, WS04 local task queue, WS05 local integrations, WS06 user/device security, WS07 bridge client, WS08 local backup/restore, WS09 user UI, WS10 desktop voice, WS11 telemetry, WS12 desktop release |
-| Mother | WS01 orchestration, WS02 server inference gateway, WS04 durable shared workflows, WS05 shared connectors, WS06 identity/policy authority, WS07 transport/control plane, WS08 server data/recovery, WS11 service observability, WS12 server deployment, WS13–WS16 gated server domains |
+| Mother | WS01 orchestration, WS02 server inference gateway, WS04 durable shared workflows, WS05 shared connectors, WS06 identity/policy authority, WS07 transport/control plane, WS08 server data/recovery, WS11 service observability, WS12 server deployment; WS13–WS16 frozen until v1.0 |
 | Mother Console | WS05 admin API client, WS06 privileged operator identity, WS07 secure admin connection, WS08 Mother backup/restore controls, WS09 admin UI, WS11 operational dashboards, WS12 deployment/update administration |
 | Agent | WS01 task protocol adapter only (not global planner), WS02 optional local inference capability, WS04 assigned-attempt execution only, WS05 allow-listed tools, WS06 node identity and local policy enforcement, WS07 authenticated node channel, WS08 task-artifact handling only, WS09 headless configuration/status, WS11 node telemetry, WS12 signed install/update |
 
@@ -66,7 +70,7 @@ The five product groups above sit within five logical architecture planes. These
 |---|---|---|
 | **GLAFIRA Core** | Brain, orchestration, identity and policy authority, durable task decisions, authorization and audit | Owns shared/network authority; delegates transport, model execution and node work |
 | **Bridge** | Secure exchange between devices and server: pairing, authenticated transport, synchronization and delivery | Transports versioned messages; does not become a policy or ledger authority |
-| **Clients — Android / Desktop / iOS** | User interaction, local permissions, status, approvals and bounded local capabilities | Thin clients; Android is first implementation target, Desktop follows by role, iOS is deferred |
+| **Clients — Android / Desktop / iOS** | User interaction, local permissions, status, approvals and bounded local capabilities | Lightweight user clients with platform-appropriate local cores/capabilities; Android is first implementation target, Desktop follows by role, iOS is frozen until Android/Core acceptance |
 | **Intelligence Center** | Model routing, model/runtime adapters, knowledge and retrieval, evaluation and quality measurement | Supplies intelligence capabilities to Core and clients through versioned interfaces; model output cannot grant permissions |
 | **Commercial Network** | Token ledger/economy, VPN entitlements/services, billing/payment integration and B2B commercial interfaces | Separate commercial domain with its own ledger, entitlements, authorization, audit and legal/security gates |
 
