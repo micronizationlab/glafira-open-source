@@ -11,7 +11,7 @@
 3. What is the weakest supported device profile: RAM, CPU/SoC class, storage, Android/iOS version and thermal/battery expectations?
 
 ### Gate 2 — Core architecture
-4. **Resolved by owner decision 84:** first full Mother release is local-only on one computer. No mandatory remote server or cloud. Local Mother is the control center; core functions and data remain available offline. Network, external models and multi-device sync are optional extensions. Architecture must allow later expansion without rewriting Core.
+4. **Resolved by owner decision 84:** first full Mother deployment is local-only across the owner's personal LAN. GLAFIRA Mother runs on the Windows Desktop computer, and the Android app connects to it over the home Wi-Fi network. No mandatory remote server or cloud is required. Core data and authority remain local; LAN communication must work without internet. Android retains its own local capabilities and queues changes when the Desktop/Mother is unavailable; reconciliation occurs when the LAN connection returns. Remote access, external models and cloud services remain optional future extensions.
 5. Is cloud inference allowed only after per-action approval, or may the owner enable a persistent provider policy?
 6. Is cross-device synchronization required for v1, or can it follow the first local release?
 7. Which data must be synchronized, and which data must remain device-local?
