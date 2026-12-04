@@ -40,10 +40,11 @@ class ChangedAreaClassifierTests(unittest.TestCase):
     def test_stdin_nul_cli_preserves_multiple_paths(self):
         result = subprocess.run(
             [sys.executable, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "classify_changed_areas.py"), "--stdin-nul"],
-            input="apps/android/app/build.gradle\\0docs/README.md\\0",
+            input=b"apps/android/app/build.gradle\0docs/README.md\0",
             capture_output=True, text=True, check=True,
         )
         self.assertIn('"android": true', result.stdout)
+        self.assertIn('"architecture": false', result.stdout)
 
     def test_unknown_docs_are_not_overclassified(self):
         self.assertEqual(classify_path("docs/products/FAQ.md"), set())
