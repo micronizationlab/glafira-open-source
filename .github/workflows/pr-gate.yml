@@ -170,7 +170,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
     steps:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -233,26 +233,39 @@ jobs:
           set -euo pipefail
           mkdir -p apps/android/app/build/outputs/androidTest-results/ci-logs
           LOG_DIR="apps/android/app/build/outputs/androidTest-results/ci-logs"
-          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "Android instrumentation failed; recent emulator log:"; timeout 20s adb logcat -d -t 500 || true; fi; exit "$status"' EXIT
+          echo "::notice::[android-ci] waiting for emulator device"
           timeout 120s adb wait-for-device
+          echo "::notice::[android-ci] waiting for package and activity services"
           ready=false
           for attempt in $(seq 1 60); do
             if timeout 10s adb shell service check package 2>/dev/null | grep -Eq ": found$" && timeout 10s adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
               ready=true
               break
             fi
+            echo "::notice::[android-ci] emulator readiness probe $attempt/60"
             sleep 2
           done
           test "$ready" = true || { echo "Emulator system services did not become ready within 120 seconds."; exit 1; }
+          echo "::notice::[android-ci] emulator ready; starting continuous logcat capture"
+          adb logcat -v time > "$LOG_DIR/logcat.txt" 2>&1 &
+          LOGCAT_PID=$!
+          trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then echo "::error::Android instrumentation failed (exit $status); last emulator log lines:"; tail -n 200 "$LOG_DIR/logcat.txt" || true; timeout 15s adb logcat -d -t 300 > "$LOG_DIR/logcat-tail.txt" 2>&1 || true; fi; exit "$status"' EXIT
+          echo "::notice::[android-ci] installing application APK"
           timeout 90s adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+          echo "::notice::[android-ci] installing instrumentation APK"
           timeout 90s adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          echo "::notice::[android-ci] verifying instrumentation runner"
           timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+          echo "::notice::[android-ci] starting Android smoke instrumentation"
           timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-smoke.log"
           grep -Eq 'OK \([1-9][0-9]* tests?\)' "$LOG_DIR/android-smoke.log"
+          echo "::notice::[android-ci] smoke test passed; checking clean app stop"
           timeout 30s adb shell am force-stop com.glafira.mobile
           timeout 15s adb shell service check package | grep -Eq ": found$"
+          echo "::notice::[android-ci] starting persisted-state instrumentation"
           timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-persistence.log"
           grep -Eq 'OK \([1-9][0-9]* tests?\)' "$LOG_DIR/android-persistence.log"
+          echo "::notice::[android-ci] both instrumentation suites passed; resetting battery state"
           timeout 30s adb shell dumpsys battery reset
           BASH
 
