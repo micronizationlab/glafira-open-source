@@ -26,13 +26,13 @@ The visual language and semantic tokens apply to:
 - GLAFIRA Desktop (Windows user application)
 - GLAFIRA Mother Console / Windows Agent surfaces where GLAFIRA identity is presented
 
-The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. Android's selected UI baseline is Kotlin + Jetpack Compose. The iOS UI implementation strategy remains open: shared UI and native UI approaches may be evaluated against the repository layout, accessibility, performance and maintainability requirements before an owner decision. This document does not preselect either approach.
+The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use platform-appropriate accessibility, focus, navigation, lifecycle and control conventions. No production UI framework is selected for Android or iOS. Jetpack Compose appears in the archived historical logo source only; it is not a framework decision for this repository. Android and iOS options must be evaluated against accessibility, lifecycle, performance, packaging and maintainability requirements, then approved in an evidence-backed ADR by the owner.
 
 ## 3. Semantic token source and current CI boundary
 
-The canonical starter token file is [tokens.json](tokens.json). [tokens.schema.json](tokens.schema.json) documents the intended token structure, but the current CI does **not** validate tokens.json against that JSON Schema. The current structural validator checks valid JSON, required top-level sections and that accessibility.contrastPairs is an array. The contrast checker evaluates the literal foreground/background hex values for each pair that is present. It does not require the complete approved pair set, reject an empty pair list in the current workflow invocation, or bind fixture colors dynamically to palette token values.
+The canonical starter token file is [tokens.json](tokens.json), with its contract in [tokens.schema.json](tokens.schema.json). The PR Gate runs `scripts/validate_design_tokens.py`, which validates all required nested token groups and token shapes against the repository's explicitly supported JSON Schema draft 2020-12 subset. Unsupported schema keywords and schema-valued `additionalProperties` fail closed. The validator requires the exact nine approved contrast-pair names, rejects missing, extra or duplicate names, and binds each foreground/background fixture to its source palette token.
 
-Accordingly, these checks are limited validation, not full schema enforcement or proof that palette changes remain synchronized with contrast fixtures. Schema enforcement, required-pair enforcement, palette-to-fixture binding and regression tests for removed/changed pairs remain follow-up CI work and must be delivered in a separately scoped, owner-approved PR because they are outside this design task's allowed paths.
+The PR Gate separately runs `scripts/verify_wcag_contrast.py --require-pairs` and directly invokes `python tests/test_design_token_validation.py -v`; the regression suite covers empty/incomplete/duplicate pairs, stale palette fixtures, malformed required tokens, non-finite thresholds, trailing-newline HEX values and unsupported/malformed schema constraints. These are data-contract checks, not proof of WCAG compliance in a rendered product UI or a full implementation of every JSON Schema draft keyword.
 
 Key historical values:
 - Brand green: #78B83A
@@ -92,11 +92,11 @@ Fonts and icon packages remain candidates until exact upstream package, version,
 
 ## 8. Implementation boundaries
 
-- Android: Kotlin + Jetpack Compose, with native Android lifecycle and accessibility.
+- Android: production UI toolkit remains open pending the framework evaluation plan and an owner-approved ADR; the archived Compose flower source is a historical reference only.
 - iOS: the UI framework is deliberately undecided; evaluate shared and native approaches while preserving native accessibility and platform interaction behavior.
 - Windows Desktop and Mother Console: platform-appropriate native controls and accessibility; keep end-user and administrative application identities separate.
 - Shared design tokens may be compiled into platform-specific outputs only after the generator, version and reproducible invocation are approved.
 
 ## 9. Remaining work and non-claims
 
-This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, that legal/trademark review is complete, or that CI fully validates the token schema and palette-bound contrast pairs. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA, legal review and the CI hardening described above remain separately verifiable tasks.
+This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, that legal/trademark review is complete, or that the supported JSON Schema subset represents a complete implementation of every JSON Schema draft 2020-12 keyword. CI now enforces the declared token contract, exact palette-bound contrast fixtures, calculated contrast thresholds and regression tests. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA, legal review and native accessibility evidence remain separately verifiable tasks.
