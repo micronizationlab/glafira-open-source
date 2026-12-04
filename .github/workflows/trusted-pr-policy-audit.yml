@@ -23,16 +23,18 @@ permissions:
   pull-requests: read
   issues: read
 
-concurrency:
-  group: trusted-pr-policy-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
-  cancel-in-progress: false
-
 jobs:
   resolve:
     name: resolve-trusted-pr-context
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.pull_request != null || github.event.issue.pull_request != null || github.event.workflow_run.pull_requests[0].number != null)
+      github.event.pull_request != null ||
+      github.event.issue.pull_request != null ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
     runs-on: ubuntu-latest
     outputs:
       pr_number: ${{ steps.resolve.outputs.pr_number }}
@@ -40,21 +42,47 @@ jobs:
       base_sha: ${{ steps.resolve.outputs.base_sha }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
     steps:
-      - name: Resolve latest PR context before checkout
+      - name: Resolve and verify latest PR context before checkout
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
+          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         shell: bash
         run: |
           set -euo pipefail
-          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          pr_number="${EVENT_PR_NUMBER:-}"
+          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
+            if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
+              echo "Review relay run has no resolvable head repository metadata; skipping safely."
+              exit 0
+            fi
+            head_owner="${WORKFLOW_HEAD_REPO%%/*}"
+            candidates="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&head=${head_owner}:${WORKFLOW_HEAD_BRANCH}&per_page=100")"
+            pr_number="$(jq -r --arg sha "$WORKFLOW_HEAD_SHA" '[.[] | select(.head.sha == $sha)] | if length == 1 then .[0].number else empty end' <<<"$candidates")"
+            if [[ -z "$pr_number" ]]; then
+              echo "No unique open PR matches the verified review relay head; skipping safely."
+              exit 0
+            fi
+          fi
+          if [[ -z "$pr_number" ]]; then
+            echo "No PR number supplied; skipping."
+            exit 0
+          fi
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}")"
           base_ref="$(jq -r '.base.ref' <<<"$pr")"
           base_sha="$(jq -r '.base.sha' <<<"$pr")"
           head_sha="$(jq -r '.head.sha' <<<"$pr")"
           [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$EVENT_NAME" == "workflow_run" && "$head_sha" != "$WORKFLOW_HEAD_SHA" ]]; then
+            echo "Resolved PR head does not match the completed relay run; refusing stale event."
+            exit 1
+          fi
           {
-            echo "pr_number=$PR_NUMBER"
+            echo "pr_number=$pr_number"
             echo "base_ref=$base_ref"
             echo "base_sha=$base_sha"
             echo "head_sha=$head_sha"
@@ -63,15 +91,30 @@ jobs:
   audit:
     name: trusted-pr-policy-audit
     needs: resolve
-    if: needs.resolve.outputs.base_ref == 'main'
+    if: needs.resolve.outputs.base_ref == 'main' && needs.resolve.outputs.pr_number != ''
+    concurrency:
+      group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number }}
+      cancel-in-progress: false
     permissions:
       contents: read
       pull-requests: read
       issues: read
-      checks: write
+      statuses: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Publish pending trusted policy status before preparation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state=pending \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy audit is running"
+
       - name: Checkout trusted base revision only
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -97,7 +140,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run trusted policy audit and publish head-SHA check
+      - name: Run trusted policy audit and publish head-SHA status
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -115,6 +158,30 @@ jobs:
           path: ai-policy-report.json
           if-no-files-found: ignore
           retention-days: 7
+
+  finalize-audit-failure:
+    name: finalize-trusted-audit-failure
+    needs: [resolve, audit]
+    if: >-
+      always() &&
+      needs.resolve.outputs.base_ref == 'main' &&
+      needs.resolve.outputs.head_sha != '' &&
+      (needs.resolve.result == 'failure' || needs.audit.result == 'failure')
+    permissions:
+      statuses: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish failure for preparation or audit failure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state=failure \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy audit workflow failed; inspect the workflow run"
 
   reaudit-open-PRs-after-policy-or-expiry:
     name: re-audit-open-PRs-after-approval-expiry
