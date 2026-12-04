@@ -21,9 +21,9 @@ Keep these products distinct:
 
 The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0005. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
 
-## 2. Candidate desktop foundation — pending ADR acceptance
+## 2. Owner-approved desktop foundation — Tauri 2 + Rust (ADR-0006)
 
-The following is the proposed implementation stack, not an approved dependency selection. Before adoption, create and obtain acceptance of the relevant ADR; compare viable alternatives and record exact supported versions, license obligations, maintenance status, Windows compatibility and security review. Until that decision is accepted, implementers must not treat this list as authorization to add dependencies. Candidate stack:
+The desktop shell/host choice is owner-approved: Tauri 2 + Rust for Mother Desktop and the future Desktop Node. This does not automatically approve every frontend library or plugin; exact dependency versions, licenses, maintenance and security posture still require review. Candidate frontend stack:
 
 - Tauri 2 as the desktop shell and Rust host boundary;
 - React 19 and TypeScript for the UI;
@@ -32,7 +32,7 @@ The following is the proposed implementation stack, not an approved dependency s
 - Zustand for ephemeral client/UI state;
 - TanStack Query for remote and local service data fetching, cache, invalidation and synchronization.
 
-If the accepted ADR selects Tauri, use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. If the ADR selects another shell, use a maintained starter for that selected stack and do not apply Tauri-specific setup instructions. In either case, review maintenance activity, dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Do not treat a template as an approved runtime dependency until that review is recorded.
+Use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. Review maintenance activity, exact dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Tauri shell approval does not automatically approve a template or its transitive dependencies.
 
 Zustand must not become a second source of truth for server-owned state. TanStack Query caches data returned by Mother/FastAPI/Ollama; authoritative changes remain on the service that owns the data. UI-only transient state (open panels, selected tab, temporary filters) belongs in Zustand or component state.
 
@@ -42,7 +42,7 @@ Zustand must not become a second source of truth for server-owned state. TanStac
 
 1. **React presentation:** administration screens, dashboards, settings, connection status, operational logs and owner confirmation flows.
 2. **Frontend application state:** Zustand for transient UI state; TanStack Query for request lifecycle and cache.
-3. **Native host-command boundary:** if Tauri is selected, use narrowly scoped Rust/Tauri commands for OS integration, secure local configuration access, process lifecycle and approved local-service operations. For another ADR-approved shell, use its equivalent native boundary with the same least-privilege guarantees.
+3. **Native host-command boundary:** because Tauri 2 is selected, use narrowly scoped Rust/Tauri commands for OS integration, secure local configuration access, process lifecycle and approved local-service operations. For another ADR-approved shell, use its equivalent native boundary with the same least-privilege guarantees.
 4. **Service adapters:** typed clients for Mother APIs, the existing FastAPI service and Ollama's local HTTP API.
 5. **Operating-system integration:** Windows credential protection, installer/update lifecycle, notifications and controlled process management.
 
@@ -78,7 +78,7 @@ The exact model runtime and adapter remain governed by the relevant accepted arc
 
 ## 4. Secure updater and release distribution
 
-A production-distributed Mother Desktop build must have a secure update path. If the accepted ADR selects Tauri, use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel. If another shell is selected, use an updater supported by that shell and preserve every trust, signing, rotation, recovery and publication guarantee below; do not apply Tauri-specific configuration to a non-Tauri build.
+A production-distributed Mother Desktop build must use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel, preserving every trust, signing, rotation, recovery and publication guarantee below.
 
 Expected release flow:
 
@@ -101,7 +101,7 @@ GitHub Releases is the initial distribution choice, not a permanent requirement.
 ## 5. Windows security and permissions
 
 - Use Windows-protected credential storage (DPAPI-backed or an appropriately reviewed OS credential store) for device-bound tokens and secrets. Do not store secrets in plaintext frontend storage, logs, crash reports or synchronized project memory.
-- If Tauri is selected, use least-privilege Tauri capabilities and narrowly scoped commands, and review the Tauri permission/capability manifest as part of each feature. Other shells must enforce equivalent least-privilege host permissions and command allowlists.
+- Because Tauri 2 is selected, use least-privilege Tauri capabilities and narrowly scoped commands, and review the Tauri permission/capability manifest as part of each feature. Other shells must enforce equivalent least-privilege host permissions and command allowlists.
 - Restrict local AI connections to explicitly configured endpoints; validate schemes, hosts and ports and prevent arbitrary URL or SSRF-style access through privileged commands.
 - Do not enable unrestricted shell execution, arbitrary filesystem access, silent startup persistence, microphone capture or screen capture.
 - Any process start/stop feature must use a fixed executable allowlist, validated arguments, bounded output capture and explicit owner-visible controls.
@@ -228,3 +228,12 @@ This section is normative for the current two-app integration test and is detail
 - Keep Bridge connectivity and local Mother core health as separate status signals. Do not report the entire system online solely because the desktop process is running.
 
 These are owner-approved requirements, not evidence that the corresponding runtime functions exist. Their implementation and tests must update [the implementation register](../IMPLEMENTATION_REGISTER.md).
+
+## Owner-approved scope and Tauri security clarification (ADR-0006)
+
+- Tauri 2 + Rust is the accepted shell/host for Mother Desktop and future Desktop Node; keep the applications and their privilege boundaries separate.
+- Use the official `tauri-plugin-updater` with Ed25519-signed artifacts. The private signing key is held only in protected GitHub Actions Secrets; the public verification key is embedded in trusted updater configuration, including `tauri.conf.json`.
+- Publish a signed updater manifest only after every referenced release artifact is present and signature-verified. Define a signed rollback/recovery policy; unsigned downgrade is prohibited.
+- Use capability-based permissions and narrowly scoped Rust commands. Desktop Node must not receive broad shell or arbitrary host-command execution.
+- Remote connections require TLS/HTTPS, authentication, scoped authorization, replay protection, credential rotation and audit of dangerous Mother actions.
+- RRS/WS13–WS16 features are frozen until v1.0 and must not be treated as Mother Desktop MVP requirements. See [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md).

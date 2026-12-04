@@ -38,6 +38,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](docs/architecture/CI_AUTOMATION.md)
 - [Owner decision queue (unresolved decisions only)](docs/architecture/OWNER_DECISION_QUEUE.md)
+- [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)
+- [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md)
+- [Experimental RRS archive — frozen until v1.0](docs/experimental/rrs/README.md)
 - [Architecture Decision Records and template](docs/architecture/adr/README.md)
 - [Local AI Runtime v0.1 — scope, architecture and estimate](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md)
 - [Privacy-graded telemetry specification](docs/architecture/PRIVACY_TELEMETRY_SPEC.md)
@@ -47,10 +50,6 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Design token scaffold](docs/design/tokens.json)
 - [Software dependency ledger](docs/dependencies/dependency-ledger.csv)
-- [WS13 External Kadrovik — OSINT Product](docs/products/KADROVIK_EXTERNAL_OSINT.md)
-- [WS14 Internal Kadrovik — Network Workforce Orchestrator](docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md)
-- [WS15 Token Economy and Settlement](docs/economy/TOKEN_ECONOMY.md)
-- [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md)
 - [Roadmap](MASTER_ROADMAP.md)
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
@@ -59,7 +58,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
-Accepted v0.1 Core/Android baseline → reconcile remaining owner decisions → implement one end-to-end Android ↔ Core vertical slice → evidence-gated hardening.
+Stage 1: GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, offline operation and acceptance → Stage 2: expand/stabilize Mother Desktop/Core → Stage 3: RRS only after Stage 1 acceptance and explicit v1.0 scope reopening.
+
+**RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
 Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
 

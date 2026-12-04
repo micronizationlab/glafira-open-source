@@ -1,3 +1,4 @@
+# FROZEN UNTIL GLAFIRA v1.0 — experimental RRS/Kadrovik module; not active MVP scope.
 schema_version: "1.0"
 module: kadrovik
 status: proposed_machine_readable_spec
