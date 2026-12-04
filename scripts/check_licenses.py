@@ -65,8 +65,8 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
     if data is None:
         try:
             data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            return [f"Android model manifest: cannot read valid JSON: {exc}"]
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return [f"Android model manifest: cannot read valid UTF-8 JSON: {exc}"]
     if not isinstance(data, dict) or data.get("schema_version") != 1:
         return ["Android model manifest: schema_version must be 1"]
     models = data.get("models")
@@ -167,7 +167,7 @@ def main() -> int:
         try:
             model_data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
             model_count = len(model_data.get("models", [])) if isinstance(model_data, dict) else 0
-        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError):
             model_count = 0
         print(f"Android model manifest entries: {model_count}")
         print(f"Build manifests found: {len(manifests)}")
