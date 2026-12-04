@@ -2,6 +2,8 @@ package com.glafira.mobile;
 
 import static org.junit.Assert.assertNotNull;
 
+import android.content.Intent;
+
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
@@ -19,10 +21,14 @@ public class PersistedStateVerifyTest {
     public void counterSurvivesExternalForceStopAndFreshInstrumentationRun() throws Exception {
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
         device.pressHome();
-        device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
+        Intent launchIntent = InstrumentationRegistry.getInstrumentation()
+            .getTargetContext().getPackageManager().getLaunchIntentForPackage(PACKAGE);
+        assertNotNull("Launcher activity is not registered for " + PACKAGE, launchIntent);
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        InstrumentationRegistry.getInstrumentation().startActivitySync(launchIntent);
 
         assertNotNull("Application did not render after process restart",
-            device.wait(Until.findObject(By.text("GLAFIRA READY")), 10000));
+            device.wait(Until.findObject(By.desc("GLAFIRA READY")), 10000));
         assertNotNull("Persisted state was not restored after force-stop",
             device.wait(Until.findObject(By.text("Counter: 1")), 5000));
     }
