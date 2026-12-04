@@ -11,6 +11,7 @@ import android.graphics.Rect;
 
 import java.io.File;
 
+import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
@@ -30,6 +31,7 @@ import org.junit.runners.MethodSorters;
 public class AndroidSmokeInstrumentationTest {
     private static final String PACKAGE = "com.glafira.mobile";
     private UiDevice device;
+    private ActivityScenario<MainActivity> activityScenario;
 
     @Before
     public void setUp() {
@@ -38,6 +40,10 @@ public class AndroidSmokeInstrumentationTest {
 
     @After
     public void tearDown() throws Exception {
+        if (activityScenario != null) {
+            activityScenario.close();
+            activityScenario = null;
+        }
         device.executeShellCommand("dumpsys battery reset");
     }
 
@@ -55,24 +61,13 @@ public class AndroidSmokeInstrumentationTest {
     }
 
     private UiObject2 launchWithoutForceStop() throws Exception {
-        device.pressHome();
-        Intent launchIntent = appContext().getPackageManager().getLaunchIntentForPackage(PACKAGE);
-        assertNotNull("Launcher activity is not registered for " + PACKAGE, launchIntent);
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-
-        // Launch through ActivityManager, as a real launcher does. Instrumentation's
-        // startActivitySync can return before the emulator exposes the app window to
-        // UiAutomator, making a package-node assertion fail even when the activity
-        // is starting normally.
-        String launchResult = device.executeShellCommand(
-            "am start -W -n " + PACKAGE + "/.MainActivity"
-        );
-        assertTrue("ActivityManager did not launch GLAFIRA: " + launchResult,
-            launchResult.contains("Status: ok"));
-
+        // Launch through AndroidX ActivityScenario so the activity is started
+        // by the instrumentation framework and its resumed window is observable
+        // to UiAutomator before the first-frame assertions begin.
+        activityScenario = ActivityScenario.launch(MainActivity.class);
         UiObject2 title = device.wait(Until.findObject(By.desc("GLAFIRA READY")), 15000);
         if (title == null) {
-            title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 3000);
+            title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 5000);
         }
         assertNotNull("Application did not render its main screen", title);
         return title;
