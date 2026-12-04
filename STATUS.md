@@ -30,7 +30,7 @@
 | WS05 Integration Hub | Active — one scenario | @micronizationlab; implementer unassigned | Read-only GitHub PR policy audit in required-ci | Verify CI enforcement on each candidate SHA |
 | WS06 Identity & Security | Active v0.1 | @micronizationlab; implementer unassigned | Owner/device auth and server-side authorization | Threat model, pairing and security tests |
 | WS07 Device Bridge & Network | Active minimal | @micronizationlab; implementer unassigned | Authenticated Android ↔ FastAPI contract | Pairing, contract and offline/reconnect tests |
-| WS08 Data & Backup | Parked; safety prerequisite | @micronizationlab; implementer unassigned | PostgreSQL backup/restore drill before real user data | No automated restore drill |
+| WS08 Data & Backup | Deferred implementation; mandatory pre-production release gate | @micronizationlab; implementer unassigned | Complete and evidence the PostgreSQL backup/restore drill before any real user data; see [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) | No automated restore drill yet |
 | WS09 Client Applications & UI | Active — Android first | @micronizationlab; implementer unassigned | Android shell and lifecycle instrumentation | Shell only; production UI and on-device model not integrated |
 | WS10 Voice & Multimodal | Parked | @micronizationlab; implementer unassigned | Preserve voice/OCR requirements for later | Depends on stable Core and separate model/voice license review |
 | WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
