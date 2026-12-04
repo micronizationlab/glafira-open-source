@@ -50,7 +50,5 @@ review:
   require_human_for_tokenomics_changes: true
   require_human_for_vpn_entitlement_changes: true
   require_human_for_security_changes: true
-  owner_approved_prs:
-    - 26
 pr:
   auto_merge_enabled: false
