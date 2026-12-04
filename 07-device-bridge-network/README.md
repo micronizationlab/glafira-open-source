@@ -17,3 +17,19 @@ Audit mobile background limits, NAT traversal, end-to-end encryption, pairing UX
 ## Ownership boundary with WS03 and WS08
 
 WS07 owns device pairing, authenticated transport, sync cursors, change delivery, reconnect and conflict metadata. WS03 owns memory/knowledge semantics, provenance, retention and deletion. WS08 owns persistence, backup manifests, integrity, retention and restore verification. Synchronization is not backup; transport does not decide data retention or authorization.
+
+
+## Current owner-approved Android ↔ Mother Desktop test profile
+
+The first integration test connects exactly two applications: GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each retains its own local core/runtime and SQLite. No third GLAFIRA Server application is required for this profile.
+
+- Transport: the selected REST + WebSocket approach through Bridge.
+- Offline: Android continues local operation while Mother Desktop is unavailable; eligible outbound changes remain in its local queue.
+- Authority: Mother Desktop wins conflicts for explicitly shared/synchronized records regardless of timestamps. Android-only local data remains local.
+- Queue: initial 1 MiB, owner-adjustable; warn near capacity; at capacity block only new synchronization-dependent changes and preserve queued work.
+- Journal: full history only on Mother Desktop, 90-day retention, automatic deletion without archive. Android keeps operational delivery/retry state only.
+- Notifications: errors and conflicts only; successful sync is shown as ordinary status.
+- Queue visibility: Mother Desktop only.
+- Trigger: automatic reconnect/sync; no manual “Synchronize now” control.
+
+The full normative decision and acceptance criteria are in [ADR-0005](../docs/architecture/adr/0005-android-mother-desktop-sync-policy.md). This workstream description is a specification, not evidence that pairing, transport, authentication or synchronization is implemented.
