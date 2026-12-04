@@ -20,6 +20,8 @@ Wall-clock timestamps alone are insufficient to establish causal order. Device c
 
 ## 3. Conflict classes
 
+The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, the owner-approved rule in ADR-0005 takes precedence: Mother Desktop wins conflicts for all records explicitly designated as shared/synchronized, regardless of timestamps; Android-only local data is outside that rule. Domain-specific authorization and invariants still prohibit treating credentials, permissions, financial postings or privileged task transitions as ordinary content overwrites.
+
 Classify conflicts by domain before selecting an algorithm:
 - immutable append-only events: preserve both; deduplicate by stable event ID;
 - independent fields with explicit merge semantics: field-level merge may be safe;
