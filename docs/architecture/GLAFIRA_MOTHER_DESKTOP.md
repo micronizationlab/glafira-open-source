@@ -6,11 +6,11 @@
 
 > **Follow-up architecture decisions (ADR-0007):** Mother Desktop launches the Python/FastAPI Core as a supervised local sidecar/service; one Core codebase supports local, LAN and server profiles. React + TypeScript + Vite is the selected frontend. Server is a future deployment profile and does not alter the current two-app Stage 1 test topology. ADR-0007 governs Core lifecycle, domain authority, encryption, pairing, backup, model routing, updates and Windows support.
 
-> **Current test-topology clarification (ADR-0005):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+> **Current test-topology clarification (ADR-0005):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains the Python/FastAPI Core as a supervised local sidecar/service with its own local data store; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. A separately deployed Server profile is optional future infrastructure; the local Core remains the default and no paid or public server is required for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
 
 ## 1. Purpose and product boundary
 
-GLAFIRA Mother Desktop is the Windows-first owner-facing Mother desktop application for the current integration-test configuration. It includes a small local Mother core and its own desktop interface; it is not a separately deployed GLAFIRA Server application. It does not become an independent authority for identity, policy, provider routing, permissions, token issuance or ledger state beyond the responsibilities explicitly assigned to its local Mother core.
+GLAFIRA Mother Desktop is the Windows-first owner-facing Mother desktop application for the current integration-test configuration. It includes the supervised Python/FastAPI Core sidecar and its own desktop interface; it is not a separately deployed GLAFIRA Server application. It does not become an independent authority for identity, policy, provider routing, permissions, token issuance or ledger state beyond the responsibilities explicitly assigned to its local Mother core.
 
 Keep these products distinct:
 
@@ -19,7 +19,7 @@ Keep these products distinct:
 - **GLAFIRA Desktop:** the separate user-facing desktop companion, where applicable; it is not automatically the same product as Mother Desktop.
 - **GLAFIRA Agent:** a subordinate execution worker, not a second Mother or a replacement for either application.
 - **GLAFIRA Core:** policy and task authority according to the accepted Core and Bridge specifications. A desktop UI must not bypass Core authorization boundaries.
-- **GLAFIRA Server / remote Mother control plane:** not a third application in the current Android + Mother Desktop integration-test setup. Any future separately deployed server/service topology requires its own explicit architecture decision.
+- **GLAFIRA Server:** the same Python Core codebase launched with the `server` deployment profile on Linux. It is an optional future deployment profile, not a third application required by the current Android + Mother Desktop Stage 1 test. Local Core operation remains the default user path; remote access is opt-in and governed by ADR-0008.
 
 The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0005. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
 
@@ -52,7 +52,7 @@ Do not put secrets, authorization decisions or unrestricted process execution in
 
 ### 3.2 Mother connection
 
-For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0005. A remote Mother control-plane connection is not required to launch or exercise the current pair.
+For the current two-app test configuration, Mother Desktop supervises its local Python/FastAPI Core sidecar and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0005. A separately deployed Server connection is not required to launch or exercise the current pair. The local Core is the default and remains usable offline.
 
 If a remote Mother control plane is introduced in a separately approved future deployment, the client must connect to its authoritative endpoints over authenticated TLS, show the selected server identity/environment, connection health, authenticated owner identity, permission scope and last successful synchronization. Administrative operations must be authorized by the owning service and recorded in its audit trail; hiding a UI control is not authorization.
 
@@ -239,3 +239,4 @@ These are owner-approved requirements, not evidence that the corresponding runti
 - Use capability-based permissions and narrowly scoped Rust commands. Desktop Node must not receive broad shell or arbitrary host-command execution.
 - Remote connections require TLS/HTTPS, authentication, scoped authorization, replay protection, credential rotation and audit of dangerous Mother actions.
 - RRS/WS13–WS16 features are frozen until v1.0 and must not be treated as Mother Desktop MVP requirements. See [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md).
+\n\n## Server exposure and owner session controls (ADR-0008)\n\nThe local profile binds locally by default. LAN access requires explicit trusted-device configuration. Remote access is disabled by default and may be enabled only after the owner completes the TLS, strong-authentication, device-pairing, rate-limit, replay-protection and audit checklist. Port forwarding, reverse proxy and tunnel configuration require owner confirmation and visible audit records. Session idle lock defaults to 15 minutes (owner-configurable from 1–60 minutes); destructive/security-sensitive operations require step-up authentication. Device access revocation does not automatically wipe device-local data.\n

@@ -4,7 +4,7 @@
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner
 - **Scope:** GLAFIRA Open Source
-- **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54; ADR-0005 remains normative for the current Android + Mother Desktop test topology except where this ADR refines synchronization semantics.
+- **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54; ADR-0005 remains normative for the current Android + Mother Desktop test topology except where this ADR refines synchronization semantics.
 
 ## Purpose and implementation boundary
 
@@ -135,7 +135,7 @@ MVP: daily scheduled backup, manual backup and backup before critical update, sc
 
 ### 21. Backup retention
 
-MVP retains a configurable limited number of recent snapshots, with 7–14 as the initial design range, plus a manual pre-operation snapshot for critical changes. Tiered daily/weekly/monthly GFS retention is later work. Perform periodic restore tests; a backup not proven restorable is not accepted as verified.
+Historical baseline refined by ADR-0008: MVP retains 14 automatic daily snapshots plus 3–5 bounded manual snapshots, with a storage governor and owner warning/confirmation before manual-snapshot cleanup. Tiered daily/weekly/monthly GFS retention remains later work. Perform periodic restore tests; a backup not proven restorable is not accepted as verified.
 
 ### 22. Recovery objectives
 
@@ -224,7 +224,7 @@ Select Apache-2.0 as the project-level license direction. Before publishing the 
 
 ### 40. Diagnostics and telemetry
 
-MVP diagnostics are local structured logs with secret/PII redaction, configurable retention and manual export. Crash reporting or remote telemetry is opt-in. Do not send owner logs to a central server by default. Centralized observability is later work requiring explicit privacy policy, consent, aggregation, access/deletion controls and data-residency review.
+MVP diagnostics follow the retention classes, pipeline-level redaction, encryption, metadata-first tool logging and temporary debug-capture policy in ADR-0008. Logs are local with manual export; crash reporting or remote telemetry is opt-in. Do not send owner logs to a central server by default. Centralized observability is later work requiring explicit privacy policy, consent, aggregation, access/deletion controls and data-residency review.
 
 ## Follow-up implementation constraints
 
