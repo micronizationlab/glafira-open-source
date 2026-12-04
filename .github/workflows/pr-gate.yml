@@ -25,6 +25,7 @@ jobs:
       android: ${{ steps.changed.outputs.android }}
       android_instrumentation: ${{ steps.readiness.outputs.ready }}
       head_sha: ${{ steps.current.outputs.head_sha }}
+      test_merge_sha: ${{ steps.current.outputs.test_merge_sha }}
       base_ref: ${{ steps.current.outputs.base_ref }}
     steps:
       - name: Checkout pull request candidate
