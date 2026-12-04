@@ -486,10 +486,6 @@ def main():
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
-    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
-        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
-    if sorted(set(latest_approvals)) != sorted(set(approvals)):
-        raise RuntimeError("Human approval state changed during audit; refusing to publish a stale decision")
     latest_shared_head_prs = shared_head_pr_numbers(
         fetch_all_open_pull_requests(repository, token), pr_number, head_sha
     )
@@ -499,8 +495,10 @@ def main():
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
         latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
+    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
+        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
-        raise RuntimeError("Owner approval state changed during final revalidation; refusing stale success")
+        raise RuntimeError("Human or owner approval state changed during final revalidation; refusing stale success")
     if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author) != owner_size_exception:
         raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     print(json.dumps(report, ensure_ascii=True))
