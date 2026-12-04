@@ -285,15 +285,23 @@ def fetch_all_issue_comments(repository, pr_number, token):
         page += 1
 
 
-def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None):
-    """Accept an immutable owner attestation for one exact PR head.
-
-    The grant remains valid while the head SHA is unchanged. To revoke it,
-    delete the grant comment; no reversible revoke command is supported.
-    """
-    if not isinstance(pr_author, str) or pr_author.casefold() != repository_owner.casefold():
+def _is_repository_owner_pr(pr_author, repository_owner, pr_author_association=None):
+    """Recognize both personal-repository owners and human owners of an organization repository."""
+    if not isinstance(pr_author, str) or not pr_author.strip():
         return False
-    approve = f"/owner-approve {head_sha}"
+    return (
+        pr_author.casefold() == str(repository_owner).casefold()
+        or pr_author_association == "OWNER"
+    )
+
+
+def _owner_grant_is_active(comments, repository_owner, grant_command, revoke_command,
+                           head_sha, pr_author, pr_author_association=None):
+    if not _is_repository_owner_pr(pr_author, repository_owner, pr_author_association):
+        return False
+    grant = f"{grant_command} {head_sha}"
+    revoke = f"{revoke_command} {head_sha}"
+    events = []
     for comment in comments:
         user = comment.get("user") or {}
         if (
@@ -305,33 +313,39 @@ def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now
             or comment.get("updated_at") != comment.get("created_at")
         ):
             continue
-        if (comment.get("body") or "").strip() == approve:
-            return True
-    return False
+        body = (comment.get("body") or "").strip()
+        if body in {grant, revoke}:
+            events.append((comment.get("created_at", ""), int(comment.get("id", 0)), body))
+    active = False
+    for _, _, body in sorted(events):
+        active = body == grant
+    return active
 
 
-def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None):
-    """Accept an immutable repository-owner exception for one exact PR head.
+def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None,
+                       pr_author_association=None):
+    """Accept an immutable owner attestation for one exact PR head.
 
-    Exceptions do not expire while the head SHA remains unchanged. Deleting
-    the grant comment revokes it; no separate revoke command is supported.
+    A later immutable /owner-revoke for the same SHA revokes an earlier grant.
+    Deleting the grant comment also revokes it.
     """
-    if not isinstance(pr_author, str) or pr_author.casefold() != repository_owner.casefold():
-        return False
-    approve = f"/size-exception {head_sha}"
-    for comment in comments:
-        user = comment.get("user") or {}
-        if (
-            user.get("type") != "User"
-            or comment.get("author_association") != "OWNER"
-            or not comment.get("created_at")
-            or comment.get("updated_at") != comment.get("created_at")
-        ):
-            continue
-        if (comment.get("body") or "").strip() == approve:
-            return True
-    return False
+    return _owner_grant_is_active(
+        comments, repository_owner, "/owner-approve", "/owner-revoke",
+        head_sha, pr_author, pr_author_association,
+    )
 
+
+def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None,
+                             pr_author_association=None):
+    """Accept an immutable repository-owner size exception for one exact PR head.
+
+    A later immutable /size-revoke for the same SHA revokes an earlier grant.
+    Deleting the grant comment also revokes it.
+    """
+    return _owner_grant_is_active(
+        comments, repository_owner, "/size-exception", "/size-revoke",
+        head_sha, pr_author, pr_author_association,
+    )
 
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
@@ -395,11 +409,11 @@ def main():
     )
     owner_comments = fetch_all_issue_comments(repository, pr_number, token)
     repository_owner = repository.split("/", 1)[0]
-    if has_owner_approval(owner_comments, repository_owner, head_sha, pr_author):
+    if has_owner_approval(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association")):
         # Owner attestation is an explicit owner decision; normalize casing so
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
-    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author)
+    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association"))
     shared_head_prs = shared_head_pr_numbers(
         fetch_all_open_pull_requests(repository, token), pr_number, head_sha
     )
@@ -464,11 +478,11 @@ def main():
         raise RuntimeError("Open PRs sharing this head changed during audit; refusing to publish a stale decision")
     # Fetch owner grants last, after every other API read and immediately before status publication.
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
-    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
+    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")):
         latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
         raise RuntimeError("Human or owner approval state changed during final revalidation; refusing stale success")
-    if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author) != owner_size_exception:
+    if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")) != owner_size_exception:
         raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     Path("ai-policy-report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
