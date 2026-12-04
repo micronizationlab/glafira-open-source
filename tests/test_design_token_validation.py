@@ -38,10 +38,15 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["accessibility"]["contrastPairs"] = []
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
-    def test_missing_offline_pair_fails(self):
+    def test_missing_offline_pair_fails_without_shortening_array(self):
         data = copy.deepcopy(self.data)
-        data["accessibility"]["contrastPairs"] = [p for p in data["accessibility"]["contrastPairs"] if p["name"] != "offline text on panel"]
-        self.assertNotEqual(self.run_validator(data).returncode, 0)
+        pairs = data["accessibility"]["contrastPairs"]
+        missing = next(p for p in pairs if p["name"] == "offline text on panel")
+        missing["name"] = "primary text on canvas"
+        missing["minRatio"] = 15.27
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required pair set mismatch", result.stderr)
 
     def test_duplicate_pair_names_fail_even_when_entries_are_distinct(self):
         data = copy.deepcopy(self.data)
@@ -90,6 +95,20 @@ class DesignTokenValidationTests(unittest.TestCase):
     def test_invalid_pair_schema_fails(self):
         data = copy.deepcopy(self.data)
         data["accessibility"]["contrastPairs"][0]["minRatio"] = 99
+        self.assertNotEqual(self.run_validator(data).returncode, 0)
+
+    def test_text_pair_requires_four_point_five_minimum(self):
+        data = copy.deepcopy(self.data)
+        pair = next(p for p in data["accessibility"]["contrastPairs"] if p["name"] == "primary text on canvas")
+        pair["minRatio"] = 4.49
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("minimum ratio must be at least 4.5", result.stderr)
+
+    def test_focus_pair_requires_three_point_zero_minimum(self):
+        data = copy.deepcopy(self.data)
+        pair = next(p for p in data["accessibility"]["contrastPairs"] if p["name"] == "focus indicator on panel")
+        pair["minRatio"] = 2.99
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
     def test_missing_required_brand_token_fails(self):
