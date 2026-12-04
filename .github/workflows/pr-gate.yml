@@ -60,7 +60,7 @@ jobs:
                 accessibility=true ;;
             esac
             case "$path" in
-              .github/ai-policy.yaml|.github/workflows/trusted-pr-policy-audit.yml|scripts/bots/*|requirements-bots.txt)
+              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|scripts/bots/*)
                 policy=true ;;
             esac
             case "$path" in
@@ -97,10 +97,6 @@ jobs:
 
       - name: Check patch whitespace
         run: git diff --check "origin/${{ github.base_ref }}...HEAD"
-
-      - name: Install policy test dependencies
-        if: needs.changes.outputs.policy == 'true'
-        run: python -m pip install --disable-pip-version-check -r requirements-bots.txt
 
       - name: Validate architecture contracts
         if: needs.changes.outputs.architecture == 'true'
