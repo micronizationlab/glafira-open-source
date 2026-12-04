@@ -31,11 +31,12 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("timeout-minutes: 15"), 2)
         self.assertGreaterEqual(self.source.count("emulator-boot-timeout: 900"), 2)
 
-    def test_required_ci_fails_if_any_required_job_fails_or_is_skipped(self):
+    def test_required_ci_rejects_failures_and_allows_only_non_applicable_skips(self):
         block = re.search(r"(?ms)^  required-ci:\n(.*)\Z", self.source)
         self.assertIsNotNone(block)
         self.assertIn("needs: [changes, static-checks, android-build, android-smoke, android-persistence]", block.group(1))
-        self.assertIn('!= "success" and STATIC_RESULT != "skipped"', block.group(1))
+        for result in ("STATIC_RESULT", "ANDROID_BUILD_RESULT", "ANDROID_SMOKE_RESULT", "ANDROID_PERSISTENCE_RESULT"):
+            self.assertIn(f'[[ "${result}" == "success" || "${result}" == "skipped" ]] ', block.group(1))
         self.assertIn("skipped", block.group(1))
 
 
