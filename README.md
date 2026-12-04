@@ -21,6 +21,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 ## Documents
 - [GLAFIRA Mother Desktop — product and engineering specification](docs/architecture/GLAFIRA_MOTHER_DESKTOP.md)
 - [Owner Architecture Blocks — Integration Register](docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md)
+- [Automated PR Review and Merge Policy](docs/governance/AUTOMATED_PR_MERGE_POLICY.md)
 - [Architecture Audit 02 — owner requirements integration](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md)
 - [Contracts v1 — OpenAPI, JSON Schema and compatibility fixtures](contracts/v1/README.md)
 - [Agent Permission Matrix](docs/architecture/AGENT_PERMISSION_MATRIX.md)

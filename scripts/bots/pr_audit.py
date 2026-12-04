@@ -141,37 +141,26 @@ def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actor
     return sorted(set(approvals))
 
 
-def evaluate(policy, files, approvals):
+def evaluate(policy, files, approvals, owner_approval=False):
+    """Apply path policy; routine PRs never require a per-PR owner command."""
+    from scripts.bots.common.policy import any_match
+
     risk = classify_risk(policy, files)
     reasons = []
-    review = policy["review"]
-    approved = {item.casefold() for item in approvals}
+    owner_required_paths = policy["review"].get("owner_required_paths", [])
+    owner_required = any_match(files, owner_required_paths)
     if risk == "forbidden":
         reasons.append("A forbidden path is included in this PR.")
-    if risk == "high" and review.get("require_human_for_high_risk", True) and not approvals:
-        reasons.append("High-risk changes require a human approval on the exact current head SHA.")
-    from scripts.bots.common.policy import any_match
-    category_rules = {
-        "require_human_for_contract_changes": ("contracts/**",),
-        "require_human_for_tokenomics_changes": ("docs/economy/**", "**/*token*", "**/*ledger*"),
-        "require_human_for_vpn_entitlement_changes": ("src/core/vpn/**", "**/*entitlement*"),
-        "require_human_for_security_changes": ("src/security/**", "scripts/bots/**", ".github/ai-policy.json", ".github/workflows/trusted-pr-policy-audit.yml", ".github/workflows/review-event-relay.yml"),
-    }
-    required_approvers = review.get("required_approvers", {})
-    for setting, patterns in category_rules.items():
-        if review.get(setting, False) and any_match(files, patterns):
-            required = {name.casefold() for name in required_approvers.get(setting, [])}
-            if not required:
-                reasons.append(f"{setting} is enabled but has no configured required approver.")
-            elif not (approved & required):
-                reasons.append(f"Changes covered by {setting} require a configured owner/specialist approval.")
+    if owner_required and not owner_approval:
+        reasons.append("This PR touches an owner-reserved path and requires an exact-head owner approval.")
     return {
         "risk": risk,
-        "approved_by": sorted(approved),
+        "approved_by": sorted({item.casefold() for item in approvals}),
+        "owner_approval": bool(owner_approval),
+        "owner_required": owner_required,
         "blocked": bool(reasons),
         "reasons": reasons,
     }
-
 
 def fetch_all_reviews(repository, pr_number, token):
     headers = {
@@ -275,8 +264,9 @@ def _owner_grant_is_active(comments, repository_owner, grant_command,
     deleted-comment history, so a deleted revoke could otherwise resurrect a
     prior grant.
     """
-    if not _is_repository_owner_pr(pr_author, repository_owner, pr_author_association):
-        return False
+    # A repository owner may approve a contributor's PR as well as their
+    # own. The immutable OWNER-authored exact-head comment is the authority;
+    # PR authorship is not a prerequisite for owner review.
     grant = f"{grant_command} {head_sha}"
     for comment in comments:
         user = comment.get("user") or {}
@@ -373,19 +363,21 @@ def main():
     )
     owner_comments = fetch_all_issue_comments(repository, pr_number, token)
     repository_owner = repository.split("/", 1)[0]
-    if has_owner_approval(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association")):
-        # Owner attestation is an explicit owner decision; normalize casing so
-        # the report and specialist-gate comparison remain deterministic.
+    owner_approval = has_owner_approval(
+        owner_comments, repository_owner, head_sha, pr_author,
+        pr_author_association=pull.get("author_association"),
+    )
+    if owner_approval:
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
     owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association"))
-    result = evaluate(policy, files, approvals)
+    result = evaluate(policy, files, approvals, owner_approval=owner_approval)
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
     budget_exception_applied = over_budget and owner_size_exception
-    if over_budget and not owner_size_exception:
-        result["blocked"] = True
-        result["reasons"].append("Configured changed-file or patch-line budget exceeded without an exact-head owner size exception.")
+    # Size budgets are advisory: they surface unusually large changes without
+    # reintroducing a per-PR owner command. Forbidden and owner-reserved paths
+    # remain hard gates, and all required CI/review rules still apply.
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
@@ -400,6 +392,8 @@ def main():
         "budget_exceeded": over_budget,
         "budget_exception_applied": budget_exception_applied,
         "human_approvals": result["approved_by"],
+        "owner_approval": result["owner_approval"],
+        "owner_required": result["owner_required"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
     }
@@ -431,10 +425,16 @@ def main():
         policy.get("forbidden_actors", []),
         head_sha,
     )
-    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")):
+    latest_owner_approval = has_owner_approval(
+        latest_comments, repository_owner, head_sha, latest_pr_author,
+        pr_author_association=latest_pull.get("author_association"),
+    )
+    if latest_owner_approval:
         latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
+    if latest_owner_approval != owner_approval:
+        raise RuntimeError("Owner approval state changed during final revalidation; refusing stale success")
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
-        raise RuntimeError("Human or owner approval state changed during final revalidation; refusing stale success")
+        raise RuntimeError("Human approval state changed during final revalidation; refusing stale success")
     if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")) != owner_size_exception:
         raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     Path("ai-policy-report.json").write_text(
@@ -452,12 +452,14 @@ def main():
             f"- Changed files: {len(files)}",
             f"- Patch lines: {patch_lines}",
             f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
+            f"- Owner approval required: {result['owner_required']}",
+            f"- Owner approval present: {result['owner_approval']}",
             f"- Result: {report['status'].upper()}",
         ]
         if report["budget_exceeded"] and report["budget_exception_applied"]:
             lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
         elif report["budget_exceeded"]:
-            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
+            lines += ["", "ADVISORY: PR exceeds the configured size budget. No owner command is required; all path, CI, and branch-protection gates still apply."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:

@@ -67,11 +67,11 @@ class PrAuditTests(unittest.TestCase):
         self.assertEqual(payload["state"], "success")
         self.assertEqual(payload["context"], "trusted-pr-policy-audit")
 
-    def test_author_cannot_approve_own_high_risk_pr(self):
-        approvals = self.approvals([review(1, login="micronizationlab", association="OWNER")])
-        result = evaluate(POLICY, ["apps/android/app/build.gradle"], approvals)
-        self.assertEqual(approvals, [])
-        self.assertTrue(result["blocked"])
+    def test_routine_high_risk_pr_does_not_require_owner_or_human_approval(self):
+        result = evaluate(POLICY, ["apps/android/app/build.gradle"], [])
+        self.assertFalse(result["blocked"])
+        self.assertEqual(result["risk"], "high")
+        self.assertFalse(result["owner_required"])
 
     def test_other_human_collaborator_approval_on_current_head_allows_high_risk(self):
         approvals = self.approvals([review(1)])
@@ -96,10 +96,15 @@ class PrAuditTests(unittest.TestCase):
     def test_unknown_account_type_fails_closed(self):
         self.assertEqual(self.approvals([review(1, account_type=None)]), [])
 
-    def test_approval_for_old_head_does_not_authorize_new_head(self):
-        old_head_review = review(1, commit_id="b" * 40)
-        self.assertEqual(self.approvals([old_head_review]), [])
-        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+    def test_owner_approval_for_old_head_does_not_authorize_new_head(self):
+        old_sha = "b" * 40
+        old_head_comment = owner_comment(1, f"/owner-approve {old_sha}")
+        self.assertFalse(has_owner_approval([old_head_comment], "micronizationlab", HEAD, "micronizationlab", now=NOW))
+        owner_policy = {
+            **POLICY,
+            "review": {"owner_required_paths": ["apps/android/**"]},
+        }
+        self.assertTrue(evaluate(owner_policy, ["apps/android/app/build.gradle"], [], owner_approval=False)["blocked"])
 
     def test_latest_changes_requested_overrides_approval(self):
         reviews = [
@@ -126,13 +131,15 @@ class PrAuditTests(unittest.TestCase):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_owner_grants_do_not_authorize_prs_by_other_authors(self):
+    def test_repository_owner_can_approve_a_contributor_pr_on_exact_head(self):
         comments = [
             owner_comment(1, f"/owner-approve {HEAD}"),
             owner_comment(2, f"/size-exception {HEAD}"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        non_owner = [owner_comment(3, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR")]
+        self.assertFalse(has_owner_approval(non_owner, "micronizationlab", HEAD, "external-contributor", now=NOW))
 
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
@@ -256,17 +263,15 @@ class PrAuditTests(unittest.TestCase):
         self.assertTrue(matches_pattern("docs/secrets/readme.md", "**/secrets/**"))
         self.assertFalse(matches_pattern("docs/applicationsecrets/readme.md", "**/secrets/**"))
 
-    def test_specialist_gate_requires_configured_owner_even_if_general_gate_disabled(self):
+    def test_owner_reserved_paths_require_exact_head_owner_approval(self):
         policy = {
-            "paths": {"forbidden": [], "high_risk": ["contracts/**"], "low_risk_auto_merge": []},
-            "review": {
-                "require_human_for_high_risk": False,
-                "require_human_for_contract_changes": True,
-                "required_approvers": {"require_human_for_contract_changes": ["micronizationlab"]},
-            },
+            "paths": {"forbidden": [], "high_risk": ["scripts/bots/**"], "low_risk_auto_merge": []},
+            "review": {"owner_required_paths": ["scripts/bots/**"]},
         }
-        self.assertTrue(evaluate(policy, ["contracts/api.yaml"], ["collaborator"])["blocked"])
-        self.assertFalse(evaluate(policy, ["contracts/api.yaml"], ["micronizationlab"])["blocked"])
+        self.assertTrue(evaluate(policy, ["scripts/bots/pr_audit.py"], [])["blocked"])
+        approved = evaluate(policy, ["scripts/bots/pr_audit.py"], [], owner_approval=True)
+        self.assertFalse(approved["blocked"])
+        self.assertTrue(approved["owner_required"])
 
     def test_edited_owner_attestation_is_rejected(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
@@ -303,7 +308,7 @@ class PrAuditTests(unittest.TestCase):
         self.assertIn('repository, token, merge_sha, conclusion', source)
         self.assertNotIn('fetch_all_open_pull_requests(repository, token)', source)
 
-    def test_budget_overrun_is_a_blocking_policy_decision(self):
+    def test_budget_overrun_is_reported_for_advisory_warning(self):
         from scripts.bots.pr_audit import budget_exceeded
         policy = {"budgets": {"max_files_changed": 1, "max_patch_lines": 2}}
         self.assertTrue(budget_exceeded(policy, ["docs/a.md", "docs/b.md"], 1))
