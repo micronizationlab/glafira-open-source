@@ -7,8 +7,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-import requests
-import yaml
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
@@ -108,12 +108,13 @@ def fetch_all_reviews(repository, pr_number, token):
     reviews = []
     page = 1
     while True:
-        response = requests.get(
-            f"{API}/repos/{repository}/pulls/{pr_number}/reviews",
-            headers=headers, params={"per_page": 100, "page": page}, timeout=20,
+        query = urlencode({"per_page": 100, "page": page})
+        request = Request(
+            f"{API}/repos/{repository}/pulls/{pr_number}/reviews?{query}",
+            headers=headers,
         )
-        response.raise_for_status()
-        batch = response.json()
+        with urlopen(request, timeout=20) as response:
+            batch = json.loads(response.read().decode("utf-8"))
         if not isinstance(batch, list):
             raise ValueError("GitHub reviews response must be a list")
         reviews.extend(batch)
@@ -131,7 +132,7 @@ def main():
     repository = os.environ.get("GITHUB_REPOSITORY", "")
     token = os.environ.get("GITHUB_TOKEN", "")
     event_path = os.environ.get("GITHUB_EVENT_PATH", "")
-    policy_file = os.environ.get("POLICY_FILE", ".github/ai-policy.yaml")
+    policy_file = os.environ.get("POLICY_FILE", ".github/ai-policy.json")
     if not repository or not token or not event_path:
         raise RuntimeError("Missing GITHUB_REPOSITORY, GITHUB_TOKEN or GITHUB_EVENT_PATH")
 
