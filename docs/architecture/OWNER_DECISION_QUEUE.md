@@ -52,6 +52,8 @@
 
 31. **Resolved by owner decision 114 (failed recovery attempts):** protect the emergency recovery phrase against guessing with temporary lockouts and increasing delays after repeated invalid attempts. Lockout must never become permanent or permanently deny the owner recovery. Exact threshold, delay schedule, counter reset, and bypass resistance require threat-model design and validation on Windows and Android. Avoid an unauthenticated denial-of-service path that lets an attacker permanently block owner recovery.
 
+32. **Resolved by owner decision 115 (failed recovery notifications):** notify the owner when the failed-attempt threshold is reached and throttling/temporary lockout is activated, rather than notifying on every failed attempt. Record every attempt in the audit log using safe metadata. The alert should include timestamp, device/source when available, failed-attempt count, and throttling status; never include entered words or secrets.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
