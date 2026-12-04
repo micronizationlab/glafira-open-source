@@ -1,0 +1,32 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "design-glafira-flower-system-001",
+  "title": "Preserve the approved GLAFIRA flower and visual design system",
+  "module": "android",
+  "goal": "Preserve the historical owner-approved five-petal GLAFIRA flower source, provide a derived scalable vector, and establish the approved cross-platform visual identity and semantic starter tokens.",
+  "inputs": ["AGENTS.md", ".autonomy/README.md", "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "micronizationlab/glafira-ai-hub PR #860 at merge commit 5985933b078fa665372d51cd5441871a0efaba5a"],
+  "outputs": ["docs/design/BRAND.md", "docs/design/DESIGN_PRINCIPLES.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "docs/design/tokens.json", "docs/design/assets/glafira-flower.svg", "docs/design/source/android/GlafiraFlowerLogo.kt", "docs/design/asset-ledger.csv"],
+  "acceptance_criteria": [
+    "The original five-petal Compose flower source is preserved with historical repository, PR and commit provenance.",
+    "The SVG is explicitly labeled as a derived vector reconstruction, not as the historical original asset.",
+    "The approved design language records light-gray canvas, white surfaces, ICQ 2003-inspired character, restrained Apple/macOS gloss and the original green flower.",
+    "Semantic brand, surface, text and status tokens are recorded separately.",
+    "Contrast values are calculated and brand green is not incorrectly designated as small text on white.",
+    "Cross-platform principles distinguish shared semantics from native platform implementations.",
+    "Asset licensing and trademark uncertainty remain explicit in the asset ledger and are not falsely marked cleared.",
+    "The document does not claim that every UI screen is implemented or that accessibility compliance is complete."
+  ],
+  "allowed_paths": ["docs/design/BRAND.md", "docs/design/DESIGN_PRINCIPLES.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "docs/design/tokens.json", "docs/design/assets/glafira-flower.svg", "docs/design/source/android/GlafiraFlowerLogo.kt", "docs/design/asset-ledger.csv", ".autonomy/tasks/examples/design-glafira-flower-system-001.json"],
+  "forbidden_paths": ["AGENTS.md", ".github/workflows/**", ".autonomy/policies/**", "infra/secrets/**", "production/**", "main"],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "repository-owner",
+  "priority": "P1",
+  "dependencies": ["Owner-approved combined visual direction", "Historical flower source in glafira-ai-hub PR #860"],
+  "spec_refs": ["AGENTS.md", ".autonomy/README.md", "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md"],
+  "required_checks": ["required-ci", "architecture-contracts", "license-audit"],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "review_roles": ["independent-tester", "design-reviewer", "license-reviewer"],
+  "approval_reason": "The owner explicitly requested a separate design PR and confirmed preservation of the historical GLAFIRA flower. This PR records source provenance and design documentation; legal/trademark review remains pending."
+}
