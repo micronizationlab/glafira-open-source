@@ -2,6 +2,8 @@ import copy
 import fnmatch
 import os
 
+import yaml
+
 
 DEFAULT_POLICY = {
     "version": 1,
@@ -41,7 +43,7 @@ def load_policy(path):
     if not path or not os.path.isfile(path):
         raise FileNotFoundError(f"Required policy file is missing: {path!r}")
     with open(path, encoding="utf-8") as stream:
-        data = __import__("yaml").safe_load(stream)
+        data = yaml.safe_load(stream)
     if not isinstance(data, dict):
         raise ValueError("AI policy must be a YAML mapping")
     required = {"version", "paths", "review", "budgets"}
