@@ -27,7 +27,7 @@ An exact-head owner attestation remains mandatory for paths declared in `.github
 - payment provider keys and sensitive economy, token, ledger, and entitlement definitions;
 - authorization-related paths.
 
-The attestation is the exact comment `/owner-approve <40-character-head-SHA>` from the repository owner. A new commit invalidates the attestation. Size exceptions remain separate and never bypass forbidden paths or required checks.
+The attestation is the exact comment `/owner-approve <40-character-head-SHA>` from the repository owner. A new commit invalidates the attestation. Size budgets are advisory only: exceeding them adds a report warning but never requires an owner command or bypasses forbidden paths and required checks.
 
 Forbidden paths remain non-mergeable; an owner attestation cannot override them.
 
