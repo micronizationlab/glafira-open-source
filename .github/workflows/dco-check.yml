@@ -1,0 +1,45 @@
+name: DCO Check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: DCO Sign-off
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out full history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify DCO sign-off on every non-merge commit
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          missing=0
+          while IFS= read -r commit; do
+            [[ -z "$commit" ]] && continue
+            author="$(git show -s --format='%an <%ae>' "$commit")"
+            committer="$(git show -s --format='%cn <%ce>' "$commit")"
+            message="$(git show -s --format=%B "$commit")"
+            if ! grep -Fxiq "Signed-off-by: $author" <<< "$message" &&
+               ! grep -Fxiq "Signed-off-by: $committer" <<< "$message"; then
+              echo "::error title=DCO sign-off missing::$commit ($author) has no matching Signed-off-by trailer. Create the commit with git commit -s."
+              missing=1
+            fi
+          done < <(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+          if [[ "$missing" -ne 0 ]]; then
+            echo "One or more commits lack a valid DCO 1.1 sign-off."
+            exit 1
+          fi
+          echo "All non-merge commits have matching DCO sign-offs."
