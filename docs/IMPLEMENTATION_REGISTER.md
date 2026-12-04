@@ -14,7 +14,7 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; текущий PR Gate не собирает APK. Сборка на текущем `main` отдельно не подтверждена; UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
+| Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 

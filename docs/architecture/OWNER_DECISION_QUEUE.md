@@ -1,6 +1,6 @@
 # Owner Decision Queue
 
-**Status:** prepared for owner discussion; this queue contains unresolved decisions only. The v0.1 server/Android baseline has already been accepted in ADR-0001 and ADR-0002. Catalogue entries remain unapproved unless an ADR explicitly accepts them.
+**Status:** decision register for owner discussion. Unresolved items remain open; decisions already accepted are explicitly marked and retained for traceability. The v0.1 server/Android baseline is recorded in ADR-0001 and ADR-0002. Catalogue entries remain unapproved unless an ADR explicitly accepts them.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
 
 ## Order of discussion
