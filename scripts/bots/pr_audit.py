@@ -167,6 +167,42 @@ def evaluate(policy, files, approvals):
     }
 
 
+def fetch_all_open_pull_requests(repository, token):
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    pull_requests = []
+    page = 1
+    while True:
+        query = urlencode({"state": "open", "per_page": 100, "page": page})
+        request = Request(f"{API}/repos/{repository}/pulls?{query}", headers=headers)
+        with urlopen(request, timeout=20) as response:
+            batch = json.loads(response.read().decode("utf-8"))
+        if not isinstance(batch, list):
+            raise ValueError("GitHub open pull requests response must be a list")
+        pull_requests.extend(batch)
+        if len(batch) < 100:
+            return pull_requests
+        page += 1
+
+
+def shared_head_pr_numbers(pull_requests, current_pr_number, head_sha):
+    """Return other open PR numbers sharing a commit-scoped status SHA."""
+    shared = []
+    for pull in pull_requests:
+        number = pull.get("number")
+        head = pull.get("head") or {}
+        if (
+            number != current_pr_number
+            and head.get("sha") == head_sha
+            and isinstance(number, int)
+        ):
+            shared.append(number)
+    return sorted(set(shared))
+
+
 def fetch_all_reviews(repository, pr_number, token):
     headers = {
         "Accept": "application/vnd.github+json",
@@ -232,36 +268,26 @@ def fetch_all_issue_comments(repository, pr_number, token):
 
 
 def has_owner_approval(comments, repository_owner, head_sha, now=None):
-    """Accept an explicit owner attestation bound to this exact PR head SHA."""
-    owner = repository_owner.casefold()
+    """Accept an immutable owner attestation for one exact PR head.
+
+    The grant remains valid while the head SHA is unchanged. To revoke it,
+    delete the grant comment; no reversible revoke command is supported.
+    """
     approve = f"/owner-approve {head_sha}"
-    revoke = f"/owner-revoke {head_sha}"
-    decision = False
-    ordered = sorted(
-        comments,
-        key=lambda item: (item.get("updated_at") or item.get("created_at") or "", item.get("id", 0)),
-    )
-    for comment in ordered:
+    for comment in comments:
         user = comment.get("user") or {}
-        login = (user.get("login") or "").casefold()
         if (
             user.get("type") != "User"
-            or login != owner
             or comment.get("author_association") != "OWNER"
+            or not comment.get("created_at")
             # GitHub's issue-comment API does not expose editor identity.
             # Require immutable comments; revisions must be new owner comments.
-            or not comment.get("created_at")
             or comment.get("updated_at") != comment.get("created_at")
         ):
             continue
-        body = (comment.get("body") or "").strip()
-        if not _recent(comment.get("updated_at") or comment.get("created_at"), now):
-            continue
-        if body == approve:
-            decision = True
-        elif body == revoke:
-            decision = False
-    return decision
+        if (comment.get("body") or "").strip() == approve:
+            return True
+    return False
 
 
 def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
@@ -350,7 +376,16 @@ def main():
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
     owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha)
+    shared_head_prs = shared_head_pr_numbers(
+        fetch_all_open_pull_requests(repository, token), pr_number, head_sha
+    )
     result = evaluate(policy, files, approvals)
+    if shared_head_prs:
+        result["blocked"] = True
+        result["reasons"].append(
+            "This head SHA is shared with other open PRs; commit-scoped audit status cannot authorize multiple PRs: "
+            + ", ".join(f"#{number}" for number in shared_head_prs)
+        )
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
@@ -370,6 +405,7 @@ def main():
         "patch_lines": patch_lines,
         "budget_exceeded": over_budget,
         "budget_exception_applied": budget_exception_applied,
+        "shared_head_pull_requests": shared_head_prs,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -408,10 +444,27 @@ def main():
     # moved while this audit ran, fail closed instead of publishing stale success.
     latest_pull = fetch_pull_request(repository, pr_number, token)
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    latest_reviews = fetch_all_reviews(repository, pr_number, token)
     if latest_pull["head"]["sha"] != head_sha or latest_pull["base"]["sha"] != base_sha:
         raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
+    latest_approvals = has_human_approval(
+        latest_reviews,
+        pr_author,
+        policy.get("allowed_actor_associations", ["OWNER", "MEMBER", "COLLABORATOR"]),
+        policy.get("forbidden_actors", []),
+        head_sha,
+    )
+    if has_owner_approval(latest_comments, repository_owner, head_sha):
+        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
+    if sorted(set(latest_approvals)) != sorted(set(approvals)):
+        raise RuntimeError("Human approval state changed during audit; refusing to publish a stale decision")
     if has_owner_size_exception(latest_comments, repository_owner, head_sha) != owner_size_exception:
         raise RuntimeError("Owner size-exception comments changed during audit; refusing to publish a stale decision")
+    latest_shared_head_prs = shared_head_pr_numbers(
+        fetch_all_open_pull_requests(repository, token), pr_number, head_sha
+    )
+    if latest_shared_head_prs != shared_head_prs:
+        raise RuntimeError("Open PRs sharing this head changed during audit; refusing to publish a stale decision")
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
