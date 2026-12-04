@@ -6,7 +6,7 @@
 ## Order of discussion
 
 ### Gate 1 — Product/platform scope
-1. Which platforms are mandatory for the first usable release: Android, iOS, Windows Desktop, Windows Agent, web/admin?
+1. **Resolved by owner decision 85:** the first usable release must include Windows Desktop (GLAFIRA Mother) and Android (connected client over the owner's LAN). iOS and Windows Agent are deferred to later releases; web/admin is not part of this first-release commitment.
 2. Is iOS accessibility parity (VoiceOver, Dynamic Type, native navigation) a hard release gate?
 3. What is the weakest supported device profile: RAM, CPU/SoC class, storage, Android/iOS version and thermal/battery expectations?
 
