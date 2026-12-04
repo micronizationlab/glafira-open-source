@@ -274,8 +274,8 @@ jobs:
             adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
             LOGCAT_PID=$!
             trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
-            timeout 90s adb install -r artifacts/android-apks/app-debug.apk
-            timeout 90s adb install -r artifacts/android-apks/app-debug-androidTest.apk
+            timeout 90s adb install -r artifacts/android-apks/debug/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/androidTest/debug/app-debug-androidTest.apk
             timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
             echo "::notice::[android-smoke] TEST START: AndroidSmokeInstrumentationTest"
             timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-smoke.log
@@ -333,8 +333,8 @@ jobs:
             adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
             LOGCAT_PID=$!
             trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
-            timeout 90s adb install -r artifacts/android-apks/app-debug.apk
-            timeout 90s adb install -r artifacts/android-apks/app-debug-androidTest.apk
+            timeout 90s adb install -r artifacts/android-apks/debug/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/androidTest/debug/app-debug-androidTest.apk
             timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
             echo "::notice::[android-persistence] TEST START: PersistedStateVerifyTest"
             timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-persistence.log
