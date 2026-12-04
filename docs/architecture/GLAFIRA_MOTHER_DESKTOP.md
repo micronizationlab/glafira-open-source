@@ -18,9 +18,9 @@ Keep these products distinct:
 
 The desktop client may connect to the owner's remote Mother server and to explicitly configured local AI services on the same workstation. These are separate connection targets and trust boundaries.
 
-## 2. Selected desktop foundation
+## 2. Candidate desktop foundation — pending ADR acceptance
 
-The selected direction for Mother Desktop is:
+The following is the proposed implementation stack, not an approved dependency selection. Before adoption, create and obtain acceptance of the relevant ADR; compare viable alternatives and record exact supported versions, license obligations, maintenance status, Windows compatibility and security review. Until that decision is accepted, implementers must not treat this list as authorization to add dependencies. Candidate stack:
 
 - Tauri 2 as the desktop shell and Rust host boundary;
 - React 19 and TypeScript for the UI;
@@ -55,10 +55,10 @@ The client must fail closed when server identity, authentication, authorization 
 
 The preferred first integration is to reuse an existing FastAPI + Ollama stack where one is part of the accepted deployment, rather than embedding another model runtime or building a second orchestration backend.
 
-- Connect to the configured FastAPI endpoint using its existing authenticated contract.
-- Connect to a local Ollama instance through its OpenAI-compatible API where direct local inference is explicitly enabled.
+- Connect to a remote configured FastAPI endpoint over TLS using its existing authenticated contract. Never send credentials over plain HTTP to a remote endpoint.
+- Prefer routing local inference requests through Core so the same policy, project isolation, authorization and audit controls apply. A direct local Ollama connection is allowed only when a separately enforced local authorization boundary validates the user, project, data classification, model and exact request before any prompt or file is sent; client-side UI filtering alone is never sufficient.
 - Treat remote Mother/FastAPI and local Ollama as different endpoints with independent health, credentials, trust and policy.
-- Keep model/provider selection and task authorization under the existing Core/provider-routing policy. The UI may request a model or display configuration, but must not bypass policy or silently substitute providers.
+- Keep model/provider selection and task authorization under the existing Core/provider-routing policy. The UI may request a model or display configuration, but must not bypass policy or silently substitute providers. When direct local inference is enabled, the independent local authorization boundary must enforce the same applicable policy and produce an auditable decision.
 - Local model availability does not imply permission to use private project data. Apply project isolation and data-sharing rules before sending prompts or files.
 - Default local Ollama access to loopback only. Do not expose an unauthenticated Ollama endpoint to LAN/WAN. If remote access is deliberately enabled later, require an authenticated, encrypted and owner-approved gateway.
 - Surface offline state, selected model, endpoint and actionable connection errors. Never report an inference as completed until the backend confirms its result.
@@ -77,17 +77,19 @@ A production-distributed Mother Desktop build must have a secure update path. Th
 
 Expected release flow:
 
-1. Generate an updater signing key pair using the Tauri CLI signer command supported by the pinned Tauri version.
-2. Store the private signing key only in protected GitHub Actions Secrets (for example, TAURI_SIGNING_PRIVATE_KEY and its required password secret, if configured). Never commit it, include it in build artifacts or place it in the installed client.
-3. Put only the corresponding public verification key in the Tauri updater configuration (tauri.conf.json).
-4. Enable updater artifact generation (for example, createUpdaterArtifacts: true) in the release build configuration.
-5. Build release artifacts in CI, generate the required detached signatures, and publish the artifacts and updater manifest (commonly latest.json) through GitHub Releases using a pinned and reviewed tauri-apps/tauri-action workflow.
-6. Configure the client to check the intended release endpoint, verify the signature before installation, and present update state clearly to the owner.
-7. Test clean install, update from the previous supported version, invalid signature rejection, interrupted download/install recovery and rollback/recovery behavior before enabling automatic production rollout.
+1. Establish an offline root signing key whose public key is embedded in installed clients as the trust anchor. Keep the root private key encrypted offline under owner control; it is never available to CI.
+2. Create a separate release-signing key pair. Store the active release private key only in protected GitHub Actions Secrets (for example, TAURI_SIGNING_PRIVATE_KEY and its required password secret, if configured). Never commit it, include it in build artifacts or place it in the installed client. An encrypted offline recovery copy of this release key may be held under owner control; this is the only permitted private-key copy outside CI and must be access-controlled and periodically recovery-tested.
+3. Publish versioned updater keyset metadata that is signed by the offline root key. Installed clients trust only keyset metadata whose root signature verifies and whose version is newer than the locally accepted version. The keyset identifies the active release public key; the release private key is not embedded in clients.
+4. Put the root public verification key and the initial signed keyset in the Tauri updater configuration/bootstrap trust data. Generate updater artifacts and detached signatures with the active release key.
+5. If a release-signing key is compromised, publish a higher-version keyset signed by the offline root key that revokes the compromised key and selects a replacement release key. The replacement update and manifest must verify under the new keyset; rotation must not depend on a signature from the compromised key.
+6. If the offline root key is compromised or unavailable, do not attempt self-update using the compromised trust chain. The recovery path is a clean reinstall from an independently trusted distribution channel, with the new root public key verified out of band by the owner. Preserve user data only through the separately authenticated backup/restore process.
+7. Enable updater artifact generation (for example, createUpdaterArtifacts: true) in the release build configuration. Build and sign all artifacts in CI, upload them as an unpublished/draft release, then verify every uploaded artifact's existence, digest and signature from the release endpoint. Publish the updater manifest (commonly latest.json) only after all referenced artifacts are available and verified; publish the manifest last. On any failure, keep the release unpublished and do not expose a partial manifest.
+8. Configure the client to check the intended release endpoint, verify keyset, manifest and artifact signatures before installation, enforce monotonic keyset/version state, and present update state clearly to the owner.
+9. Test clean install, update from the previous supported version, release-key rollover after simulated compromise, root-key recovery/reinstall, invalid signature rejection, missing artifact/manifest publication failure, interrupted download/install recovery and rollback/recovery behavior before enabling automatic production rollout.
 
 The exact configuration keys, CLI flags, action inputs and manifest behavior must be checked against the pinned Tauri/plugin/action versions during implementation; examples in this document are architectural guidance, not a tested workflow.
 
-**Key-loss warning:** loss or compromise of the updater private key is a release-security incident. Preserve an encrypted offline recovery copy under owner control, restrict CI secret access, rotate credentials through a documented incident procedure, and test the recovery process. Never place the private key in source control or a public artifact.
+**Key custody and compromise recovery:** the offline root private key and the active release-signing private key have different roles. The root key is never stored in CI; the release key is available to the protected release workflow, with an encrypted offline recovery copy under owner control. Compromise of the release key is handled by a higher-version keyset signed by the uncompromised offline root, so installed clients can trust a replacement key without accepting an update signed by the compromised key. Compromise of the root key requires an independently trusted reinstall path and out-of-band verification of the replacement root. Never place private keys in source control, installed clients or public artifacts.
 
 GitHub Releases is the initial distribution choice, not a permanent requirement. Any later alternative distribution channel must preserve signature verification and a trustworthy update origin.
 
@@ -138,9 +140,9 @@ Clicking the flower opens a compact switcher with exactly two destinations:
 1. **Desktop** — opens the regular user-facing Windows GLAFIRA Desktop interface.
 2. **Server** — opens the GLAFIRA server/Mother administration interface.
 
-Selecting a destination opens or activates that interface. It must not start a second independent Mother authority or duplicate background services. The two destinations are views/interfaces over their respective existing application/service boundaries.
+Selecting a destination launches or activates a separately identified application. GLAFIRA Desktop and the Server/Mother administration console must have distinct executable/package identities, application IDs, signing identities, credential stores, permission/capability scopes and update channels. The switcher must not host them as two views inside one shared application/runtime identity. A dedicated tray launcher may own the single flower icon and activate the appropriate separately identified application; the child applications must not create duplicate tray icons. The launcher is navigation only and does not share privileged credentials or elevate the Desktop process.
 
-The switcher is a launcher/navigation surface, not a third full application mode. The selected interface may open in the main application window; the flower remains available in the system tray so the owner can switch between Desktop and Server again.
+The switcher is a launcher/navigation surface, not a third full application mode. The flower remains available in the dedicated tray launcher so the owner can switch between Desktop and Server again.
 
 ### Lifecycle and behavior
 
@@ -148,6 +150,8 @@ The switcher is a launcher/navigation surface, not a third full application mode
 - An explicit **Exit** command is separate from closing/minimizing and terminates the desktop client cleanly. Any active local process it owns must be stopped or safely handed off according to the process lifecycle contract.
 - If the Mother server is offline, the flower shows gray (or red for a detected error); the switcher remains available so the owner can still open the Desktop interface and inspect the Server interface's offline/diagnostic state.
 - Switching between Desktop and Server must preserve each interface's session/navigation state where practical and must not duplicate messages, commands, background jobs or service processes.
+- Enforce a Windows single-instance lock for the tray launcher (for example, a named mutex). A second launch must signal and activate the existing launcher, never create a second flower/tray process or duplicate connectivity monitoring. Each separately identified child application must also enforce single-instance activation for its own app identity.
+- Tray health checks must carry a monotonically increasing request sequence/generation. Apply a response only if it belongs to the newest outstanding check; discard late responses from older checks. A verified-online state expires after a defined freshness TTL and returns to gray until a newer successful check arrives.
 - The two destinations must retain their own authorization and data boundaries. Showing the Server interface does not grant administrative rights by itself; Mother still authenticates and authorizes every administrative operation.
 - Startup-at-login remains opt-in and reversible. The tray icon must not imply hidden microphone capture, screen capture or unrestricted background activity.
 
