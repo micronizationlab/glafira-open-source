@@ -33,14 +33,41 @@ def _parse_origins(raw: str | None) -> tuple[str, ...]:
     if raw is None or not raw.strip():
         return DEFAULT_ALLOWED_ORIGINS
 
-    origins = tuple(item.strip().rstrip("/") for item in raw.split(",") if item.strip())
-    for origin in origins:
-        parsed = urlsplit(origin)
-        if parsed.scheme not in {"http", "https", "tauri"} or not parsed.netloc:
-            raise ValueError("GLAFIRA_ALLOWED_ORIGINS contains an invalid origin")
-        if parsed.username or parsed.password or parsed.path not in {"", "/"}:
-            raise ValueError("GLAFIRA_ALLOWED_ORIGINS must contain origins only")
-    return origins
+    entries = [item.strip() for item in raw.split(",") if item.strip()]
+    if not entries:
+        raise ValueError("GLAFIRA_ALLOWED_ORIGINS must contain at least one origin")
+
+    canonical: list[str] = []
+    for origin in entries:
+        try:
+            parsed = urlsplit(origin)
+            if (
+                parsed.scheme.lower() not in {"http", "https", "tauri"}
+                or not parsed.netloc
+                or not parsed.hostname
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.path not in {"", "/"}
+                or parsed.query
+                or parsed.fragment
+                or parsed.netloc.endswith(":")
+            ):
+                raise ValueError
+            port = parsed.port  # Access validates malformed and out-of-range ports.
+        except ValueError as exc:
+            raise ValueError("GLAFIRA_ALLOWED_ORIGINS contains an invalid origin") from exc
+
+        hostname = parsed.hostname.lower()
+        if any(character.isspace() for character in hostname):
+            raise ValueError("GLAFIRA_ALLOWED_ORIGINS contains an invalid hostname")
+        if (parsed.scheme.lower(), port) in {("http", 80), ("https", 443)}:
+            port = None
+
+        authority_host = f"[{hostname}]" if ":" in hostname else hostname
+        authority = authority_host if port is None else f"{authority_host}:{port}"
+        canonical.append(f"{parsed.scheme.lower()}://{authority}")
+
+    return tuple(dict.fromkeys(canonical))
 
 
 def load_settings() -> Settings:
@@ -62,8 +89,20 @@ def load_settings() -> Settings:
     if not 0 <= port <= 65535:
         raise ValueError("GLAFIRA_CORE_PORT must be between 0 and 65535")
 
-    default_data_dir = Path(os.getenv("LOCALAPPDATA", Path.home() / ".local")) / "GLAFIRA" / "Mother"
-    data_dir = Path(os.getenv("GLAFIRA_DATA_DIR", str(default_data_dir))).expanduser()
+    local_appdata = os.getenv("LOCALAPPDATA", "").strip()
+    if local_appdata:
+        default_data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
+    elif os.name == "nt":
+        default_data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
+    else:
+        default_data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
+
+    raw_data_dir = os.getenv("GLAFIRA_DATA_DIR")
+    if raw_data_dir is not None and not raw_data_dir.strip():
+        raise ValueError("GLAFIRA_DATA_DIR must not be empty")
+    data_dir = Path(raw_data_dir).expanduser() if raw_data_dir is not None else default_data_dir
+    if not data_dir.is_absolute():
+        raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
 
     return Settings(
         profile=profile,
