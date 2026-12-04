@@ -16,12 +16,13 @@ class DesignTokenValidationTests(unittest.TestCase):
     def setUp(self):
         self.data = json.loads(TOKENS.read_text(encoding="utf-8"))
 
-    def run_validator(self, data):
+    def run_validator(self, data, schema=None):
         with tempfile.TemporaryDirectory() as directory:
             token_path = Path(directory) / "tokens.json"
             schema_path = Path(directory) / "tokens.schema.json"
             token_path.write_text(json.dumps(data), encoding="utf-8")
-            schema_path.write_text((ROOT / "docs" / "design" / "tokens.schema.json").read_text(encoding="utf-8"), encoding="utf-8")
+            schema_content = schema if schema is not None else (ROOT / "docs" / "design" / "tokens.schema.json").read_text(encoding="utf-8")
+            schema_path.write_text(schema_content, encoding="utf-8")
             return subprocess.run([sys.executable, str(VALIDATOR), str(token_path)], capture_output=True, text=True)
 
     def test_approved_tokens_pass(self):
@@ -62,6 +63,13 @@ class DesignTokenValidationTests(unittest.TestCase):
         data = copy.deepcopy(self.data)
         data["accessibility"]["contrastPairs"][0]["minRatio"] = 99
         self.assertNotEqual(self.run_validator(data).returncode, 0)
+
+    def test_unsupported_schema_keyword_fails_closed(self):
+        schema = json.loads((ROOT / "docs" / "design" / "tokens.schema.json").read_text(encoding="utf-8"))
+        schema["patternProperties"] = {}
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("unsupported JSON Schema keywords", result.stderr)
 
 
 if __name__ == "__main__":
