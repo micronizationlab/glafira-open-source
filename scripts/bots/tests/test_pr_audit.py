@@ -126,13 +126,15 @@ class PrAuditTests(unittest.TestCase):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_owner_grants_do_not_authorize_prs_by_other_authors(self):
+    def test_repository_owner_can_approve_a_contributor_pr_on_exact_head(self):
         comments = [
             owner_comment(1, f"/owner-approve {HEAD}"),
             owner_comment(2, f"/size-exception {HEAD}"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        non_owner = [owner_comment(3, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR")]
+        self.assertFalse(has_owner_approval(non_owner, "micronizationlab", HEAD, "external-contributor", now=NOW))
 
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
