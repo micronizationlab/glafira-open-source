@@ -89,18 +89,20 @@ def load_settings() -> Settings:
     if not 0 <= port <= 65535:
         raise ValueError("GLAFIRA_CORE_PORT must be between 0 and 65535")
 
-    local_appdata = os.getenv("LOCALAPPDATA", "").strip()
-    if local_appdata:
-        default_data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
-    elif os.name == "nt":
-        default_data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
-    else:
-        default_data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
-
     raw_data_dir = os.getenv("GLAFIRA_DATA_DIR")
     if raw_data_dir is not None and not raw_data_dir.strip():
         raise ValueError("GLAFIRA_DATA_DIR must not be empty")
-    data_dir = Path(raw_data_dir).expanduser() if raw_data_dir is not None else default_data_dir
+
+    if raw_data_dir is not None:
+        data_dir = Path(raw_data_dir).expanduser()
+    else:
+        local_appdata = os.getenv("LOCALAPPDATA", "").strip()
+        if local_appdata:
+            data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
+        elif os.name == "nt":
+            data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
+        else:
+            data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
     if not data_dir.is_absolute():
         raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
 
