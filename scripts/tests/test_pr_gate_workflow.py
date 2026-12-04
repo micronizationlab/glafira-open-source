@@ -36,7 +36,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIsNotNone(block)
         self.assertIn("needs: [changes, static-checks, android-build, android-smoke, android-persistence]", block.group(1))
         for result in ("STATIC_RESULT", "ANDROID_BUILD_RESULT", "ANDROID_SMOKE_RESULT", "ANDROID_PERSISTENCE_RESULT"):
-            self.assertIn(f'[[ "${result}" == "success" || "${result}" == "skipped" ]] ', block.group(1))
+            self.assertIn(f'[[ "${result}" == "success" || "${result}" == "skipped" ]]', block.group(1))
         self.assertIn("skipped", block.group(1))
 
 
