@@ -37,6 +37,30 @@ def fail(path: str, message: str) -> None:
     raise ValueError(f"{path}: {message}")
 
 
+def is_finite_number(value):
+    """JSON integers are finite without float conversion; floats must be finite."""
+    return (isinstance(value, int) and not isinstance(value, bool)) or (isinstance(value, float) and math.isfinite(value))
+
+
+def is_json_equal(left, right):
+    """Compare JSON values, distinguishing booleans from numbers but equating 1 and 1.0."""
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return left == right
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, list):
+        return len(left) == len(right) and all(is_json_equal(a, b) for a, b in zip(left, right))
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(is_json_equal(left[key], right[key]) for key in left)
+    return left == right
+
+
+def has_duplicate_json_values(values):
+    return any(is_json_equal(values[i], values[j]) for i in range(len(values)) for j in range(i + 1, len(values)))
+
+
 def reject_nonstandard_constant(value):
     fail("$", f"non-standard JSON numeric constant {value!r} is not permitted")
 
