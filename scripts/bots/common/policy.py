@@ -91,12 +91,10 @@ def matches_pattern(path, pattern):
     normalized_pattern = pattern.replace("\\", "/").casefold()
     if not normalized_path or not normalized_pattern:
         return False
-    if fnmatch.fnmatchcase(normalized_path, normalized_pattern):
-        return True
-    # Git-style **/ also matches a repository-root path with no directory prefix.
-    if normalized_pattern.startswith("**/"):
-        return fnmatch.fnmatchcase(normalized_path, normalized_pattern[3:])
-    return False
+    # fnmatch's * also matches separators. Collapsing **/ to * makes
+    # the directory segment optional at every position, including the middle.
+    normalized_pattern = normalized_pattern.replace("**/", "*")
+    return fnmatch.fnmatchcase(normalized_path, normalized_pattern)
 
 
 def any_match(paths, patterns):
