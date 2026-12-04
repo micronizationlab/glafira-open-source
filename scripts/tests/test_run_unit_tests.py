@@ -1,0 +1,68 @@
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from scripts import run_unit_tests
+
+
+class UnitTestRunnerTests(unittest.TestCase):
+    def test_design_token_compatibility_suite_is_explicitly_required(self):
+        self.assertIn(("tests", "test_design_token_validation.py"), run_unit_tests.TEST_GROUPS)
+
+    def test_empty_test_directory_fails_closed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with self.assertRaisesRegex(RuntimeError, "No tests discovered"):
+                run_unit_tests.load_test_suite(Path(directory), "test_*.py")
+
+    def test_main_executes_the_design_token_group_listed_in_configuration(self):
+        groups = (
+            ("scripts/tests", "test_*.py"),
+            ("scripts/bots/tests", "test_*.py"),
+            ("tests", "test_design_token_validation.py"),
+        )
+        suites = [object(), object(), object()]
+        results = [Mock(wasSuccessful=Mock(return_value=True)) for _ in groups]
+        fake_runner = Mock()
+        fake_runner.run.side_effect = results
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative_dir, _ in groups:
+                (root / relative_dir).mkdir(parents=True)
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
+                 patch.object(run_unit_tests, "ROOT", root), \\
+                 patch.object(run_unit_tests, "load_test_suite",
+                              side_effect=[(suite, 1) for suite in suites]) as discover, \\
+                 patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
+                self.assertEqual(run_unit_tests.main(), 0)
+
+        self.assertEqual(discover.call_count, len(groups))
+        self.assertEqual([call.args[0] for call in fake_runner.run.call_args_list], suites)
+
+    def test_main_runs_later_groups_after_an_earlier_group_fails(self):
+        groups = (("first", "test_*.py"), ("second", "test_*.py"))
+        suites = [object(), object()]
+        results = [
+            Mock(wasSuccessful=Mock(return_value=False)),
+            Mock(wasSuccessful=Mock(return_value=True)),
+        ]
+        fake_runner = Mock()
+        fake_runner.run.side_effect = results
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative_dir, _ in groups:
+                (root / relative_dir).mkdir(parents=True)
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
+                 patch.object(run_unit_tests, "ROOT", root), \\
+                 patch.object(run_unit_tests, "load_test_suite",
+                              side_effect=[(suite, 1) for suite in suites]), \\
+                 patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
+                self.assertEqual(run_unit_tests.main(), 1)
+
+        self.assertEqual(fake_runner.run.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
