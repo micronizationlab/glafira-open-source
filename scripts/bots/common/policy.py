@@ -1,7 +1,7 @@
 import copy
 import json
-import fnmatch
 import os
+import re
 
 
 DEFAULT_POLICY = {
@@ -52,6 +52,10 @@ def load_policy(path):
         raise ValueError(f"Unsupported AI policy version: {data.get('version')!r}")
     if not isinstance(data["paths"], dict):
         raise ValueError("paths must be a JSON object")
+    required_path_sections = {"forbidden", "high_risk", "low_risk_auto_merge"}
+    missing_path_sections = sorted(required_path_sections - data["paths"].keys())
+    if missing_path_sections:
+        raise ValueError("AI policy paths is missing required sections: " + ", ".join(missing_path_sections))
     if not isinstance(data["review"], dict):
         raise ValueError("review must be a JSON object")
     if not isinstance(data["budgets"], dict):
@@ -80,6 +84,19 @@ def load_policy(path):
         values = policy.get(key)
         if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
             raise ValueError(f"{key} must be a list of non-empty strings")
+    required_approvers = policy["review"].get("required_approvers", {})
+    if not isinstance(required_approvers, dict):
+        raise ValueError("review.required_approvers must be an object")
+    for key, values in required_approvers.items():
+        if key not in {
+            "require_human_for_contract_changes",
+            "require_human_for_tokenomics_changes",
+            "require_human_for_vpn_entitlement_changes",
+            "require_human_for_security_changes",
+        }:
+            raise ValueError(f"Unsupported required approver gate: {key}")
+        if not isinstance(values, list) or not values or any(not isinstance(item, str) or not item.strip() for item in values):
+            raise ValueError(f"review.required_approvers.{key} must be a non-empty list of usernames")
     return policy
 
 
@@ -91,12 +108,27 @@ def matches_pattern(path, pattern):
     normalized_pattern = pattern.replace("\\", "/").casefold()
     if not normalized_path or not normalized_pattern:
         return False
-    if fnmatch.fnmatchcase(normalized_path, normalized_pattern):
-        return True
-    # Git-style **/ also matches a repository-root path with no directory prefix.
-    if normalized_pattern.startswith("**/"):
-        return fnmatch.fnmatchcase(normalized_path, normalized_pattern[3:])
-    return False
+    # Match path components, not arbitrary character suffixes. A **/ prefix
+    # represents zero or more complete directory components.
+    expression = []
+    index = 0
+    while index < len(normalized_pattern):
+        if normalized_pattern.startswith("**/", index):
+            expression.append("(?:.*/)?")
+            index += 3
+        elif normalized_pattern.startswith("**", index):
+            expression.append(".*")
+            index += 2
+        elif normalized_pattern[index] == "*":
+            expression.append("[^/]*")
+            index += 1
+        elif normalized_pattern[index] == "?":
+            expression.append("[^/]")
+            index += 1
+        else:
+            expression.append(re.escape(normalized_pattern[index]))
+            index += 1
+    return re.fullmatch("".join(expression), normalized_path) is not None
 
 
 def any_match(paths, patterns):
