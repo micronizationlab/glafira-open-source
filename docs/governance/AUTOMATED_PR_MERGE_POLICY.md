@@ -12,7 +12,7 @@ Routine pull requests must not require a repository-owner command for every chan
 4. Only after the trusted audit succeeds does the workflow request a squash merge for the exact audited head SHA.
 5. GitHub branch protection remains authoritative. The merge API must still satisfy the required `required-ci` status, resolved review threads, current base, and all active repository rules. If any condition fails, merge fails closed.
 
-The automation uses the repository's narrowly scoped workflow token with `pull-requests: write`; it does not receive repository administration, contents-write, secrets, or deployment permissions.
+The trusted audit job uses a narrowly scoped workflow token with `contents: write` (required by GitHub's pull-request merge endpoint), `pull-requests: write`, `issues: read`, and `statuses: write`. The permission is limited to that trusted job; the workflow and resolve job retain read-only contents access. It does not receive repository administration, secrets, or deployment permissions. A failed merge request must not overwrite a successful policy-audit status.
 
 ## Changes that do not require a per-PR owner command
 
@@ -27,7 +27,7 @@ An exact-head owner attestation remains mandatory for paths declared in `.github
 - payment provider keys and sensitive economy, token, ledger, and entitlement definitions;
 - authorization-related paths.
 
-The attestation is the exact comment `/owner-approve <40-character-head-SHA>` from the repository owner. A new commit invalidates the attestation. Size budgets are advisory only: exceeding them adds a report warning but never requires an owner command or bypasses forbidden paths and required checks.
+The attestation is the exact, unedited comment `/owner-approve <40-character-head-SHA>` from the repository owner. Do not edit an existing attestation to correct a SHA: post a new comment with the exact current head SHA. A new commit invalidates the attestation. Size budgets are advisory only: exceeding them adds a report warning but never requires an owner command or bypasses forbidden paths and required checks.
 
 Forbidden paths remain non-mergeable; an owner attestation cannot override them.
 
