@@ -170,7 +170,7 @@ An earlier community proposal was superseded for visual identity and starter-tok
 
 Key additions:
 - The owner-approved visual direction is a light-gray canvas, white surfaces, ICQ 2003-inspired friendliness, restrained Apple/macOS gloss and the original green glossy five-petal GLAFIRA flower.
-- The initial light-theme token values are owner-approved in `docs/design/tokens.json`; CI validates the supported schema subset, exact nine palette-bound contrast fixtures and calculated contrast thresholds. Dark-theme mappings and rendered-platform accessibility evidence remain follow-up work.
+- The initial light-theme token values are owner-approved in `docs/design/tokens.json`; CI validates the supported schema subset, exact eleven palette-bound contrast fixtures and calculated contrast thresholds. Dark-theme mappings and rendered-platform accessibility evidence remain follow-up work.
 - Explicit semantic states include Active/Ready, Waiting/Attention, Error/Danger, Offline/Neutral, persistent Recovery Required and Quota Exhausted.
 - Local Model, Cloud Provider, Offline Mode and Syncing require visible locality/status indicators.
 - No production UI framework is selected for Android or iOS. Compose, Flutter, Tauri, KMP and native UI approaches remain candidates for the framework evaluation plan; Compose in the archived flower source is not a production toolkit decision.
