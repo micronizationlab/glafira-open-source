@@ -6,6 +6,8 @@ import sys
 from pathlib import Path
 
 REQUIRED = {"color", "typography", "spacing", "radius", "motion", "accessibility"}
+SCHEMA_KEYWORDS = {"$schema", "$id", "title", "description", "type", "required", "properties", "additionalProperties", "items", "minItems", "maxItems", "uniqueItems", "minLength", "pattern", "minimum", "maximum", "enum", "const"}
+SCHEMA_TYPES = {"object", "array", "string", "number"}
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 EXPECTED_PAIRS = {
     "primary text on canvas": ("color.text.primary.value", "color.surface.canvas.value"),
@@ -31,6 +33,30 @@ def resolve_path(data, dotted_path):
             fail(dotted_path, "referenced palette token is missing")
         value = value[part]
     return value
+
+
+def validate_schema_definition(schema, path="$schema"):
+    """Reject unsupported or malformed schema keywords instead of silently ignoring them."""
+    if not isinstance(schema, dict):
+        fail(path, "schema definition must be an object")
+    unknown = set(schema) - SCHEMA_KEYWORDS
+    if unknown:
+        fail(path, f"unsupported JSON Schema keywords: {', '.join(sorted(unknown))}")
+    if "type" in schema and schema["type"] not in SCHEMA_TYPES:
+        fail(path, f"unsupported schema type: {schema['type']!r}")
+    if "required" in schema and (not isinstance(schema["required"], list) or not all(isinstance(x, str) for x in schema["required"])):
+        fail(path, "required must be an array of strings")
+    if "properties" in schema:
+        if not isinstance(schema["properties"], dict):
+            fail(path, "properties must be an object")
+        for key, child in schema["properties"].items():
+            validate_schema_definition(child, f"{path}.properties.{key}")
+    if "items" in schema:
+        validate_schema_definition(schema["items"], f"{path}.items")
+    if "additionalProperties" in schema and not isinstance(schema["additionalProperties"], bool):
+        validate_schema_definition(schema["additionalProperties"], f"{path}.additionalProperties")
+    if "enum" in schema and (not isinstance(schema["enum"], list) or not schema["enum"]):
+        fail(path, "enum must be a non-empty array")
 
 
 def validate_schema(instance, schema, path="$"):
@@ -107,12 +133,9 @@ def main() -> int:
     try:
         data = json.loads(token_path.read_text(encoding="utf-8"))
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
-        validate_schema(schema, {
-            "type": "object",
-            "required": ["$schema", "title", "type", "required", "properties"],
-            "properties": {"$schema": {"type": "string"}, "title": {"type": "string"}, "type": {"const": "object"},
-                           "required": {"type": "array", "minItems": 1}, "properties": {"type": "object"}},
-        })
+        validate_schema_definition(schema)
+        if schema.get("$schema") != "https://json-schema.org/draft/2020-12/schema":
+            fail("$schema", "must declare JSON Schema draft 2020-12")
         validate_schema(data, schema)
         validate_palette_bindings(data)
         missing = REQUIRED - set(data)
