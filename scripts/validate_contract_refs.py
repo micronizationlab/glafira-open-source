@@ -1,39 +1,94 @@
 #!/usr/bin/env python3
 """Allow only repository-local, existing $ref targets in contract documents."""
-from pathlib import Path
-import re
+from __future__ import annotations
+
+import json
 import sys
+from pathlib import Path
+from urllib.parse import unquote, urlsplit
+
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTRACTS = ROOT / "contracts"
-REF = re.compile(r"""\$ref\s*["']?\s*:\s*["']([^"'\s]+)["']|["']\$ref["']\s*:\s*["']([^"']+)["']""")
+
+
+def iter_refs(value):
+    """Yield every string-valued $ref in a parsed YAML/JSON document."""
+    if isinstance(value, dict):
+        for key, child in value.items():
+            if key == "$ref" and isinstance(child, str):
+                yield child
+            yield from iter_refs(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from iter_refs(child)
+
+
+def validate_ref(value: str, source: Path, contracts_root: Path) -> str | None:
+    """Return an error for an unsafe/missing reference, otherwise None."""
+    try:
+        parsed = urlsplit(value.strip())
+    except ValueError as exc:
+        return f"invalid $ref {value!r}: {exc}"
+
+    if parsed.scheme or parsed.netloc or value.strip().startswith(("//", "\\\\")):
+        return f"remote $ref is forbidden: {value}"
+    if parsed.query:
+        return f"$ref query strings are forbidden: {value}"
+
+    target_text = unquote(parsed.path)
+    if not target_text:  # JSON Pointer into the current document, e.g. #/components
+        return None
+    if target_text.startswith(("/", "\\\\")) or "\\\\" in target_text:
+        return f"absolute or platform-specific $ref is forbidden: {value}"
+
+    target = (source.parent / target_text).resolve()
+    try:
+        target.relative_to(contracts_root.resolve())
+    except ValueError:
+        return f"$ref escapes contracts/: {value}"
+    if not target.is_file():
+        return f"missing local $ref target: {value}"
+    return None
+
+
+def validate_contracts(root: Path = ROOT) -> list[str]:
+    contracts_root = root / "contracts"
+    errors: list[str] = []
+    if not contracts_root.is_dir():
+        return ["contracts/ directory is missing"]
+
+    paths = sorted(
+        path for path in contracts_root.rglob("*")
+        if path.suffix.lower() in {".yaml", ".yml", ".json"} and path.is_file()
+    )
+    for path in paths:
+        try:
+            if path.suffix.lower() == ".json":
+                documents = [json.loads(path.read_text(encoding="utf-8"))]
+            else:
+                documents = list(yaml.safe_load_all(path.read_text(encoding="utf-8")))
+        except (OSError, UnicodeError, json.JSONDecodeError, yaml.YAMLError) as exc:
+            errors.append(f"{path.relative_to(root)}: cannot parse contract document: {exc}")
+            continue
+
+        for document in documents:
+            for ref in iter_refs(document):
+                error = validate_ref(ref, path, contracts_root)
+                if error:
+                    errors.append(f"{path.relative_to(root)}: {error}")
+    return errors
+
 
 def main() -> int:
-    errors = []
-    for path in sorted([*CONTRACTS.rglob("*.yaml"), *CONTRACTS.rglob("*.yml"), *CONTRACTS.rglob("*.json")]):
-        text = path.read_text(encoding="utf-8")
-        for match in REF.finditer(text):
-            value = match.group(1) or match.group(2)
-            target = value.split("#", 1)[0]
-            if not target:
-                continue
-            if "://" in target or target.startswith(("//", "/", "\\")):
-                errors.append(f"{path.relative_to(ROOT)}: remote/absolute $ref is forbidden: {value}")
-                continue
-            resolved = (path.parent / target).resolve()
-            try:
-                resolved.relative_to(CONTRACTS.resolve())
-            except ValueError:
-                errors.append(f"{path.relative_to(ROOT)}: $ref escapes contracts/: {value}")
-                continue
-            if not resolved.is_file():
-                errors.append(f"{path.relative_to(ROOT)}: missing local $ref target: {value}")
+    errors = validate_contracts()
     if errors:
         print("Contract reference validation FAILED:", file=sys.stderr)
         print("\n".join(f"- {item}" for item in errors), file=sys.stderr)
         return 1
-    print("Contract references valid: all external file refs are local, in-tree and present.")
+    print("Contract references valid: parsed YAML/JSON refs are local, in-tree and present.")
     return 0
+
 
 if __name__ == "__main__":
     raise SystemExit(main())
