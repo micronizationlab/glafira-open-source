@@ -56,7 +56,7 @@
 - Model gate: exact revision + quantization digest; cold start, peak RAM, tokens/sec, thermal and battery measured on minimum phone.
 - Core gate: health endpoint, typed task lifecycle, PostgreSQL persistence and restart recovery pass.
 - Redis gate: losing Redis must not lose authoritative tasks or user data.
-- Bot gate: one report per PR head SHA; forbidden paths fail; high-risk requires non-author human approval or explicit owner exception; no auto-merge.
+- Bot gate: one report per PR head SHA; forbidden paths fail; high-risk requires a non-author human approval bound to the exact current head SHA; no PR-number owner exceptions and no auto-merge.
 - Scope gate: WS13–WS16 stay outside v0.x unless a new owner ADR reopens them.
 
 **Last reconciled:** 2026-12-04. Update this file whenever scope, owner, task or blocker changes.
