@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, shared_head_pr_numbers, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -297,14 +297,12 @@ class PrAuditTests(unittest.TestCase):
         comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_shared_head_status_blocks_other_open_prs(self):
-        pull_requests = [
-            {"number": 26, "head": {"sha": HEAD}},
-            {"number": 44, "head": {"sha": HEAD}},
-            {"number": 45, "head": {"sha": "b" * 40}},
-        ]
-        self.assertEqual(shared_head_pr_numbers(pull_requests, 26, HEAD), [44])
-        self.assertEqual(shared_head_pr_numbers(pull_requests, 26, "c" * 40), [])
+    def test_pr_policy_status_is_scoped_to_the_pr_merge_sha(self):
+        from pathlib import Path
+        source = Path("scripts/bots/pr_audit.py").read_text(encoding="utf-8")
+        self.assertIn('"merge_sha": merge_sha', source)
+        self.assertIn('repository, token, merge_sha, conclusion', source)
+        self.assertNotIn('fetch_all_open_pull_requests(repository, token)', source)
 
     def test_budget_overrun_is_a_blocking_policy_decision(self):
         from scripts.bots.pr_audit import budget_exceeded
