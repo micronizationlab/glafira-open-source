@@ -2,7 +2,7 @@
   "version": 1,
   "scenario": {
     "id": "pr-policy-audit",
-    "trigger": "workflow_run_and_owner_issue_comment",
+    "trigger": "workflow_run_and_owner_issue_comment_and_review_event_relay",
     "mode": "trusted_policy_gate_with_automatic_merge",
     "report": "commit_status_artifact_job_summary_and_merge_result",
     "comments": false,
