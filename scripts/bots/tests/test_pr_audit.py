@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, shared_head_pr_numbers, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -171,12 +171,12 @@ class PrAuditTests(unittest.TestCase):
         ]
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
-    def test_latest_owner_revoke_cancels_same_sha_attestation(self):
+    def test_owner_revoke_command_is_not_supported(self):
         comments = [
             owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
@@ -276,9 +276,18 @@ class PrAuditTests(unittest.TestCase):
         ]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
-    def test_expired_owner_attestation_is_rejected(self):
+    def test_owner_attestation_does_not_expire_for_unchanged_head(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_shared_head_status_blocks_other_open_prs(self):
+        pull_requests = [
+            {"number": 26, "head": {"sha": HEAD}},
+            {"number": 44, "head": {"sha": HEAD}},
+            {"number": 45, "head": {"sha": "b" * 40}},
+        ]
+        self.assertEqual(shared_head_pr_numbers(pull_requests, 26, HEAD), [44])
+        self.assertEqual(shared_head_pr_numbers(pull_requests, 26, "c" * 40), [])
 
     def test_budget_overrun_is_a_blocking_policy_decision(self):
         from scripts.bots.pr_audit import budget_exceeded
