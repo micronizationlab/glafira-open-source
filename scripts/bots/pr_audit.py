@@ -264,8 +264,9 @@ def _owner_grant_is_active(comments, repository_owner, grant_command,
     deleted-comment history, so a deleted revoke could otherwise resurrect a
     prior grant.
     """
-    if not _is_repository_owner_pr(pr_author, repository_owner, pr_author_association):
-        return False
+    # A repository owner may approve a contributor's PR as well as their
+    # own. The immutable OWNER-authored exact-head comment is the authority;
+    # PR authorship is not a prerequisite for owner review.
     grant = f"{grant_command} {head_sha}"
     for comment in comments:
         user = comment.get("user") or {}
