@@ -11,13 +11,21 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: ${{ github.event_name == 'pull_request_review' && github.event.review.user.type != 'User' && format('pr-gate-bot-review-{0}', github.run_id) || format('pr-gate-{0}', github.event.pull_request.number || github.ref_name) }}
-  cancel-in-progress: ${{ github.event_name != 'pull_request_review' }}
+  group: >-
+    ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base.ref == null && format('pr-gate-noop-{0}', github.run_id) ||
+        github.event_name == 'pull_request_review' && (github.event.review.user.type != 'User' || github.event.review.state == 'commented') && format('pr-gate-noop-{0}', github.run_id) ||
+        format('pr-gate-{0}', github.event.pull_request.number || github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 jobs:
   changes:
     name: detect-changes
-    if: github.event_name != 'pull_request_review' || github.event.review.user.type == 'User'
+    if: >-
+      (github.event_name != 'pull_request_review' ||
+       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
+      (github.event_name != 'pull_request' ||
+       github.event.action != 'edited' ||
+       github.event.changes.base.ref != null)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -231,7 +239,13 @@ jobs:
   required-ci:
     name: required-ci
     needs: [changes, static-checks, android-lifecycle]
-    if: always() && (github.event_name != 'pull_request_review' || github.event.review.user.type == 'User')
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request_review' ||
+       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
+      (github.event_name != 'pull_request' ||
+       github.event.action != 'edited' ||
+       github.event.changes.base.ref != null)
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
