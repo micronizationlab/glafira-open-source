@@ -27,7 +27,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
 
     def test_concurrency_group_separates_manual_refs(self):
-        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || github.ref }}", self.source)
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || github.run_id }}", self.source)
         self.assertIn("cancel-in-progress: true", self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
