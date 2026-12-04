@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, publish_commit_status, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -49,6 +49,23 @@ class PrAuditTests(unittest.TestCase):
             reviews, author, ["OWNER", "MEMBER", "COLLABORATOR"],
             ["github-actions[bot]", "dependabot[bot]"], head, now=NOW,
         )
+
+    def test_commit_status_response_without_sha_is_validated_by_state_and_context(self):
+        import json
+        from unittest.mock import MagicMock
+
+        response = MagicMock()
+        response.__enter__().read.return_value = json.dumps({
+            "state": "success",
+            "context": "trusted-pr-policy-audit",
+        }).encode("utf-8")
+        with patch("scripts.bots.pr_audit.urlopen", return_value=response) as urlopen:
+            publish_commit_status("owner/repo", "token", HEAD, "success", "passed")
+        request = urlopen.call_args.args[0]
+        self.assertTrue(request.full_url.endswith("/statuses/" + HEAD))
+        payload = json.loads(request.data.decode("utf-8"))
+        self.assertEqual(payload["state"], "success")
+        self.assertEqual(payload["context"], "trusted-pr-policy-audit")
 
     def test_author_cannot_approve_own_high_risk_pr(self):
         approvals = self.approvals([review(1, login="micronizationlab", association="OWNER")])
