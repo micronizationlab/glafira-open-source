@@ -1,7 +1,7 @@
 # GLAFIRA Product Topology
 
-**Status:** canonical proposed product boundary; owner approval is still required for platform and technology decisions.
-**Applies to:** all workstreams WS00–WS16.
+**Status:** canonical product boundaries; scope and platform decisions are governed by ADR-0003 and ADR-0006.
+**Active delivery scope:** WS00–WS12 for the Android + Mother first stage. **WS13–WS16 are frozen until v1.0.**
 
 This document is the single reference for the five GLAFIRA product groups. Android and iOS are two platform deliverables of one Mobile product group.
 
@@ -46,7 +46,7 @@ This document is the single reference for the five GLAFIRA product groups. Andro
 
 ## Non-goals and rollout
 
-These boundaries do not require five independently deployed services or one service per WS. Mother starts as a modular monolith; Agent is a separate runtime because it executes on a separately administered node. Mobile/Desktop/Console are distinct apps. WS13–WS16 remain gated by independent legal, security and economic acceptance.
+These boundaries do not require five independently deployed services or one service per WS. Mother starts as a modular monolith; Agent is a separate runtime because it executes on a separately administered node. Mobile/Desktop/Console are distinct apps. WS13–WS16 are frozen and out of active scope until v1.0; archived specifications do not authorize implementation.
 
 See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
 

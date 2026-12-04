@@ -1,3 +1,5 @@
+> **FROZEN — OUT OF ACTIVE SCOPE UNTIL GLAFIRA v1.0.** Historical/experimental reference only. Do not use as active roadmap, implementation assignment or acceptance requirement. Reopening requires a new owner-approved ADR after Stage 1 acceptance. See [ADR-0006](../architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
+
 # Кадровик / HR Intelligence — product specification
 
 **Stable ID:** `hr-intelligence`

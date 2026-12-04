@@ -1,6 +1,8 @@
 # Owner Decision Queue
 
-**Status:** decision register for owner discussion. Unresolved items remain open; decisions already accepted are explicitly marked and retained for traceability. The v0.1 server/Android baseline is recorded in ADR-0001 and ADR-0002. Catalogue entries remain unapproved unless an ADR explicitly accepts them.
+**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md). WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005.
+
+> **RRS scope freeze:** RRS is out of scope until v1.0. WS13–WS16 research has moved to [experimental RRS archive](../experimental/rrs/README.md). Historical queue entries are retained for traceability only.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
 
 ## Order of discussion
@@ -12,21 +14,21 @@
 
 ### Gate 2 — Core architecture
 4. **Resolved by owner decision 84:** first full Mother release is local-only on one computer. No mandatory remote server or cloud. Local Mother is the control center; core functions and data remain available offline. Network, external models and multi-device sync are optional extensions. Architecture must allow later expansion without rewriting Core.
-5. Is cloud inference allowed only after per-action approval, or may the owner enable a persistent provider policy?
-6. Is cross-device synchronization required for v1, or can it follow the first local release?
-7. Which data must be synchronized, and which data must remain device-local?
+5. **Resolved by ADR-0006 decision 23:** each external-provider action requires separate explicit owner approval in MVP; persistent standing provider policies are deferred.
+6. **Resolved by ADR-0006 decision 4 and ADR-0005:** Android + Mother Desktop synchronization is in the current acceptance scope, with entity-specific CRDT/authority rules.
+7. **Resolved by ADR-0006 decisions 4 and 15:** user data/memory/settings/project context use approved CRDT sync; Android transfers dialogue text and minimal client metrics in MVP; other personal data requires separate consent.
 
 ### Gate 3 — Data, security and recovery
-8. Is permanent data loss acceptable if the owner loses both the passphrase and every trusted device? If not, what recovery model is acceptable without a service-controlled backdoor?
+8. **Resolved by ADR-0006 decision 17:** recovery key/owner backup only; no support bypass or service-side encryption reset; loss of all recovery material means loss of encrypted data.
 9. Confirm the review baseline: random high-entropy data-encryption key (DEK), wrapped by an Argon2id-derived key, with device-bound protection kept separate. This is a security design decision, not a UI preference.
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 
 ### Gate 4 — Framework and implementation choices
-11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
-12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
-13. For memory v1, is SQLite + FTS5 sufficient until measured need justifies vector retrieval?
+11. **Deferred/resolved by ADR-0006 decision 46:** if iOS is reopened after Android/Core stabilization, use KMP domain logic + native SwiftUI. iOS is frozen for the current stage.
+12. **Resolved by ADR-0006 decision 2:** Tauri 2 + Rust is accepted for GLAFIRA Mother Desktop and future Desktop Node. Exact frontend libraries/dependency versions remain subject to review.
+13. **Resolved by ADR-0006 decision 6:** three memory levels; SQLite locally, PostgreSQL for a separately deployed server Core; prefer maintained sqlite-vec if vector retrieval is justified; no separate vector DB in v0.1.
 14. Which model execution tiers are required on the minimum device: local only, optional cloud, or both?
-15. Voice: speech-to-text and text-to-speech both in v1, or staged separately?
+15. **Resolved by ADR-0006 decisions 24–28:** voice is out of MVP; later begin with local push-to-talk, not wake word/background listening.
 16. Integration: MCP support in v1, or first a narrow internal tool contract with later MCP adapter?
 
 ### Gate 5 — Distribution and governance
@@ -77,7 +79,7 @@ These blocks are intentionally scheduled after the user has finished supplying a
 36. What happens on failed tasks, disputed results, refunds, chargebacks, fraud reversals and account closure?
 37. What economic invariants and reporting must be visible to the owner (supply, liabilities, reserves, issuance, burn, velocity, service margin, reward cost)?
 
-The WS13–WS15 choices must be made independently where possible. A decision to build one service does not automatically approve the other service or a token sale/transfer model.
+**Frozen until v1.0:** all WS13–WS16 questions in this section and below are historical backlog only. Do not resume this questionnaire, create implementation tasks or infer approval from preserved proposals. Reopening requires a new ADR after Stage 1 acceptance.
 
 
 ### Additional WS14 operating-policy decisions
@@ -101,7 +103,7 @@ The WS13–WS15 choices must be made independently where possible. A decision to
 51. Should the first WS15 implementation use non-transferable service credits? Define the asset unit, account types, holds, refunds and reversal authority only after legal/accounting review.
 52. For WS14/WS15 data domains, should isolation use separate schemas/tables in the selected Core PostgreSQL deployment, or a separate database/service? Compare workload, trust boundary, backup/restore, concurrency, migration and operating-cost evidence before deciding.
 
-These WS14/WS15 decisions remain unanswered. PostgreSQL is selected for Core v0.1 by ADR-0001; that does not automatically settle separate ledger/workforce isolation or database topology. The schema document remains a proposal, not implementation authorization.
+These WS14/WS15 questions remain historical and frozen until v1.0. PostgreSQL selection for Core v0.1 does not authorize Token/workforce implementation.
 
 
 ### Additional WS14 cross-validation and consensus decisions

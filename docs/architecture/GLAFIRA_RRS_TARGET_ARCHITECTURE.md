@@ -1,3 +1,5 @@
+> **FROZEN — OUT OF ACTIVE SCOPE UNTIL GLAFIRA v1.0.** Historical/experimental reference only. Do not use as active roadmap, implementation assignment or acceptance requirement. Reopening requires a new owner-approved ADR after Stage 1 acceptance. See [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md).
+
 # GLAFIRA / РРС — целевая техническая архитектура
 
 **Статус:** owner-provided target architecture baseline, интегрированная в проект 2026-12-04. Документ описывает целевую архитектуру и план, а не подтверждает наличие реализации. Версии зависимостей, лицензии, production deployment, цены и юридические решения проходят отдельные ADR/review.

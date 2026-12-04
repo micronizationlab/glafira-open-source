@@ -74,3 +74,15 @@
 - Only errors/conflicts trigger notifications; queue size/capacity is visible only in Mother Desktop; no manual sync command exists.
 
 **Implementation status remains NOT IMPLEMENTED / NOT VERIFIED** unless executable code and tests prove otherwise. These owner decisions do not change the implementation facts in sections 1–3: the current Android shell is still a smoke-test scaffold, and Android–Mother Desktop pairing, Bridge transport, offline reconciliation, queue enforcement and the Mother Desktop runtime are not established as working product features by documentation alone.
+
+## Consolidated owner decisions 1–54 (2026-12-04)
+
+[ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) is the normative record for the consolidated owner answers. Key scope changes:
+
+- Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
+- RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
+- Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
+- Synchronization uses CRDT for approved owner data, memory, settings and project context; ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
+- MVP memory has three levels; memory contradiction audits, AI Scout, voice, general password manager and dynamic agent creation are deferred.
+
+**Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.

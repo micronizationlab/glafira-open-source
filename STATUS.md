@@ -1,7 +1,7 @@
 # GLAFIRA / РРС — Project Status Register
 
 **Baseline:** v0.1 MVP, owner-approved 2026-12-04.
-**Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Out of scope v0.x = explicitly excluded unless the owner changes scope.
+**Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
 ## Implementation register
 
@@ -39,10 +39,10 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 | WS10 Voice & Multimodal | Parked | @micronizationlab; implementer unassigned | Preserve voice/OCR requirements for later | Depends on stable Core and separate model/voice license review |
 | WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
 | WS12 Deployment & Lifecycle | Active minimal | @micronizationlab; implementer unassigned | Local/self-hosted FastAPI + PostgreSQL + Redis + Ollama profile | Compose, health checks, upgrade/rollback not implemented |
-| WS13 External Kadrovik / OSINT | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS13_EXTERNAL_KADROVIK.md; issue #16 | Jurisdiction/source legal review, privacy/abuse review |
-| WS14 Internal Kadrovik / Workforce | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; [docs/research/WS14_INTERNAL_KADROVIK.md](docs/research/WS14_INTERNAL_KADROVIK.md); issue #17 | Consent, node security, anti-fraud and resource policy |
-| WS15 Token Economy | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS15_TOKEN_ECONOMY.md; issue #18 | Legal classification, accounting, economics and security review |
-| WS16 Kadrovik B2B Campaigns | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS16_KADROVIK_B2B.md | Depends on WS13–WS15 plus tenant/payment/legal gates |
+| WS13 External Kadrovik / OSINT | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS13_EXTERNAL_KADROVIK.md; issue #16 | Jurisdiction/source legal review, privacy/abuse review |
+| WS14 Internal Kadrovik / Workforce | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; [docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md](docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md); issue #17 | Consent, node security, anti-fraud and resource policy |
+| WS15 Token Economy | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS15_TOKEN_ECONOMY.md; issue #18 | Legal classification, accounting, economics and security review |
+| WS16 Kadrovik B2B Campaigns | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS16_KADROVIK_B2B.md | Depends on WS13–WS15 plus tenant/payment/legal gates |
 
 ## v0.1 delivery order
 
@@ -61,6 +61,6 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 - Core gate: health endpoint, typed task lifecycle, PostgreSQL persistence and restart recovery pass.
 - Redis gate: losing Redis must not lose authoritative tasks or user data.
 - Bot gate: one report per PR head SHA; forbidden paths fail; high-risk requires a non-author human approval bound to the exact current head SHA; for owner-authored PRs, only an immutable owner `/owner-approve <exact-head-sha>` attestation may satisfy the owner gate; no PR-number exceptions and no auto-merge.
-- Scope gate: WS13–WS16 stay outside v0.x unless a new owner ADR reopens them.
+- Scope gate: **RRS is out of scope until v1.0**. WS13–WS16 are frozen, archived under docs/experimental/rrs and cannot be assigned or implemented before Stage 1 acceptance and a new owner ADR.
 
 **Last reconciled:** 2026-12-04. Update this file whenever scope, owner, task or blocker changes.

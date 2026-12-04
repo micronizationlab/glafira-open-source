@@ -127,3 +127,8 @@ The exact shared-data catalogue, record identifiers, schema/version compatibilit
 - **Owner decisions recorded:** 20–32.
 - **Decision date:** 2026-12-04.
 - **Status:** Accepted as the owner-approved policy for the current Android + Mother Desktop integration-test configuration.
+
+
+## Follow-up conflict-semantics clarification — ADR-0006
+
+ADR-0006 decision 4 refines the conflict algorithm recorded above. The Android + Mother Desktop two-app topology, offline queue, synchronization journal, retention, reconnect and UI rules remain in force. For approved owner-data, memory, settings and project-context entities, use local-first CRDT merge semantics; Mother Desktop coordinates the current exchange but must not discard concurrent valid Android operations through whole-record last-write-wins. Token ledger, VPN entitlement, device trust, audit, identity, credentials, permissions and task lifecycle remain outside generic CRDT/LWW and require authoritative domain transitions. See [Local-First Synchronization Semantics](../LOCAL_FIRST_SYNC_SEMANTICS.md) and [ADR-0006](0006-consolidated-owner-decisions-and-v1-scope.md).

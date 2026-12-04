@@ -1,10 +1,7 @@
 # Local-First Synchronization Semantics
 
 **Status:** contract proposal with owner-approved current two-app synchronization policy. The current Android + Mother Desktop rules in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) are normative for this test configuration; this document supplies protocol details that do not conflict with that ADR.
-**Owners:** WS07 sync protocol, WS03 domain semantics, WS08 persistence and backup.
-
 > **Current test topology:** GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each has its own local core and SQLite. Bridge connects the two over the selected REST + WebSocket mechanisms. No third GLAFIRA Server application is part of this test setup. Server-side variants below are future/optional architecture only.
-**Owners:** WS07 sync protocol, WS03 domain semantics, WS08 persistence and backup.
 
 ## 1. Separate three concerns
 
@@ -20,18 +17,18 @@ Wall-clock timestamps alone are insufficient to establish causal order. Device c
 
 ## 3. Conflict classes
 
-The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, the owner-approved rule in ADR-0005 takes precedence: Mother Desktop wins conflicts for all records explicitly designated as shared/synchronized, regardless of timestamps; Android-only local data is outside that rule. Domain-specific authorization and invariants still prohibit treating credentials, permissions, financial postings or privileged task transitions as ordinary content overwrites.
+The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0006 refines conflict semantics: approved user-owned data classes use CRDT merge; Mother Desktop remains the current coordination/authoritative local endpoint but must not discard valid concurrent CRDT operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
 
 Classify conflicts by domain before selecting an algorithm:
 - immutable append-only events: preserve both; deduplicate by stable event ID;
 - independent fields with explicit merge semantics: field-level merge may be safe;
 - user-authored text/content: preserve competing versions and request user resolution unless a domain-specific merge is proven safe;
 - settings/preferences: last-write-wins may be acceptable only for explicitly designated scalar fields with deterministic tie-breaking and visible provenance;
-- counters/sets: consider CRDT only where operations and invariants have a proven merge model;
-- security, identity, permissions, key state, financial ledger and task lifecycle: never use generic last-write-wins; enforce the authoritative owner and domain-specific transition rules;
+- owner-controlled user data, personal memory, settings and project context: use local-first CRDT semantics where the selected data type has a valid, tested merge model;
+- security, identity, credentials, permissions, key state, token ledger, VPN entitlement, device trust, audit events and task lifecycle: do not use CRDT or generic last-write-wins; enforce authoritative domain transitions and append-only audit/event history where applicable;
 - deletion/tombstones: propagate deletion intent and retention metadata; define resurrection prevention and legal/owner-approved retention behavior.
 
-No single conflict algorithm is appropriate for all entities. CRDT is not a default architecture, and last-write-wins is not a universal fallback.
+No single conflict algorithm is appropriate for all entities. CRDT is the owner-selected approach for approved user-data/memory/settings/project-context classes; it is not authority for security/economic state. Last-write-wins is not a universal fallback.
 
 ## 4. Offline and reconnect
 
@@ -65,13 +62,14 @@ Before implementing multi-device sync, inventory replicated entity types and the
 
 ## 7. Owner-approved Android + Mother Desktop synchronization boundary
 
-For the current test pair, **GLAFIRA Mother Desktop is the authoritative source for shared synchronized data**. This is the owner's explicit decision and supersedes any generic server-authority wording in older proposals for this test profile.
+For the current test pair, **GLAFIRA Mother Desktop is the coordination and authoritative local endpoint** for the shared-data profile, subject to ADR-0006's entity-specific CRDT rules. This does not make it a third server or authorize it to overwrite Android-only data or security/economic domains.
 
 - Android and Mother Desktop each retain their own local SQLite database and local runtime/core.
 - Android remains locally usable while the laptop is off. It persists eligible outbound changes in its local Bridge Outbox.
 - On reconnection, Bridge automatically resumes delivery and reconciliation.
-- For a shared record changed on both devices, the Mother Desktop version wins regardless of timestamps. The conflicting Android version is replaced during reconciliation.
-- Android-only records that are not in the shared-data catalogue remain local and are not overwritten by Mother Desktop.
+- Approved user-owned data/memory/settings/project-context records merge using their defined CRDT operations; a concurrent Android operation must not be discarded solely because Mother Desktop also changed the record.
+- Non-CRDT shared records use their explicit domain authority and transition rules; they must not inherit a generic whole-record last-write-wins rule.
+- Android-only records outside the shared-data catalogue remain local.
 - The initial Android outbound queue limit is 1 MiB and is owner-adjustable. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve queued changes and unrelated local work.
 - Full synchronization history is stored only on Mother Desktop for 90 days, then deleted without archive. Android keeps only the operational queue/retry/acknowledgement state.
 - Notify only on synchronization errors and conflicts. Successful sync is shown as ordinary UI status. Queue size/capacity is shown only on Mother Desktop.
@@ -88,3 +86,16 @@ A separately deployed Mother server may be considered in a future architecture d
 Cross-device file transfer is separate from memory synchronization. Do not infer automatic bidirectional file-byte replication from the memory change feed. A file may be referenced by a memory record without making its bytes part of automatic memory replication. Transfer behavior must be specified separately.
 
 Offline operation does not grant new network permissions, agent capabilities, high-impact approvals or assignments.
+
+
+## 8. Owner-approved entity conflict policy (ADR-0006)
+
+| Data class | Synchronization/conflict model | Authority boundary |
+|---|---|---|
+| Owner data, personal memory, settings, project context | Local-first CRDT where the entity schema has a proven merge model | Mother Desktop coordinates current two-app exchange; Android-only data remains local |
+| Token ledger and economic postings | No CRDT/LWW; append-only idempotent postings and compensating events | Authoritative Core/domain service when deployed; not writable by clients |
+| VPN entitlements, device trust, identity, credentials, permissions | No CRDT/LWW; explicit authorized state transitions with audit | Authoritative Core/domain service when deployed |
+| Audit events | Append-only, idempotent event history; no overwrite merge | Owning security/domain service |
+| Task lifecycle and privileged assignments | Durable state machine and authorized transitions; no generic LWW | Task/Core authority |
+
+The current Android + Mother Desktop test pair has no third separately deployed server. Where a security/economic domain is not deployed, do not simulate server authority by allowing Android to mutate it; expose the capability as unavailable or use only the explicitly assigned local Mother core boundary. A future server Core requires a separate deployment decision.

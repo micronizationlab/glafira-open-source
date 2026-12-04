@@ -1,6 +1,6 @@
 # Subproject Breakdown
 
-**Status: canonical WBS; v0.1 delivery scope is controlled by STATUS.md and ADR-0001.** Numbering preserves all backlog workstreams; it does not imply every WS is active. Split packages further when they have independent interfaces, risks, tests or ownership.
+**Status: canonical historical WBS; active delivery scope is controlled by STATUS.md, Product Scope Freeze and ADR-0006.** WS13–WS16 are frozen until v1.0. Their WBS entries are retained for traceability only and are not active planning or implementation assignments.
 
 ## 00. Project Governance
 - **00.01 Architecture governance:** 00.01.01 master architecture; 00.01.02 module interaction rules; 00.01.03 architecture decision records (ADR lifecycle, alternatives, evidence, owner approval).
@@ -148,7 +148,7 @@ Each leaf package has one accountable owner, scope, inputs/outputs, dependencies
 - **14.11 Data model and persistence contract:** 14.11.01 user and verified external-identity lifecycle; 14.11.02 privacy-preserving device enrollment and key rotation; 14.11.03 task schema, protected validation material and lifecycle; 14.11.04 assignment attempts, result storage and independent verification; 14.11.05 Trust Score/XP/task event history and rebuildable projections; 14.11.06 migration, retention, backup/restore and access-policy tests.
 - **15.10 Ledger implementation contract:** 15.10.01 account/asset model; 15.10.02 immutable transactions and balanced debit/credit postings; 15.10.03 idempotent WS14/WS13 event intake; 15.10.04 holds, settlement, refunds, disputes and linked reversals; 15.10.05 concurrency, reconciliation and projection rebuild tests.
 
-The provisional schema and invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/research/WS14_WS15_DATABASE_SCHEMA.md). These WBS items do not approve PostgreSQL, a token classification or production implementation.
+The provisional schema and invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/experimental/rrs/research/WS14_WS15_DATABASE_SCHEMA.md). These WBS items do not approve PostgreSQL, a token classification or production implementation.
 
 
 ### WS14 consensus and cross-validation work packages
@@ -156,7 +156,7 @@ The provisional schema and invariants are documented in [WS14–WS15 Data Model 
 - **14.12 Consensus and adjudication:** 14.12.01 task-class verification policy (majority/weighted/expert); 14.12.02 normalized answer/equivalence contracts; 14.12.03 immutable consensus rounds and vote provenance; 14.12.04 validator independence, conflict and collusion controls; 14.12.05 confidence calibration and benchmark evaluation; 14.12.06 ambiguous-result escalation, human review and appeals; 14.12.07 anomaly corroboration and false-positive controls.
 - **15.11 Consensus reward settlement:** 15.11.01 signed idempotent WS14 consensus events; 15.11.02 optional base/consensus/expert reward policy; 15.11.03 refundable expert holds and release/forfeit/dispute lifecycle; 15.11.04 double-entry settlement, reconciliation and reversal tests.
 
-These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/research/WS14_WS15_DATABASE_SCHEMA.md).
+These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/experimental/rrs/research/WS14_WS15_DATABASE_SCHEMA.md).
 
 
 ## 16. Kadrovik B2B Campaign Platform
@@ -170,7 +170,7 @@ These packages do not approve majority thresholds, consensus task coverage, rewa
 - **16.07 Quality evidence and sensitive-data governance:** 16.07.01 quality report provenance; 16.07.02 benchmark/calibration evidence; 16.07.03 sensitive-data eligibility gate; 16.07.04 retention/deletion and incident response; 16.07.05 legal/security review and customer claim approval.
 - **16.08 Reliability and commercial validation:** 16.08.01 load/backpressure/failure recovery; 16.08.02 cost-per-verified-result model; 16.08.03 pilot SLOs and capacity evidence; 16.08.04 owner ADRs for stack, payments and custody.
 
-WS16 is a proposed customer-facing layer. It does not approve token rates, token/fiat conversion, escrow custody, payment rails, accuracy guarantees, throughput claims or a queue/runtime technology. See [WS16 B2B Campaign Platform](docs/research/WS16_KADROVIK_B2B.md).
+WS16 is a proposed customer-facing layer. It does not approve token rates, token/fiat conversion, escrow custody, payment rails, accuracy guarantees, throughput claims or a queue/runtime technology. See [WS16 B2B Campaign Platform](docs/experimental/rrs/research/WS16_KADROVIK_B2B.md).
 
 
 ## Canonical product boundaries and non-overlapping WS ownership
@@ -248,4 +248,4 @@ Generated SDK output directories are created only by the pinned generator after 
 
 ## v0.x scope register
 
-WS13–WS15 are outside scope v0.x; WS16 B2B Campaigns is also deferred because it depends on them. WBS entries remain intact; full research is under docs/research/. Backlog issues #16, #17 and #18 remain open. Reopening requires a new owner-approved ADR. STATUS.md is the authoritative workstream register.
+**WS13–WS16 are frozen until v1.0 and outside active scope.** WBS entries remain only as historical decomposition; research is under docs/experimental/rrs/. Backlog issues #16, #17 and #18 must not be assigned or advanced before the Stage 1 acceptance gate and a new owner-approved ADR. STATUS.md and Product Scope Freeze are authoritative.

@@ -92,7 +92,7 @@ Use the canonical five-product boundaries in [Product Topology](docs/architectur
 5. Deliver GLAFIRA Agent only after enrollment, signed manifests, local policy, sandbox, resource caps, revocation and rollback tests pass.
 6. Deliver Mother Console as a separate privileged Windows app after the admin API, admin identity and audit model exist.
 7. Deliver iOS parity after native accessibility, background execution and secure-storage gates pass.
-8. Add voice/advanced retrieval and then independently gated WS13–WS16 tracks.
+8. Keep voice and WS13–WS16 frozen until the v1.0 scope gate; do not schedule RRS work before Stage 1 acceptance.
 9. Complete production hardening, SBOM, signing, restore drills, load/failure tests and measured SLOs.
 
 The detailed Agent gate, backup restore test plan and benchmark methodology are in [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). No numerical SLO or product framework is approved by this sequence.
@@ -111,7 +111,7 @@ Delivery order inside this milestone:
 6. Verify airplane-mode operation, low-memory/thermal/battery behavior, process death/restart, cancellation, backup/restore and privacy telemetry.
 7. Only after the gate passes, decide whether to expand UI, add a second platform or begin multi-device sync.
 
-WS13–WS16 are deferred implementation tracks, not deleted from the architecture or WBS. Their documents remain research proposals; no implementation work starts before the Android v0.1 gate and separate legal/security/economic approvals. Voice, multi-device sync, Agent and remote Mother are also later gates. A minimal UI shell is allowed to test the vertical slice; advanced UI and framework selection are deferred.
+**WS13–WS16 are frozen until v1.0**, not active deferred implementation tracks. Their research is archived under docs/experimental/rrs and must not be used as current planning. Reopening requires Stage 1 acceptance and a new owner-approved ADR. Voice remains outside MVP; synchronization and the Android + Mother Desktop test pair are governed by ADR-0005/0006. A minimal UI shell is allowed to test the vertical slice; advanced UI and framework selection are deferred.
 
 The external review's under-5-second cold interactive target and zero observed offline crashes are provisional hypotheses. Baseline them on named hardware before the owner approves numeric SLOs.
 
@@ -148,12 +148,12 @@ Agent least-privilege tests, Trace/Audit schema validation, ledger race/replay/c
 
 This supersedes earlier candidate-only statements. Delivery order: (1) Android shell and lifecycle instrumentation; (2) FastAPI modular Core; (3) PostgreSQL durable state and Redis transient functions; (4) Ollama server model; (5) authenticated Android ↔ Core API; (6) llama.cpp Android model integration; (7) local/self-hosted deployment and restore drill. Server starts with Qwen2.5-14B-Instruct; Qwen2.5-32B-Instruct is a measured upgrade only. No extra orchestrator, vector database, message broker, client platform or hosted model provider is a v0.1 dependency without a new ADR.
 
-WS13–WS16 are preserved under docs/research/ and outside scope v0.x. Their backlog issues remain open. See STATUS.md and ADR-0001.
+WS13–WS16 are frozen until v1.0 and preserved under docs/experimental/rrs/. Their backlog issues are not active assignments. See STATUS.md, Product Scope Freeze and ADR-0006.
 
 
 ## Owner-approved GLAFIRA / РРС 90-day sequence and scope freeze — 2026-12-04
 
-For the GLAFIRA / РРС product MVP, the accepted v0.x scope in ADR-0001 is authoritative. The earlier owner-provided 90-day proposal in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md) remains a planning input only where it does not conflict with ADR-0001. It does not override the explicit deferral of WS13–WS15 or authorize financial flows.
+The following 90-day GLAFIRA / РРС proposal is retained as historical material only and is not an active roadmap. **RRS is out of scope until v1.0.** The archived target architecture is not planning authority and does not authorize WS13–WS16 work or financial flows.
 
 1. **Days 1–15:** confirm the v0.1 scope and definition of done; complete Core/Android contracts, security boundaries and resource budgets. Research-only work on Token and Kadrovik remains outside implementation scope.
 2. **Days 16–30:** implement the Python Core foundation for users/devices, enrollment and revocation, task lifecycle, permissions, audit events and backup snapshot schema. Do not add ledger, payment or VPN-entitlement flows to v0.1.
@@ -165,7 +165,7 @@ For the GLAFIRA / РРС product MVP, the accepted v0.x scope in ADR-0001 is aut
 ### Scope freeze
 
 - **Active v0.1:** Android-first client, Python Core, authenticated device enrollment, task lifecycle, deterministic permissions, selected local/server inference adapters, backup and recovery, and required governance/CI controls.
-- **Research/backlog only:** WS13–WS16, including Token Ledger/economy, Kadrovik.Internal/External, workforce/network execution and B2B campaign flows. They require separate scope decisions, contracts and security/legal gates before implementation.
+- **Frozen until v1.0:** WS13–WS16, including Token Ledger/economy, Kadrovik.Internal/External, workforce/network execution and B2B campaign flows. No implementation or active planning before Stage 1 acceptance and a new owner-approved ADR.
 - **Deferred/frozen:** token issuance, purchase, transfer, balance and settlement; VPN entitlement tied to token spend; external OSINT; broad B2B; iOS and voice; specialist personas and other capabilities listed as frozen in their respective accepted decisions.
 
 Do not develop two desktop products or Android/Desktop as equally complete clients at the same time. Prioritize Android and Core acceptance gates; keep Mother Console as a distinct administrative control plane and Desktop Node as a separate product/agent boundary. This 90-day horizon is a planning target, not a delivery guarantee.
