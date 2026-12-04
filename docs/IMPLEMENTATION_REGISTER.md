@@ -82,7 +82,21 @@
 - Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
 - RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
 - Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
-- Synchronization uses CRDT for approved owner data, memory, settings and project context; ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
+- Stage 1/MVP synchronization uses the versioned Operation Log + tombstones with durable per-event ACK (owner-approved refinement in ADR-0007/0009). CRDT is deferred for later domain-specific evaluation. Ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
 - MVP memory has three levels; memory contradiction audits, AI Scout, voice, general password manager and dynamic agent creation are deferred.
 
 **Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.
+
+
+## Owner-approved implementation refinements — 2026-12-04
+
+[ADR-0007 implementation refinements (ADR-0009 index entry)](architecture/adr/0007-core-server-bridge-security-release-decisions.md#owner-approved-implementation-refinements-2026-12-04--adr-0009) records the latest owner decisions:
+- Mother Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline.
+- Mother ↔ local Core: HTTP bound to 127.0.0.1 plus SSE for initial streaming; WebSocket only for demonstrated bidirectional needs; randomized high port, short-lived per-run secret, strict Origin/Host validation, limits and health endpoints.
+- Windows Mother Core: Tauri-supervised user-session sidecar, no Windows Service in MVP, Job Object with KILL_ON_JOB_CLOSE, graceful shutdown and bounded restart.
+- MVP synchronization: versioned Operation Log + tombstones; CRDT deferred for later domain-specific evaluation.
+- Outbox delivery: at-least-once, idempotent processing; remove an event only after per-event durable-commit ACK; retry/reconcile/dead-letter and user-visible states.
+- SQLite: SQLCipher + Room is the full-database target behind a minimum-device acceptance gate. Until it passes, AES-GCM field-level encryption is an explicitly partial fallback, not full database encryption.
+- Agent isolation: bounded in-process workers only for restricted typed operations; arbitrary code, shell, repository, network or tool access requires a separate process/container with resource, filesystem, network and secret scopes.
+
+**Implementation status: NOT IMPLEMENTED / NOT VERIFIED by this documentation update.** No frontend packages, local Core transport, process supervisor, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is declared implemented here. Each must be evidenced by code and tests before its status changes.

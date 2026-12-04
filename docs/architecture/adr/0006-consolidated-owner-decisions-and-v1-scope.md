@@ -31,12 +31,12 @@ MVP supports exactly two explicit profiles: fully local; and local network among
 ### 4. Multi-computer synchronization and data authority
 
 Use entity-specific synchronization:
-- Owner-controlled user data, personal memory, settings and project context use local-first CRDT semantics where the data model has a valid CRDT.
-- Token ledger, VPN entitlement, device trust, audit events, identity, credentials, permissions, task lifecycle and other security-critical state are not generic CRDT/LWW data. They are controlled by the authoritative Core/domain service when deployed.
+- Owner-controlled user data, personal memory, settings and project context use the versioned Operation Log + tombstones for the Stage 1/MVP replication protocol, with explicit domain-specific merge rules. CRDT is deferred for later evaluation only where a concrete collaborative-editing need and validated implementation exist (owner-approved refinement in ADR-0007, 2026-12-04).
+- Token ledger, VPN entitlement, device trust, audit events, identity, credentials, permissions, task lifecycle and other security-critical state are not generic CRDT/LWW data. They are controlled by the authoritative Core/domain service when deployed and use authorized append-only/idempotent transitions.
 - Economic/security event histories use append-only records, idempotent event IDs and auditable compensating events where correction is required. Balances/views are projections, not mutable source-of-truth records.
 - CRDT does not bypass authorization or domain invariants; last-write-wins is not a universal fallback.
 
-For the current Android + Mother Desktop test pair, preserve ADR-0005 topology, offline autonomy, queue, journal, retention and reconnect rules. Mother Desktop remains the local coordination/authoritative endpoint for the current shared-data profile, but approved CRDT data must merge operations rather than replace Android's concurrent state wholesale. Security/economic domains remain outside generic client-side CRDT reconciliation. A separately deployed Core/server requires a separate deployment/domain-authority decision; it is not present in the current test topology.
+For the current Android + Mother Desktop test pair, preserve ADR-0005 topology, offline autonomy, queue, journal, retention and reconnect rules. Mother Desktop remains the local coordination endpoint for the current shared-data profile, but the MVP operation log must preserve valid concurrent operations rather than replace Android's concurrent state wholesale. A sender removes an outbox event only after durable per-event ACK; see ADR-0007. Security/economic domains remain outside generic client-side CRDT reconciliation. A separately deployed Core/server requires a separate deployment/domain-authority decision; it is not present in the current test topology.
 
 ### 5. Mother as a future RRS node
 

@@ -19,9 +19,9 @@ The three apparent answer differences are resolved as follows:
 
 ### 1. Mother Desktop local Core
 
-Use the existing Python/FastAPI Core as a **supervised sidecar/local service** launched and managed by Mother Desktop (Tauri 2 + Rust). It is not an unmanaged child process coupled to the UI lifecycle.
+Use the existing Python/FastAPI Core as a **user-session sidecar process** launched and supervised by Mother Desktop (Tauri 2 + Rust). It is not a Windows Service in the interactive Mother MVP and must not remain silently running after Mother exits.
 
-Required lifecycle behavior: health checks, watchdog, structured logs, graceful shutdown, bounded restart policy and UI-independent recovery. Development may launch the Python process directly. Production packaging must separate the GUI from the Python runtime and native/model dependencies where practical; do not bundle Python, CUDA and model weights as one opaque monolithic installer. Define a versioned local API and explicit process ownership.
+Required lifecycle behavior: health/readiness checks, structured logs, graceful shutdown, bounded restart policy and explicit process ownership. On Windows, place the process tree in a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE so descendants cannot remain orphaned. On crash, preserve local data/task state, show the failure and offer controlled restart. Before update, stop the Core, verify signed artifacts, replace the runtime/sidecar and re-check readiness. Package a pinned isolated Python runtime; do not depend on system Python or install a system service in MVP. Development may launch the Python process directly.
 
 ### 2. One Core, multiple deployment profiles
 
@@ -52,18 +52,17 @@ It must not fabricate server authority. Operations requiring server authority (f
 
 ## II. Bridge and synchronization
 
-### 6. CRDT implementation
+### 6. MVP replication protocol: versioned Operation Log + tombstones
 
-Do not write a bespoke CRDT for MVP. Select a maintained SQLite-compatible implementation only after verifying exact upstream, license, maintenance, security posture, conflict tests, deletion semantics, encryption compatibility, network interruption behavior and schema migration support. If no candidate passes, defer that data class or use a narrow, tested operation-log design; do not label an unverified custom protocol “CRDT”.
+Use a versioned Operation Log + tombstones as the Stage 1/MVP replication protocol. Do not require a CRDT library or introduce an unverified bespoke CRDT. A maintained CRDT may be evaluated later for a concrete collaborative-editing domain only after upstream, license, maintenance, security, encryption, migration, deletion and conflict behavior are verified.
 
-Use CRDT/event semantics only for suitable user-owned data. Security/economic ledgers remain append-only authoritative domain records.
+Each operation envelope defines stable event_id, aggregate_id, event_type, schema_version, user_id, device_id, authorization scope, creation time, logical/causal clock, payload or content reference, payload hash, signature/integrity metadata, causation_id, correlation_id and tombstone/retention metadata. Delivery is at-least-once; receivers validate authorization, schema, signature/integrity and domain invariants, then apply operations idempotently. Wall-clock time alone does not resolve concurrency.
+
+Domain policy: dialogue/history is append-only; settings merge only explicitly independent fields; memory/project context merge only where a tested rule is safe, otherwise preserve both versions for owner resolution; tasks use authorized state-machine transitions; security, identity, credentials, device trust, permissions, quarantine, audit and economic/entitlement state use authoritative domain transitions and append-only/idempotent records, never ordinary client CRDT/LWW.
 
 ### 7. Conflict resolution
 
-First apply valid CRDT merge semantics. Then apply domain-specific policy:
-- settings: provenance-aware resolution with auditable ordering where needed;
-- dialogue and memory: merge where safe, otherwise preserve both versions and expose an explicit conflict;
-- security/economic state: authoritative domain service, never client-side merge.
+Apply the versioned operation-log protocol and domain-specific policy. Preserve concurrent dialogue events; merge settings only under explicit field rules; merge memory/project context only where tested safe, otherwise preserve both versions and expose an owner-resolvable conflict. Task lifecycle uses authorized state transitions. Security/economic state is handled only by its authoritative domain service, never client-side merge.
 
 Mother may present unresolved conflicts to the owner but must not silently overwrite concurrent Android changes. ADR-0005's Mother coordination role does not authorize unconditional Mother-wins replacement.
 
@@ -107,7 +106,7 @@ A short numeric PIN alone must not be treated as a high-entropy recovery secret.
 
 ### 15. SQLite encryption
 
-Encrypt the complete local SQLite database using SQLCipher or a comparably reviewed solution. Verify coverage of WAL, journal, temporary files, snapshots, exports and backup artifacts. Field-level encryption may be added later for selective sharing, but does not replace full-database encryption in MVP.
+Target full-database encryption using SQLCipher with Room on Android, subject to the mandatory acceptance gate in the owner-approved refinement below. Do not claim full at-rest encryption until representative performance, migration, WAL/journal/temp-file, FTS/index, backup/restore, key rotation/recovery and crash-safety tests pass on the minimum supported device (including Realme 8i). Until then, an explicitly labelled interim fallback may use AES-GCM field-level encryption for sensitive fields with Android Keystore-protected keys, OS-protected app storage and encrypted exports/backups. This fallback is partial protection, not full-database encryption; metadata, schema, sizes, indexes and access patterns may remain visible. Keys must not be stored in the database or beside backups.
 
 ### 16. Multi-device keys
 
@@ -172,7 +171,7 @@ MVP uses an internal typed tool contract with explicit input/output schemas, per
 
 ### 28. Worker placement
 
-MVP worker executes as a module/process managed within Mother/Core, with clear module boundaries, logs and sandboxing for risky operations. A separate Agent application/process is deferred until isolation, scaling or trust-boundary requirements justify it.
+Isolation is capability-dependent. Agents limited to typed in-process operations that cannot execute arbitrary code, access unrestricted files/network or invoke host tools may run as bounded asyncio tasks or restricted worker processes inside Core. Any agent allowed to execute shell/code, install dependencies, access repositories, call tools, use network, write patches or touch external systems must run in a separate process or container with explicit CPU, memory, timeout, filesystem, network-egress and secret scopes. Coding agents use disposable repository workspaces/copies, no production database or payment keys, no broad personal-data access, network allowlists, bounded retries and artifact-based result handoff. Windows starts with Job Objects and least-privilege process tokens; Linux uses cgroups plus a validated filesystem/network sandbox; macOS requires a separately validated sandbox strategy. Model output cannot grant itself capabilities; all execution is policy-checked and audited.
 
 ### 29. Retry policy
 
@@ -190,7 +189,7 @@ HUMAN_HOLD is reserved for explicit high-risk classes, including financial, lega
 
 ### 32. Frontend
 
-Use React + TypeScript + Vite in the Tauri 2 Mother Desktop shell. Rust-native UI is not the MVP choice. Pin and audit exact frontend dependencies and keep privileged operations behind narrowly scoped Tauri commands.
+Use React + TypeScript + Vite in the Tauri 2 Mother Desktop shell. Add Zod for runtime input/API validation, TanStack Query for server state and caching, and React Hook Form or a reviewed equivalent for forms. Provide routing, error boundaries, explicit loading/empty/error states, feature flags, shared design tokens, light/dark themes and an accessibility baseline. Use Vitest, Testing Library, Playwright and MSW for UI/component/e2e/API-mock tests. Mother is an AI-platform control plane with dashboards, tables, filters, pagination, entity details, task queues, health/status views and audit events—not merely a chat window. Pin and audit exact dependencies; keep privileged operations behind narrowly scoped Tauri commands.
 
 ### 33. Themes
 
@@ -232,3 +231,32 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 2. Reconcile ADR-0001/0002, ADR-0005, Mother Desktop specification, Core/Server topology, sync semantics, model routing, backup, security and distribution documents against this ADR. Where an older proposal conflicts, this ADR governs for the decisions above; preserve historical text only when clearly labelled superseded/proposal.
 3. Keep current Stage 1 topology unchanged: Android + Mother Desktop each have local Core/SQLite and communicate over Bridge. A separately deployed Server is a supported future deployment profile, not a third app required for the current two-app acceptance test.
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
+
+
+## Owner-approved implementation refinements (2026-12-04) — ADR-0009
+
+These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They do not change the current two-app topology or RRS v1.0 freeze.
+
+### Mother Desktop ↔ local Core transport
+
+Use loopback HTTP bound only to 127.0.0.1 for commands/resources and Server-Sent Events (SSE) for initial one-way chat/model/task streaming. Add WebSocket only for a demonstrated bidirectional requirement. Allocate a random high port per launch and expose connection details only through a controlled Tauri command/bridge. Generate a short-lived high-entropy per-run bearer secret and pass it to the sidecar through a protected launch channel; never place it in a public config file, URL, browser storage or logs. Validate Origin/Host, enforce request/body limits, bounded concurrency and rate limits, redact secrets in audit logs, and provide authenticated health/readiness/version/model-status endpoints. LAN/remote profiles require HTTPS/TLS. A shared secret alone does not protect against hostile malware running as the same OS user; evaluate Windows named pipes with restrictive ACLs or Unix-domain sockets with filesystem permissions if stronger same-user isolation is required.
+
+### Windows process lifecycle
+
+Tauri supervises the interactive Mother Core as a user-session sidecar. Do not install a Windows Service for Mother MVP. Windows Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE must own the process tree. Mother performs health checks, graceful shutdown, bounded restart and visible crash recovery. A future always-on Desktop Node is a separate role and requires explicit owner consent, schedule, resource limits/governor, visible status and kill switch.
+
+### Durable synchronization acknowledgement
+
+A sender removes an operation from its durable outbox only after a per-event ACK confirms durable commit on the receiver. A transport receipt is not an ACK. Before ACK, the receiver authenticates and authorizes the operation, validates schema/signature/domain invariants, deduplicates by stable event_id, transactionally commits the event and required state, then returns the committed event ID and optional cursor/resolved state. Delivery is at-least-once; processing is idempotent. If ACK is lost or outcome is unknown, retain and retry the same event ID. Batch ACKs identify every committed event. Outbox behavior includes bounded exponential backoff with jitter, retry budget/attempt cap, dead-letter/quarantine state, visible pending/retrying/failed/synced status and cursor/watermark/hash reconciliation. Cancellation after transmission requires a cancel/tombstone operation; unknown outcomes cannot be silently erased. Cancellation before first transmission may remove a local pending event where domain rules permit.
+
+### Mother Desktop frontend dependencies and quality baseline
+
+The React + TypeScript + Vite baseline includes Zod, TanStack Query, React Hook Form or reviewed equivalent, routing, error boundaries, loading/empty/error states, feature flags, design tokens, light/dark themes and accessibility baseline. Tests use Vitest, Testing Library, Playwright and MSW. Exact package versions and component libraries remain subject to dependency/license/security review.
+
+### SQLCipher acceptance gate
+
+SQLCipher + Room is the full-database encryption target, not a completed or release-verified feature. The gate requires representative data (at least 5,000 records), realistic read/write and index workloads, migration from plaintext, crash recovery, WAL/journal/shared-memory/temp/FTS/index inspection, backup/restore, corrupt-backup rejection, key rotation/recovery and performance/thermal/memory evidence on the minimum device. Until the gate passes, AES-GCM field-level encryption for sensitive fields with Android Keystore-protected keys, OS-protected storage and encrypted exports/backups is an explicitly partial fallback. Unrelated benchmark figures are not universal; use measured device evidence.
+
+### Capability-based agent isolation
+
+Simple typed workers without arbitrary code, unrestricted filesystem/network or host-tool access may use bounded asyncio tasks or restricted workers inside Core. Shell/code execution, dependency installation, repository access, network/tool use, patch writing or external side effects require a separate process/container with CPU/RAM/time/filesystem/network/secret scopes. Coding agents use disposable repository copies, no production DB/payment keys or broad personal data, allowlisted egress, bounded retries and artifact handoff. Keep HUMAN_HOLD for high-risk/irreversible side effects.
