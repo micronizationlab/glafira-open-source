@@ -24,7 +24,7 @@ class DesignTokenValidationTests(unittest.TestCase):
             token_path.write_text(json.dumps(data), encoding="utf-8")
             schema_content = schema if schema is not None else SCHEMA_PATH.read_text(encoding="utf-8")
             schema_path.write_text(schema_content, encoding="utf-8")
-            return subprocess.run([sys.executable, str(VALIDATOR), str(token_path)], capture_output=True, text=True)
+            return subprocess.run([sys.executable, str(VALIDATOR), str(token_path)], capture_output=True, text=True, timeout=10)
 
     def schema_copy(self):
         return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -121,7 +121,9 @@ class DesignTokenValidationTests(unittest.TestCase):
     def test_missing_required_brand_token_fails(self):
         data = copy.deepcopy(self.data)
         del data["color"]["brand"]["primary"]
-        self.assertNotEqual(self.run_validator(data).returncode, 0)
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("missing required property 'primary'", result.stderr)
 
     def test_malformed_status_token_fails(self):
         data = copy.deepcopy(self.data)
@@ -144,8 +146,8 @@ class DesignTokenValidationTests(unittest.TestCase):
 
     def test_prefix_newline_before_color_or_dimension_fails(self):
         mutations = [
-            (("color", "brand", "primary", "value"), "junk\\n#78B83A"),
-            (("spacing", "base", "value"), "junk\\n4px"),
+            (("color", "brand", "primary", "value"), "junk\n#78B83A"),
+            (("spacing", "base", "value"), "junk\n4px"),
         ]
         for path, malformed in mutations:
             with self.subTest(path=path):
@@ -193,6 +195,66 @@ class DesignTokenValidationTests(unittest.TestCase):
         result = self.run_validator(data, json.dumps(schema))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("minimum must be a finite number", result.stderr)
+ 
+    def test_non_object_token_roots_fail_without_traceback(self):
+        for root in ([], None, "tokens", 7):
+            with self.subTest(root=root):
+                result = self.run_validator(root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("token document root must be an object", result.stderr)
+                self.assertNotIn("Traceback", result.stderr)
+
+    def test_large_integer_schema_bounds_do_not_overflow(self):
+        schema = self.schema_copy()
+        schema["properties"]["accessibility"]["properties"]["contrastPairs"]["minItems"] = 10 ** 400
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_integer_valued_float_schema_constraints_are_accepted(self):
+        schema = self.schema_copy()
+        pairs = schema["properties"]["accessibility"]["properties"]["contrastPairs"]
+        pairs["minItems"] = 11.0
+        pairs["maxItems"] = 11.0
+        pairs["items"]["properties"]["name"]["minLength"] = 1.0
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_fractional_schema_integer_constraints_are_rejected(self):
+        schema = self.schema_copy()
+        schema["properties"]["accessibility"]["properties"]["contrastPairs"]["minItems"] = 1.5
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("minItems must be a nonnegative integer", result.stderr)
+
+    def test_const_and_enum_distinguish_booleans_from_numbers(self):
+        for keyword in ("const", "enum"):
+            with self.subTest(keyword=keyword):
+                schema = {"type": "object", "properties": {"value": {keyword: True}}}
+                if keyword == "enum":
+                    schema["properties"]["value"][keyword] = [True]
+                data = {"value": 1}
+                with tempfile.TemporaryDirectory() as directory:
+                    token_path = Path(directory) / "tokens.json"
+                    schema_path = Path(directory) / "tokens.schema.json"
+                    token_path.write_text(json.dumps(data), encoding="utf-8")
+                    schema_path.write_text(json.dumps(schema), encoding="utf-8")
+                    # Exercise the schema equality helper through a minimal direct import.
+                    import importlib.util
+                    spec = importlib.util.spec_from_file_location("validator", VALIDATOR)
+                    module = importlib.util.module_from_spec(spec)
+                    spec.loader.exec_module(module)
+                    self.assertFalse(module.is_json_equal(1, True))
+                    self.assertTrue(module.is_json_equal(1, 1.0))
+
+    def test_unique_items_uses_recursive_json_equality(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("validator", VALIDATOR)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertTrue(module.has_duplicate_json_values([1, 1.0]))
+        self.assertTrue(module.has_duplicate_json_values([{"nested": [1]}, {"nested": [1.0]}]))
+        self.assertFalse(module.has_duplicate_json_values([True, 1]))
 
 
 if __name__ == "__main__":
