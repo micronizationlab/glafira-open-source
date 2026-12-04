@@ -1,12 +1,16 @@
 schema_version: "1.0"
 module: core
-status: proposed_machine_readable_spec
-goals: [authoritative_identity_and_policy, task_lifecycle, auditable_financial_operations, secure_entitlement_decisions]
+status: accepted_architecture_boundary
+goals: [authoritative_identity_and_policy, task_lifecycle, auditable_financial_operations, secure_entitlement_decisions, python_backend_api]
 entities: [task, agent_identity, policy_decision, ledger_account, ledger_transaction, ledger_posting, entitlement, audit_event]
 invariants_ref: [.autonomy/specs/invariants.yaml]
-api: {source_of_truth: contracts/v1, rules: [versioned_schema, fail_closed_on_unknown_authority_or_scope, backward_compatibility_fixtures]}
+api:
+  source_of_truth: contracts/v1
+  implementation: python_fastapi
+  rules: [versioned_schema, fail_closed_on_unknown_authority_or_scope, backward_compatibility_fixtures, authenticate_each_client_session]
 events: [task_state_changed, policy_decision_recorded, ledger_posted, entitlement_issued, entitlement_revoked]
 constraints: [deny_by_default, idempotent_operations, atomic_ledger_postings, no_secret_logging, human_gates_for_high_risk]
 acceptance_ref: [.autonomy/specs/acceptance_criteria.yaml]
 tests: [unit, integration, contract, economic, concurrency, security, regression]
 risks: [double_spend, privilege_escalation, replay, policy_bypass, inconsistent_projection]
+architecture_ref: docs/architecture/adr/0001-python-backend-kotlin-android-client.md
