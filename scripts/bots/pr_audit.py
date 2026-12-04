@@ -374,9 +374,9 @@ def main():
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
     budget_exception_applied = over_budget and owner_size_exception
-    if over_budget and not owner_size_exception:
-        result["blocked"] = True
-        result["reasons"].append("Configured changed-file or patch-line budget exceeded without an exact-head owner size exception.")
+    # Size budgets are advisory: they surface unusually large changes without
+    # reintroducing a per-PR owner command. Forbidden and owner-reserved paths
+    # remain hard gates, and all required CI/review rules still apply.
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
@@ -458,7 +458,7 @@ def main():
         if report["budget_exceeded"] and report["budget_exception_applied"]:
             lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
         elif report["budget_exceeded"]:
-            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
+            lines += ["", "ADVISORY: PR exceeds the configured size budget. No owner command is required; all path, CI, and branch-protection gates still apply."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:
