@@ -6,7 +6,7 @@ entities: [bridge_session, message_envelope, delivery_receipt, sync_cursor]
 invariants: [authenticated_peer, idempotent_delivery, replay_protection, no_authority_in_transport_layer]
 api: {source_of_truth: contracts/v1, rules: [versioned_envelopes, explicit_error_codes, compatibility_window]}
 events: [message_received, message_delivered, delivery_failed, peer_revoked]
-constraints: [least_privilege, restricted_network, privacy_minimized_payloads, transport_does_not_authorize_side_effects]
+constraints: [least_privilege, restricted_network, privacy_minimized_payloads, transport_does_not_authorize_side_effects, server_authoritative_shared_memory, offline_change_reconciliation, manual_file_transfer_only]
 acceptance_criteria: [duplicate_delivery_is_safe, revoked_peer_is_denied, offline_retry_is_bounded, payload_contracts_validate]
 tests: [unit, integration, contract, security, regression]
 risks: [replay, duplicate_delivery, peer_impersonation, data_leakage]
