@@ -1,6 +1,21 @@
 name: Architecture Contract Checks
 
 on:
+  # Execute PR-controlled validation only in the unprivileged pull_request context.
+  pull_request:
+    paths:
+      - 'MASTER_ARCHITECTURE.md'
+      - 'MASTER_ROADMAP.md'
+      - 'SUBPROJECTS.md'
+      - 'docs/architecture/**'
+      - '03-memory-knowledge/README.md'
+      - '04-workflow-task-management/README.md'
+      - '07-device-bridge-network/README.md'
+      - '08-data-backup/README.md'
+      - '09-client-applications-ui/README.md'
+      - 'scripts/validate_architecture_contracts.py'
+      - '.github/workflows/architecture-contract-check.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -11,6 +26,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'

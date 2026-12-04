@@ -1,6 +1,22 @@
 name: License and Provenance Check
 
 on:
+  # Execute PR-controlled validation only in the unprivileged pull_request context.
+  pull_request:
+    paths:
+      - 'docs/dependencies/**'
+      - 'docs/design/asset-ledger.csv'
+      - '**/bom*.json'
+      - '**/*.cdx.json'
+      - '**/package.json'
+      - '**/*lock*'
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - 'gradle/libs.versions.toml'
+      - '**/Cargo.toml'
+      - 'scripts/check_licenses.py'
+      - '.github/workflows/check-licenses.yml'
+
   workflow_dispatch:
 
 permissions:
@@ -11,6 +27,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
