@@ -117,6 +117,15 @@ class DesignTokenValidationTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("minItems must be a nonnegative integer", result.stderr)
 
+    def test_boolean_numeric_schema_bound_is_rejected(self):
+        data = copy.deepcopy(self.data)
+        data["accessibility"]["contrastPairs"][0]["minRatio"] = 1
+        schema = self.schema_copy()
+        schema["properties"]["accessibility"]["properties"]["contrastPairs"]["items"]["properties"]["minRatio"]["minimum"] = True
+        result = self.run_validator(data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("minimum must be a finite number", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
