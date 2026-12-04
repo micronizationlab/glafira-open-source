@@ -63,7 +63,7 @@ The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_A
 8. Add coding agents and other independently governed modules only after their security, privacy, legal and operational gates.
 9. Benchmark phone RAM, battery, storage, bandwidth and p50/p95 latency; benchmark server throughput, GPU/RAM, operating cost and failure recovery before splitting services.
 
-**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; duplicate commands do not duplicate side effects; stale authoritative data is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
+**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; duplicate commands do not duplicate side effects; stale authoritative and cached-fallback data are visibly marked with freshness state; after a failed refresh, verify that cached fallback is clearly labeled as stale and never presented as current; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
 
 **Hosting decision:** GLAFIRA Server is a logical role. The owner must decide whether it is self-hosted, privately operated, optionally hosted, or a combination. Do not assume paid cloud resources or make server access mandatory for core phone features.
 
