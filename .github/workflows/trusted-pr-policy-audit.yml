@@ -24,11 +24,6 @@ on:
       - "scripts/bots/common/policy.py"
   schedule:
     - cron: "23 * * * *"
-    paths:
-      - ".github/ai-policy.json"
-      - ".github/workflows/trusted-pr-policy-audit.yml"
-      - "scripts/bots/pr_audit.py"
-      - "scripts/bots/common/policy.py"
 
 permissions:
   contents: read
