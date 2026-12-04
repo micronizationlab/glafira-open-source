@@ -82,13 +82,17 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
         if not isinstance(model, dict):
             errors.append(f"{label}: entry must be an object")
             continue
-        text_required = required - {"sha256_verified"}
         missing = sorted(
-            key for key in text_required
-            if not isinstance(model.get(key), str) or not model[key].strip()
+            key for key in required
+            if key != "sha256_verified"
+            and (not isinstance(model.get(key), str) or not model[key].strip())
         )
         if missing:
             errors.append(f"{label}: missing fields: {', '.join(missing)}")
+            continue
+        sha256_verified = model.get("sha256_verified")
+        if not isinstance(sha256_verified, bool):
+            errors.append(f"{label}: sha256_verified must be a boolean")
             continue
         if not isinstance(model["expected_sha256"], str) or not SHA256_PATTERN.fullmatch(model["expected_sha256"]):
             errors.append(f"{label}: expected_sha256 must be exactly 64 lowercase hexadecimal characters")
@@ -98,11 +102,9 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
             errors.append(f"{label}: license_evidence_url must be HTTPS")
         if not str(model["sha256_evidence_url"]).startswith("https://"):
             errors.append(f"{label}: sha256_evidence_url must be HTTPS")
-        if not isinstance(model["sha256_verified"], bool):
-            errors.append(f"{label}: sha256_verified must be a boolean")
-        elif not model["sha256_verified"] and not str(model["release_status"]).startswith("blocked"):
+        if not sha256_verified and not str(model["release_status"]).startswith("blocked"):
             errors.append(f"{label}: unverified model digest must remain release-blocked")
-        if model["sha256_verified"] and "digest-verification" in str(model["release_status"]):
+        if sha256_verified and "digest-verification" in str(model["release_status"]):
             errors.append(f"{label}: verified model digest cannot remain blocked for digest verification")
     return errors
 
