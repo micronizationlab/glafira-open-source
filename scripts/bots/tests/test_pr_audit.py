@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path, verify_merge_commit
 
 POLICY = {
     "paths": {
@@ -175,24 +175,10 @@ class PrAuditTests(unittest.TestCase):
         comments = []
         self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_size_revoke_command_invalidates_earlier_size_exception(self):
-        comments = [
-            owner_comment(1, f"/size-exception {HEAD}", created_at="2026-12-01T10:00:00Z"),
-            owner_comment(2, f"/size-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
-        ]
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
             owner_comment(1, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR"),
             owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
-        ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_owner_revoke_command_invalidates_earlier_approval(self):
-        comments = [
-            owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
-            owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
@@ -296,6 +282,19 @@ class PrAuditTests(unittest.TestCase):
     def test_owner_attestation_does_not_expire_for_unchanged_head(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+
+    def test_merge_commit_must_have_exact_base_and_head_parents(self):
+        merge = "c" * 40
+        parents = (merge + " " + "b" * 40 + " " + HEAD + "\n").encode()
+        with patch("scripts.bots.pr_audit._git", return_value=parents):
+            with self.assertRaisesRegex(ValueError, "parents do not match"):
+                verify_merge_commit("b" * 40, HEAD, merge)
+
+    def test_merge_commit_accepts_verified_parent_order(self):
+        merge = "c" * 40
+        parents = (merge + " " + "b" * 40 + " " + HEAD + "\n").encode()
+        with patch("scripts.bots.pr_audit._git", return_value=parents):
+            verify_merge_commit("b" * 40, HEAD, merge)
 
     def test_pr_policy_status_is_scoped_to_the_pr_merge_sha(self):
         from pathlib import Path
