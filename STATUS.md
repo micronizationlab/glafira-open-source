@@ -27,7 +27,7 @@
 | WS02 AI Engines | Active v0.1 | @micronizationlab; implementer unassigned | Ollama/Qwen server adapter and llama.cpp/Qwen Android adapter | Runtime integration and hardware benchmarks |
 | WS03 Memory & Knowledge | Active minimal | @micronizationlab; implementer unassigned | PostgreSQL owner/device/task/settings schema; no vector DB/RAG | Migrations, retention and deletion tests |
 | WS04 Workflow & Task Management | Active minimal | @micronizationlab; implementer unassigned | Durable task state machine in PostgreSQL; Redis transient only | Retry, cancellation, idempotency and restart recovery |
-| WS05 Integration Hub | Active — one scenario | @micronizationlab; implementer unassigned | Read-only GitHub PR policy audit in required-ci | Verify CI enforcement on each candidate SHA |
+| WS05 Integration Hub | Active — one scenario | @micronizationlab; implementer unassigned | Candidate policy regression tests in required-ci; trusted authorization audit in trusted-pr-policy-audit | Verify CI enforcement on each candidate SHA |
 | WS06 Identity & Security | Active v0.1 | @micronizationlab; implementer unassigned | Owner/device auth and server-side authorization | Threat model, pairing and security tests |
 | WS07 Device Bridge & Network | Active minimal | @micronizationlab; implementer unassigned | Authenticated Android ↔ FastAPI contract | Pairing, contract and offline/reconnect tests |
 | WS08 Data & Backup | Deferred implementation; mandatory pre-production release gate | @micronizationlab; implementer unassigned | Complete and evidence the PostgreSQL backup/restore drill before any real user data; see [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) | No automated restore drill yet |
