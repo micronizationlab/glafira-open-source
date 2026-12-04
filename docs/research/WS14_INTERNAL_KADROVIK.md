@@ -247,7 +247,7 @@ The orchestrator publishes signed, idempotent reward events. It does not directl
 
 ## 7. Data model and persistence boundary
 
-The consolidated provisional relational model for users, enrolled devices, tasks, assignment attempts, independent verification and the WS15 settlement boundary is documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). It incorporates the owner's table sketches with privacy, lifecycle, audit and idempotency safeguards. PostgreSQL remains an evaluation candidate only. WS14 owns task/reputation events and publishes verified reward events; WS15 alone owns accounts, postings and balances. Do not implement direct balance mutation, worker-visible answer keys or destructive cascades for audit/financial history.
+The consolidated provisional relational model for users, enrolled devices, tasks, assignment attempts, independent verification and the WS15 settlement boundary is documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WS14_WS15_DATABASE_SCHEMA.md). It incorporates the owner's table sketches with privacy, lifecycle, audit and idempotency safeguards. PostgreSQL remains an evaluation candidate only. WS14 owns task/reputation events and publishes verified reward events; WS15 alone owns accounts, postings and balances. Do not implement direct balance mutation, worker-visible answer keys or destructive cascades for audit/financial history.
 
 
 ## 2G. Cross-validation and consensus policy (proposal)
@@ -261,7 +261,7 @@ Cross-validation uses risk-tiered verification, not a universal majority rule. T
 - **Anomaly handling:** response speed, repeated answers and outlier status are signals for corroboration, not automatic rejection, score deductions or proof of collusion.
 - **Task quality:** disagreement triggers inspection of prompt clarity, schema, source-data quality and ambiguity. Do not automatically lower difficulty or let an LLM rewrite production tasks without a versioned review/validation gate.
 - **Rewards:** pay for good-faith participation according to an owner-approved WS15 policy. Consensus bonuses and expert holds are optional proposals; any hold, release, forfeiture, bonus or reversal is an idempotent WS15 ledger event. An outlier is not automatically unpaid or penalized.
-- **Evidence:** persist consensus rounds and individual votes, policy version, participant set, normalized answer/digest, confidence, status, timestamps and adjudication provenance. See the relational proposal in [WORKFORCE_DATABASE_SCHEMA.md](WORKFORCE_DATABASE_SCHEMA.md).
+- **Evidence:** persist consensus rounds and individual votes, policy version, participant set, normalized answer/digest, confidence, status, timestamps and adjudication provenance. See the relational proposal in [WS14_WS15_DATABASE_SCHEMA.md](WS14_WS15_DATABASE_SCHEMA.md).
 
 Claims such as “2 of 3 means over 95% accuracy,” “5–10x B2B quality,” or moderator-free expert arbitration are not established. Validate each task class against representative ground truth, correlated-error and collusion scenarios, false-accept/false-reject rates, calibration and cost before making service guarantees.
 
