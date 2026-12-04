@@ -77,7 +77,7 @@ def validate_schema_definition(schema, path="$schema"):
     for keyword in ("minItems", "maxItems", "minLength"):
         if keyword in schema:
             value = schema[keyword]
-            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            if isinstance(value, bool) or not is_finite_number(value) or value < 0 or int(value) != value:
                 fail(path, f"{keyword} must be a nonnegative integer")
     if "minItems" in schema and "maxItems" in schema and schema["minItems"] > schema["maxItems"]:
         fail(path, "minItems cannot exceed maxItems")
@@ -93,7 +93,7 @@ def validate_schema_definition(schema, path="$schema"):
     for keyword in ("minimum", "maximum"):
         if keyword in schema:
             value = schema[keyword]
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            if isinstance(value, bool) or not is_finite_number(value):
                 fail(path, f"{keyword} must be a finite number")
     if "minimum" in schema and "maximum" in schema and schema["minimum"] > schema["maximum"]:
         fail(path, "minimum cannot exceed maximum")
@@ -110,13 +110,13 @@ def validate_schema(instance, schema, path="$"):
         "object": lambda value: isinstance(value, dict),
         "array": lambda value: isinstance(value, list),
         "string": lambda value: isinstance(value, str),
-        "number": lambda value: isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value),
+        "number": lambda value: is_finite_number(value),
     }
     if expected_type in type_checks and not type_checks[expected_type](instance):
         fail(path, f"expected {expected_type}")
-    if "const" in schema and instance != schema["const"]:
+    if "const" in schema and not is_json_equal(instance, schema["const"]):
         fail(path, f"must equal {schema['const']!r}")
-    if "enum" in schema and instance not in schema["enum"]:
+    if "enum" in schema and not any(is_json_equal(instance, option) for option in schema["enum"]):
         fail(path, f"must be one of {schema['enum']!r}")
     if isinstance(instance, dict):
         for key in schema.get("required", []):
@@ -133,7 +133,7 @@ def validate_schema(instance, schema, path="$"):
             fail(path, f"must contain at least {schema['minItems']} items")
         if "maxItems" in schema and len(instance) > schema["maxItems"]:
             fail(path, f"must contain at most {schema['maxItems']} items")
-        if schema.get("uniqueItems") and len({json.dumps(value, sort_keys=True) for value in instance}) != len(instance):
+        if schema.get("uniqueItems") and has_duplicate_json_values(instance):
             fail(path, "items must be unique")
         if "items" in schema:
             for index, value in enumerate(instance):
@@ -144,7 +144,7 @@ def validate_schema(instance, schema, path="$"):
         if "pattern" in schema and re.search(schema["pattern"], instance) is None:
             fail(path, f"does not match pattern {schema['pattern']!r}")
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
-        if not math.isfinite(instance):
+        if not is_finite_number(instance):
             fail(path, "number must be finite")
         if instance < schema.get("minimum", float("-inf")):
             fail(path, f"must be >= {schema['minimum']}")
@@ -185,6 +185,8 @@ def main() -> int:
             fail("$schema", "must declare JSON Schema draft 2020-12")
         if schema.get("type") != "object" or not isinstance(schema.get("properties"), dict):
             fail("$schema", "root schema must define an object and its properties")
+        if not isinstance(data, dict):
+            fail("$", "token document root must be an object")
         if data.get("$schema") != "./tokens.schema.json":
             fail("$.$schema", "must reference the local ./tokens.schema.json contract")
         validate_schema(data, schema)
