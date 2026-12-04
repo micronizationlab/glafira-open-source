@@ -36,7 +36,7 @@
 | WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
 | WS12 Deployment & Lifecycle | Active minimal | @micronizationlab; implementer unassigned | Local/self-hosted FastAPI + PostgreSQL + Redis + Ollama profile | Compose, health checks, upgrade/rollback not implemented |
 | WS13 External Kadrovik / OSINT | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS13_EXTERNAL_KADROVIK.md; issue #16 | Jurisdiction/source legal review, privacy/abuse review |
-| WS14 Internal Kadrovik / Workforce | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS14_INTERNAL_KADROVIK.md; issue #17 | Consent, node security, anti-fraud and resource policy |
+| WS14 Internal Kadrovik / Workforce | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; [docs/research/WS14_INTERNAL_KADROVIK.md](docs/research/WS14_INTERNAL_KADROVIK.md); issue #17 | Consent, node security, anti-fraud and resource policy |
 | WS15 Token Economy | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS15_TOKEN_ECONOMY.md; issue #18 | Legal classification, accounting, economics and security review |
 | WS16 Kadrovik B2B Campaigns | Out of scope v0.x | @micronizationlab; implementer unassigned | Research only; docs/research/WS16_KADROVIK_B2B.md | Depends on WS13–WS15 plus tenant/payment/legal gates |
 
