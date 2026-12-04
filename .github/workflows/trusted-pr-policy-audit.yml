@@ -117,6 +117,7 @@ jobs:
     if: github.event_name == 'schedule'
     permissions:
       actions: write
+      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - name: Enumerate open PRs for explicit re-audit
