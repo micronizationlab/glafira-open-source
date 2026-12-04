@@ -124,7 +124,10 @@ jobs:
 
       - name: Validate trusted workflow YAML syntax
         if: needs.changes.outputs.policy == 'true'
-        run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' \
+            .github/workflows/trusted-pr-policy-audit.yml \
+            .github/workflows/review-event-relay.yml
 
       - name: Note trusted audit boundary
         if: needs.changes.outputs.policy == 'true'
