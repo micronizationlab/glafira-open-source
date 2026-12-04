@@ -67,8 +67,7 @@ public class AndroidSmokeInstrumentationTest {
         if (title == null) {
             title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 3000);
         }
-        assertNotNull("Application did not render its main screen; hierarchy: "
-            + device.dumpWindowHierarchyToString(), title);
+        assertNotNull("Application did not render its main screen", title);
         return title;
     }
 
