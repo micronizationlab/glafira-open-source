@@ -52,6 +52,10 @@ def load_policy(path):
         raise ValueError(f"Unsupported AI policy version: {data.get('version')!r}")
     if not isinstance(data["paths"], dict):
         raise ValueError("paths must be a JSON object")
+    required_path_sections = {"forbidden", "high_risk", "low_risk_auto_merge"}
+    missing_path_sections = sorted(required_path_sections - data["paths"].keys())
+    if missing_path_sections:
+        raise ValueError("AI policy paths is missing required sections: " + ", ".join(missing_path_sections))
     if not isinstance(data["review"], dict):
         raise ValueError("review must be a JSON object")
     if not isinstance(data["budgets"], dict):
