@@ -34,6 +34,10 @@ class ModelManifestTests(unittest.TestCase):
                 errors = check_model_manifest()
         self.assertTrue(any("cannot read valid UTF-8 JSON" in error for error in errors))
 
+    def test_rejects_boolean_schema_version(self):
+        errors = check_model_manifest({"schema_version": True, "models": [model()]})
+        self.assertTrue(any("schema_version must be 1" in error for error in errors))
+
     def test_rejects_non_sha256_expected_digest(self):
         errors = check_model_manifest({"schema_version": 1, "models": [model(expected_sha256="7cdf5a0187d5")]})
         self.assertTrue(any("64 lowercase hexadecimal" in error for error in errors))
