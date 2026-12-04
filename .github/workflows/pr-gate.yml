@@ -38,7 +38,7 @@ jobs:
         id: changed
         timeout-minutes: 2
         env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
+          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -54,23 +54,23 @@ jobs:
 
           while IFS= read -r -d '' path; do
             case "$path" in
-              MASTER_ARCHITECTURE.md|MASTER_ROADMAP.md|SUBPROJECTS.md|docs/architecture/*|03-memory-knowledge/README.md|04-workflow-task-management/README.md|07-device-bridge-network/README.md|08-data-backup/README.md|09-client-applications-ui/README.md|scripts/validate_architecture_contracts.py|.github/workflows/architecture-contract-check.yml)
+              MASTER_ARCHITECTURE.md|MASTER_ROADMAP.md|SUBPROJECTS.md|docs/architecture/*|03-memory-knowledge/README.md|04-workflow-task-management/README.md|07-device-bridge-network/README.md|08-data-backup/README.md|09-client-applications-ui/README.md|scripts/validate_architecture_contracts.py|.github/workflows/architecture-contract-check.yml|.github/workflows/pr-gate.yml)
                 architecture=true ;;
             esac
             case "$path" in
-              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|apps/android/app/src/main/assets/model-manifest.json|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
+              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|apps/android/app/src/main/assets/model-manifest.json|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml|requirements*.txt|*/requirements*.txt|poetry.lock|*/poetry.lock|Pipfile.lock|*/Pipfile.lock|settings.gradle|*/settings.gradle|settings.gradle.kts|*/settings.gradle.kts|libs.versions.toml|*/libs.versions.toml|.github/workflows/pr-gate.yml)
                 licenses=true ;;
             esac
             case "$path" in
-              docs/design/tokens.json|docs/design/tokens.schema.json|docs/design/accessibility/*|scripts/verify_wcag_contrast.py|scripts/validate_design_tokens.py|.github/workflows/accessibility-check.yml)
+              docs/design/tokens.json|docs/design/tokens.schema.json|docs/design/accessibility/*|scripts/verify_wcag_contrast.py|scripts/validate_design_tokens.py|.github/workflows/accessibility-check.yml|.github/workflows/pr-gate.yml)
                 accessibility=true ;;
             esac
             case "$path" in
-              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|.github/workflows/review-event-relay.yml|scripts/bots/*)
+              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|.github/workflows/review-event-relay.yml|scripts/bots/*|.github/workflows/pr-gate.yml)
                 policy=true ;;
             esac
             case "$path" in
-              apps/android/*|gradle/*|gradle.properties|settings.gradle|settings.gradle.kts|build.gradle|build.gradle.kts|gradlew|gradlew.bat)
+              apps/android/*|gradle/*|gradle.properties|settings.gradle|settings.gradle.kts|build.gradle|build.gradle.kts|gradlew|gradlew.bat|.github/workflows/pr-gate.yml)
                 android=true ;;
             esac
           done < /tmp/changed-files.zlist
@@ -104,7 +104,7 @@ jobs:
 
       - name: Check patch whitespace
         env:
-          BASE_REF: ${{ github.base_ref || 'main' }}
+          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
         run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
@@ -184,20 +184,20 @@ jobs:
           set -euo pipefail
           adb wait-for-device
           for attempt in $(seq 1 60); do
-            if adb shell service check package 2>/dev/null | grep -q "found" && adb shell service check activity 2>/dev/null | grep -q "found"; then
+            if adb shell service check package 2>/dev/null | grep -Eq ": found$" && adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
               break
             fi
             sleep 2
           done
-          adb shell service check package | grep -q "found"
-          adb shell service check activity | grep -q "found"
+          adb shell service check package | grep -Eq ": found$"
+          adb shell service check activity | grep -Eq ": found$"
           adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
           adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-smoke.log"
           grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-smoke.log"
           adb shell am force-stop com.glafira.mobile
-          adb shell service check package | grep -q "found"
+          adb shell service check package | grep -Eq ": found$"
           adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-persistence.log"
           grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-persistence.log"
           adb shell dumpsys battery reset
