@@ -54,7 +54,7 @@ jobs:
                 architecture=true ;;
             esac
             case "$path" in
-              docs/dependencies/*|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
+              docs/dependencies/*|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
                 licenses=true ;;
             esac
             case "$path" in
@@ -98,7 +98,9 @@ jobs:
           python-version: "3.12"
 
       - name: Check patch whitespace
-        run: git diff --check "origin/${{ github.base_ref }}...HEAD"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
         if: needs.changes.outputs.architecture == 'true'
@@ -180,11 +182,11 @@ jobs:
           adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
           adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-smoke.log"
-          grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' "$RUNNER_TEMP/android-smoke.log"
+          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-smoke.log"
           adb shell am force-stop com.glafira.mobile
           adb shell service check package | grep -q "found"
           adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-persistence.log"
-          grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' "$RUNNER_TEMP/android-persistence.log"
+          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-persistence.log"
           adb shell dumpsys battery reset
           BASH
 
