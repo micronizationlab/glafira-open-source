@@ -18,7 +18,7 @@
       "type": "library",
       "name": "Android Gradle Plugin",
       "version": "8.7.3",
-      "purl": "pkg@maven/com.android.tools.build@gradle@8.7.3",
+      "purl": "pkg:maven/com.android.tools.build/gradle@8.7.3",
       "licenses": [
         {
           "license": {
@@ -47,7 +47,7 @@
       "type": "library",
       "name": "Kotlin Gradle Plugin",
       "version": "2.0.21",
-      "purl": "pkg@maven/org.jetbrains.kotlin@kotlin-gradle-plugin@2.0.21",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-gradle-plugin@2.0.21",
       "licenses": [
         {
           "license": {
@@ -76,7 +76,7 @@
       "type": "library",
       "name": "AndroidX Test Runner",
       "version": "1.6.2",
-      "purl": "pkg@maven/androidx.test@runner@1.6.2",
+      "purl": "pkg:maven/androidx.test/runner@1.6.2",
       "licenses": [
         {
           "license": {
@@ -105,7 +105,7 @@
       "type": "library",
       "name": "AndroidX Test Rules",
       "version": "1.6.1",
-      "purl": "pkg@maven/androidx.test@rules@1.6.1",
+      "purl": "pkg:maven/androidx.test/rules@1.6.1",
       "licenses": [
         {
           "license": {
@@ -134,7 +134,7 @@
       "type": "library",
       "name": "AndroidX Test Core",
       "version": "1.6.1",
-      "purl": "pkg@maven/androidx.test@core@1.6.1",
+      "purl": "pkg:maven/androidx.test/core@1.6.1",
       "licenses": [
         {
           "license": {
@@ -163,7 +163,7 @@
       "type": "library",
       "name": "AndroidX Test JUnit Extension",
       "version": "1.2.1",
-      "purl": "pkg@maven/androidx.test.ext@junit@1.2.1",
+      "purl": "pkg:maven/androidx.test.ext/junit@1.2.1",
       "licenses": [
         {
           "license": {
@@ -192,7 +192,7 @@
       "type": "library",
       "name": "AndroidX UI Automator",
       "version": "2.3.0",
-      "purl": "pkg@maven/androidx.test.uiautomator@uiautomator@2.3.0",
+      "purl": "pkg:maven/androidx.test.uiautomator/uiautomator@2.3.0",
       "licenses": [
         {
           "license": {
