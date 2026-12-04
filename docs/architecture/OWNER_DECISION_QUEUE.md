@@ -44,6 +44,8 @@
 
 27. **Resolved by owner decision 110 (trusted-device revocation):** a lost, stolen or compromised trusted device may be revoked either through Windows Mother or through any other currently trusted device. Revocation must immediately prevent the device from authorizing recovery or enrolling new devices, be audited and notify the owner. Revoking one device does not automatically revoke the others.
 
+28. **Resolved by owner decision 111 (emergency recovery):** provide a separate emergency recovery code, stored by the owner independently of trusted devices. It must support recovery when all trusted devices are lost and Windows Mother is unavailable. The code must not be stored on a server or uploaded with backup files. Its format, entropy/cryptographic role, issuance and replacement process, and replay protection remain design work; recovery must not be represented as guaranteed until this mechanism is implemented and tested.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
