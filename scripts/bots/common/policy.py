@@ -67,7 +67,10 @@ def load_policy(path):
 
 
 def matches_pattern(path, pattern):
-    normalized_path = path.replace("\\", "/").lstrip("./").casefold()
+    normalized_path = path.replace("\\\\", "/")
+    if normalized_path.startswith("./"):
+        normalized_path = normalized_path[2:]
+    normalized_path = normalized_path.casefold()
     normalized_pattern = pattern.replace("\\", "/").casefold()
     if not normalized_path or not normalized_pattern:
         return False
