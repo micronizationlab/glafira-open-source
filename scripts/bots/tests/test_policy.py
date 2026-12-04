@@ -65,6 +65,22 @@ class PolicyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_policy(str(policy_path))
 
+    def test_policy_schema_rejects_wrong_section_types_and_owner_exceptions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            policy_path = Path(directory) / "policy.json"
+            policy_path.write_text(
+                '{"version": 1, "paths": [], "review": {}, "budgets": {}}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_policy(str(policy_path))
+            policy_path.write_text(
+                '{"version": 1, "paths": {"forbidden": [], "high_risk": [], "low_risk_auto_merge": []}, "review": {"owner_approved_prs": [26]}, "budgets": {}}',
+                encoding="utf-8",
+            )
+            with self.assertRaises(ValueError):
+                load_policy(str(policy_path))
+
     def test_pattern_with_nested_double_star_matches_subdirectories(self):
         self.assertTrue(matches_pattern("app/mobile/payment/x.py", "app/**/payment/**"))
 
