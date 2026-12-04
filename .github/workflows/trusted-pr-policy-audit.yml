@@ -131,9 +131,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "${PR_NUMBER:-}" || -z "${MERGE_SHA:-}" ]]; then
+            echo "No verified PR identity is available; skipping stale-status publication."
+            exit 0
+          fi
+          current_pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current_base="$(jq -r '.base.ref' <<<"$current_pr")"
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<<"$current_pr")"
+          if [[ "$current_base" != "main" || "$current_merge" != "$MERGE_SHA" ]]; then
+            echo "PR target or merge SHA changed; skipping stale failure status."
+            exit 0
+          fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${MERGE_SHA}" \
             -f state=failure \
             -f context=trusted-pr-policy-audit \
@@ -206,9 +218,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
+          current_pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current_base="$(jq -r '.base.ref' <<<"$current_pr")"
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<<"$current_pr")"
+          if [[ "$current_base" != "main" || "$current_merge" != "$MERGE_SHA" ]]; then
+            echo "PR target or merge SHA changed; skipping stale failure status."
+            exit 0
+          fi
           gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${MERGE_SHA}" \
             -f state=failure \
             -f context=trusted-pr-policy-audit \
