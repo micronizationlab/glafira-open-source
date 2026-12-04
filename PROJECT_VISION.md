@@ -1,6 +1,6 @@
 # Project Vision
 
-**Status: draft for independent audit.**
+**Status: product vision remains open for independent review; the v0.1 technical baseline is separately accepted in ADR-0001/0002.**
 
 ## Mission
 Build a modular, owner-controlled AI environment that coordinates models, agents, tools, workflows, memory and user devices through a coherent, inspectable system.

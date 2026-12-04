@@ -191,7 +191,7 @@ Owner-provided planning horizon, не гарантия сроков и не ра
 - **Days 16–30:** Core skeleton — users/devices, ledger, task queue, Trust Score v0, heartbeat API, audit log, VPN entitlement v0, backup snapshot schema.
 - **Days 31–45:** Android alpha — chat UI, local intent router, structured output, payment sandbox, VPN toggle, background service, resource governor, basic restore.
 - **Days 46–60:** Desktop Node alpha — tray agent, heartbeat, permitted task execution, phone pairing и minimal node status UI.
-- **Days 61–75:** Kadrovik.Internal alpha — fingerprint, honeypot v0, cross-validation v0, quarantine, trust events и anti-fraud rules.
+- **Days 61–75:** Kadrovik.Internal alpha — privacy-preserving installation identity/enrollment, honeypot v0, cross-validation v0, quarantine, trust events и anti-fraud rules.
 - **Days 76–90:** closed beta 50–200 users, payment only after approval, metrics dashboards, crash/ANR monitoring, token economy review; B2B pilot API only if stable.
 
 ## 16. Scope freeze
