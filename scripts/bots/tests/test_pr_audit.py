@@ -1,6 +1,8 @@
 import unittest
 
-from scripts.bots.pr_audit import evaluate, has_human_approval
+from unittest.mock import patch
+
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -88,6 +90,19 @@ class PrAuditTests(unittest.TestCase):
     def test_pr_number_cannot_create_owner_exception(self):
         self.assertNotIn("owner_approved_prs", POLICY["review"])
         self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+
+    def test_changed_paths_use_nul_delimiters_and_include_rename_endpoints(self):
+        names = b"infra/secrets/old\\tname\\nfile.txt\\0docs/new-name.md\\0"
+        numstat = b"0\\t1\\tinfra/secrets/old\\tname\\nfile.txt\\01\\t0\\tdocs/new-name.md\\0"
+        with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]) as git:
+            paths, patch_lines = changed_paths_and_patch_lines(HEAD, "b" * 40)
+        self.assertEqual(paths, ["docs/new-name.md", "infra/secrets/old\\tname\\nfile.txt"])
+        self.assertEqual(patch_lines, 2)
+        self.assertIn("--no-renames", git.call_args_list[0].args)
+
+    def test_markdown_path_output_is_inert_hex(self):
+        value = _safe_markdown_path("a](/evil)\\n|# heading")
+        self.assertRegex(value, r"^[0-9a-f]+$")
 
 
 if __name__ == "__main__":
