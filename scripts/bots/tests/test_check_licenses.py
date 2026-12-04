@@ -1,0 +1,45 @@
+import unittest
+
+from scripts.check_licenses import check_model_manifest
+
+
+def model(**overrides):
+    value = {
+        "id": "qwen2.5-1.5b-instruct-q4_k_m",
+        "source_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF",
+        "source_revision": "91cad51170dc346986eccefdc2dd33a9da36ead9",
+        "file_name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+        "quantization": "Q4_K_M",
+        "expected_sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+        "sha256_verified": False,
+        "license_id": "Apache-2.0",
+        "license_evidence_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
+        "permitted_use": "internal-evaluation-and-inference-only",
+        "release_status": "blocked-pending-digest-verification-and-owner-release-review",
+    }
+    value.update(overrides)
+    return value
+
+
+class ModelManifestTests(unittest.TestCase):
+    def test_expected_digest_and_blocked_unverified_release_are_valid(self):
+        self.assertEqual(check_model_manifest({"schema_version": 1, "models": [model()]}), [])
+
+    def test_rejects_non_sha256_expected_digest(self):
+        errors = check_model_manifest({"schema_version": 1, "models": [model(expected_sha256="7cdf5a0187d5")]})
+        self.assertTrue(any("64 lowercase hexadecimal" in error for error in errors))
+
+    def test_unverified_digest_cannot_be_release_approved(self):
+        errors = check_model_manifest({
+            "schema_version": 1,
+            "models": [model(release_status="approved-for-distribution")],
+        })
+        self.assertTrue(any("must remain release-blocked" in error for error in errors))
+
+    def test_release_gate_requires_explicit_license_evidence(self):
+        errors = check_model_manifest({"schema_version": 1, "models": [model(license_evidence_url="")]})
+        self.assertTrue(any("missing fields" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
