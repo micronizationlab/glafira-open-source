@@ -32,15 +32,13 @@ jobs:
           while IFS= read -r commit; do
             [[ -z "$commit" ]] && continue
             author="$(git show -s --format='%an <%ae>' "$commit")"
-            committer="$(git show -s --format='%cn <%ce>' "$commit")"
             author_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.author.login // ""')"
             if [[ "$author_login" == "$REPOSITORY_OWNER" ]]; then
               echo "Owner-authored commit exempt from external-contributor DCO: $commit"
               continue
             fi
             message="$(git show -s --format=%B "$commit")"
-            if ! grep -Fxiq "Signed-off-by: $author" <<< "$message" &&
-               ! grep -Fxiq "Signed-off-by: $committer" <<< "$message"; then
+            if ! grep -Fxiq "Signed-off-by: $author" <<< "$message"; then
               echo "::error title=DCO sign-off missing::$commit ($author) has no matching Signed-off-by trailer. Create the commit with git commit -s."
               missing=1
             fi
