@@ -194,6 +194,19 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Publish failure if trusted audit preparation or execution fails
+        if: failure() && needs.resolve.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state=failure \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy audit failed; inspect the workflow run"
+
   reaudit-open-PRs-after-policy-or-expiry:
     name: re-audit-open-PRs-after-approval-expiry
     if: github.event_name == 'schedule'
