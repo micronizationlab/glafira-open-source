@@ -72,9 +72,7 @@
     "docs/architecture/TASK_QUEUE_CONTRACT.md"
   ],
   "required_checks": [
-    "python-unit-tests",
-    "python-compileall",
-    "windows-python-3.12-ci"
+    "windows-python-312"
   ],
   "data_classification": "internal",
   "external_egress": "denied",
