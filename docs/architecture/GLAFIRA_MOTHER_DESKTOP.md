@@ -209,3 +209,22 @@ No phase is complete merely because its design is documented.
 ---
 
 This document records an intended architecture and selected technology direction. It does not establish that the desktop client, updater, local AI bridge, APIs, CI workflow or any listed UI capability has been implemented or accepted.
+
+
+## 10. Current Android pairing and synchronization behavior
+
+This section is normative for the current two-app integration test and is detailed in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+
+- Pair only with GLAFIRA Android on the phone; do not require a third GLAFIRA Server application.
+- Mother Desktop contains its own small local Mother core and SQLite. Android retains its own mobile core and SQLite.
+- Bridge connects the two applications using REST + WebSocket. Android remains locally usable while the laptop/Mother Desktop is unavailable.
+- Synchronization resumes automatically after reconnection. There is no manual “Synchronize now” command.
+- Mother Desktop is authoritative for conflicts on explicitly shared/synchronized records, regardless of timestamps. Android-only local records are not overwritten.
+- Android retains pending outbound changes in its local queue. The initial queue cap is 1 MiB and the owner may increase it in settings. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve pending items and allow unrelated local work.
+- Display queue size and remaining capacity only in Mother Desktop.
+- Store the full synchronization journal only on Mother Desktop. Retain it for 90 days, then delete automatically without archive. Android retains only operational outbox/retry/acknowledgement state.
+- Notify the owner only about synchronization errors and conflicts. Successful sync is shown as ordinary interface status.
+- A successful network send is not proof of a committed sync. Pending operations remain until durable acknowledgement; retries must be idempotent.
+- Keep Bridge connectivity and local Mother core health as separate status signals. Do not report the entire system online solely because the desktop process is running.
+
+These are owner-approved requirements, not evidence that the corresponding runtime functions exist. Their implementation and tests must update [the implementation register](../IMPLEMENTATION_REGISTER.md).
