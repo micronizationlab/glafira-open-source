@@ -155,6 +155,9 @@ def validate_palette_bindings(data):
         fail("accessibility.contrastPairs", f"required pair set mismatch; missing={missing}, extra={extra}")
     for pair in pairs:
         name = pair["name"]
+        minimum_ratio = MINIMUM_RATIOS[name]
+        if pair["minRatio"] < minimum_ratio:
+            fail(name, f"minimum ratio must be at least {minimum_ratio} for this text or non-text contrast pair")
         foreground_path, background_path = EXPECTED_PAIRS[name]
         expected_foreground = resolve_path(data, foreground_path)
         expected_background = resolve_path(data, background_path)
