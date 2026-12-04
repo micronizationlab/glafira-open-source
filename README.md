@@ -38,7 +38,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](docs/architecture/CI_AUTOMATION.md)
 - [Owner decision queue (unresolved decisions only)](docs/architecture/OWNER_DECISION_QUEUE.md)
-- [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)
+- [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)\n- [Core, Server, Bridge, Security and Release Decisions (ADR-0007)](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md)
 - [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md)
 - [Experimental RRS archive — frozen until v1.0](docs/experimental/rrs/README.md)
 - [Architecture Decision Records and template](docs/architecture/adr/README.md)
@@ -62,7 +62,7 @@ Stage 1: GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, offline operation and
 
 **RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
-Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
+Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The project-level license direction is **Apache-2.0**, recorded in ADR-0007. Before publishing the LICENSE file or distributing releases, complete the dependency compatibility and notices audit. No production-readiness or compatibility claim is made.
 
 ## Help design the architecture
 
