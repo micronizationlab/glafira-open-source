@@ -54,7 +54,7 @@ jobs:
                 architecture=true ;;
             esac
             case "$path" in
-              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
+              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|apps/android/app/src/main/assets/model-manifest.json|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
                 licenses=true ;;
             esac
             case "$path" in
