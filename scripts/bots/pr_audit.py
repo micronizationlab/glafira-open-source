@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -227,6 +227,24 @@ def fetch_all_reviews(repository, pr_number, token):
         page += 1
 
 
+def fetch_branch_sha(repository, branch, token):
+    encoded_branch = quote(branch, safe="")
+    request = Request(
+        f"{API}/repos/{repository}/branches/{encoded_branch}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urlopen(request, timeout=20) as response:
+        branch_data = json.loads(response.read().decode("utf-8"))
+    sha = (branch_data.get("commit") or {}).get("sha")
+    if not isinstance(sha, str) or len(sha) != 40:
+        raise ValueError(f"GitHub returned an invalid SHA for base branch {branch!r}")
+    return sha
+
+
 def fetch_pull_request(repository, pr_number, token):
     request = Request(
         f"{API}/repos/{repository}/pulls/{pr_number}",
@@ -347,11 +365,14 @@ def main():
     pr_author = pull["user"]["login"]
     if not isinstance(pr_author, str) or not pr_author.strip():
         raise ValueError("PR author login is missing; cannot verify reviewer independence")
-    base_sha = pull["base"]["sha"]
-    head_sha = pull["head"]["sha"]
     base_ref = pull["base"]["ref"]
+    head_sha = pull["head"]["sha"]
     if base_ref != "main":
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
+    # Pull-request payloads can retain an old base.sha after main advances.
+    # Resolve the live branch tip directly so the audit measures only changes
+    # that are still proposed relative to the current target branch.
+    base_sha = fetch_branch_sha(repository, base_ref, token)
     if base_sha != expected_base or head_sha != expected_head:
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
     if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
@@ -445,7 +466,13 @@ def main():
     latest_pull = fetch_pull_request(repository, pr_number, token)
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     latest_reviews = fetch_all_reviews(repository, pr_number, token)
-    if latest_pull["head"]["sha"] != head_sha or latest_pull["base"]["sha"] != base_sha:
+    latest_base_ref = latest_pull["base"]["ref"]
+    latest_base_sha = fetch_branch_sha(repository, latest_base_ref, token)
+    if (
+        latest_pull["head"]["sha"] != head_sha
+        or latest_base_ref != base_ref
+        or latest_base_sha != base_sha
+    ):
         raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
     latest_approvals = has_human_approval(
         latest_reviews,
