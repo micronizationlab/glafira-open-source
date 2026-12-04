@@ -246,6 +246,8 @@ class DesignTokenValidationTests(unittest.TestCase):
                     spec.loader.exec_module(module)
                     self.assertFalse(module.is_json_equal(1, True))
                     self.assertTrue(module.is_json_equal(1, 1.0))
+                    with self.assertRaises(ValueError):
+                        module.validate_schema(1, {keyword: True} if keyword == "const" else {keyword: [True]})
 
     def test_unique_items_uses_recursive_json_equality(self):
         import importlib.util
