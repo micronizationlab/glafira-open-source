@@ -86,9 +86,9 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
         if missing:
             errors.append(f"{label}: missing fields: {', '.join(missing)}")
             continue
-        if not SHA256_PATTERN.fullmatch(model["expected_sha256"]):
+        if not isinstance(model["expected_sha256"], str) or not SHA256_PATTERN.fullmatch(model["expected_sha256"]):
             errors.append(f"{label}: expected_sha256 must be exactly 64 lowercase hexadecimal characters")
-        if model["license_id"].upper() in UNRESOLVED:
+        if str(model["license_id"]).upper() in UNRESOLVED:
             errors.append(f"{label}: unresolved license identifier")
         if not str(model["license_evidence_url"]).startswith("https://"):
             errors.append(f"{label}: license_evidence_url must be HTTPS")
@@ -162,7 +162,12 @@ def main() -> int:
         print(f"Dependency ledger rows: {len(deps)}")
         print(f"Asset ledger rows: {len(assets)}")
         print(f"SBOM components inspected: {sbom_count}")
-        print(f"Android model manifest entries: {len(json.loads(MODEL_MANIFEST.read_text(encoding='utf-8')).get('models', []))}")
+        try:
+            model_data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
+            model_count = len(model_data.get("models", [])) if isinstance(model_data, dict) else 0
+        except (OSError, json.JSONDecodeError, AttributeError, TypeError):
+            model_count = 0
+        print(f"Android model manifest entries: {model_count}")
         print(f"Build manifests found: {len(manifests)}")
         if not deps and not assets and sbom_count == 0:
             print("INFO: no dependencies/assets are currently declared; no license approval is implied.")
