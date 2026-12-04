@@ -167,42 +167,6 @@ def evaluate(policy, files, approvals):
     }
 
 
-def fetch_all_open_pull_requests(repository, token):
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    pull_requests = []
-    page = 1
-    while True:
-        query = urlencode({"state": "open", "per_page": 100, "page": page})
-        request = Request(f"{API}/repos/{repository}/pulls?{query}", headers=headers)
-        with urlopen(request, timeout=20) as response:
-            batch = json.loads(response.read().decode("utf-8"))
-        if not isinstance(batch, list):
-            raise ValueError("GitHub open pull requests response must be a list")
-        pull_requests.extend(batch)
-        if len(batch) < 100:
-            return pull_requests
-        page += 1
-
-
-def shared_head_pr_numbers(pull_requests, current_pr_number, head_sha):
-    """Return other open PR numbers sharing a commit-scoped status SHA."""
-    shared = []
-    for pull in pull_requests:
-        number = pull.get("number")
-        head = pull.get("head") or {}
-        if (
-            number != current_pr_number
-            and head.get("sha") == head_sha
-            and isinstance(number, int)
-        ):
-            shared.append(number)
-    return sorted(set(shared))
-
-
 def fetch_all_reviews(repository, pr_number, token):
     headers = {
         "Accept": "application/vnd.github+json",
@@ -457,11 +421,6 @@ def main():
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
-    latest_shared_head_prs = shared_head_pr_numbers(
-        fetch_all_open_pull_requests(repository, token), pr_number, head_sha
-    )
-    if latest_shared_head_prs != shared_head_prs:
-        raise RuntimeError("Open PRs sharing this head changed during audit; refusing to publish a stale decision")
     # Fetch owner grants last, after every other API read and immediately before status publication.
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     # Review state is the last API read before publishing. The separate PR
