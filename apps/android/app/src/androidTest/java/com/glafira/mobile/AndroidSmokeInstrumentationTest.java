@@ -59,11 +59,18 @@ public class AndroidSmokeInstrumentationTest {
         Intent launchIntent = appContext().getPackageManager().getLaunchIntentForPackage(PACKAGE);
         assertNotNull("Launcher activity is not registered for " + PACKAGE, launchIntent);
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-        InstrumentationRegistry.getInstrumentation().startActivitySync(launchIntent);
 
-        assertTrue("Application package did not become foreground",
-            device.wait(Until.hasObject(By.pkg(PACKAGE)), 10000));
-        UiObject2 title = device.wait(Until.findObject(By.desc("GLAFIRA READY")), 10000);
+        // Launch through ActivityManager, as a real launcher does. Instrumentation's
+        // startActivitySync can return before the emulator exposes the app window to
+        // UiAutomator, making a package-node assertion fail even when the activity
+        // is starting normally.
+        String launchResult = device.executeShellCommand(
+            "am start -W -n " + PACKAGE + "/.MainActivity"
+        );
+        assertTrue("ActivityManager did not launch GLAFIRA: " + launchResult,
+            launchResult.contains("Status: ok"));
+
+        UiObject2 title = device.wait(Until.findObject(By.desc("GLAFIRA READY")), 15000);
         if (title == null) {
             title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 3000);
         }
