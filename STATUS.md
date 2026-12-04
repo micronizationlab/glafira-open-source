@@ -1,6 +1,6 @@
 # GLAFIRA / РРС — Project Status Register
 
-**Baseline:** v0.1 MVP, owner-approved 2026-12-04.  
+**Baseline:** v0.1 MVP, owner-approved 2026-12-04.
 **Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Out of scope v0.x = explicitly excluded unless the owner changes scope.
 
 ## Selected MVP baseline
