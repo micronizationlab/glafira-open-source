@@ -11,7 +11,7 @@
 3. What is the weakest supported device profile: RAM, CPU/SoC class, storage, Android/iOS version and thermal/battery expectations?
 
 ### Gate 2 — Core architecture
-4. Is the first deployment local-only, personal multi-device LAN, self-hosted remote, or hybrid?
+4. **Resolved by owner decision 84:** first full Mother release is local-only on one computer. No mandatory remote server or cloud. Local Mother is the control center; core functions and data remain available offline. Network, external models and multi-device sync are optional extensions. Architecture must allow later expansion without rewriting Core.
 5. Is cloud inference allowed only after per-action approval, or may the owner enable a persistent provider policy?
 6. Is cross-device synchronization required for v1, or can it follow the first local release?
 7. Which data must be synchronized, and which data must remain device-local?
