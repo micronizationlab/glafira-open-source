@@ -1,0 +1,60 @@
+# Реестр фактической реализации GLAFIRA / РРС
+
+**Срез:** ветка `bots/github-actions-kit-v1`, PR #26, 2026-12-04.  
+**Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
+
+## 1. Реализовано (инструменты разработки и контроля)
+
+| Область | Фактический код | Статус и границы |
+|---|---|---|
+| Проверка PR-политик | `scripts/bots/pr_audit.py`, `scripts/bots/common/policy.py` | Исполняемый read-only аудит; не является GLAFIRA Core |
+| Проверка лицензий и происхождения | `scripts/check_licenses.py` | Исполняемая проверка манифестов и источников; не runtime продукта |
+| Проверка архитектурных контрактов | `scripts/validate_architecture_contracts.py` | Статический валидатор |
+| Проверка дизайн-токенов и контраста | `scripts/validate_design_tokens.py`, `scripts/verify_wcag_contrast.py` | Статические проверки |
+| Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
+| Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
+| Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
+| Android запуск | `apps/android` | Kotlin APK собирается; экран-заглушка с заголовком, счётчиком и SharedPreferences |
+
+## 2. Только описано / специфицировано
+
+| Область | Где описано | Чего это пока не доказывает |
+|---|---|---|
+| GLAFIRA Core и API | `specs/core/module.yaml`, `contracts/v1/openapi.yaml`, `docs/architecture/*` | Нет работающего FastAPI сервиса, авторизации, task runtime и production API |
+| AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
+| Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
+| Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
+| Android ↔ Core Bridge | `specs/bridge/module.yaml`, `docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md` | Нет pairing, authenticated transport, sync и offline reconciliation |
+| Desktop / Windows Agent / iOS | `specs/desktop/module.yaml`, `SUBPROJECTS.md` | Нет приложений/агентов с рабочими сценариями |
+| Backup & Recovery | `docs/architecture/BACKUP_RESTORE_VERIFICATION.md`, `STATUS.md` | Нет автоматизированного backup/restore drill |
+| Кадровик, Token, ВодородАктив | `docs/products/*`, `docs/research/*`, `specs/kadrovik/module.yaml` | Продуктовые требования и исследования; нет соответствующих рабочих сервисов |
+| Роли и рабочие направления | `STATUS.md`, `SUBPROJECTS.md` | Реестр задач не означает наличие реализованных агентов |
+
+## 3. Вообще отсутствует как исполняемая продуктовая функция
+
+- Полноценный чат: отправка/получение сообщений, история, вложения, обработка ошибок.
+- Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
+- Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
+- Рабочая память владельца и синхронизация состояния.
+- Серверный Core с API, авторизацией, задачами и постоянным хранилищем.
+- Android–Desktop pairing и двусторонний Bridge.
+- Windows Desktop Hub, Windows Agent и iOS-клиент.
+- Резервное копирование и проверенное восстановление данных.
+- Интеграции Telegram, Instagram и MAX, голосовые команды и share-sheet workflow.
+
+## 4. Разделение PR по типу результата
+
+- **Документальные PR:** Markdown, ADR, roadmap, продуктовые спецификации, исследовательские материалы. Они проходят проверки ссылок/формата/схем, если затронуты.
+- **PR исполняемого кода:** Python/Kotlin/Gradle/workflow/schema-validator и тесты. Для них запускаются соответствующие статические, unit, contract и build-проверки.
+- **PR приложения:** instrumentation разрешается только после реализации продуктовых функций и заполнения `apps/android/instrumentation-readiness.json` доказательствами по каждой обязательной функции и owner attestation.
+
+## 5. Ближайший фактический порядок разработки
+
+1. Реализовать минимальный Core: health endpoint, owner/device auth, typed task lifecycle.
+2. Подключить Android-клиент к Core и реализовать реальный чат.
+3. Добавить провайдерный runtime и проверяемый inference flow.
+4. Реализовать память и персистентность.
+5. Реализовать агентный task execution с permission gates.
+6. После этого обновить readiness-манифест доказательствами и включить instrumentation для реальных пользовательских сценариев.
+
+**Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI.
