@@ -16,7 +16,7 @@
   ],
   "properties": {
     "$schema": {
-      "type": "string"
+      "const": "./tokens.schema.json"
     },
     "$description": {
       "type": "string",
