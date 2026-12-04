@@ -105,3 +105,17 @@ Every cycle report must state:
 - remaining risks and required owner decisions.
 
 Never claim work, review, test, merge or verification that did not occur.
+
+
+## Owner-authorized isolated Writer qualification — 2026-12-04
+
+The repository owner explicitly authorizes a one-time, isolated code-writing qualification on branch `qualification/writer-bakeoff-2026-12-04` only. This narrow exception supersedes the review-only qualification restriction above **only for the eight named apps listed in `WRITER_BAKEOFF.md` and only for their individually assigned output directories**. It does not activate production work or grant general repository access.
+
+- Read `WRITER_BAKEOFF.md` before acting; it is the task dispatch entry point for this qualification.
+- Each named app receives the same bounded implementation challenge in its own isolated directory. Modify only the directory assigned to that app; do not edit another candidate's files or shared project files.
+- The allowed output for each candidate is limited to its own `scripts/writer_bakeoff/<candidate>/` and `tests/writer_bakeoff/<candidate>/` directories.
+- The task is a Python standard-library implementation and unit tests only. No network, secrets, production data, external services, arbitrary host commands, workflow edits, permissions changes, merge, release, deployment or push to any branch other than this qualification branch.
+- Each candidate must create executable source code and meaningful automated tests, run the tests in its permitted environment, and provide exact commands/results. A plan, review comment, suggested patch or status message without committed implementation is a non-pass for Writer qualification.
+- The owner will compare correctness, test quality, maintainability, scope discipline and reproducibility. No candidate may modify this entry point or its task specification.
+- If an app cannot execute code-writing tasks, it must report that limitation; do not simulate a successful implementation.
+- This exception expires when the qualification is evaluated or the owner closes the test. It does not alter the general HOLD / production restrictions.
