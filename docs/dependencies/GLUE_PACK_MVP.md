@@ -144,7 +144,7 @@ Only suitable owner data (memory, settings and project context) may use CRDT sem
 |---|---|---|
 | `restic` | **MVP candidate for Mother/Server backup** | Built-in repository encryption; verify snapshot retention, restore, portability and key recovery. Each backup set also needs a signed manifest, checksums, and a successful clean-environment restore drill |
 | `rclone` | **MVP candidate for provider transport** | Use as a replaceable provider adapter for owner-approved cloud destinations; verify Yandex Disk first and Google Drive next, OAuth token storage and restore from a clean host |
-| Healthchecks | **Deferred** | Local watchdog and freshness checks first; external monitoring later |
+| Healthchecks | **Optional, owner-controlled MVP integration** | Backup/cron freshness notifications only; local watchdog and freshness checks remain native and never depend on Healthchecks |
 | `age` | **Optional, not layered by default** | Do not double-encrypt restic repositories without a separate export requirement |
 
 Backup is not synchronization. Android local export/restore, Mother local backup and Server-profile backup have different data owners and must have explicit domain manifests. A successful upload is not a successful backup; integrity verification and a clean-environment restore drill are required.
