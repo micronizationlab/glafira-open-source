@@ -25,3 +25,10 @@ Every material ADR must include:
 - migration/exit strategy, compatibility impact and explicit owner decision.
 
 For model-backed features, the runtime license and model-weight license are separate review items. See MODEL_LICENSE_LEDGER.md. A proposed ADR or merged research document is not approval to add a runtime dependency or distribute weights.
+
+
+## Accepted owner decisions
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0003](0003-first-release-platform-and-core-bridge-boundaries.md) | Q85–Q86 first-release scope, minimum Android device, Core Foundation, Bridge and Desktop boundaries | Accepted |
