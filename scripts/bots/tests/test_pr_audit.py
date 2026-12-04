@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, publish_commit_status, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -129,6 +129,28 @@ class PrAuditTests(unittest.TestCase):
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_owner_can_authorize_size_exception_for_exact_current_head(self):
+        comments = [owner_comment(1, f"/size-exception {HEAD}")]
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", "b" * 40, now=NOW))
+
+    def test_non_owner_bot_or_edited_comment_cannot_authorize_size_exception(self):
+        comments = [
+            owner_comment(1, f"/size-exception {HEAD}", login="reviewer"),
+            owner_comment(2, f"/size-exception {HEAD}", account_type="Bot"),
+        ]
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        edited = [owner_comment(3, f"/size-exception {HEAD}")]
+        edited[0]["updated_at"] = "2026-12-04T11:00:00Z"
+        self.assertFalse(has_owner_size_exception(edited, "micronizationlab", HEAD, now=NOW))
+
+    def test_latest_size_revoke_cancels_exact_head_exception(self):
+        comments = [
+            owner_comment(1, f"/size-exception {HEAD}", created_at="2026-12-01T10:00:00Z"),
+            owner_comment(2, f"/size-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
