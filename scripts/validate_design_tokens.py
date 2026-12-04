@@ -185,6 +185,8 @@ def main() -> int:
             fail("$schema", "must declare JSON Schema draft 2020-12")
         if schema.get("type") != "object" or not isinstance(schema.get("properties"), dict):
             fail("$schema", "root schema must define an object and its properties")
+        if data.get("$schema") != "./tokens.schema.json":
+            fail("$.$schema", "must reference the local ./tokens.schema.json contract")
         validate_schema(data, schema)
         validate_palette_bindings(data)
         missing = REQUIRED - set(data)
