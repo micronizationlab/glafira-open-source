@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+import asyncio
+import os
 import sqlite3
 import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 from glafira_core.app import create_app
-from glafira_core.config import Settings
+from glafira_core.config import Settings, _parse_origins, load_settings
 from glafira_core.database import Database, SCHEMA_VERSION
 
 
@@ -37,14 +41,80 @@ class DatabaseTests(unittest.TestCase):
                     1,
                 )
 
-    def test_newer_schema_fails_closed(self) -> None:
+    def test_newer_schema_fails_closed_without_changing_journal_mode(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
             with closing(sqlite3.connect(path)) as connection:
                 connection.execute("PRAGMA user_version = 99")
+                connection.execute("PRAGMA journal_mode = DELETE")
 
             with self.assertRaises(RuntimeError):
                 Database(path).initialize()
+
+            with closing(sqlite3.connect(path)) as connection:
+                self.assertEqual(
+                    connection.execute("PRAGMA journal_mode").fetchone()[0].lower(),
+                    "delete",
+                )
+
+    def test_negative_schema_version_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mother.sqlite3"
+            with closing(sqlite3.connect(path)) as connection:
+                connection.execute("PRAGMA user_version = -1")
+
+            with self.assertRaisesRegex(RuntimeError, "schema version is invalid"):
+                Database(path).initialize()
+
+
+class SettingsTests(unittest.TestCase):
+    def test_origins_are_canonicalized(self) -> None:
+        self.assertEqual(
+            _parse_origins("HTTP://TAURI.LOCALHOST:80/"),
+            ("http://tauri.localhost",),
+        )
+
+    def test_malformed_or_empty_origin_lists_fail_closed(self) -> None:
+        for value in (
+            "http://tauri.localhost/path",
+            "http://tauri.localhost/?query=1",
+            "http://tauri.localhost/#fragment",
+            "http://tauri.localhost:99999",
+            "http://tauri.localhost:",
+            ", ,",
+        ):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    _parse_origins(value)
+
+    def test_empty_data_directory_is_rejected(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_CORE_PROFILE": "local",
+                "GLAFIRA_CORE_HOST": "127.0.0.1",
+                "GLAFIRA_CORE_PORT": "0",
+                "GLAFIRA_DATA_DIR": "",
+            },
+            clear=True,
+        ):
+            with self.assertRaisesRegex(ValueError, "must not be empty"):
+                load_settings()
+
+    def test_empty_localappdata_uses_home_fallback(self) -> None:
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_CORE_PROFILE": "local",
+                "GLAFIRA_CORE_HOST": "127.0.0.1",
+                "GLAFIRA_CORE_PORT": "0",
+                "LOCALAPPDATA": "",
+            },
+            clear=True,
+        ):
+            settings = load_settings()
+        self.assertTrue(settings.data_dir.is_absolute())
+        self.assertEqual(settings.data_dir.name, "Mother")
 
 
 class ApiTests(unittest.TestCase):
@@ -59,7 +129,6 @@ class ApiTests(unittest.TestCase):
         return TestClient(
             create_app(settings=settings),
             base_url="http://127.0.0.1",
-            client=("127.0.0.1", 12345),
         )
 
     def test_liveness_and_readiness(self) -> None:
@@ -79,6 +148,12 @@ class ApiTests(unittest.TestCase):
                 response = client.get("/health/live", headers={"host": "example.com"})
             self.assertEqual(response.status_code, 403)
 
+    def test_rejects_empty_host_port(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self._client(directory) as client:
+                response = client.get("/health/live", headers={"host": "127.0.0.1:"})
+            self.assertEqual(response.status_code, 403)
+
     def test_rejects_unapproved_origin(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with self._client(directory) as client:
@@ -87,6 +162,22 @@ class ApiTests(unittest.TestCase):
                     headers={"origin": "https://attacker.example"},
                 )
             self.assertEqual(response.status_code, 403)
+
+    def test_approved_origin_supports_cors_preflight(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self._client(directory) as client:
+                response = client.options(
+                    "/health/live",
+                    headers={
+                        "origin": "http://tauri.localhost",
+                        "access-control-request-method": "GET",
+                    },
+                )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                response.headers.get("access-control-allow-origin"),
+                "http://tauri.localhost",
+            )
 
     def test_rejects_non_loopback_client(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -97,13 +188,21 @@ class ApiTests(unittest.TestCase):
                 data_dir=Path(directory),
                 allowed_origins=("http://tauri.localhost",),
             )
-            client = TestClient(
-                create_app(settings=settings),
-                base_url="http://127.0.0.1",
-                client=("192.0.2.10", 12345),
-            )
-            with client:
-                response = client.get("/health/live")
+
+            async def request_from_remote_client() -> httpx.Response:
+                app = create_app(settings=settings)
+                async with app.router.lifespan_context(app):
+                    transport = httpx.ASGITransport(
+                        app=app,
+                        client=("192.0.2.10", 12345),
+                    )
+                    async with httpx.AsyncClient(
+                        transport=transport,
+                        base_url="http://127.0.0.1",
+                    ) as client:
+                        return await client.get("/health/live")
+
+            response = asyncio.run(request_from_remote_client())
             self.assertEqual(response.status_code, 403)
 
 
