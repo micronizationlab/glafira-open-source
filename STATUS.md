@@ -35,7 +35,7 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 | WS06 Identity & Security | Active v0.1 | @micronizationlab; implementer unassigned | Owner/device auth and server-side authorization | Threat model, pairing and security tests |
 | WS07 Device Bridge & Network | Active minimal | @micronizationlab; implementer unassigned | Authenticated Android ↔ FastAPI contract | Pairing, contract and offline/reconnect tests |
 | WS08 Data & Backup | Deferred implementation; mandatory pre-production release gate | @micronizationlab; implementer unassigned | Complete and evidence the PostgreSQL backup/restore drill before any real user data; see [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) | No automated restore drill yet |
-| WS09 Client Applications & UI | Active — Android first | @micronizationlab; implementer unassigned | Android shell and lifecycle instrumentation | Shell only; production UI and on-device model not integrated |
+| WS09 Client Applications & UI | Active — Android first | @micronizationlab; implementer unassigned | Migrate the demonstration shell to Jetpack Compose and implement the first real product flow; instrumentation remains gated | Current shell uses classic Android Views, not the ADR-selected Compose UI; production UI/model not integrated; instrumentation readiness BLOCKED |
 | WS10 Voice & Multimodal | Parked | @micronizationlab; implementer unassigned | Preserve voice/OCR requirements for later | Depends on stable Core and separate model/voice license review |
 | WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
 | WS12 Deployment & Lifecycle | Active minimal | @micronizationlab; implementer unassigned | Local/self-hosted FastAPI + PostgreSQL + Redis + Ollama profile | Compose, health checks, upgrade/rollback not implemented |
@@ -46,7 +46,7 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 
 ## v0.1 delivery order
 
-1. Android shell + instrumentation CI (WS09/WS11).
+1. Android Compose shell + first real product flow (WS09); keep emulator instrumentation blocked until readiness evidence and owner attestation exist.
 2. FastAPI Core skeleton and typed health/task API (WS01/WS04).
 3. PostgreSQL schema/migrations; Redis transient use only (WS03/WS04).
 4. Ollama server profile and model adapter (WS02).

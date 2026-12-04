@@ -1,6 +1,6 @@
 # GLAFIRA Open Source
 
-**Status: proposal for independent audit.** This is a new project to be designed from the ground up. Its structure and candidate technologies are drafts, not approved implementation decisions.
+**Status: owner-approved v0.1 architecture baseline; product implementation remains incomplete.** The repository contains accepted Core/Android decisions (see ADR-0001 and ADR-0002), architecture specifications, validation tooling and an Android demonstration shell. It does not yet contain a working GLAFIRA Core or a production user journey. Other candidates remain unapproved until separately accepted.
 
 ## Purpose
 A modular, owner-controlled AI environment coordinating models, agents, tools, workflows, memory and devices across Android, Windows, iOS and self-hosted environments.
@@ -34,7 +34,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Dependency management and native artifact policy](docs/architecture/DEPENDENCY_MANAGEMENT.md)
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](docs/architecture/CI_AUTOMATION.md)
-- [Owner decision queue (prepared, not yet polled)](docs/architecture/OWNER_DECISION_QUEUE.md)
+- [Owner decision queue (unresolved decisions only)](docs/architecture/OWNER_DECISION_QUEUE.md)
 - [Architecture Decision Records and template](docs/architecture/adr/README.md)
 - [Local AI Runtime v0.1 — scope, architecture and estimate](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md)
 - [Privacy-graded telemetry specification](docs/architecture/PRIVACY_TELEMETRY_SPEC.md)
@@ -56,9 +56,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
-Scope validation → independent audit → OSS research → security/license/platform/performance/cost review → owner decisions → architecture baseline → implementation.
+Accepted v0.1 Core/Android baseline → reconcile remaining owner decisions → implement one end-to-end Android ↔ Core vertical slice → evidence-gated hardening.
 
-All listed projects are research candidates only. None is approved merely by appearing in the catalogue. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
+Entries in the OSS catalogue remain research candidates and are not approved by listing. The v0.1 selections explicitly recorded in ADRs are accepted only within their stated scope and conditions. The project's own license is **TBD**, pending an explicit decision and legal review. No production-readiness or compatibility claim is made.
 
 ## Help design the architecture
 
@@ -85,7 +85,7 @@ For each technical proposal, please include where possible:
 7. Advantages, disadvantages, integration complexity and alternatives.
 8. Evidence: documentation, tests, benchmarks or real deployment experience.
 
-**No candidate is pre-approved.** Suggestions will be evaluated for fitness, security, license compatibility, maintainability, performance, platform support, autonomy and total cost. Please explain the reasoning behind recommendations; popularity alone is not enough.
+**No catalogue candidate is pre-approved by listing.** Suggestions will be evaluated for fitness, security, license compatibility, maintainability, performance, platform support, autonomy and total cost. Please explain the reasoning behind recommendations; popularity alone is not enough.
 
 Respectful, evidence-based criticism is welcome. The goal is to design the strongest practical architecture using proven open-source solutions wherever they fit.
 

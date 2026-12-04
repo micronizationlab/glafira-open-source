@@ -11,7 +11,10 @@ Build a modular, owner-controlled AI environment that coordinates models, agents
 - User control over data, permissions, tools and consequential actions.
 - Integrations that can be enabled, disabled or replaced.
 - Recoverable local data and transparent synchronization.
-- Documented extension and integration interfaces.\n- An independently governed external OSINT service for lawful, evidence-linked organization/person research.\n- An opt-in distributed workforce of user-controlled nodes with verifiable task execution and explainable reputation.\n- An auditable service-credit/token settlement layer connecting approved network rewards and service consumption, subject to legal and economic approval.
+- Documented extension and integration interfaces.
+- An independently governed external OSINT service for lawful, evidence-linked organization/person research.
+- An opt-in distributed workforce of user-controlled nodes with verifiable task execution and explainable reputation.
+- An auditable service-credit/token settlement layer connecting approved network rewards and service consumption, subject to legal and economic approval.
 
 ## Constraints
 - Local-first where technically and economically reasonable; document offline limits per feature.

@@ -1,6 +1,6 @@
 # Owner Decision Queue
 
-**Status:** prepared for owner discussion; no question has been answered and no candidate is approved.
+**Status:** prepared for owner discussion; this queue contains unresolved decisions only. The v0.1 server/Android baseline has already been accepted in ADR-0001 and ADR-0002. Catalogue entries remain unapproved unless an ADR explicitly accepts them.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
 
 ## Order of discussion
@@ -22,8 +22,8 @@
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 
 ### Gate 4 — Framework and implementation choices
-11. UI strategy: Compose Multiplatform, KMP domain logic + native SwiftUI, Flutter, or separate platform-native UIs?
-12. Is a separate Tauri desktop/admin surface actually required, or should Windows initially use the selected native/shared client?
+11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
+12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
 13. For memory v1, is SQLite + FTS5 sufficient until measured need justifies vector retrieval?
 14. Which model execution tiers are required on the minimum device: local only, optional cloud, or both?
 15. Voice: speech-to-text and text-to-speech both in v1, or staged separately?
@@ -90,7 +90,7 @@ The WS13–WS15 choices must be made independently where possible. A decision to
 43. Confirm XP thresholds (Trainee 0–499; Specialist 500–1,999; Expert 2,000+) and whether the proposed Trust Score gates (60 and 80) are appropriate.
 44. Should Expert validation use independent multi-review, and is a refundable WS15 stake/hold acceptable? No token burn or pay-to-validate privilege is assumed.
 45. Is a five-minute heartbeat acceptable for a prototype, subject to battery/data/thermal tests and adaptive platform-specific cadence? What telemetry fields are permitted?
-46. Should FastAPI and PostgreSQL be evaluated as prototype candidates, or should the framework/database comparison remain fully open?
+46. **Resolved for Core v0.1:** Python 3.12 + FastAPI and PostgreSQL are accepted in ADR-0001. This does not select a separate WS14/WS15 data-store or deployment topology.
 
 ### Additional WS14–WS15 data-model decisions
 
@@ -99,9 +99,9 @@ The WS13–WS15 choices must be made independently where possible. A decision to
 49. What task lifecycle, retry policy and maximum assignment attempts are required? Which task classes require independent multi-validator verification?
 50. What validator independence, conflict-of-interest, collusion and appeal rules are mandatory before a result can be marked verified?
 51. Should the first WS15 implementation use non-transferable service credits? Define the asset unit, account types, holds, refunds and reversal authority only after legal/accounting review.
-52. Which database/deployment candidates should be evaluated, and what measured workload, backup/restore, concurrency, migration and operational-cost evidence is required before selection?
+52. For WS14/WS15 data domains, should isolation use separate schemas/tables in the selected Core PostgreSQL deployment, or a separate database/service? Compare workload, trust boundary, backup/restore, concurrency, migration and operating-cost evidence before deciding.
 
-These decisions remain unanswered. The schema document is a reviewable proposal, not permission to implement or a decision that PostgreSQL has been selected.
+These WS14/WS15 decisions remain unanswered. PostgreSQL is selected for Core v0.1 by ADR-0001; that does not automatically settle separate ledger/workforce isolation or database topology. The schema document remains a proposal, not implementation authorization.
 
 
 ### Additional WS14 cross-validation and consensus decisions
