@@ -91,7 +91,9 @@ These are architecture recommendations, not verified vendor endorsements. Exact 
 
 ## 6. Security and correctness gates
 
-Device identity for trust and workforce routing must use an opaque, revocable installation-enrollment reference bound to cryptographic keys. It must not use hardware fingerprinting and must not be represented as proof of a person's identity. The Kadrovik proposal must consume that enrollment reference plus auditable task evidence; it must not introduce a separate fingerprint identity model.\n\nBefore implementation of sensitive features, require:
+Device identity for trust and workforce routing must use an opaque, revocable installation-enrollment reference bound to cryptographic keys. It must not use hardware fingerprinting and must not be represented as proof of a person's identity. The Kadrovik proposal must consume that enrollment reference plus auditable task evidence; it must not introduce a separate fingerprint identity model.
+
+Before implementation of sensitive features, require:
 - threat model and data-flow inventory;
 - explicit data classification and retention/deletion rules;
 - device identity bound to cryptographic keys, revocation and rotation;
@@ -125,7 +127,8 @@ Use the service-splitting triggers in section 2.3. Every service split must incl
 
 ## 8. Findings against current repository structure
 
-- The repository currently contains architecture/research documents and validation scripts, not the application implementation. Avoid language that implies a working cross-platform product.\n- The Contracts v1 compatibility directory currently contains only a small set of positive example fixtures. Negative, replay, concurrency, authorization and backward/forward compatibility fixtures, plus an executable compatibility harness, are not complete; architecture inventories must not list them as present.
+- The repository currently contains architecture/research documents and validation scripts, not the application implementation. Avoid language that implies a working cross-platform product.
+- The Contracts v1 compatibility directory contains a small set of positive example fixtures and one expected-denial authorization example (`agent-denied-scopes.example.json`). The denial example is illustrative data, not executable authorization coverage. Negative schema cases, replay, concurrency and backward/forward compatibility fixtures, plus an executable compatibility harness, are not complete; architecture inventories must not list them as present.
 - The 00–12 workstreams are useful as a responsibility map but do not map one-to-one to deployable services or repositories.
 - The catalogue is too broad to act as a shortlist. Keep no more than two serious candidates per requirement until an evaluation has evidence.
 - Several workstreams overlap conceptually (01/04, 03/08, 05/06, 07/08, 11/12). The ownership rules in section 4 should be used to resolve overlap.
