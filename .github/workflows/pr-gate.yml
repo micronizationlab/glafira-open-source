@@ -11,12 +11,13 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: true
+  group: ${{ github.event_name == 'pull_request_review' && github.event.review.user.type != 'User' && format('pr-gate-bot-review-{0}', github.run_id) || format('pr-gate-{0}', github.event.pull_request.number || github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name != 'pull_request_review' }}
 
 jobs:
   changes:
     name: detect-changes
+    if: github.event_name != 'pull_request_review' || github.event.review.user.type == 'User'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -230,7 +231,7 @@ jobs:
   required-ci:
     name: required-ci
     needs: [changes, static-checks, android-lifecycle]
-    if: always()
+    if: always() && (github.event_name != 'pull_request_review' || github.event.review.user.type == 'User')
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
