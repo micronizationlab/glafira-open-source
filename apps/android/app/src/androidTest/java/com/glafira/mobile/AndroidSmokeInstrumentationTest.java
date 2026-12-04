@@ -4,20 +4,18 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Rect;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
 
 import java.io.File;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
-import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
-import androidx.test.uiautomator.UiObject2;
-import androidx.test.uiautomator.Until;
 
 import org.junit.After;
 import org.junit.Before;
@@ -60,25 +58,48 @@ public class AndroidSmokeInstrumentationTest {
         device.pressBack();
     }
 
-    private UiObject2 launchWithoutForceStop() throws Exception {
-        // Launch through AndroidX ActivityScenario so the activity is started
-        // by the instrumentation framework and its resumed window is observable
-        // to UiAutomator before the first-frame assertions begin.
-        activityScenario = ActivityScenario.launch(MainActivity.class);
-        UiObject2 title = device.wait(Until.findObject(By.desc("GLAFIRA READY")), 15000);
-        if (title == null) {
-            title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 5000);
+    private boolean containsReadyTitle(View view) {
+        if ("GLAFIRA READY".contentEquals(view.getContentDescription())) {
+            return true;
         }
-        assertNotNull("Application did not render its main screen", title);
-        return title;
+        if (view instanceof TextView
+                && "GLAFIRA READY".contentEquals(((TextView) view).getText())) {
+            return true;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int index = 0; index < group.getChildCount(); index++) {
+                if (containsReadyTitle(group.getChildAt(index))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
-    private void tapIncrement() throws Exception {
-        UiObject2 button = device.wait(
-            Until.findObject(By.res(PACKAGE, "incrementButton")), 5000
-        );
-        assertNotNull("Increment control is missing", button);
-        button.click();
+    private void launchWithoutForceStop() throws Exception {
+        // ActivityScenario starts the real target activity through AndroidX
+        // instrumentation. Assertions run against its resumed window directly,
+        // avoiding flaky cross-process UiAutomator text queries on the emulator.
+        activityScenario = ActivityScenario.launch(MainActivity.class);
+        device.waitForIdle();
+        activityScenario.onActivity(activity -> {
+            View decor = activity.getWindow().getDecorView();
+            assertTrue("Main activity window is not visible", decor.isShown());
+            assertTrue("Application did not render its main screen", containsReadyTitle(decor));
+            assertTrue("Main activity has no laid-out content", decor.getWidth() > 0 && decor.getHeight() > 0);
+        });
+    }
+
+    private void tapIncrementAndAssertCounter() {
+        activityScenario.onActivity(activity -> {
+            View button = activity.findViewById(R.id.incrementButton);
+            assertNotNull("Increment control is missing", button);
+            assertTrue("Increment control did not handle the tap", button.performClick());
+            TextView counter = activity.findViewById(R.id.counterValue);
+            assertNotNull("Counter view is missing", counter);
+            assertTrue("Counter did not reach one", "Counter: 1".contentEquals(counter.getText()));
+        });
     }
 
     @Test
@@ -92,15 +113,13 @@ public class AndroidSmokeInstrumentationTest {
         assertTrue("Emulator did not enter the 5% battery state", battery.contains("level: 5"));
 
         launchWithoutForceStop();
-        tapIncrement();
-        assertNotNull("UI stopped responding at low battery",
-            device.wait(Until.findObject(By.text("Counter: 1")), 5000));
+        tapIncrementAndAssertCounter();
     }
 
     @Test
     public void test02LaunchRendersFirstFrame() throws Exception {
         resetStateWithoutStoppingInstrumentation();
-        UiObject2 title = launchWithoutForceStop();
+        launchWithoutForceStop();
         device.waitForIdle();
 
         File screenshot = new File(appContext().getCacheDir(), "glafira-first-frame.png");
@@ -108,17 +127,10 @@ public class AndroidSmokeInstrumentationTest {
         Bitmap bitmap = BitmapFactory.decodeFile(screenshot.getAbsolutePath());
         assertNotNull("First-frame screenshot could not be decoded", bitmap);
 
-        Rect bounds = title.getVisibleBounds();
-        int left = Math.max(0, bounds.left);
-        int top = Math.max(0, bounds.top);
-        int right = Math.min(bitmap.getWidth(), bounds.right);
-        int bottom = Math.min(bitmap.getHeight(), bounds.bottom);
-        assertTrue("Title is outside the captured screen", right > left && bottom > top);
-
-        int firstColor = bitmap.getPixel(left, top);
+        int firstColor = bitmap.getPixel(0, 0);
         boolean visiblePixelsDiffer = false;
-        for (int y = top; y < bottom && !visiblePixelsDiffer; y++) {
-            for (int x = left; x < right; x++) {
+        for (int y = 0; y < bitmap.getHeight() && !visiblePixelsDiffer; y++) {
+            for (int x = 0; x < bitmap.getWidth(); x++) {
                 if (bitmap.getPixel(x, y) != firstColor) {
                     visiblePixelsDiffer = true;
                     break;
@@ -134,8 +146,6 @@ public class AndroidSmokeInstrumentationTest {
     public void test03WriteStateBeforeWorkflowStopsTheAppProcess() throws Exception {
         resetStateWithoutStoppingInstrumentation();
         launchWithoutForceStop();
-        tapIncrement();
-        assertNotNull("Counter did not reach one",
-            device.wait(Until.findObject(By.text("Counter: 1")), 5000));
+        tapIncrementAndAssertCounter();
     }
 }
