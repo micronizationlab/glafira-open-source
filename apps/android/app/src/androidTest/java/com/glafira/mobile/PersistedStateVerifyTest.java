@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.Until;
 
 import org.junit.Test;
@@ -35,8 +36,9 @@ public class PersistedStateVerifyTest {
         // Seed a known value on this same emulator before testing process-death recovery.
         device.executeShellCommand("pm clear " + PACKAGE);
         launch(device);
-        assertNotNull("Increment control was not rendered",
-            device.wait(Until.findObject(By.text("Increment")), 5000)).click();
+        UiObject2 increment = device.wait(Until.findObject(By.text("Increment")), 5000);
+        assertNotNull("Increment control was not rendered", increment);
+        increment.click();
         assertNotNull("Counter value was not written before force-stop",
             device.wait(Until.findObject(By.text("Counter: 1")), 5000));
 
