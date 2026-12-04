@@ -4,8 +4,28 @@
   "title": "Preserve the approved GLAFIRA flower and visual design system",
   "module": "android",
   "goal": "Preserve the historical owner-approved five-petal GLAFIRA flower source, provide a derived scalable vector, and establish the approved cross-platform visual identity and semantic starter tokens.",
-  "inputs": ["AGENTS.md", ".autonomy/README.md", "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "micronizationlab/glafira-ai-hub PR #860 at merge commit 5985933b078fa665372d51cd5441871a0efaba5a"],
-  "outputs": ["docs/design/BRAND.md", "docs/design/DESIGN_PRINCIPLES.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "docs/design/tokens.json", "docs/design/tokens.schema.json", "scripts/validate_design_tokens.py", "scripts/verify_wcag_contrast.py", ".github/workflows/pr-gate.yml", "tests/test_design_token_validation.py", "docs/design/assets/glafira-flower.svg", "docs/design/source/android/GlafiraFlowerLogo.kt", "docs/design/asset-ledger.csv"],
+  "inputs": [
+    "AGENTS.md",
+    ".autonomy/README.md",
+    "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "micronizationlab/glafira-ai-hub PR #860 at merge commit 5985933b078fa665372d51cd5441871a0efaba5a"
+  ],
+  "outputs": [
+    "docs/design/BRAND.md",
+    "docs/design/DESIGN_PRINCIPLES.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/design/tokens.json",
+    "docs/design/tokens.schema.json",
+    "scripts/validate_design_tokens.py",
+    "scripts/verify_wcag_contrast.py",
+    ".github/workflows/pr-gate.yml",
+    "tests/test_design_token_validation.py",
+    "docs/design/assets/glafira-flower.svg",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/asset-ledger.csv",
+    "docs/architecture/REPOSITORY_LAYOUT.md"
+  ],
   "acceptance_criteria": [
     "The original five-petal Compose flower source is preserved with historical repository, PR and commit provenance.",
     "The SVG is explicitly labeled as a derived vector reconstruction, not as the historical original asset.",
@@ -18,17 +38,51 @@
     "Asset licensing and trademark uncertainty remain explicit in the asset ledger and are not falsely marked cleared.",
     "The document does not claim that every UI screen is implemented or that accessibility compliance is complete."
   ],
-  "allowed_paths": ["docs/design/BRAND.md", "docs/design/DESIGN_PRINCIPLES.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md", "docs/design/tokens.json", "docs/design/tokens.schema.json", "scripts/validate_design_tokens.py", "scripts/verify_wcag_contrast.py", ".github/workflows/pr-gate.yml", "tests/test_design_token_validation.py", ".autonomy/tasks/examples/design-glafira-flower-system-001.json", "docs/design/assets/glafira-flower.svg", "docs/design/source/android/GlafiraFlowerLogo.kt", "docs/design/asset-ledger.csv"],
-  "forbidden_paths": [".autonomy/policies/**", "infra/secrets/**", "production/**", "main"],
+  "allowed_paths": [
+    "docs/design/BRAND.md",
+    "docs/design/DESIGN_PRINCIPLES.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/design/tokens.json",
+    "docs/design/tokens.schema.json",
+    "scripts/validate_design_tokens.py",
+    "scripts/verify_wcag_contrast.py",
+    ".github/workflows/pr-gate.yml",
+    "tests/test_design_token_validation.py",
+    ".autonomy/tasks/examples/design-glafira-flower-system-001.json",
+    "docs/design/assets/glafira-flower.svg",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/asset-ledger.csv",
+    "docs/architecture/REPOSITORY_LAYOUT.md"
+  ],
+  "forbidden_paths": [
+    ".autonomy/policies/**",
+    "infra/secrets/**",
+    "production/**",
+    "main"
+  ],
   "risk_level": "medium",
   "requires_human_approval": true,
   "owner": "repository-owner",
   "priority": "P1",
-  "dependencies": ["Owner-approved combined visual direction", "Historical flower source in glafira-ai-hub PR #860"],
-  "spec_refs": ["AGENTS.md", ".autonomy/README.md", "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md", "docs/design/DESIGN_SYSTEM_PROPOSAL.md"],
-  "required_checks": ["required-ci"],
+  "dependencies": [
+    "Owner-approved combined visual direction",
+    "Historical flower source in glafira-ai-hub PR #860"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    ".autonomy/README.md",
+    "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md"
+  ],
+  "required_checks": [
+    "required-ci"
+  ],
   "data_classification": "public",
   "external_egress": "denied",
-  "review_roles": ["independent-tester", "design-reviewer", "license-reviewer"],
+  "review_roles": [
+    "independent-tester",
+    "design-reviewer",
+    "license-reviewer"
+  ],
   "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented."
 }
