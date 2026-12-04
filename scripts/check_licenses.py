@@ -67,7 +67,7 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
             data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             return [f"Android model manifest: cannot read valid UTF-8 JSON: {exc}"]
-    if not isinstance(data, dict) or data.get("schema_version") != 1:
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
         return ["Android model manifest: schema_version must be 1"]
     models = data.get("models")
     if not isinstance(models, list) or not models:
