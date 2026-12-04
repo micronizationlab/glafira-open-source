@@ -1,4 +1,6 @@
 import unittest
+import json
+import tempfile
 from datetime import datetime, timezone
 
 from unittest.mock import patch
@@ -122,9 +124,33 @@ class PrAuditTests(unittest.TestCase):
         self.assertEqual(result["risk"], "forbidden")
         self.assertTrue(result["blocked"])
 
-    def test_pr_number_cannot_create_owner_exception(self):
-        self.assertNotIn("owner_approved_prs", POLICY["review"])
-        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+    def test_pr_number_owner_exception_is_rejected_by_policy_loader(self):
+        from scripts.bots.common.policy import load_policy
+        policy = {
+            "version": 1,
+            "paths": {"forbidden": [], "high_risk": [], "low_risk_auto_merge": []},
+            "review": {"owner_approved_prs": [33]},
+            "budgets": {"max_files_changed": 20, "max_patch_lines": 800},
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json") as stream:
+            json.dump(policy, stream)
+            stream.flush()
+            with self.assertRaises(ValueError):
+                load_policy(stream.name)
+
+    def test_policy_requires_explicit_path_sections(self):
+        from scripts.bots.common.policy import load_policy
+        policy = {
+            "version": 1,
+            "paths": {"high_risk": [], "low_risk_auto_merge": []},
+            "review": {},
+            "budgets": {"max_files_changed": 20, "max_patch_lines": 800},
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json") as stream:
+            json.dump(policy, stream)
+            stream.flush()
+            with self.assertRaises(ValueError):
+                load_policy(stream.name)
 
     def test_changed_paths_use_nul_delimiters_and_include_rename_endpoints(self):
         names = b"infra/secrets/old\tname\nfile.txt\0docs/new-name.md\0"
