@@ -17,7 +17,6 @@ from scripts.bots.common.policy import classify_risk, load_policy
 
 API = "https://api.github.com"
 APPROVAL_MAX_AGE = timedelta(days=7)
-ACTIVE_CHECK_ID = None
 
 
 def _git(*args):
@@ -41,10 +40,12 @@ def budget_exceeded(policy, files, patch_lines):
     )
 
 
-def create_pending_check(repository, token, head_sha):
-    payload = {"name": "trusted-pr-policy-audit", "head_sha": head_sha, "status": "in_progress"}
+def publish_commit_status(repository, token, head_sha, state, description):
+    if state not in {"pending", "success", "failure", "error"}:
+        raise ValueError("Unsupported commit status state")
+    payload = {"state": state, "context": "trusted-pr-policy-audit", "description": description[:140]}
     request = Request(
-        f"{API}/repos/{repository}/check-runs",
+        f"{API}/repos/{repository}/statuses/{head_sha}",
         data=json.dumps(payload).encode("utf-8"),
         headers={
             "Accept": "application/vnd.github+json",
@@ -56,31 +57,8 @@ def create_pending_check(repository, token, head_sha):
     )
     with urlopen(request, timeout=20) as response:
         result = json.loads(response.read().decode("utf-8"))
-    if result.get("head_sha") != head_sha or not result.get("id"):
-        raise RuntimeError("Could not create trusted audit check on the verified PR head SHA")
-    return result["id"]
-
-
-def complete_check(repository, token, check_id, head_sha, conclusion, summary):
-    request = Request(
-        f"{API}/repos/{repository}/check-runs/{check_id}",
-        data=json.dumps({
-            "status": "completed",
-            "conclusion": conclusion,
-            "output": {"title": "Trusted PR policy audit: " + conclusion.upper(), "summary": summary},
-        }).encode("utf-8"),
-        headers={
-            "Accept": "application/vnd.github+json",
-            "Authorization": f"Bearer {token}",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "Content-Type": "application/json",
-        },
-        method="PATCH",
-    )
-    with urlopen(request, timeout=20) as response:
-        result = json.loads(response.read().decode("utf-8"))
-    if result.get("head_sha") != head_sha:
-        raise RuntimeError("Trusted audit check completion did not match the verified head SHA")
+    if result.get("sha") != head_sha or result.get("context") != "trusted-pr-policy-audit":
+        raise RuntimeError("Trusted policy status was not attached to the verified head SHA")
 
 
 def changed_paths_and_patch_lines(base_sha, head_sha):
@@ -98,8 +76,9 @@ def changed_paths_and_patch_lines(base_sha, head_sha):
         if len(fields) < 3:
             raise ValueError("Unexpected NUL-delimited git numstat record")
         added, deleted = fields[0], fields[1]
-        if added.isdigit() and deleted.isdigit():
-            patch_lines += int(added) + int(deleted)
+        if not added.isdigit() or not deleted.isdigit():
+            raise ValueError("Cannot measure binary or otherwise uncountable diff; refusing budget bypass")
+        patch_lines += int(added) + int(deleted)
     return sorted(set(paths)), patch_lines
 
 
@@ -167,7 +146,7 @@ def evaluate(policy, files, approvals):
         "require_human_for_contract_changes": ("contracts/**",),
         "require_human_for_tokenomics_changes": ("docs/economy/**", "**/*token*", "**/*ledger*"),
         "require_human_for_vpn_entitlement_changes": ("src/core/vpn/**", "**/*entitlement*"),
-        "require_human_for_security_changes": ("src/security/**", "scripts/bots/**", ".github/ai-policy.json", ".github/workflows/trusted-pr-policy-audit.yml"),
+        "require_human_for_security_changes": ("src/security/**", "scripts/bots/**", ".github/ai-policy.json", ".github/workflows/trusted-pr-policy-audit.yml", ".github/workflows/review-event-relay.yml"),
     }
     required_approvers = review.get("required_approvers", {})
     for setting, patterns in category_rules.items():
@@ -266,6 +245,10 @@ def has_owner_approval(comments, repository_owner, head_sha, now=None):
             user.get("type") != "User"
             or login != owner
             or comment.get("author_association") != "OWNER"
+            # GitHub's issue-comment API does not expose editor identity.
+            # Require immutable comments; revisions must be new owner comments.
+            or not comment.get("created_at")
+            or comment.get("updated_at") != comment.get("created_at")
         ):
             continue
         body = (comment.get("body") or "").strip()
@@ -308,9 +291,6 @@ def main():
         raise RuntimeError("Missing trusted base/head SHA resolved by the workflow")
     if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (expected_base, expected_head)):
         raise ValueError("Malformed expected PR base/head SHA")
-    global ACTIVE_CHECK_ID
-    ACTIVE_CHECK_ID = create_pending_check(repository, token, expected_head)
-
     # Always use a fresh API snapshot, never stale event payload fields.
     pull = fetch_pull_request(repository, pr_number, token)
     pr_author = pull["user"]["login"]
@@ -323,8 +303,6 @@ def main():
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
     if base_sha != expected_base or head_sha != expected_head:
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
-    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
-        raise ValueError("Malformed PR base/head SHA")
     if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
         raise ValueError("Malformed PR base/head SHA")
     policy = load_policy(policy_file)
@@ -363,7 +341,7 @@ def main():
         "changed_files": files,
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
-        "budget_warning": over_budget,
+        "budget_exceeded": over_budget,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -385,8 +363,8 @@ def main():
             f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
             f"- Result: {report['status'].upper()}",
         ]
-        if report["budget_warning"]:
-            lines += ["", "Budget visibility warning: PR exceeds the configured file or patch-line threshold."]
+        if report["budget_exceeded"]:
+            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:
@@ -396,11 +374,10 @@ def main():
 
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
-    complete_check(
-        repository, token, ACTIVE_CHECK_ID, head_sha, conclusion,
-        "\\n".join(result["reasons"]) if result["reasons"] else "Policy checks passed for the verified base/head revision.",
+    publish_commit_status(
+        repository, token, head_sha, conclusion,
+        "; ".join(result["reasons"]) if result["reasons"] else "Policy checks passed for verified revisions.",
     )
-    ACTIVE_CHECK_ID = None
     return 1 if result["blocked"] else 0
 
 
@@ -409,12 +386,4 @@ if __name__ == "__main__":
         sys.exit(main())
     except Exception as exc:
         print(f"PR policy audit failed closed: {exc}", file=sys.stderr)
-        if ACTIVE_CHECK_ID:
-            try:
-                repository = os.environ.get("GITHUB_REPOSITORY", "")
-                token = os.environ.get("GITHUB_TOKEN", "")
-                head_sha = os.environ.get("EXPECTED_HEAD_SHA", "")
-                complete_check(repository, token, ACTIVE_CHECK_ID, head_sha, "failure", f"Audit failed closed: {exc}")
-            except Exception as check_exc:
-                print(f"Could not finalize trusted audit check: {check_exc}", file=sys.stderr)
         sys.exit(1)
