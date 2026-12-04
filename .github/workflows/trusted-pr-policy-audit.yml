@@ -47,13 +47,10 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install trusted audit dependencies
-        run: python -m pip install -r requirements-bots.txt
-
       - name: Run trusted policy audit against PR diff
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          POLICY_FILE: .github/ai-policy.yaml
+          POLICY_FILE: .github/ai-policy.json
         run: python scripts/bots/pr_audit.py
 
       - name: Upload trusted audit report
