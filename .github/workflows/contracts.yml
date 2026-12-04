@@ -53,11 +53,14 @@ jobs:
         run: python scripts/validate_json_schemas.py
       - name: Lint OpenAPI style and rules
         run: npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v1/openapi.yaml --ruleset contracts/.spectral.yaml
+      # External file refs are enabled only because the parsed-reference preflight
+      # above rejects remote, absolute, missing and out-of-contract-tree targets.
       - name: Validate OpenAPI and JSON Schema references
         uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
         with:
           spec: contracts/v1/openapi.yaml
           fail-on: ERR
+          allow-external-refs: true
       - name: Detect breaking OpenAPI changes
         if: github.event_name == 'pull_request'
         uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342
@@ -66,6 +69,7 @@ jobs:
           revision: 'HEAD:contracts/v1/openapi.yaml'
           fail-on: WARN
           review: false
+          allow-external-refs: true
       - name: Generate TypeScript types from canonical contract
         run: |
           npx --yes openapi-typescript@7.8.0 contracts/v1/openapi.yaml --output "${{ runner.temp }}/glafira-openapi.d.ts"
