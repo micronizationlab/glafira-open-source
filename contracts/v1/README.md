@@ -4,7 +4,7 @@ Canonical machine-readable contracts for GLAFIRA. Schemas are versioned independ
 
 - `openapi.yaml`: provisional HTTP interface surface; deployment/transport selection still requires an ADR.
 - `jsonschema/`: canonical JSON Schema Draft 2020-12 assets.
-- `tests/compatibility/`: valid/invalid/replay/compatibility fixtures.
+- `tests/compatibility/`: currently contains a small set of positive example fixtures. Negative, replay, concurrency and backward/forward compatibility fixtures, plus an executable compatibility harness, are not yet complete.
 - `generated/kotlin/`, `generated/swift/`, `generated/csharp/`: generated artifacts only; do not hand-edit or create empty placeholders. Generator, version, templates and invocation must be pinned in an ADR before committing generated code.
 
 ## Compatibility policy
