@@ -30,8 +30,11 @@ jobs:
       - name: Validate dependency and asset provenance
         run: python scripts/check_licenses.py --strict
 
-      - name: Validate design token structure
+      - name: Validate design token JSON Schema and palette bindings
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
-      - name: Check declared WCAG contrast pairs
-        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+      - name: Check complete WCAG contrast pairs
+        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json --require-pairs
+
+      - name: Run design token validator regression tests
+        run: python -m unittest discover -s tests -p 'test_*.py' -v
