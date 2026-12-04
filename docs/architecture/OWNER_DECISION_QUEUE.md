@@ -6,9 +6,9 @@
 ## Order of discussion
 
 ### Gate 1 — Product/platform scope
-1. Which platforms are mandatory for the first usable release: Android, iOS, Windows Desktop, Windows Agent, web/admin?
+1. **Resolved by owner decision Q85:** Windows Desktop + Android for the first release; Android connects over home Wi-Fi / local LAN; no mandatory cloud. iOS and Windows Agent are later; Web is excluded. See ADR-0003.
 2. Is iOS accessibility parity (VoiceOver, Dynamic Type, native navigation) a hard release gate?
-3. What is the weakest supported device profile: RAM, CPU/SoC class, storage, Android/iOS version and thermal/battery expectations?
+3. **Minimum reference profile resolved by owner decision Q86:** the owner's weakest Android device, Realme 8i (RMX3151), 4 GB RAM, 128 GB storage, Android 13 / realme UI. CPU/SoC-specific limits and thermal/battery benchmark thresholds still require measurement. See ADR-0003.
 
 ### Gate 2 — Core architecture
 4. **Resolved by owner decision 84:** first full Mother release is local-only on one computer. No mandatory remote server or cloud. Local Mother is the control center; core functions and data remain available offline. Network, external models and multi-device sync are optional extensions. Architecture must allow later expansion without rewriting Core.
@@ -127,3 +127,16 @@ These WS14/WS15 decisions remain unanswered. PostgreSQL is selected for Core v0.
 67. What webhook signing, retry, ordering, delivery SLA, endpoint verification and customer data disclosure contract is required?
 68. Which service-level objectives for throughput, completion time and quality may be published, based on what pilot evidence?
 69. Which report statements may be called a certificate or guarantee, and what independent audit/certification regime supports them?
+
+
+## Additional owner decisions — platform and component boundaries (2026-12-04)
+
+These answers apply only to **GLAFIRA Open Source** and do not import the separate legacy `glafira-ai-hub` project's architecture.
+
+- **Q85 — option 2:** Windows Desktop + Android first; Android over home Wi-Fi / local LAN; cloud is not mandatory; iOS and Windows Agent later; Web excluded.
+- **Q86 — weakest-device option:** Realme 8i (RMX3151), 4 GB RAM, 128 GB, Android 13 / realme UI.
+- **Core Foundation — option 2:** internal submodule of GLAFIRA Core.
+- **Bridge — option 3:** separate transport layer used by Core, Android, Windows Desktop and Windows Agent.
+- **GLAFIRA Desktop:** standalone application with its own UI, using Core through Bridge.
+
+Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundaries.md). These decisions do not certify that the corresponding components are implemented.
