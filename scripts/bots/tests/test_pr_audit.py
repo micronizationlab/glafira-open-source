@@ -285,7 +285,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_merge_commit_must_have_exact_base_and_head_parents(self):
         merge = "c" * 40
-        parents = (merge + " " + "b" * 40 + " " + HEAD + "\n").encode()
+        parents = (merge + " " + HEAD + " " + "b" * 40 + "\n").encode()
         with patch("scripts.bots.pr_audit._git", return_value=parents):
             with self.assertRaisesRegex(ValueError, "parents do not match"):
                 verify_merge_commit("b" * 40, HEAD, merge)
