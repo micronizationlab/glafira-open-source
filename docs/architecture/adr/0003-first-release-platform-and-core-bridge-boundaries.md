@@ -117,3 +117,10 @@ No implementation or test is declared complete by recording these requirements.
 - **Owner decision:** Q85 option 2; Q86 weakest-device profile; Core Foundation option 2; Bridge option 3; GLAFIRA Desktop standalone application.
 - **Decision date:** 2026-12-04
 - **Conditions:** implementation remains subject to existing security, compatibility, resource, validation and release gates.
+
+
+## Follow-up clarification: current two-application test deployment (2026-12-04)
+
+The first-release platform decision remains Windows + Android and the Bridge boundary remains a logical transport layer, not a mandatory separate server executable. The owner has since specified the concrete current integration-test pair: GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android contains its own mobile core; each has local SQLite; Bridge connects them using REST + WebSocket. No third separately deployed GLAFIRA Server application is required in this test configuration. The detailed offline and synchronization policy is accepted in [ADR-0005](0005-android-mother-desktop-sync-policy.md).
+
+This clarification does not automatically equate Mother Desktop with the separate GLAFIRA Desktop or Mother Console product definitions elsewhere in the repository.
