@@ -55,7 +55,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -72,7 +72,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -89,7 +89,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -106,7 +106,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -123,7 +123,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -140,7 +140,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -157,7 +157,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -174,7 +174,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -191,7 +191,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -220,7 +220,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -237,7 +237,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -254,7 +254,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -271,7 +271,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -298,7 +298,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -315,7 +315,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -335,7 +335,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^#[0-9A-Fa-f]{6}$"
+              "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
             },
             "type": {
               "const": "color"
@@ -362,7 +362,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -379,7 +379,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -396,7 +396,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -413,7 +413,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -430,7 +430,7 @@
               "properties": {
                 "value": {
                   "type": "string",
-                  "pattern": "^#[0-9A-Fa-f]{6}$"
+                  "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
                 },
                 "type": {
                   "const": "color"
@@ -515,7 +515,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -532,7 +532,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -549,7 +549,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -577,7 +577,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -594,7 +594,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -611,7 +611,7 @@
           "properties": {
             "value": {
               "type": "string",
-              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)$"
+              "pattern": "^[0-9]+(?:\\.[0-9]+)?(?:px|rem|pt|%)(?![\\s\\S])"
             },
             "type": {
               "const": "dimension"
@@ -685,11 +685,11 @@
               },
               "foreground": {
                 "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
               },
               "background": {
                 "type": "string",
-                "pattern": "^#[0-9A-Fa-f]{6}$"
+                "pattern": "^#[0-9A-Fa-f]{6}(?![\\s\\S])"
               },
               "minRatio": {
                 "type": "number",
