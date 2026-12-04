@@ -6,6 +6,8 @@ name: Review Event Relay
 on:
   pull_request_review:
     types: [submitted, edited, dismissed]
+  pull_request:
+    types: [edited]
 
 permissions: {}
 
