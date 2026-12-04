@@ -38,6 +38,8 @@
 
 24. **Resolved by owner decision 107 (recovery principle):** the owner selected recovery through pre-registered trusted devices; a password alone must not be the only recovery mechanism. The trusted-device set, required quorum, enrollment/revocation flow and behavior when some or all devices are lost remain unresolved design questions. Identity verification alone cannot recreate a lost cryptographic key. If all trusted devices are lost and no other cryptographic recovery mechanism was provisioned, data may be irrecoverable. Do not introduce server-side key escrow or a hidden decryption bypass without a separate owner decision.
 
+25. **Resolved by owner decision 108 (trusted-device recovery quorum):** one previously registered trusted device is sufficient to authorize recovery; loss of other trusted devices must not block it. Compromise of a single trusted device is a material risk, so the design must include owner notification, device revocation and an audit record. This does not by itself define how new trusted devices are enrolled.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
