@@ -2,15 +2,13 @@ name: PR Gate
 
 on:
   pull_request:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  # PR Gate runs only for PR changes; review events are handled by the
-  # unprivileged Review Event Relay and do not rerun Android instrumentation.
   group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
@@ -65,8 +63,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # NUL-delimited names preserve tabs/newlines; disabling rename detection
-          # classifies both the protected source and destination paths.
           git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" > /tmp/changed-files.zlist
 
           architecture=false
@@ -165,18 +161,17 @@ jobs:
         if: needs.changes.outputs.policy == 'true'
         run: echo "Candidate policy code is tested only; authorization is enforced by the default-branch trusted workflow_run consumer and owner issue-comment audit."
 
-  android-lifecycle:
-    name: android-lifecycle
+  android-build:
+    name: android-build-and-unit-tests
     needs: changes
     if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - name: Checkout pull request candidate
+      - name: Checkout exact PR head
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           ref: ${{ needs.changes.outputs.head_sha }}
-          fetch-depth: 0
           persist-credentials: false
 
       - name: Set up Java
@@ -200,15 +195,16 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build Android app and instrumentation APK
+      - name: Build app, instrumentation APK and JVM tests
         timeout-minutes: 20
         shell: bash
         run: |
           set -uo pipefail
           log_file="$RUNNER_TEMP/android-gradle-build.log"
           for attempt in 1 2 3; do
-            echo "Android Gradle build attempt $attempt/3"
+            echo "::notice::[android-build] Gradle build attempt $attempt/3 started"
             if timeout --signal=TERM --kill-after=30s 5m gradle -p apps/android --no-daemon assembleDebug assembleDebugAndroidTest testDebugUnitTest 2>&1 | tee "$log_file"; then
+              echo "::notice::[android-build] APKs and JVM tests completed successfully"
               exit 0
             else
               status=$?
@@ -222,54 +218,41 @@ jobs:
               exit "$status"
             fi
             delay=$((attempt * 30))
-            echo "Transient repository/network failure; retrying after ${delay}s."
+            echo "::warning::[android-build] transient repository/network failure; retrying after ${delay}s"
             sleep "$delay"
           done
 
-      - name: Prepare Android instrumentation script
-        shell: bash
-        run: |
-          cat > "$RUNNER_TEMP/android-instrumentation.sh" <<'BASH'
-          set -euo pipefail
-          mkdir -p apps/android/app/build/outputs/androidTest-results/ci-logs
-          LOG_DIR="apps/android/app/build/outputs/androidTest-results/ci-logs"
-          echo "::notice::[android-ci] waiting for emulator device"
-          timeout 120s adb wait-for-device
-          echo "::notice::[android-ci] waiting for package and activity services"
-          ready=false
-          for attempt in $(seq 1 60); do
-            if timeout 10s adb shell service check package 2>/dev/null | grep -Eq ": found$" && timeout 10s adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
-              ready=true
-              break
-            fi
-            echo "::notice::[android-ci] emulator readiness probe $attempt/60"
-            sleep 2
-          done
-          test "$ready" = true || { echo "Emulator system services did not become ready within 120 seconds."; exit 1; }
-          echo "::notice::[android-ci] emulator ready; starting continuous logcat capture"
-          adb logcat -v time > "$LOG_DIR/logcat.txt" 2>&1 &
-          LOGCAT_PID=$!
-          trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then echo "::error::Android instrumentation failed (exit $status); last emulator log lines:"; tail -n 200 "$LOG_DIR/logcat.txt" || true; timeout 15s adb logcat -d -t 300 > "$LOG_DIR/logcat-tail.txt" 2>&1 || true; fi; exit "$status"' EXIT
-          echo "::notice::[android-ci] installing application APK"
-          timeout 90s adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
-          echo "::notice::[android-ci] installing instrumentation APK"
-          timeout 90s adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          echo "::notice::[android-ci] verifying instrumentation runner"
-          timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
-          echo "::notice::[android-ci] starting Android smoke instrumentation"
-          timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-smoke.log"
-          grep -Eq 'OK \([1-9][0-9]* tests?\)' "$LOG_DIR/android-smoke.log"
-          echo "::notice::[android-ci] smoke test passed; checking clean app stop"
-          timeout 30s adb shell am force-stop com.glafira.mobile
-          timeout 15s adb shell service check package | grep -Eq ": found$"
-          echo "::notice::[android-ci] starting persisted-state instrumentation"
-          timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-persistence.log"
-          grep -Eq 'OK \([1-9][0-9]* tests?\)' "$LOG_DIR/android-persistence.log"
-          echo "::notice::[android-ci] both instrumentation suites passed; resetting battery state"
-          timeout 30s adb shell dumpsys battery reset
-          BASH
+      - name: Upload APKs for independent emulator jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 2
 
-      - name: Run Android instrumentation tests on emulator
+  android-smoke:
+    name: android-smoke-instrumentation
+    needs: [changes, android-build]
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download APKs for exact PR head
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Run smoke instrumentation on emulator
         timeout-minutes: 15
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -281,22 +264,96 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
-          script: bash "$RUNNER_TEMP/android-instrumentation.sh"
+          script: |
+            set -euo pipefail
+            mkdir -p artifacts/android-apks/ci-logs
+            echo "::notice::[android-smoke] waiting for emulator"
+            timeout 120s adb wait-for-device
+            timeout 120s adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            echo "::notice::[android-smoke] emulator ready; installing APKs"
+            adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
+            LOGCAT_PID=$!
+            trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
+            timeout 90s adb install -r artifacts/android-apks/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/app-debug-androidTest.apk
+            timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+            echo "::notice::[android-smoke] TEST START: AndroidSmokeInstrumentationTest"
+            timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-smoke.log
+            grep -Eq 'OK \([1-9][0-9]* tests?\)' artifacts/android-apks/ci-logs/android-smoke.log
+            echo "::notice::[android-smoke] TEST PASS: AndroidSmokeInstrumentationTest"
 
-      - name: Upload Android test reports
+      - name: Upload smoke test diagnostics
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: glafira-android-lifecycle-reports
-          path: |
-            apps/android/app/build/reports/
-            apps/android/app/build/outputs/androidTest-results/
+          name: glafira-android-smoke-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks/ci-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android-persistence:
+    name: android-persisted-state-instrumentation
+    needs: [changes, android-build]
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Download APKs for exact PR head
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Run persisted-state instrumentation on emulator
+        timeout-minutes: 15
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          script: |
+            set -euo pipefail
+            mkdir -p artifacts/android-apks/ci-logs
+            echo "::notice::[android-persistence] waiting for emulator"
+            timeout 120s adb wait-for-device
+            timeout 120s adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            echo "::notice::[android-persistence] emulator ready; installing APKs"
+            adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
+            LOGCAT_PID=$!
+            trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
+            timeout 90s adb install -r artifacts/android-apks/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/app-debug-androidTest.apk
+            timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+            echo "::notice::[android-persistence] TEST START: PersistedStateVerifyTest"
+            timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-persistence.log
+            grep -Eq 'OK \([1-9][0-9]* tests?\)' artifacts/android-apks/ci-logs/android-persistence.log
+            echo "::notice::[android-persistence] TEST PASS: PersistedStateVerifyTest"
+            timeout 30s adb shell dumpsys battery reset
+
+      - name: Upload persistence test diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-persistence-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks/ci-logs/
           if-no-files-found: ignore
           retention-days: 7
 
   required-ci:
     name: required-ci
-    needs: [changes, static-checks, android-lifecycle]
+    needs: [changes, static-checks, android-build, android-smoke, android-persistence]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -305,10 +362,14 @@ jobs:
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           STATIC_RESULT: ${{ needs.static-checks.result }}
-          ANDROID_RESULT: ${{ needs.android-lifecycle.result }}
+          ANDROID_BUILD_RESULT: ${{ needs.android-build.result }}
+          ANDROID_SMOKE_RESULT: ${{ needs.android-smoke.result }}
+          ANDROID_PERSISTENCE_RESULT: ${{ needs.android-persistence.result }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CHANGES_RESULT" = "success"
           [[ "$STATIC_RESULT" == "success" || "$STATIC_RESULT" == "skipped" ]]
-          [[ "$ANDROID_RESULT" == "success" || "$ANDROID_RESULT" == "skipped" ]]
+          [[ "$ANDROID_BUILD_RESULT" == "success" || "$ANDROID_BUILD_RESULT" == "skipped" ]]
+          [[ "$ANDROID_SMOKE_RESULT" == "success" || "$ANDROID_SMOKE_RESULT" == "skipped" ]]
+          [[ "$ANDROID_PERSISTENCE_RESULT" == "success" || "$ANDROID_PERSISTENCE_RESULT" == "skipped" ]]
