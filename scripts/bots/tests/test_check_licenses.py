@@ -42,7 +42,7 @@ class ModelManifestTests(unittest.TestCase):
         entry = model()
         del entry["sha256_verified"]
         errors = check_model_manifest({"schema_version": 1, "models": [entry]})
-        self.assertTrue(any("sha256_verified" in error for error in errors))
+        self.assertTrue(any("missing field: sha256_verified" in error for error in errors))
 
     def test_non_boolean_digest_verification_flag_returns_diagnostic(self):
         errors = check_model_manifest({"schema_version": 1, "models": [model(sha256_verified=None)]})
