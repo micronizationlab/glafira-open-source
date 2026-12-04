@@ -82,9 +82,9 @@ Target WCAG 2.2 AA for applicable user-facing experiences, with native platform 
 
 Do not claim WCAG compliance or full redesign completion without platform-specific evidence. The current PR establishes identity and tokens, not a completed redesign of every screen.
 
-## 7. Asset provenance and licensing
+## 7. Asset provenance and ownership
 
-Every asset must be recorded in asset-ledger.csv with source, exact revision, license, attribution, modifications, permitted use and target platforms. The flower's historical source commit and derived SVG are recorded separately. The source provenance is established; exact license grant and trademark/derivative-work permissions have not been independently established and remain pending legal review. This PR does not grant rights to third-party ICQ marks or artwork.
+Every asset must be recorded in asset-ledger.csv with source, exact revision, ownership/permission basis, attribution, modifications, permitted use and target platforms. The project owner has confirmed ownership of the original GLAFIRA flower source and authorized its preservation, modification and use across GLAFIRA platforms. The historical source commit and derived SVG are recorded separately. This owner authorization concerns the GLAFIRA source and does not grant rights to third-party ICQ wordmarks, artwork or other proprietary materials.
 
 Fonts and icon packages remain candidates until exact upstream package, version, asset-level terms and transitive licenses are verified. Do not add dependencies solely because they appear in this design document.
 
