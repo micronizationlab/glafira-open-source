@@ -40,7 +40,7 @@ class ChangedAreaClassifierTests(unittest.TestCase):
     def test_stdin_nul_cli_preserves_multiple_paths(self):
         result = subprocess.run(
             [sys.executable, str(__import__("pathlib").Path(__file__).resolve().parents[1] / "classify_changed_areas.py"), "--stdin-nul"],
-            input=b"apps/android/app/build.gradle\0docs/architecture/README.md\0",
+            input="apps/android/app/build.gradle\0docs/architecture/README.md\0",
             capture_output=True, text=True, check=True,
         )
         self.assertIn('"android": true', result.stdout)
