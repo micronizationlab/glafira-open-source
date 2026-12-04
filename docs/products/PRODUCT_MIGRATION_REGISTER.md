@@ -4,9 +4,9 @@
 
 | Legacy subject | New home | Migration treatment | Implementation gate |
 |---|---|---|---|
-| ВодородАктив | [Product family and roles](PRODUCT_FAMILY_AND_ROLES.md#водородактив--product-knowledge-boundary) | Product knowledge, evidence/claims provenance, SKU and commerce boundaries only | Product data model + evidence/claim review + privacy and marketplace compliance |
+| ВодородАктив | [Dedicated specification](HYDROGEN_ACTIVE_SPEC.md) | Product knowledge, evidence/claims provenance, SKU and commerce boundaries only | Product data model + evidence/claim review + privacy and marketplace compliance |
 | Кадровик / HR Intelligence | [Product family and roles](PRODUCT_FAMILY_AND_ROLES.md#кадровик--product-boundary) | Stable ID, source-grounded contact/organization knowledge, timeline, authorized OSINT and review queue | Core/Bridge, connector permissions, privacy review, identity-resolution and acceptance tests |
-| Token | [Product family and roles](PRODUCT_FAMILY_AND_ROLES.md#token--product-boundary) and existing `docs/economy/TOKEN_ECONOMY.md` | Internal utility-credit concept, ledger invariants, service tariffs and entitlement boundary | Independent legal/economic/security/abuse review; no live issuance or payments before approval |
+| Token | [Dedicated specification](TOKEN_NETWORK_SPEC.md), [product family and roles](PRODUCT_FAMILY_AND_ROLES.md#token--product-boundary) and existing `docs/economy/TOKEN_ECONOMY.md` | Internal utility-credit concept, ledger invariants, service tariffs and entitlement boundary | Independent legal/economic/security/abuse review; no live issuance or payments before approval |
 | Врач | Same catalogue; ID `medical-guide` | Knowledge and safety requirements, not clinical implementation | Clinical safety and privacy review |
 | Юрист / Адвокат | Same catalogue; ID `legal-advocate` | Jurisdiction-aware research and draft support requirements | Legal scope and jurisdiction review |
 | Банкир | Same catalogue; ID `banker` | Finance/accounting support and no-autonomous-money-action boundary | Financial-data security and jurisdiction review |
