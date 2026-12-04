@@ -17,7 +17,7 @@ Wall-clock timestamps alone are insufficient to establish causal order. Device c
 
 ## 3. Conflict classes
 
-The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0007 refines conflict semantics: approved user-owned data classes use the versioned Operation Log + tombstones for MVP; CRDT is deferred pending a domain-specific review; Mother Desktop remains the current coordination/authoritative local endpoint but must not discard valid concurrent CRDT operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
+The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0007 refines conflict semantics: approved user-owned data classes use the versioned Operation Log + tombstones for MVP; CRDT is deferred pending a domain-specific review; Mother Desktop coordinates the current exchange but must not discard valid concurrent operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
 
 Classify conflicts by domain before selecting an algorithm:
 - immutable append-only events: preserve both; deduplicate by stable event ID;
@@ -66,17 +66,17 @@ The outbox uses bounded exponential backoff with jitter, retry budget/attempt ca
 
 ## 6. Decision gate
 
-Before implementing each replicated entity, inventory its invariants, select and document the CRDT type/operation model where ADR-0006 approves CRDT, define authority and create executable merge/test vectors. For security/economic domains, specify authoritative state transitions and append-only event handling instead. Do not select a database or transport as a substitute for defining semantics.
+Before implementing each replicated entity, inventory its invariants, select and document the operation envelope, authority, idempotency and domain-specific merge/append rules, then create executable protocol/test vectors. A CRDT requires a separate later decision. For security/economic domains, specify authoritative state transitions and append-only event handling instead. Do not select a database or transport as a substitute for defining semantics.
 
 ## 7. Owner-approved Android + Mother Desktop synchronization boundary
 
-For the current test pair, **GLAFIRA Mother Desktop is the coordination and authoritative local endpoint** for the shared-data profile, subject to ADR-0006's entity-specific CRDT rules. This does not make it a third server or authorize it to overwrite Android-only data or security/economic domains.
+For the current test pair, **GLAFIRA Mother Desktop is the coordination and authoritative local endpoint** for the shared-data profile, subject to the versioned operation-log protocol and entity-specific rules in ADR-0007/0009. This does not make it a third server or authorize it to overwrite Android-only data or security/economic domains.
 
 - Android and Mother Desktop each retain their own local SQLite database and local runtime/core.
 - Android remains locally usable while the laptop is off. It persists eligible outbound changes in its local Bridge Outbox.
 - On reconnection, Bridge automatically resumes delivery and reconciliation.
-- Approved user-owned data/memory/settings/project-context records merge using their defined CRDT operations; a concurrent Android operation must not be discarded solely because Mother Desktop also changed the record.
-- Non-CRDT shared records use their explicit domain authority and transition rules; they must not inherit a generic whole-record last-write-wins rule.
+- Approved user-owned data/memory/settings/project-context records replicate through the versioned operation log; only explicitly tested domain merge rules may combine them; a concurrent Android operation must not be discarded solely because Mother Desktop also changed the record.
+- Security/economic and other authoritative shared records use their explicit domain authority and transition rules; they must not inherit a generic whole-record last-write-wins rule.
 - Android-only records outside the shared-data catalogue remain local.
 - The initial Android outbound queue limit is 1 MiB and is owner-adjustable. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve queued changes and unrelated local work.
 - Full synchronization history is stored only on Mother Desktop for 90 days, then deleted without archive. Android keeps only the operational queue/retry/acknowledgement state.
@@ -109,4 +109,4 @@ Offline operation does not grant new network permissions, agent capabilities, hi
 The current Android + Mother Desktop test pair has no third separately deployed server. Where a security/economic domain is not deployed, do not simulate server authority by allowing Android to mutate it; expose the capability as unavailable or use only the explicitly assigned local Mother core boundary. A future server Core requires a separate deployment decision.
 
 
-<!-- Owner-approved MVP protocol refinement: versioned Operation Log + tombstones; retain outbox entries until durable per-event ACK. See ADR-0007. -->
+
