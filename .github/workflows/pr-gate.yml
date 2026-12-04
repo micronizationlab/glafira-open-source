@@ -3,13 +3,15 @@ name: PR Gate
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [bots/github-actions-kit-v1]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
+  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -34,7 +36,7 @@ jobs:
         id: changed
         timeout-minutes: 2
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -99,7 +101,7 @@ jobs:
 
       - name: Check patch whitespace
         env:
-          BASE_REF: ${{ github.base_ref }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
         run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
