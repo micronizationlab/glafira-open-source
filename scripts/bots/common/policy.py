@@ -23,7 +23,6 @@ DEFAULT_POLICY = {
         "require_human_for_tokenomics_changes": True,
         "require_human_for_vpn_entitlement_changes": True,
         "require_human_for_security_changes": True,
-        "owner_approved_prs": [],
     },
     "pr": {"draft_by_default": True, "branch_prefix": "ai/", "auto_merge_enabled": False},
 }
