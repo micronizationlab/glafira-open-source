@@ -160,4 +160,4 @@ The following choices apply to the current two-application integration-test conf
 - **31 — queue visibility:** queue size and remaining capacity are shown only in Mother Desktop.
 - **32 — trigger:** synchronization is automatic; no manual “Synchronize now” command.
 
-Recorded in [ADR-0004](adr/0004-android-mother-desktop-sync-policy.md). These are accepted architecture decisions, not proof that implementation or validation is complete.
+Recorded in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md). These are accepted architecture decisions, not proof that implementation or validation is complete.

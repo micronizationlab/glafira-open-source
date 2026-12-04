@@ -1,4 +1,4 @@
-# ADR-0004: Android–Mother Desktop test topology and synchronization policy
+# ADR-0005: Android–Mother Desktop test topology and synchronization policy
 
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04

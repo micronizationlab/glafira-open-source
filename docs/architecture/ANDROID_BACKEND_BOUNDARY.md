@@ -1,18 +1,19 @@
-# GLAFIRA Android ↔ Backend responsibility contract
+# GLAFIRA Android ↔ Mother Desktop / Core responsibility contract
 
-**Decision:** Python backend; native Android client in Kotlin + Jetpack Compose.
-**Normative ADR:** [ADR-0002](adr/0002-python-backend-kotlin-android-client.md).
+**Normative decisions:** [ADR-0002](adr/0002-python-backend-kotlin-android-client.md) for the selected Android/backend technology baseline; [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) for the current Android + Mother Desktop test topology and synchronization policy.
 **Scope:** architecture and responsibility boundaries; listed capabilities are not claimed to be implemented.
+
+> **Current test profile:** two applications only — GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each has its own local core/runtime and SQLite database. Mother Desktop includes a small local Mother core. Bridge connects them over REST + WebSocket. There is no third separately deployed GLAFIRA Server application in this test configuration. The older Python/FastAPI backend descriptions below are applicable only where an explicitly approved backend/service is actually deployed; they must not be read as a requirement to add a third app to the current test pair.
 
 ## 1. Runtime boundary
 
-Android contains Compose presentation, Kotlin application logic, native Android system adapters, a bounded local queue and protected local state. The server contains Python/FastAPI Core, identity and policy, task lifecycle, shared state, audit and AI/model/provider routing.
+Android contains its own Kotlin application logic, presentation, native Android system adapters, local core/runtime boundary, bounded Bridge Outbox/Inbox state and protected local SQLite data. Mother Desktop contains its own small local Mother core and its own SQLite database. The Bridge transports authenticated, versioned messages and synchronization operations between the two applications; it does not become a third application or an authority independent of the endpoint cores.
 
-Python code and a Python interpreter are not packaged in the Android application. Compose is the presentation layer, not a replacement for Android platform services.
+Python code and a Python interpreter are not packaged in the Android application. Compose is the presentation layer, not a replacement for Android platform services. The exact Android UI implementation remains subject to the actual app code and ADRs; this document does not claim the current smoke-test shell is a finished Compose application.
 
 ## 2. Responsibility matrix
 
-| Capability | Android client (Kotlin) | Python backend / Core |
+| Capability | GLAFIRA Android (current) | Mother Desktop local core / explicitly approved future Core service |
 |---|---|---|
 | VPN client | VpnService, user consent, tunnel lifecycle and local state | Authenticate device; issue, validate, expire and revoke entitlement/configuration |
 | Foreground service | Qualifying user-visible ongoing work with required notification | Accept task state and cancellation; do not depend on an always-on phone process |
@@ -61,11 +62,11 @@ Payment confirmation binds to exact quote, amount, currency, payee and expiry. S
 
 Use explicit states: local, queued, submitted, running, awaiting_confirmation, completed, failed, cancelled and needs_reconciliation.
 
-The client queue is not a second source of truth. Reconnect reconciles by stable IDs and idempotency keys. Last-write-wins is not permitted for payments, permissions, VPN entitlements or task completion. Unknown outcomes are queried before retrying side effects.
+The Android outbound queue is durable pending work, not an authoritative shared-data store. For the current pair, Mother Desktop wins conflicts only for records explicitly designated as shared synchronized data, regardless of timestamps; Android-only local records remain local. Reconnect uses stable IDs and idempotency keys. This rule does not authorize generic overwrite of payments, permissions, VPN entitlements, identity or task completion, which retain their own domain-specific authority and transition rules. Unknown outcomes are queried before retrying side effects.
 
 ## 6. Security invariants
 
-1. Android is a client, never authority for identity, payment settlement, entitlement or shared task completion.
+1. Android's local core is authoritative for Android-only local data; Mother Desktop is authoritative for shared synchronized data under ADR-0005. Neither client UI nor model output may override domain-specific identity, payment settlement, entitlement or privileged task authority.
 2. Offline mode does not grant permissions.
 3. Device/session identifiers are not secrets and do not replace authentication.
 4. VPN activation requires a current Core-issued entitlement.

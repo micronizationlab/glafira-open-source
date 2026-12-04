@@ -4,7 +4,7 @@
 **Status:** owner-provided architecture direction; documentation only  
 **Implementation status:** not implemented or verified by this document
 
-> **Current test-topology clarification (ADR-0004):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0004](adr/0004-android-mother-desktop-sync-policy.md).
+> **Current test-topology clarification (ADR-0005):** The current integration-test pair is GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core and local SQLite. They communicate through Bridge (REST + WebSocket). There is no third, separately deployed GLAFIRA Server application in this current test configuration. References below to a remote Mother server/control plane describe a possible broader/future network architecture and are not a requirement to create or run a separate server for the current two-app test. For the current topology, the desktop's local core and Android's local core remain independently usable; synchronization policy is defined in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
 
 ## 1. Purpose and product boundary
 
@@ -19,7 +19,7 @@ Keep these products distinct:
 - **GLAFIRA Core:** policy and task authority according to the accepted Core and Bridge specifications. A desktop UI must not bypass Core authorization boundaries.
 - **GLAFIRA Server / remote Mother control plane:** not a third application in the current Android + Mother Desktop integration-test setup. Any future separately deployed server/service topology requires its own explicit architecture decision.
 
-The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0004. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
+The current two applications communicate through Bridge over the selected REST + WebSocket mechanisms. Each retains its own local data/runtime boundary. The synchronization authority, offline queue, retention and conflict rules are defined in ADR-0005. A future remote service, if approved, must be treated as a separately scoped deployment decision rather than assumed from the existence of Mother Desktop.
 
 ## 2. Candidate desktop foundation — pending ADR acceptance
 
@@ -50,7 +50,7 @@ Do not put secrets, authorization decisions or unrestricted process execution in
 
 ### 3.2 Mother connection
 
-For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0004. A remote Mother control-plane connection is not required to launch or exercise the current pair.
+For the current two-app test configuration, Mother Desktop uses its local Mother core and local data boundary; Android-to-desktop communication and synchronization use Bridge as defined in ADR-0005. A remote Mother control-plane connection is not required to launch or exercise the current pair.
 
 If a remote Mother control plane is introduced in a separately approved future deployment, the client must connect to its authoritative endpoints over authenticated TLS, show the selected server identity/environment, connection health, authenticated owner identity, permission scope and last successful synchronization. Administrative operations must be authorized by the owning service and recorded in its audit trail; hiding a UI control is not authorization.
 
@@ -209,3 +209,22 @@ No phase is complete merely because its design is documented.
 ---
 
 This document records an intended architecture and selected technology direction. It does not establish that the desktop client, updater, local AI bridge, APIs, CI workflow or any listed UI capability has been implemented or accepted.
+
+
+## 10. Current Android pairing and synchronization behavior
+
+This section is normative for the current two-app integration test and is detailed in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+
+- Pair only with GLAFIRA Android on the phone; do not require a third GLAFIRA Server application.
+- Mother Desktop contains its own small local Mother core and SQLite. Android retains its own mobile core and SQLite.
+- Bridge connects the two applications using REST + WebSocket. Android remains locally usable while the laptop/Mother Desktop is unavailable.
+- Synchronization resumes automatically after reconnection. There is no manual “Synchronize now” command.
+- Mother Desktop is authoritative for conflicts on explicitly shared/synchronized records, regardless of timestamps. Android-only local records are not overwritten.
+- Android retains pending outbound changes in its local queue. The initial queue cap is 1 MiB and the owner may increase it in settings. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve pending items and allow unrelated local work.
+- Display queue size and remaining capacity only in Mother Desktop.
+- Store the full synchronization journal only on Mother Desktop. Retain it for 90 days, then delete automatically without archive. Android retains only operational outbox/retry/acknowledgement state.
+- Notify the owner only about synchronization errors and conflicts. Successful sync is shown as ordinary interface status.
+- A successful network send is not proof of a committed sync. Pending operations remain until durable acknowledgement; retries must be idempotent.
+- Keep Bridge connectivity and local Mother core health as separate status signals. Do not report the entire system online solely because the desktop process is running.
+
+These are owner-approved requirements, not evidence that the corresponding runtime functions exist. Their implementation and tests must update [the implementation register](../IMPLEMENTATION_REGISTER.md).

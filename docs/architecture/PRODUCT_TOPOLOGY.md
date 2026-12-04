@@ -96,8 +96,24 @@ See [Agent Permission Matrix](AGENT_PERMISSION_MATRIX.md) for the owner-defined 
 
 ## Owner-approved Mother operating boundary
 
-Mother is a continuously available server-side platform; its lifecycle is independent of the Windows client. The Windows GLAFIRA Mother Console is the primary owner-facing administration interface for Mother services. It remains distinct from the user-facing GLAFIRA Desktop, Mobile clients and the separately installed GLAFIRA Agent. The Agent is an execution node, not an additional Mother or a place where global policy is decided.
+For the current integration-test profile, the owner has explicitly selected **GLAFIRA Android + GLAFIRA Mother Desktop**, with a small local Mother core inside Mother Desktop. This is not a deployment of the separately described server-side Mother platform and does not require a third GLAFIRA Server application. See the current test topology section and [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
 
-The server-side Mother memory is authoritative for shared RRS memory. Clients may maintain local caches and bounded offline changes, which are reconciled after authenticated reconnection under the domain-specific sync rules. This shared-memory mechanism does not automatically transfer file contents: files between server and clients are transferred manually on explicit request. See `LOCAL_FIRST_SYNC_SEMANTICS.md`.
+The broader server-side Mother and Mother Console descriptions in this document remain target/future product boundaries. They must not be used to silently reinterpret the current Mother Desktop test app as a thin client for a separate server or to introduce an unapproved third process.
+
+For the current pair, Mother Desktop is authoritative for conflicts only on data explicitly designated as shared/synchronized. Android continues local operation while Mother Desktop is unavailable and retains its own local-only data. Queue, journal, retention and reconciliation rules are normative in ADR-0005. The server-side Mother authority model may apply to a future separately approved deployment, but it does not override the current test-pair decision.
+
+Cross-device file transfer remains separate from memory synchronization. Do not infer automatic file-byte replication from the memory change feed.
 
 Mother coordinates only owner-approved agents and capabilities. It may propose new agents, roles and scopes, but creation and activation require owner approval. Temporary restriction is permitted to contain a security threat; ordinary disablement or removal requires owner approval. Performance scores are evidence-based decision support and cannot silently alter agent permissions or roster membership. See `AGENT_PERMISSION_MATRIX.md` and `AGENT_SECURITY_LIFECYCLE.md`.
+
+
+## Current integration-test topology — owner decision 20–32 (2026-12-04)
+
+The product-group map above describes the broader target product family; it is not the deployment manifest for the current integration test. The current test deployment contains exactly two applications:
+
+1. **GLAFIRA Android** on the phone, with its own mobile core/runtime and local SQLite.
+2. **GLAFIRA Mother Desktop** on the Windows laptop, with its own small local Mother core/runtime and local SQLite.
+
+They communicate directly through Bridge using REST + WebSocket. No third, separately deployed GLAFIRA Server application is required or included in this current test pair. Do not infer that the separately described GLAFIRA Mother server product is running merely because Mother Desktop is present. Likewise, do not conflate GLAFIRA Mother Desktop with the separately described Mother Console or user-facing GLAFIRA Desktop; their product boundaries require their own accepted specifications.
+
+For this test pair, Android remains locally operational while the laptop is off. Mother Desktop is authoritative for conflicts only on data explicitly designated as shared/synchronized; Android-only local data remains local. The detailed queue, retention, notification and automatic-sync rules are normative in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md). A future separately deployed Mother server or additional device topology requires a separate explicit deployment/authority decision.

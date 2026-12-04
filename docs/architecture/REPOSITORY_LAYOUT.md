@@ -208,3 +208,15 @@ The exact directory names and languages remain subject to ADRs. Do not retain a 
 ## Local AI Runtime v0.1 boundaries
 
 The initial Android slice uses the existing WS02, WS03, WS06, WS09, WS11 and WS12 boundaries. Model Runtime Abstraction and Local Resource Governor are contracts inside WS02; KeyVault is inside WS06; Android lifecycle adapters live in WS09; telemetry evidence is owned by WS11. Do not create empty packages or separate services until implementation and an ADR justify them. See LOCAL_AI_RUNTIME_V0_1_PLAN.md.
+
+
+## Current two-app integration-test profile (owner decision, 2026-12-04)
+
+The proposed directory tree above describes possible longer-term product boundaries. It is not the deployment plan for the current integration test. The current test pair is:
+- `apps/android/`: GLAFIRA Android on the phone, with its own local core/runtime and SQLite.
+- GLAFIRA Mother Desktop on the Windows laptop, with a small local Mother core/runtime and its own SQLite. Do not assume it is the separately described Mother Console or a thin client for a third server process.
+- Bridge connects these two applications using REST + WebSocket.
+
+There is no third, separately deployed GLAFIRA Server application in this current test profile. A future server package or additional client may remain in the target architecture, but it is not required to run this pair and must not be introduced as an implementation prerequisite without a new owner-approved deployment decision. The exact sync behavior is defined by [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+
+This is an architecture/documentation decision, not evidence that the Windows Mother Desktop app, Bridge pairing, synchronization protocol or local cores have already been implemented.
