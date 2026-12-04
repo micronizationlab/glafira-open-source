@@ -2,7 +2,7 @@ schema_version: "1.0"
 status: proposed_dependency_graph
 edges:
   - {from: "Token Ledger", to: "VPN Entitlement", reason: "Activation may require settled token spend; Core approval remains authoritative."}
-  - {from: "Device Fingerprint", to: "Trust Score", reason: "Trust evaluation consumes device identity evidence."}
+  - {from: "Installation Identity / Device Enrollment", to: "Trust Score", reason: "Trust evaluation may consume revocable enrollment and task evidence; hardware fingerprinting is not used and installation identity is not proof of a person."}
   - {from: "Trust Score", to: "Task Routing", reason: "Routing consumes policy-qualified trust and quarantine state."}
   - {from: "Contracts", to: "Android Client", reason: "Android integration depends on versioned contracts and compatibility fixtures."}
   - {from: "Contracts", to: "Desktop Client", reason: "Desktop integration depends on versioned contracts and compatibility fixtures."}
