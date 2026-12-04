@@ -26,8 +26,10 @@ def classify_path(path: str) -> set[str]:
               "docs/design/asset-ledger.csv", "scripts/check_licenses.py",
               ".github/workflows/check-licenses.yml", ".github/workflows/pr-gate.yml"} or
         any(token in PurePosixPath(p).name.lower() for token in ("bom", "lock")) or
-        p.endswith((".gradle", ".gradle.kts", ".cdx.json", ".toml", ".json")) or
-        p.endswith(("requirements.txt", "poetry.lock", "Pipfile.lock"))):
+        p.endswith((".gradle", ".gradle.kts", ".cdx.json", ".toml")) or
+        PurePosixPath(p).name in {"package.json", "package-lock.json", "pnpm-lock.yaml",
+                                  "Cargo.toml", "Cargo.lock", "requirements.txt",
+                                  "poetry.lock", "Pipfile.lock"}):
         selected.add("licenses")
     if (p.startswith("docs/design/accessibility/") or
         p in {"docs/design/tokens.json", "docs/design/tokens.schema.json",
