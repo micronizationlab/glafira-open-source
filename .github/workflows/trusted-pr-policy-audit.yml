@@ -27,7 +27,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.issue.pull_request != null && github.actor == github.repository_owner) ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number != null)
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay'))
     permissions:
       contents: read
       pull-requests: read
@@ -46,10 +46,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          WORKFLOW_DISPLAY_TITLE: ${{ github.event.workflow_run.display_title }}
         shell: bash
         run: |
           set -euo pipefail
           pr_number="${EVENT_PR_NUMBER:-}"
+          if [[ "$EVENT_NAME" == "workflow_run" && -z "$pr_number" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+            pr_number="$(sed -nE 's/^Review Event Relay PR-([0-9]+)$/\1/p' <<<"$WORKFLOW_DISPLAY_TITLE")"
+          fi
           if [[ -z "$pr_number" ]]; then
             echo "No PR number supplied; skipping."
             exit 0
