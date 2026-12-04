@@ -30,59 +30,49 @@ jobs:
 
       - name: Detect changed areas
         id: changed
+        timeout-minutes: 2
         env:
           BASE_REF: ${{ github.base_ref }}
+        shell: bash
         run: |
           git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/changed-files.txt
-          python - <<'PY'
-          import fnmatch
-          import os
-          from pathlib import Path
 
-          files = Path("/tmp/changed-files.txt").read_text().splitlines()
-          groups = {
-              "architecture": [
-                  "MASTER_ARCHITECTURE.md", "MASTER_ROADMAP.md", "SUBPROJECTS.md",
-                  "docs/architecture/**", "03-memory-knowledge/README.md",
-                  "04-workflow-task-management/README.md",
-                  "07-device-bridge-network/README.md", "08-data-backup/README.md",
-                  "09-client-applications-ui/README.md",
-                  "scripts/validate_architecture_contracts.py",
-                  ".github/workflows/architecture-contract-check.yml",
-              ],
-              "licenses": [
-                  "docs/dependencies/**", "docs/design/asset-ledger.csv",
-                  "**/bom*.json", "**/*.cdx.json", "**/package.json",
-                  "**/*lock*", "**/*.gradle", "**/*.gradle.kts",
-                  "gradle/libs.versions.toml", "**/Cargo.toml",
-                  "scripts/check_licenses.py", ".github/workflows/check-licenses.yml",
-              ],
-              "accessibility": [
-                  "docs/design/tokens.json", "docs/design/tokens.schema.json",
-                  "docs/design/accessibility/**", "scripts/verify_wcag_contrast.py",
-                  "scripts/validate_design_tokens.py",
-                  ".github/workflows/accessibility-check.yml",
-              ],
-              "policy": [
-                  ".github/ai-policy.yaml", "scripts/bots/**",
-                  "requirements-bots.txt",
-              ],
-              "android": [
-                  "apps/android/**", "gradle/**", "gradle.properties",
-                  "settings.gradle", "settings.gradle.kts",
-                  "build.gradle", "build.gradle.kts", "gradlew",
-                  "gradlew.bat", "gradle/libs.versions.toml",
-              ],
-          }
-          for key, patterns in groups.items():
-              matched = any(
-                  fnmatch.fnmatchcase(path, pattern)
-                  for path in files
-                  for pattern in patterns
-              )
-              with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                  output.write(f"{key}={'true' if matched else 'false'}\n")
-          PY
+          architecture=false
+          licenses=false
+          accessibility=false
+          policy=false
+          android=false
+
+          while IFS= read -r path; do
+            case "$path" in
+              MASTER_ARCHITECTURE.md|MASTER_ROADMAP.md|SUBPROJECTS.md|docs/architecture/*|03-memory-knowledge/README.md|04-workflow-task-management/README.md|07-device-bridge-network/README.md|08-data-backup/README.md|09-client-applications-ui/README.md|scripts/validate_architecture_contracts.py|.github/workflows/architecture-contract-check.yml)
+                architecture=true ;;
+            esac
+            case "$path" in
+              docs/dependencies/*|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
+                licenses=true ;;
+            esac
+            case "$path" in
+              docs/design/tokens.json|docs/design/tokens.schema.json|docs/design/accessibility/*|scripts/verify_wcag_contrast.py|scripts/validate_design_tokens.py|.github/workflows/accessibility-check.yml)
+                accessibility=true ;;
+            esac
+            case "$path" in
+              .github/ai-policy.yaml|scripts/bots/*|requirements-bots.txt)
+                policy=true ;;
+            esac
+            case "$path" in
+              apps/android/*|gradle/*|gradle.properties|settings.gradle|settings.gradle.kts|build.gradle|build.gradle.kts|gradlew|gradlew.bat)
+                android=true ;;
+            esac
+          done < /tmp/changed-files.txt
+
+          {
+            echo "architecture=$architecture"
+            echo "licenses=$licenses"
+            echo "accessibility=$accessibility"
+            echo "policy=$policy"
+            echo "android=$android"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Check patch whitespace
         run: git diff --check "origin/${{ github.base_ref }}...HEAD"
