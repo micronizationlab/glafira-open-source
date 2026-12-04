@@ -9,6 +9,7 @@ android {
 
     defaultConfig {
         applicationId "com.glafira.mobile"
+        testApplicationId "com.glafira.mobile.test"
         minSdk 26
         targetSdk 35
         versionCode 1
