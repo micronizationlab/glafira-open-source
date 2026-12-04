@@ -397,7 +397,7 @@ jobs:
           else
             [[ "$ANDROID_BUILD_RESULT" == "success" || "$ANDROID_BUILD_RESULT" == "skipped" ]]
           fi
-          if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
+          if [[ "$ANDROID_REQUIRED" == "true" && "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
             test "$ANDROID_SMOKE_RESULT" = "success"
             test "$ANDROID_PERSISTENCE_RESULT" = "success"
           else
