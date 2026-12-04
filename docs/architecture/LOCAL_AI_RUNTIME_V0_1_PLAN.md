@@ -1,6 +1,6 @@
 # Local AI Runtime v0.1 — Scope, Architecture and Delivery Estimate
 
-**Status:** proposed delivery baseline; no runtime, model, framework, license or hardware profile is approved.
+**Status:** the v0.1 implementation baseline is owner-selected in ADR-0001/0002: FastAPI/PostgreSQL/Redis/Ollama with Qwen2.5-14B server inference, and Kotlin/Jetpack Compose with llama.cpp/Qwen2.5-1.5B Android inference. Production release, server manifest pinning, distribution rights, minimum-device suitability and deployment remain evidence-gated.
 
 ## 1. Goal and scope
 
@@ -39,7 +39,7 @@ Define a backend-neutral contract for capability discovery, artifact verificatio
 
 Backend-specific types must not leak into WS01, WS03 or UI. Capability negotiation is explicit; identical outputs or feature parity across backends are not promised.
 
-llama.cpp is a strong candidate for the first Android spike, not an approved dependency and not the only possible production path. Compare it with ONNX Runtime and other candidates using exact versions, model formats, ABI/device compatibility, native crash behavior, package size, license and real-device benchmarks. JNI/NDK integration is a measured implementation option, not an architectural assumption. MLX/Core ML are later Apple-platform candidates, not Android dependencies.
+llama.cpp was initially evaluated as a candidate and is now selected for the v0.1 Android runtime by ADR-0001. The exact build revision, ABI/device compatibility, native crash behavior, package size, license obligations and real-device performance remain release gates. ONNX Runtime remains an alternative only if measured evidence justifies reopening the ADR. JNI/NDK integration is a measured implementation detail, not an architectural assumption. MLX/Core ML are later Apple-platform candidates, not Android dependencies.
 
 ## 4. Local Resource Governor
 
@@ -102,7 +102,7 @@ Add 20–30% planning reserve for native ABI/device compatibility, model packagi
 
 Deferred: iOS/Windows, UI framework selection, Mother deployment, cloud inference, multi-device sync/CRDT choice, voice, vector retrieval, Agent, WS13–WS16 implementation and production SLOs.
 
-Proceed only after owner approval of the minimum Android device, model-artifact candidate, data classification, local storage/key strategy and acceptance corpus. If the runtime fails, reduce model/context/resource requirements or replace the adapter before expanding scope. Do not add an engine, vector DB, cloud fallback or cross-platform UI framework merely because it appears in a proposal.
+The runtime/model baseline has owner approval in ADR-0001. Before release, confirm the minimum Android device, data classification, local storage/key strategy and acceptance corpus. If the selected runtime fails measured device gates, return the adapter/model choice to the owner with evidence before replacing it. Do not add an engine, vector DB, cloud fallback or cross-platform UI framework merely because it appears in a proposal.
 
 
 
@@ -116,7 +116,7 @@ The current Android benchmark matrix is:
 | Low-end | Qwen2.5-0.5B-Instruct | GGUF | Q4_K_M | 1024–2048 |
 | High-end | Qwen2.5-3B-Instruct | GGUF | Q4_K_M | 1024–2048 |
 
-llama.cpp is the runtime candidate. Output is structured JSON validated against Contracts v1 plus short user-facing text. These are owner-prioritized benchmark candidates, not verified device support or license approval. Record exact model revision/hash, tokenizer/chat template, license, native ABI, memory/KV-cache, thermal/battery and quality evidence before selecting a release artifact.
+llama.cpp is the selected v0.1 Android runtime under ADR-0001. Output is structured JSON validated against Contracts v1 plus short user-facing text. The selected model artifact is not yet cleared for production distribution or proven on the minimum device. Record exact model revision/hash, tokenizer/chat template, license, native ABI, memory/KV-cache, thermal/battery and quality evidence before release.
 
 Task routing is tiered: small tasks on Android local; medium tasks on a server quantized model; heavy tasks on a server full model or evaluated fine-tuned LoRA; optional external Premium/special-task API only with explicit consent and policy. Server specialization candidates include Qwen2.5-Coder 32B or DeepSeek-Coder-V2 33B for coding, Qwen2.5/DeepSeek for general analysis, and DeepSeek-R1 or another evaluated reasoning model for complex decisions. These are not Android deployment targets. External APIs are optional adapters, not mandatory dependencies.
 
