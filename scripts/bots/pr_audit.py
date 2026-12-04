@@ -64,10 +64,16 @@ def publish_commit_status(repository, token, head_sha, state, description):
         raise RuntimeError("GitHub did not confirm the requested trusted policy status")
 
 
-def changed_paths_and_patch_lines(base_sha, head_sha):
+def verify_merge_commit(base_sha, head_sha, merge_sha):
+    """Require the synthetic PR merge commit to have the verified base/head parents."""
+    raw = _git("rev-list", "--parents", "-n", "1", merge_sha).decode("ascii").strip().split()
+    if len(raw) != 3 or raw[0] != merge_sha or raw[1:] != [base_sha, head_sha]:
+        raise ValueError("PR merge commit parents do not match the verified base and head SHAs")
+
+def changed_paths_and_patch_lines(base_sha, merge_sha):
     # Disabling rename detection yields a deletion and an addition, so both the
     # protected source path and destination path are classified independently.
-    comparison = f"{base_sha}...{head_sha}"
+    comparison = f"{base_sha}..{merge_sha}"
     names_raw = _git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", comparison, "--")
     paths = [os.fsdecode(item) for item in names_raw.split(b"\0") if item]
     numstat_raw = _git("diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", comparison, "--")
@@ -259,57 +265,49 @@ def _is_repository_owner_pr(pr_author, repository_owner, pr_author_association=N
     )
 
 
-def _owner_grant_is_active(comments, repository_owner, grant_command, revoke_command,
+def _owner_grant_is_active(comments, repository_owner, grant_command,
                            head_sha, pr_author, pr_author_association=None):
+    """Accept only an immutable exact-head grant from the repository owner.
+
+    Revocation is performed by deleting the grant or by pushing a new commit,
+    which changes the exact head SHA and invalidates all prior grants. There is
+    deliberately no comment-based revoke command: GitHub does not expose
+    deleted-comment history, so a deleted revoke could otherwise resurrect a
+    prior grant.
+    """
     if not _is_repository_owner_pr(pr_author, repository_owner, pr_author_association):
         return False
     grant = f"{grant_command} {head_sha}"
-    revoke = f"{revoke_command} {head_sha}"
-    events = []
     for comment in comments:
         user = comment.get("user") or {}
         if (
-            user.get("type") != "User"
-            or comment.get("author_association") != "OWNER"
-            or not comment.get("created_at")
-            # GitHub's issue-comment API does not expose editor identity.
-            # Require immutable comments; revisions must be new owner comments.
-            or comment.get("updated_at") != comment.get("created_at")
+            user.get("type") == "User"
+            and comment.get("author_association") == "OWNER"
+            and comment.get("created_at")
+            and comment.get("updated_at") == comment.get("created_at")
+            and (comment.get("body") or "").strip() == grant
         ):
-            continue
-        body = (comment.get("body") or "").strip()
-        if body in {grant, revoke}:
-            events.append((comment.get("created_at", ""), int(comment.get("id", 0)), body))
-    active = False
-    for _, _, body in sorted(events):
-        active = body == grant
-    return active
+            return True
+    return False
 
 
 def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None,
                        pr_author_association=None):
-    """Accept an immutable owner attestation for one exact PR head.
-
-    A later immutable /owner-revoke for the same SHA revokes an earlier grant.
-    Deleting the grant comment also revokes it.
-    """
+    """Accept an immutable owner attestation for one exact PR head."""
     return _owner_grant_is_active(
-        comments, repository_owner, "/owner-approve", "/owner-revoke",
+        comments, repository_owner, "/owner-approve",
         head_sha, pr_author, pr_author_association,
     )
 
 
 def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None,
                              pr_author_association=None):
-    """Accept an immutable repository-owner size exception for one exact PR head.
-
-    A later immutable /size-revoke for the same SHA revokes an earlier grant.
-    Deleting the grant comment also revokes it.
-    """
+    """Accept an immutable repository-owner size exception for one exact PR head."""
     return _owner_grant_is_active(
-        comments, repository_owner, "/size-exception", "/size-revoke",
+        comments, repository_owner, "/size-exception",
         head_sha, pr_author, pr_author_association,
     )
+
 
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
@@ -363,7 +361,8 @@ def main():
     if policy["review"].get("owner_approved_prs"):
         raise ValueError("PR-number owner exceptions are prohibited; authorize the exact head through a human review")
 
-    files, patch_lines = changed_paths_and_patch_lines(base_sha, head_sha)
+    verify_merge_commit(base_sha, head_sha, merge_sha)
+    files, patch_lines = changed_paths_and_patch_lines(base_sha, merge_sha)
     reviews = fetch_all_reviews(repository, pr_number, token)
     approvals = has_human_approval(
         reviews,
@@ -404,9 +403,9 @@ def main():
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
     }
-    # Re-read the authoritative PR head and owner comments immediately before
-    # publishing. If an exception was revoked (comment deleted) or the head
-    # moved while this audit ran, fail closed instead of publishing stale success.
+    # Re-read authoritative PR revisions immediately before publishing.
+    # The final status write is not atomic with these API reads; merge protection
+    # must independently enforce review and required-check rules.
     latest_pull = fetch_pull_request(repository, pr_number, token)
     latest_base_ref = latest_pull["base"]["ref"]
     latest_merge_sha = latest_pull.get("merge_commit_sha") or ""
@@ -421,11 +420,9 @@ def main():
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
-    # Fetch owner grants last, after every other API read and immediately before status publication.
+    # Fetch grants and reviews again immediately before status publication.
     latest_comments = fetch_all_issue_comments(repository, pr_number, token)
-    # Review state is the last API read before publishing. The separate PR
-    # review protection remains authoritative at merge time; this status is
-    # scoped to the PR's synthetic merge SHA, not its potentially shared head SHA.
+    # Revalidate review state; the status is scoped to the synthetic merge SHA.
     latest_reviews = fetch_all_reviews(repository, pr_number, token)
     latest_approvals = has_human_approval(
         latest_reviews,
