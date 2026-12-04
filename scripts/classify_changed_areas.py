@@ -65,7 +65,7 @@ def main() -> int:
     source.add_argument("--stdin-nul", action="store_true", help="Read NUL-delimited paths from stdin")
     args = parser.parse_args()
     import sys
-    paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\\0")
+    paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\0")
              if args.stdin_nul else json.loads(args.paths_json))
     paths = [path for path in paths if path]
     if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
