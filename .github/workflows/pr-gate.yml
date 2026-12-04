@@ -11,21 +11,14 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: >-
-    ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base.ref == null && format('pr-gate-noop-{0}', github.run_id) ||
-        github.event_name == 'pull_request_review' && (github.event.review.user.type != 'User' || github.event.review.state == 'commented') && format('pr-gate-noop-{0}', github.run_id) ||
-        format('pr-gate-{0}', github.event.pull_request.number || github.ref_name) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
+  # Keep review-triggered audits separate from PR retarget/synchronize audits;
+  # a late review must not replace the queued run for a base-branch change.
+  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event_name }}
+  cancel-in-progress: true
 
 jobs:
   changes:
     name: detect-changes
-    if: >-
-      (github.event_name != 'pull_request_review' ||
-       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
-      (github.event_name != 'pull_request' ||
-       github.event.action != 'edited' ||
-       github.event.changes.base.ref != null)
     runs-on: ubuntu-latest
     timeout-minutes: 3
     outputs:
@@ -34,19 +27,43 @@ jobs:
       accessibility: ${{ steps.changed.outputs.accessibility }}
       policy: ${{ steps.changed.outputs.policy }}
       android: ${{ steps.changed.outputs.android }}
+      head_sha: ${{ steps.current.outputs.head_sha }}
+      base_ref: ${{ steps.current.outputs.base_ref }}
     steps:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Resolve current PR head and base
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          current_head="$(jq -r '.head.sha' <<< "$pr_json")"
+          current_base="$(jq -r '.base.ref' <<< "$pr_json")"
+          checked_out_head="$(git rev-parse HEAD)"
+          test "$checked_out_head" = "$current_head" || {
+            echo "PR head changed while the workflow was starting; refusing a stale audit."
+            exit 1
+          }
+          git fetch origin "$current_base"
+          {
+            echo "head_sha=$current_head"
+            echo "base_ref=$current_base"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Detect changed areas
         id: changed
         timeout-minutes: 2
         env:
-          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
+          BASE_REF: ${{ steps.current.outputs.base_ref }}
         shell: bash
         run: |
           set -euo pipefail
@@ -101,7 +118,7 @@ jobs:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ needs.changes.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -112,7 +129,7 @@ jobs:
 
       - name: Check patch whitespace
         env:
-          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
+          BASE_REF: ${{ needs.changes.outputs.base_ref }}
         run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
@@ -122,6 +139,10 @@ jobs:
       - name: Validate dependency and asset provenance
         if: needs.changes.outputs.licenses == 'true'
         run: python scripts/check_licenses.py --strict
+
+      - name: Run license checker regression tests
+        if: needs.changes.outputs.licenses == 'true'
+        run: python -m unittest scripts.bots.tests.test_check_licenses -v
 
       - name: Validate design token structure
         if: needs.changes.outputs.accessibility == 'true'
@@ -156,7 +177,7 @@ jobs:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ needs.changes.outputs.head_sha }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -239,13 +260,7 @@ jobs:
   required-ci:
     name: required-ci
     needs: [changes, static-checks, android-lifecycle]
-    if: >-
-      always() &&
-      (github.event_name != 'pull_request_review' ||
-       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
-      (github.event_name != 'pull_request' ||
-       github.event.action != 'edited' ||
-       github.event.changes.base.ref != null)
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
