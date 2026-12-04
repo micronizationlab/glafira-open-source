@@ -38,7 +38,8 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](docs/architecture/CI_AUTOMATION.md)
 - [Owner decision queue (unresolved decisions only)](docs/architecture/OWNER_DECISION_QUEUE.md)
-- [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)\n- [Core, Server, Bridge, Security and Release Decisions (ADR-0007)](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md)
+- [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)
+- [Core, Server, Bridge, Security and Release Decisions (ADR-0007)](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md)
 - [Privacy, Backup, Remote Access and Contribution Governance (ADR-0008)](docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md)
 - [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md)
 - [Experimental RRS archive — frozen until v1.0](docs/experimental/rrs/README.md)
@@ -55,7 +56,8 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Subproject breakdown](SUBPROJECTS.md)
 - [OSS candidate catalogue](OSS_COMPONENT_CATALOG.md)
 - [Audit standard](AUDIT_STANDARD.md)
-- [License policy](LICENSE_POLICY.md)\n- [ASSETS_LEDGER — asset provenance and licensing](docs/design/ASSETS_LEDGER.md)
+- [License policy](LICENSE_POLICY.md)
+- [ASSETS_LEDGER — asset provenance and licensing](docs/design/ASSETS_LEDGER.md)
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
