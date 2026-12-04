@@ -121,7 +121,11 @@ jobs:
         if: needs.changes.outputs.accessibility == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
 
-      - name: Run policy classifier and PR audit regression tests
+      - name: Run required PR audit regression suite
+        if: needs.changes.outputs.policy == 'true'
+        run: python -m unittest scripts.bots.tests.test_pr_audit -v
+
+      - name: Run all policy regression tests
         if: needs.changes.outputs.policy == 'true'
         run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
 
@@ -378,11 +382,22 @@ jobs:
           ANDROID_BUILD_RESULT: ${{ needs.android-build.result }}
           ANDROID_SMOKE_RESULT: ${{ needs.android-smoke.result }}
           ANDROID_PERSISTENCE_RESULT: ${{ needs.android-persistence.result }}
+          ANDROID_REQUIRED: ${{ needs.changes.outputs.android }}
+          INSTRUMENTATION_REQUIRED: ${{ needs.changes.outputs.android_instrumentation }}
         shell: bash
         run: |
           set -euo pipefail
           test "$CHANGES_RESULT" = "success"
-          [[ "$STATIC_RESULT" == "success" || "$STATIC_RESULT" == "skipped" ]]
-          [[ "$ANDROID_BUILD_RESULT" == "success" || "$ANDROID_BUILD_RESULT" == "skipped" ]]
-          [[ "$ANDROID_SMOKE_RESULT" == "success" || "$ANDROID_SMOKE_RESULT" == "skipped" ]]
-          [[ "$ANDROID_PERSISTENCE_RESULT" == "success" || "$ANDROID_PERSISTENCE_RESULT" == "skipped" ]]
+          test "$STATIC_RESULT" = "success"
+          if [[ "$ANDROID_REQUIRED" == "true" ]]; then
+            test "$ANDROID_BUILD_RESULT" = "success"
+          else
+            [[ "$ANDROID_BUILD_RESULT" == "success" || "$ANDROID_BUILD_RESULT" == "skipped" ]]
+          fi
+          if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
+            test "$ANDROID_SMOKE_RESULT" = "success"
+            test "$ANDROID_PERSISTENCE_RESULT" = "success"
+          else
+            [[ "$ANDROID_SMOKE_RESULT" == "success" || "$ANDROID_SMOKE_RESULT" == "skipped" ]]
+            [[ "$ANDROID_PERSISTENCE_RESULT" == "success" || "$ANDROID_PERSISTENCE_RESULT" == "skipped" ]]
+          fi
