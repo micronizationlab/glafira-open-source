@@ -20,7 +20,7 @@
 
 ### Gate 3 — Data, security and recovery
 8. **Owner preference recorded (decision 91):** the owner chooses identity verification as the preferred recovery route, without a separately stored recovery key. **Implementation remains unresolved:** identity verification alone cannot recreate a lost encryption key. Evaluate technically sound owner-controlled recovery designs; do not introduce a service-controlled backdoor or claim encrypted data can be recovered unless the cryptographic mechanism proves it.
-9. Confirm the review baseline: random high-entropy data-encryption key (DEK), wrapped by an Argon2id-derived key, with device-bound protection kept separate. This is a security design decision, not a UI preference.
+9. **Deferred by owner decision 92:** do not accept Argon2id + DEK as the baseline yet. Compare viable encryption/key-management alternatives for security, owner recovery, offline operation, Windows/Android portability, device loss and catastrophic data-loss risk. No cryptographic design is approved until the comparison is reviewed.
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 
 ### Gate 4 — Framework and implementation choices
