@@ -39,14 +39,19 @@ jobs:
 
       - name: Fetch PR head as data and verify event SHA
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
+          expected_head="$EXPECTED_HEAD_SHA"
+          if [[ -z "$expected_head" ]]; then
+            expected_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
+          fi
           actual_head="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
-          test "$actual_head" = "$EXPECTED_HEAD_SHA"
+          test "$actual_head" = "$expected_head"
 
       - name: Set up Python from trusted base
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
