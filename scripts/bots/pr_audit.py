@@ -285,12 +285,14 @@ def fetch_all_issue_comments(repository, pr_number, token):
         page += 1
 
 
-def has_owner_approval(comments, repository_owner, head_sha, now=None):
+def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None):
     """Accept an immutable owner attestation for one exact PR head.
 
     The grant remains valid while the head SHA is unchanged. To revoke it,
     delete the grant comment; no reversible revoke command is supported.
     """
+    if not isinstance(pr_author, str) or pr_author.casefold() != repository_owner.casefold():
+        return False
     approve = f"/owner-approve {head_sha}"
     for comment in comments:
         user = comment.get("user") or {}
@@ -308,13 +310,15 @@ def has_owner_approval(comments, repository_owner, head_sha, now=None):
     return False
 
 
-def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
+def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None):
     """Accept an immutable repository-owner exception for one exact PR head.
 
     Exceptions do not expire while the head SHA remains unchanged. Revocation
     is performed by deleting the exception comment; no reversible revoke
     comment is supported, so deleting a revoke cannot resurrect old approval.
     """
+    if not isinstance(pr_author, str) or pr_author.casefold() != repository_owner.casefold():
+        return False
     approve = f"/size-exception {head_sha}"
     for comment in comments:
         user = comment.get("user") or {}
@@ -392,11 +396,11 @@ def main():
     )
     owner_comments = fetch_all_issue_comments(repository, pr_number, token)
     repository_owner = repository.split("/", 1)[0]
-    if has_owner_approval(owner_comments, repository_owner, head_sha):
+    if has_owner_approval(owner_comments, repository_owner, head_sha, pr_author):
         # Owner attestation is an explicit owner decision; normalize casing so
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
-    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha)
+    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author)
     shared_head_prs = shared_head_pr_numbers(
         fetch_all_open_pull_requests(repository, token), pr_number, head_sha
     )
@@ -459,12 +463,10 @@ def main():
         with open(summary_path, "a", encoding="utf-8") as stream:
             stream.write("\n".join(lines) + "\n")
 
-    print(json.dumps(report, ensure_ascii=True))
     # Re-read the authoritative PR head and owner comments immediately before
     # publishing. If an exception was revoked (comment deleted) or the head
     # moved while this audit ran, fail closed instead of publishing stale success.
     latest_pull = fetch_pull_request(repository, pr_number, token)
-    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     latest_reviews = fetch_all_reviews(repository, pr_number, token)
     latest_base_ref = latest_pull["base"]["ref"]
     latest_base_sha = fetch_branch_sha(repository, latest_base_ref, token)
@@ -481,17 +483,26 @@ def main():
         policy.get("forbidden_actors", []),
         head_sha,
     )
-    if has_owner_approval(latest_comments, repository_owner, head_sha):
+    latest_pr_author = (latest_pull.get("user") or {}).get("login")
+    if latest_pr_author != pr_author:
+        raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
+    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
         latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
         raise RuntimeError("Human approval state changed during audit; refusing to publish a stale decision")
-    if has_owner_size_exception(latest_comments, repository_owner, head_sha) != owner_size_exception:
-        raise RuntimeError("Owner size-exception comments changed during audit; refusing to publish a stale decision")
     latest_shared_head_prs = shared_head_pr_numbers(
         fetch_all_open_pull_requests(repository, token), pr_number, head_sha
     )
     if latest_shared_head_prs != shared_head_prs:
         raise RuntimeError("Open PRs sharing this head changed during audit; refusing to publish a stale decision")
+    # Fetch owner grants last, after every other API read and immediately before status publication.
+    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author):
+        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
+    if sorted(set(latest_approvals)) != sorted(set(approvals)):
+        raise RuntimeError("Owner approval state changed during final revalidation; refusing stale success")
+    if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author) != owner_size_exception:
+        raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
