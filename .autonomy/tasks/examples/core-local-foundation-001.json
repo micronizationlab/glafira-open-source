@@ -17,6 +17,7 @@
   ],
   "outputs": [
     "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
     "apps/mother-core/README.md",
     "apps/mother-core/src/glafira_core/__init__.py",
     "apps/mother-core/src/glafira_core/config.py",
@@ -37,7 +38,7 @@
     "The readiness endpoint reports not-ready until SQLite initialization and a database health query succeed.",
     "Tests cover database initialization, schema version, liveness, readiness and rejection of invalid Host and Origin headers.",
     "No task execution, AI inference, Bridge, sync, Desktop UI or production security feature is claimed implemented by this foundation.",
-    "A Windows Python 3.12 CI job launches the real Core process on an ephemeral loopback port, verifies readiness and SQLite file creation, then compiles the package and tests."
+    "A Windows 2025 / Python 3.12.10 CI job installs the exact pinned dependency lock, launches the real Core process on an ephemeral loopback port, verifies the actual socket-bound address, readiness and SQLite file creation, then compiles the package and tests."
   ],
   "allowed_paths": [
     ".autonomy/tasks/examples/core-local-foundation-001.json",
