@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-labelledby="title desc">
+  <title id="title">GLAFIRA five-petal green flower</title>
+  <desc id="desc">Five glossy green radial-gradient petals around a pale warm center, derived from the original Compose logo source.</desc>
+  <defs>
+    <radialGradient id="petal" cx="32%" cy="30%" r="85%">
+      <stop offset="0" stop-color="#DDF5AC"/>
+      <stop offset="52%" stop-color="#83BF46"/>
+      <stop offset="100%" stop-color="#3E6F20"/>
+    </radialGradient>
+  </defs>
+  <g fill="url(#petal)">
+    <circle cx="50" cy="33" r="22"/>
+    <circle cx="66.16" cy="44.75" r="22"/>
+    <circle cx="59.98" cy="69.75" r="22"/>
+    <circle cx="40.02" cy="69.75" r="22"/>
+    <circle cx="33.84" cy="44.75" r="22"/>
+  </g>
+  <g fill="#FFFFFF" fill-opacity=".22">
+    <circle cx="43.84" cy="26.4" r="4.4"/>
+    <circle cx="60" cy="38.15" r="4.4"/>
+    <circle cx="53.82" cy="63.15" r="4.4"/>
+    <circle cx="33.86" cy="63.15" r="4.4"/>
+    <circle cx="27.68" cy="38.15" r="4.4"/>
+  </g>
+  <circle cx="50" cy="50" r="7" fill="#FFF3C6"/>
+</svg>
