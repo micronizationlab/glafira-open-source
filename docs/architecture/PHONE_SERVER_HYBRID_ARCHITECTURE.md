@@ -1,13 +1,18 @@
-# Hybrid Phone + GLAFIRA Server Architecture
+# Hybrid Phone + Mother Desktop / Future Server Architecture
 
-**Status:** architecture proposal for owner review; no runtime, provider, model size, hosting model, database, financial operation or deployment topology is approved by this document.
+**Status:** broader hybrid architecture proposal. The current two-app test profile is already decided by [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md); this document's separately deployed server tier is a possible future extension, not a required third application for current testing.
+
+> **Current test profile:** GLAFIRA Android runs on the phone; GLAFIRA Mother Desktop runs on the Windows laptop and contains a small local Mother core. Each application has its own local core/runtime and SQLite. They communicate through Bridge using REST + WebSocket. There is no separately deployed GLAFIRA Server application in this current setup. Android remains operational when the laptop is off. Mother Desktop is authoritative only for data explicitly designated as shared/synchronized; Android-only local data remains under Android control. See ADR-0005 for the complete owner-approved sync policy.
+
+No runtime, provider, model size, hosting model, database, financial operation or future server deployment topology is approved merely by this proposal.
 
 ## 1. Product principle
 
 GLAFIRA is a two-tier hybrid system:
 
 - **Phone:** autonomous, local-first personal assistant and control surface. It remains useful when the server or network is unavailable.
-- **GLAFIRA Server:** optional user-controlled compute and coordination tier for workloads that exceed the phone's practical resource, data-access or collaboration limits.
+- **Mother Desktop (current test pair):** local Windows application with a small Mother core, paired directly with Android through Bridge.
+- **GLAFIRA Server (future option only):** optional user-controlled compute and coordination tier for workloads that exceed the devices' practical resource, data-access or collaboration limits. It is not part of the current test deployment.
 
 The server supplements the phone; it must not be a mandatory dependency for ordinary personal assistance, local tasks or safe offline workflows. “Server” is a logical role, not a commitment to rented cloud infrastructure. It may be self-hosted, privately operated or hosted only after an explicit owner decision and cost/privacy review.
 
@@ -122,9 +127,9 @@ Define explicit states such as local, queued, submitted, running, awaiting_confi
 - Server-only tasks are clearly queued or unavailable; never imply they ran.
 - Retry is bounded and idempotent. Duplicate delivery must not duplicate purchases, postings, worker assignments or external side effects.
 - Cancellation and permission revocation must be checked before execution and at appropriate long-running checkpoints.
-- Reconnection reconciles by stable request/task IDs and authoritative server state.
-- Conflicts are surfaced; do not use last-write-wins for financial, permission or task-completion facts.
-- Server outage must not corrupt local data or block unrelated local features.
+- In the current two-app profile, reconnection reconciles by stable IDs and the Mother Desktop authority rules in ADR-0005. If a separately deployed server is approved in the future, its authority must be specified in a new ADR rather than inferred from this proposal.
+- For current shared synchronized records, Mother Desktop wins conflicts regardless of timestamp; Android-only local records remain local. Do not use generic last-write-wins for financial, permission, identity or task-completion facts.
+- Mother Desktop/laptop outage must not corrupt Android local data or block unrelated local features. A future server outage must have equivalent local-first failure behavior.
 - Timeouts distinguish “not accepted”, “accepted but status unknown”, and “completed”; unknown outcome requires status reconciliation, not blind replay.
 
 ## 7. Security and privacy requirements
@@ -169,7 +174,7 @@ Define explicit states such as local, queued, submitted, running, awaiting_confi
 4. Implement one local model adapter and benchmark it against deterministic/rule-based classification on the minimum phone.
 5. Prove one safe read-only flow end to end, including stale-balance behavior.
 6. Prove one side-effecting sandbox flow with exact quote, explicit confirmation, idempotency and audit; do not connect real money until separate legal/economic approval.
-7. Add optional server pairing and one server-only reasoning task, with data-minimization and offline/reconnect tests.
+7. Validate the current Android ↔ Mother Desktop Bridge pairing and synchronization behavior. Only after the current pair is stable may a separately approved future server tier be evaluated, with data-minimization and offline/reconnect tests.
 8. Add coding agents, OSINT, workforce and B2B only as independently gated server modules.
 9. Benchmark phone/server latency, RAM, storage, battery, bandwidth, failure rate and operating cost before selecting model sizes or splitting services.
 
