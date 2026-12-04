@@ -1,4 +1,6 @@
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 from scripts.check_licenses import check_model_manifest
 
@@ -25,6 +27,12 @@ def model(**overrides):
 class ModelManifestTests(unittest.TestCase):
     def test_expected_digest_and_blocked_unverified_release_are_valid(self):
         self.assertEqual(check_model_manifest({"schema_version": 1, "models": [model()]}), [])
+
+    def test_invalid_utf8_manifest_returns_validation_diagnostic(self):
+        with patch("scripts.check_licenses.MODEL_MANIFEST", Path("/invalid/model-manifest.json")):
+            with patch.object(Path, "read_text", side_effect=UnicodeDecodeError("utf-8", b"\\xff", 0, 1, "invalid start byte")):
+                errors = check_model_manifest()
+        self.assertTrue(any("cannot read valid UTF-8 JSON" in error for error in errors))
 
     def test_rejects_non_sha256_expected_digest(self):
         errors = check_model_manifest({"schema_version": 1, "models": [model(expected_sha256="7cdf5a0187d5")]})
