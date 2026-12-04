@@ -96,7 +96,6 @@ class SettingsTests(unittest.TestCase):
                 "GLAFIRA_CORE_PORT": "0",
                 "GLAFIRA_DATA_DIR": "",
             },
-            clear=True,
         ):
             with self.assertRaisesRegex(ValueError, "must not be empty"):
                 load_settings()
@@ -141,6 +140,7 @@ class ApiTests(unittest.TestCase):
         return TestClient(
             create_app(settings=settings),
             base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
         )
 
     def test_liveness_and_readiness(self) -> None:
