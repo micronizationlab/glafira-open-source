@@ -2,45 +2,261 @@ name: PR Gate
 
 on:
   pull_request:
-  push:
-    branches: [bootstrap/trusted-pr-policy-audit]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: >-
+    ${{ github.event_name == 'pull_request' && github.event.action == 'edited' && github.event.changes.base.ref == null && format('pr-gate-noop-{0}', github.run_id) ||
+        github.event_name == 'pull_request_review' && (github.event.review.user.type != 'User' || github.event.review.state == 'commented') && format('pr-gate-noop-{0}', github.run_id) ||
+        format('pr-gate-{0}', github.event.pull_request.number || github.ref_name) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'edited' }}
 
 jobs:
-  required-ci:
-    name: required-ci
+  changes:
+    name: detect-changes
+    if: >-
+      (github.event_name != 'pull_request_review' ||
+       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
+      (github.event_name != 'pull_request' ||
+       github.event.action != 'edited' ||
+       github.event.changes.base.ref != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      architecture: ${{ steps.changed.outputs.architecture }}
+      licenses: ${{ steps.changed.outputs.licenses }}
+      accessibility: ${{ steps.changed.outputs.accessibility }}
+      policy: ${{ steps.changed.outputs.policy }}
+      android: ${{ steps.changed.outputs.android }}
+    steps:
+      - name: Checkout pull request candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Detect changed areas
+        id: changed
+        timeout-minutes: 2
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # NUL-delimited names preserve tabs/newlines; disabling rename detection
+          # classifies both the protected source and destination paths.
+          git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" > /tmp/changed-files.zlist
+
+          architecture=false
+          licenses=false
+          accessibility=false
+          policy=false
+          android=false
+
+          while IFS= read -r -d '' path; do
+            case "$path" in
+              MASTER_ARCHITECTURE.md|MASTER_ROADMAP.md|SUBPROJECTS.md|docs/architecture/*|03-memory-knowledge/README.md|04-workflow-task-management/README.md|07-device-bridge-network/README.md|08-data-backup/README.md|09-client-applications-ui/README.md|scripts/validate_architecture_contracts.py|.github/workflows/architecture-contract-check.yml|.github/workflows/pr-gate.yml)
+                architecture=true ;;
+            esac
+            case "$path" in
+              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|apps/android/app/src/main/assets/model-manifest.json|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml|requirements*.txt|*/requirements*.txt|poetry.lock|*/poetry.lock|Pipfile.lock|*/Pipfile.lock|settings.gradle|*/settings.gradle|settings.gradle.kts|*/settings.gradle.kts|libs.versions.toml|*/libs.versions.toml|.github/workflows/pr-gate.yml)
+                licenses=true ;;
+            esac
+            case "$path" in
+              docs/design/tokens.json|docs/design/tokens.schema.json|docs/design/accessibility/*|scripts/verify_wcag_contrast.py|scripts/validate_design_tokens.py|.github/workflows/accessibility-check.yml|.github/workflows/pr-gate.yml)
+                accessibility=true ;;
+            esac
+            case "$path" in
+              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|.github/workflows/review-event-relay.yml|scripts/bots/*|.github/workflows/pr-gate.yml)
+                policy=true ;;
+            esac
+            case "$path" in
+              apps/android/*|gradle/*|gradle.properties|settings.gradle|settings.gradle.kts|build.gradle|build.gradle.kts|gradlew|gradlew.bat|.github/workflows/pr-gate.yml)
+                android=true ;;
+            esac
+          done < /tmp/changed-files.zlist
+
+          {
+            echo "architecture=$architecture"
+            echo "licenses=$licenses"
+            echo "accessibility=$accessibility"
+            echo "policy=$policy"
+            echo "android=$android"
+          } >> "$GITHUB_OUTPUT"
+
+  static-checks:
+    name: static-and-policy-tests
+    needs: changes
+    if: needs.changes.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout pull request candidate
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
-      - name: Run trusted PR policy audit unit tests
-        run: python -m unittest scripts.bots.tests.test_pr_audit -v
-
-      - name: Validate trusted workflow YAML syntax
-        run: |
-          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
+      - name: Check patch whitespace
+        env:
+          BASE_REF: ${{ github.base_ref || github.event.pull_request.base.ref || 'main' }}
+        run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
+        if: needs.changes.outputs.architecture == 'true'
         run: python scripts/validate_architecture_contracts.py
 
       - name: Validate dependency and asset provenance
+        if: needs.changes.outputs.licenses == 'true'
         run: python scripts/check_licenses.py --strict
 
       - name: Validate design token structure
+        if: needs.changes.outputs.accessibility == 'true'
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
       - name: Check declared WCAG contrast pairs
+        if: needs.changes.outputs.accessibility == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Run policy classifier and PR audit regression tests
+        if: needs.changes.outputs.policy == 'true'
+        run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
+
+      - name: Validate trusted workflow YAML syntax
+        if: needs.changes.outputs.policy == 'true'
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' \
+            .github/workflows/trusted-pr-policy-audit.yml \
+            .github/workflows/review-event-relay.yml
+
+      - name: Note trusted audit boundary
+        if: needs.changes.outputs.policy == 'true'
+        run: echo "Candidate policy code is tested only; authorization is enforced by the default-branch trusted workflow_run consumer and owner issue-comment audit."
+
+  android-lifecycle:
+    name: android-lifecycle
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout pull request candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Install Android API 35 packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Android app and instrumentation APK
+        timeout-minutes: 12
+        run: gradle -p apps/android --no-daemon assembleDebug assembleDebugAndroidTest testDebugUnitTest
+
+      - name: Prepare Android instrumentation script
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/android-instrumentation.sh" <<'BASH'
+          set -euo pipefail
+          adb wait-for-device
+          for attempt in $(seq 1 60); do
+            if adb shell service check package 2>/dev/null | grep -Eq ": found$" && adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
+              break
+            fi
+            sleep 2
+          done
+          adb shell service check package | grep -Eq ": found$"
+          adb shell service check activity | grep -Eq ": found$"
+          adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+          adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+          adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-smoke.log"
+          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-smoke.log"
+          adb shell am force-stop com.glafira.mobile
+          adb shell service check package | grep -Eq ": found$"
+          adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-persistence.log"
+          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-persistence.log"
+          adb shell dumpsys battery reset
+          BASH
+
+      - name: Run Android instrumentation tests on emulator
+        timeout-minutes: 15
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          script: bash "$RUNNER_TEMP/android-instrumentation.sh"
+
+      - name: Upload Android test reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-lifecycle-reports
+          path: |
+            apps/android/app/build/reports/
+            apps/android/app/build/outputs/androidTest-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  required-ci:
+    name: required-ci
+    needs: [changes, static-checks, android-lifecycle]
+    if: >-
+      always() &&
+      (github.event_name != 'pull_request_review' ||
+       (github.event.review.user.type == 'User' && github.event.review.state != 'commented')) &&
+      (github.event_name != 'pull_request' ||
+       github.event.action != 'edited' ||
+       github.event.changes.base.ref != null)
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Enforce all applicable checks
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          STATIC_RESULT: ${{ needs.static-checks.result }}
+          ANDROID_RESULT: ${{ needs.android-lifecycle.result }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CHANGES_RESULT" = "success"
+          [[ "$STATIC_RESULT" == "success" || "$STATIC_RESULT" == "skipped" ]]
+          [[ "$ANDROID_RESULT" == "success" || "$ANDROID_RESULT" == "skipped" ]]

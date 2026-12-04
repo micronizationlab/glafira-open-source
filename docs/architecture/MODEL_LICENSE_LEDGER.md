@@ -1,32 +1,61 @@
 # Model Weights and Runtime License Ledger
 
-**Status:** ledger schema and review process; no model weights are approved for bundling, redistribution or commercial use.
+**Status:** v0.1 model baseline selected; exact upstream revisions and serving quantizations pinned below. This is a technical provenance ledger, not legal advice.
 
-## 1. Separate license domains
+## v0.1 selected models
 
-A deployment may contain separately licensed runtime code, model weights, tokenizer/vocabulary, configuration, adapters/LoRA, quantized derivatives, safety classifiers, embedding models and speech/voice assets. A permissive runtime license does not grant rights to weights. Quantization or conversion does not automatically remove upstream restrictions.
+The listed Qwen2.5 model cards display Apache License 2.0 and the upstream repositories include LICENSE files. Keep LICENSE/NOTICE with every distributed model package, preserve copyright/patent/attribution notices, mark modified files, and do not treat Apache 2.0 as a trademark grant.
 
-## 2. Required fields per exact artifact
-
-Record model family and exact revision; upstream source URL; file names, hashes, size, format, quantization and conversion provenance; weight license and archived terms; acceptable-use policy; commercial-use eligibility/thresholds; redistribution, hosting, sublicensing and derivative-weight terms; attribution, notices and trademarks; geographic/user/field-of-use restrictions; tokenizer/config/adapter/safety model terms separately; supported OS/architecture/runtime; reviewer, evidence, date and recheck trigger; approved use modes; and status (unreviewed, under-review, approved-with-conditions, rejected, expired).
-
-## 3. Candidate register
-
-| Candidate family | Exact artifact/revision | Terms verified? | Commercial/redistribution review | Status |
+| Role | Exact upstream artifact | Immutable revision | Runtime / quantization | Deployment pin |
 |---|---|---|---|---|
-| Llama family | Not selected | No | Required per exact release | Unreviewed |
-| Qwen family | Not selected | No | Required per exact release | Unreviewed |
-| Gemma family | Not selected | No | Required per exact release | Unreviewed |
-| Other candidates | Not selected | No | Required per exact release | Unreviewed |
+| Server general | Qwen/Qwen2.5-14B-Instruct | cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8 | Ollama qwen2.5:14b-instruct-q4_K_M; Q4_K_M | Ollama display prefix 7cdf5a0187d5; full manifest SHA-256 not yet captured — deployment blocked |
+| Coding bot primary | Qwen/Qwen2.5-Coder-14B-Instruct | aedcc2d42b622764e023cf882b6652e646b95671 | Ollama qwen2.5-coder:14b; Q4_K_M | Ollama display prefix 9ec8897f747e; full manifest SHA-256 not yet captured — deployment blocked |
+| Coding bot lower resource | Qwen/Qwen2.5-Coder-7B-Instruct | c03e6d358207e414f1eca0bb1891e29f1db0e242 | Ollama qwen2.5-coder:7b-instruct; Q4_K_M | Ollama display prefix dae161e27b0e; full manifest SHA-256 not yet captured — deployment blocked |
+| Android local | Qwen/Qwen2.5-1.5B-Instruct-GGUF | 91cad51170dc346986eccefdc2dd33a9da36ead9 | qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; 1.12 GB | SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`; verified against the Xet pointer for the exact pinned file revision and recorded in [Android model manifest](../../apps/android/app/src/main/assets/model-manifest.json) |
 
-These names are discovery leads only, not findings about current terms of any specific release.
+### Official provenance
 
-## 4. Approval gate
+- [Qwen2.5-14B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/tree/cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8) and [LICENSE](https://huggingface.co/Qwen/Qwen2.5-14B-Instruct/blob/cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8/LICENSE).
+- [Qwen2.5-Coder-14B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/tree/aedcc2d42b622764e023cf882b6652e646b95671) and [LICENSE](https://huggingface.co/Qwen/Qwen2.5-Coder-14B-Instruct/blob/aedcc2d42b622764e023cf882b6652e646b95671/LICENSE).
+- [Qwen2.5-Coder-7B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/tree/c03e6d358207e414f1eca0bb1891e29f1db0e242) and [LICENSE](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/blob/c03e6d358207e414f1eca0bb1891e29f1db0e242/LICENSE).
+- [Qwen2.5-1.5B-Instruct-GGUF model card](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) and [Q4_K_M artifact](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf).
+- [Ollama Qwen2.5 14B Q4_K_M](https://ollama.com/library/qwen2.5:14b-instruct-q4_K_M): digest prefix 7cdf5a0187d5, approximately 9 GB.
+- [Ollama Qwen2.5-Coder 14B](https://ollama.com/library/qwen2.5-coder:14b-instruct): digest prefix 9ec8897f747e, approximately 9 GB.
+- [Ollama Qwen2.5-Coder tags](https://ollama.com/library/qwen2.5-coder/tags): 7B Q4_K_M digest prefix dae161e27b0e, approximately 4.7 GB.
 
-Do not bundle, redistribute, advertise as commercially usable or host weights for third parties until the exact artifact and attached terms are reviewed. Record permitted use modes and conditions in an ADR and artifact ledger. Recheck on model revision, terms change, distribution-channel change or commercial-scale change.
+## Per-artifact license decision
 
-## 5. Related ledgers
+The pinned Qwen artifacts below have technical license evidence recorded at their immutable upstream revisions. The model cards identify Apache License 2.0 and the corresponding upstream repositories expose a `LICENSE` file at the same revision. Apache 2.0 permits commercial use and redistribution subject to its conditions; it does not grant trademark rights. This records the upstream license evidence, **not** an owner decision to redistribute weights.
 
-LICENSE_POLICY.md governs the project license and third-party software/source dependencies. docs/dependencies/dependency-ledger.csv records software and native runtime dependencies. This ledger governs model weights and associated model assets. The design asset ledger does not replace model-specific review.
+| Artifact | Immutable source revision | License evidence | Project use decision | Release decision |
+|---|---|---|---|---|
+| Qwen2.5-14B-Instruct | `cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-Coder-14B-Instruct | `aedcc2d42b622764e023cf882b6652e646b95671` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-Coder-7B-Instruct | `c03e6d358207e414f1eca0bb1891e29f1db0e242` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-1.5B-Instruct-GGUF | `91cad51170dc346986eccefdc2dd33a9da36ead9` | Pinned upstream model card; GGUF artifact SHA-256 recorded above | Internal on-device evaluation only; preserve Apache notices | No redistribution until final package notice/provenance review |
 
-This is a compliance workflow, not legal advice. Ambiguous terms require qualified legal review.
+The short Ollama identifiers in the deployment-pin column are display prefixes, not cryptographic integrity pins. The Android GGUF's full SHA-256 matches the upstream Xet pointer at the pinned revision; this verifies the expected file identity, but does not itself grant redistribution approval. A model may be used for internal evaluation only while its release/deployment pin remains blocked.
+
+## Server upgrade target
+
+Qwen/Qwen2.5-32B-Instruct is Apache-2.0 in its model metadata. Candidate Ollama tag qwen2.5:32b-instruct-q4_K_M has digest prefix 9f13ba1299af and is approximately 20 GB. It is not the v0.1 default. Upgrade only after quality, memory/VRAM, throughput, latency, concurrency and cost benchmarks pass. See [model card](https://huggingface.co/Qwen/Qwen2.5-32B-Instruct) and [Ollama tag](https://ollama.com/library/qwen2.5:32b-instruct-q4_K_M).
+
+## Explicitly not approved
+
+| Family | Decision | Reason |
+|---|---|---|
+| Meta Llama | Not selected; not approved for v0.x distribution | Exact-release legal and license review required |
+| Google Gemma | Not selected; not approved for v0.x distribution | Exact-release terms and legal review required |
+| Other families | Not selected | Exact artifact, immutable revision, license evidence and owner ADR required |
+
+## Conditions
+
+- Runtime code, weights, tokenizer, chat template, configuration, adapters/LoRA, quantized derivatives and safety assets are separate provenance/license items.
+- Quantization does not remove upstream obligations. Record source revision, converter/runtime version, quantization parameters and SHA-256 for every produced file.
+- Do not use mutable main/latest or unpinned Ollama tags in release builds.
+- Preserve LICENSE/NOTICE, attribution and modification notices when redistributing.
+- Apache 2.0 does not grant permission to use licensor trademarks.
+- Do not infer any additional acceptable-use grant beyond the actual license and attached terms.
+- No Llama/Gemma weights, adapters or quantized derivatives may be bundled until their exact-artifact review is recorded.
+
+Re-review on model, manifest, tokenizer/template, conversion, distribution-channel or commercial-use changes. The public Ollama tag pages expose only 12-character display prefixes; these are not full integrity pins. **Deployment is blocked** until the exact 64-character manifest digest is captured from each immutable registry tag (for example, hash the raw OCI manifest returned for the exact tag) and compared with the deployment manifest. Never promote a prefix to a full digest by guessing. The Android GGUF already has a full SHA-256.

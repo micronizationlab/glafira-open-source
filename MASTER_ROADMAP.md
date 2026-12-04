@@ -137,3 +137,10 @@ Use the five logical planes in Product Topology. First make Contracts v1 executa
 Model routing target: small → Android local; medium → server quantized; heavy → server full or evaluated LoRA; optional external Premium/special API only with explicit consent. Android Qwen profiles and server coding/general/reasoning candidates are listed in Architecture Audit 02. Do not select exact production model artifacts or server hardware without license, quality, resource and cost evidence.
 
 Agent least-privilege tests, Trace/Audit schema validation, ledger race/replay/concurrency tests, backup/restore and no-egress local-only tests are release gates. Do not mark these capabilities implemented merely because the architecture and schemas are merged.
+
+
+## Owner-approved v0.1 baseline — 2026-12-04
+
+This supersedes earlier candidate-only statements. Delivery order: (1) Android shell and lifecycle instrumentation; (2) FastAPI modular Core; (3) PostgreSQL durable state and Redis transient functions; (4) Ollama server model; (5) authenticated Android ↔ Core API; (6) llama.cpp Android model integration; (7) local/self-hosted deployment and restore drill. Server starts with Qwen2.5-14B-Instruct; Qwen2.5-32B-Instruct is a measured upgrade only. No extra orchestrator, vector database, message broker, client platform or hosted model provider is a v0.1 dependency without a new ADR.
+
+WS13–WS16 are preserved under docs/research/ and outside scope v0.x. Their backlog issues remain open. See STATUS.md and ADR-0001.
