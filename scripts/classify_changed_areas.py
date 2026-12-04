@@ -66,7 +66,7 @@ def main() -> int:
     args = parser.parse_args()
     import sys
     try:
-        paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\\0")
+        paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\0")
                  if args.stdin_nul else json.loads(args.paths_json))
     except json.JSONDecodeError as exc:
         parser.error(f"--paths-json is not valid JSON: {exc}")
