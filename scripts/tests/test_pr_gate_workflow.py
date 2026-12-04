@@ -16,7 +16,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("script: |\n            set -euo pipefail", self.source)
 
     def test_android_instrumentation_requires_positive_test_count(self):
-        self.assertGreaterEqual(self.source.count(r"OK \([1-9][0-9]* tests?\)"), 2)
+        self.assertEqual(self.source.count("python3 scripts/verify_instrumentation_output.py"), 2)
 
     def test_persistence_waits_for_smoke_success(self):
         block = re.search(r"(?ms)^  android-persistence:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", self.source)
