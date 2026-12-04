@@ -21,6 +21,13 @@ permissions:
   pull-requests: read
   issues: read
 
+# A new eligible PR event supersedes an older audit for that same PR.
+# Non-owner issue comments use a run-specific key and cannot cancel owner audits.
+# The audit job and failure finalizer still share a separate resolved-PR lock.
+concurrency:
+  group: trusted-pr-event-${{ github.event_name == 'issue_comment' && github.event.comment.user.login != github.repository_owner && github.run_id || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   resolve:
     name: resolve-trusted-pr-context
