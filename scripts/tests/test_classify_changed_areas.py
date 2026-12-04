@@ -45,7 +45,6 @@ class ChangedAreaClassifierTests(unittest.TestCase):
         )
         self.assertIn('"android": true', result.stdout)
         self.assertIn('"architecture": true', result.stdout)
-        self.assertIn('"architecture": false', result.stdout)
 
     def test_paths_json_rejects_objects_and_strings(self):
         script = __import__("pathlib").Path(__file__).resolve().parents[1] / "classify_changed_areas.py"
