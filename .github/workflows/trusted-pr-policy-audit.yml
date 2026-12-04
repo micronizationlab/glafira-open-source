@@ -182,7 +182,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run trusted policy audit and publish head-SHA status
+      - name: Run trusted policy audit and publish verified merge-SHA status
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
