@@ -1,7 +1,7 @@
 # GLAFIRA MVP Glue Pack and Deferred Component Register
 
 **Status:** architecture-aligned candidate register; not a dependency approval or implementation claim.  
-**Reviewed against:** ADR-0001–0008 and `main` at `f9c7a81aa8419e234bf59dc8b41e3664f05b0d19` (2026-12-04).  
+**Reviewed against:** ADR-0001–0008 and `main` at `b7f1a63b9f7b2f84c356d9011d193e171bb347fa` (2026-12-04); refined by the local/server profile and TaskQueue clarification.  
 **Purpose:** consolidate the supplied `GLUE_PACK_MVP.md` and the earlier specialized-library shortlist into one maintained register.
 
 > A component appearing here does not mean it is installed, selected, shipped, or implemented. Normative stack decisions remain in ADRs. The Implementation Register remains the authority for executable product status. Exact versions and resolved licenses belong in `dependency-ledger.csv` only after a component is actually selected and added.
@@ -18,6 +18,17 @@
 8. Never let model output authorize actions, construct arbitrary shell commands, or bypass typed permissions and confirmation gates.
 
 ## 2. Architecture boundaries that control this register
+
+### Explicit dependency profiles
+
+| Profile | Required local data/task components | Server-only components forbidden in this profile |
+|---|---|---|
+| Android Client | Kotlin/Compose, one HTTP/WebSocket client, kotlinx.serialization, Room/SQLite, Android Keystore; WorkManager only for deferrable platform work | Python packages, PostgreSQL drivers/ORM, Redis/arq, Docker, server credentials |
+| Mother Local Profile | Tauri/Rust shell, supervised Python 3.12 Core, SQLite, LocalTaskQueue (SQLite durable state + asyncio dispatcher), local model adapters and local health/watchdog | PostgreSQL, Redis, arq, mandatory cloud access, remote monitoring, paid services |
+| Mother LAN Profile | Mother Local baseline plus authenticated LAN Bridge | Still no mandatory PostgreSQL/Redis; LAN does not silently switch the local task backend |
+| Server Profile | FastAPI/Pydantic, PostgreSQL + SQLAlchemy/Alembic/asyncpg, optional Redis/Valkey + server task adapter, server observability | Server dependencies must not enter Android APK or Mother Local runtime |
+
+Server and client dependency manifests/lockfiles must be separate. Do not share one requirements.txt, Python environment, container image or dependency graph between Android, Mother Local and Server. Maintain separate SBOM and license-scan outputs for Server image, Mother Local bundle, Android APK, Desktop bundle/Node and Bots; one aggregate SBOM is not a substitute for profile-level review. CI architecture checks must reject PostgreSQL/Redis/arq packages in Mother Local manifests and reject server Python packages in Android/client packaging. These checks become enforceable per profile as its actual manifest is introduced; an absent runtime profile is reported as not yet present, never as validated.
 
 | Boundary | Normative baseline | Consequence for dependencies |
 |---|---|---|
@@ -39,12 +50,12 @@
 | CloudEvents (restricted profile) | **Adopt only where useful** | Define a small versioned event envelope; do not implement the full CloudEvents ecosystem without a use case |
 | UUIDv7 | **Preferred identifier format** | Use RFC 9562 UUIDv7 consistently across Python/Kotlin/Rust/TypeScript where supported. Avoid introducing ULID as a second canonical ID format |
 | `ulid-py` / ULID | **Not selected** | Do not mix ULID and UUIDv7 without a concrete interoperability requirement |
-| Schemathesis | **MVP CI candidate** | Add when the OpenAPI surface is executable; generate property-based API tests and retain deterministic regression fixtures |
-| `oasdiff` | **MVP CI candidate** | Check OpenAPI compatibility once the canonical contract is stable and versioned |
-| `openapi-typescript` | **Conditional** | Only when a real TypeScript Tauri frontend exists and generated types are built reproducibly |
+| Schemathesis | **MVP — mandatory API CI gate when a runnable Core API exists** | Run generated requests against the actual FastAPI ASGI app. Until the app/entrypoint exists, CI must report this integration as explicitly pending; never test a fake API and call it a product test |
+| `oasdiff` | **MVP — mandatory CI gate now** | Validate OpenAPI and fail on breaking changes against the base branch in .github/workflows/contracts.yml |
+| `openapi-typescript` | **MVP — mandatory generation check** | Generate types in CI from the canonical OpenAPI file; this is a reproducibility check, not a claim that the Tauri frontend is implemented |
 | Zod | **Conditional** | Frontend validation only; server-side Pydantic and canonical schemas remain authoritative |
 
-The current `contracts/v1/openapi.yaml` is provisional and its README explicitly says that a complete executable compatibility harness is not yet present. Schemathesis/oasdiff should not be presented as already protecting a production API.
+The current contracts/v1/openapi.yaml is provisional and its README says a complete executable compatibility harness is not yet present. Contract CI policy: Spectral (or an explicitly approved equivalent) lints OpenAPI; oasdiff checks breaking changes; JSON Schema validates task/result/event/webhook payload schemas; TypeScript generation is required now. Kotlin and Rust client generation/check-only jobs become required before those clients consume a changed contract; select and pin the generators in a dedicated toolchain decision rather than silently introducing unreviewed generators. Compatibility smoke tests for previous client versions become required once released clients exist. .github/workflows/contracts.yml is the mandatory contract CI entry point: oasdiff validates the schema and detects breaking changes now; TypeScript generation runs as a reproducibility check; Schemathesis property/API tests become a blocking runtime gate once the real FastAPI ASGI app can launch in CI. Until then, Schemathesis is explicitly pending/skipped—not passed. Never claim live API fuzzing before it runs against the implementation.
 
 ## 4. Reliability, lifecycle and task state
 
@@ -59,17 +70,21 @@ The current `contracts/v1/openapi.yaml` is provisional and its README explicitly
 | `odysseys-py` | **Unverified candidate; defer** | Exact upstream, release history, license, recovery semantics and local SQLite support must be established before reconsideration |
 | PostgreSQL-only durable workflow engines | **Not MVP for local Mother** | A server-side workflow engine cannot replace the local persistent queue and task state machine |
 
-Durable task state belongs in the authoritative database for the active profile: local SQLite for local Mother work; PostgreSQL for the deployed Server profile. Redis may accelerate coordination but cannot be the only copy of a task, checkpoint, attempt or result.
+Durable task state belongs in the authoritative database for the active profile: local SQLite for local Mother work; PostgreSQL for the deployed Server profile. Redis may accelerate coordination but cannot be the only copy of a task, checkpoint, attempt or result. Redis is not presumed to be a permissive dependency: review the exact selected version's license and distribution model before use. Valkey (BSD-3-Clause upstream) is a server-profile alternative to evaluate, not an automatic selection. A separately deployed broker/service may reduce bundled-code exposure but does not eliminate network, operational or license obligations. The Core exposes a vendor-neutral TaskQueue contract. LocalTaskQueue is the required Mother Local implementation: SQLite-persisted jobs/checkpoints plus an in-process asyncio dispatcher (an optional scheduler may trigger periodic work). RedisTaskQueue is a Server Profile adapter only; PostgreSQL remains authoritative for durable state and Redis is coordination/dispatch infrastructure, not the task database. No Redis connection string or Redis package may be required to start Mother Local. See Task Queue Contract.
 
 ## 5. Observability and notifications
 
 | Component | Disposition | Integration notes |
 |---|---|---|
 | `structlog` | **Python-sidecar candidate** | Structured logs only. Enforce allow-listed fields, redaction in the logging pipeline, retention classes and encrypted-at-rest storage |
-| Healthchecks | **Defer as an external service** | It is a separately deployed monitoring application, not a lightweight logging library. First use local health endpoints, watchdogs and backup freshness checks |
-| `ntfy` | **Defer / optional integration** | A no-API-key push path is still a network data disclosure path. Review server/client license, hosting, authentication, payload minimization and explicit opt-in before use |
+| Healthchecks | **MVP operational integration candidate; self-hosted/owner-controlled** | Backup/cron freshness notifications only; not a runtime dependency of Mother Local and never required for local health/watchdog behavior |
+| `ntfy` | **MVP optional notification adapter; off by default** | Self-host or use an explicitly approved endpoint; minimal metadata only. Network delivery requires owner opt-in, authentication and exact server/client license review |
+| Alertmanager | **v0.2 candidate** | Consider only when Prometheus-style alert routing is needed; keep alert payloads metadata-only and profile-isolated |
+| OpenTelemetry SDK | **Optional instrumentation candidate** | SDK-only instrumentation may be evaluated without requiring a hosted backend; exporter endpoints and telemetry disclosure remain explicit opt-ins |
+| Loki / Tempo / Promtail | **Not in MVP/default supply chain** | Review each exact component/version/license independently; do not assume the Grafana stack shares one license or bundle policy |
 | Prometheus | **v0.2 candidate** | Apache-2.0; add only when measured metrics and operational dashboards are needed |
-| Grafana OSS | **Excluded from default stack** | Grafana OSS is AGPL-3.0. This conflicts with the current core dependency policy; do not bundle it in the MVP |
+| VictoriaMetrics | **v0.2 alternative candidate** | Apache-2.0; evaluate if a self-hosted metrics store is needed without bundling Grafana |
+| Grafana OSS | **Excluded from core/default distribution** | AGPL-3.0. If ever used, it must remain a separately deployed observability contour and must not be bundled or linked into core without an explicit license-policy change |
 | `neural_tts` | **Deferred** | Voice is outside the current MVP. Revisit only with an explicit voice-stage gate, model/license review and Android resource measurements |
 
 Log redaction is not satisfied by adding structlog. The implementation must test that passwords, API/session tokens, VPN keys, private keys, sensitive PII and message contents do not enter ordinary logs. Metadata-first tool logging and temporary, visible debug capture follow ADR-0008.
@@ -80,7 +95,7 @@ Log redaction is not satisfied by adding structlog. The implementation must test
 |---|---|---|
 | `argon2-cffi` | **Server-auth candidate** | Use for password verifiers only if the Core owns password authentication. It is not a replacement for OS/device authentication or Android Keystore |
 | Python `cryptography` | **Targeted candidate** | Use only for a defined envelope/key-wrapping or protocol operation not already provided by platform APIs or the selected backup/database engine |
-| SQLCipher | **MVP evaluation candidate** | Verify exact Community Edition artifact, license/notices, Room integration, native ABI coverage, key lifecycle, migration and performance before adoption |
+| SQLCipher | **MVP release gate / evaluation candidate** | Verify exact artifact, license/notices, Room integration, native ABI coverage, key lifecycle, migration and performance on Realme 8i before claiming encrypted Room or releasing production data storage |
 | Android Keystore | **Accepted platform mechanism** | Device-bound key storage; do not substitute a generic Python keyring or deprecated AndroidX wrapper |
 | AndroidX Security Crypto | **Do not add for new code** | AndroidX Security Crypto 1.1.0 deprecated all APIs in favor of platform APIs and direct Android Keystore use |
 | `age` | **Optional portable-archive candidate** | Do not add another encryption layer over restic by default. Consider only for a separately specified portable encrypted export |
@@ -94,18 +109,20 @@ The SQLCipher for Android upstream documents Room integration and Android ABI su
 
 ## 7. Data stores and local search
 
+Client and server dependency graphs are separate. Android/Mother Local use SQLite-family storage and local adapters. PostgreSQL drivers, SQLAlchemy, Alembic, pgvector, Redis and arq are Server Profile only and must not be imported or installed by Android/Mother Local.
+
 | Component | Disposition | Integration notes |
 |---|---|---|
 | SQLite | **Accepted local storage baseline** | Local Mother and Android retain separate databases and domain authority |
-| Room | **Android MVP candidate** | Use as the Kotlin persistence abstraction if selected by the implementation ADR; migration and transaction tests required |
-| SQLCipher + Room | **MVP evaluation candidate** | Evaluate with the exact Room generation and SQLCipher Android artifact; include native ABI, startup, migration and backup tests |
+| Room | **Android MVP candidate** | Use ordinary Room for development/smoke builds until the exact SQLCipher pairing is proven. Migration and transaction tests required |
+| SQLCipher + Room | **Unverified; release-blocking security gate** | Verify exact Room version and SQLCipher Android artifact, native ABI, key lifecycle, existing-DB migration, WAL/backup coverage, startup and CRUD performance on Realme 8i. Until proven, ordinary Room plus field-level AES-GCM using Android Keystore is a development fallback only; it does not satisfy ADR-0007 full-database-encryption requirements and is not release-ready |
 | SQLite FTS5 | **Preferred first retrieval option** | Use full-text retrieval before adding vector search |
 | `sqlite-vec` | **Deferred pending benchmark** | Verify Kotlin/Rust/Python bindings, extension loading, Android ABIs, SQLCipher compatibility and memory/latency on Realme 8i |
 | `aiosqlite` | **Optional Python-sidecar adapter** | Add only if async SQLite access is actually needed; standard-library sqlite3 may be sufficient for the initial local Core |
 | `rusqlite` | **Conditional Rust adapter** | Only if Rust code owns a concrete database operation; do not create two competing owners for Mother SQLite |
 | SQLAlchemy 2.x + Alembic + asyncpg | **Server-profile candidates** | PostgreSQL ORM, migrations and async driver; not dependencies of Android or the local-only Mother profile |
 | PostgreSQL + pgvector | **PostgreSQL server baseline / vector deferred** | PostgreSQL is the server-profile authoritative store. ADR-0001 explicitly starts with structured records/full text, not a separate vector database; defer pgvector until measured retrieval need |
-| Redis | **Accepted server-profile ephemeral infrastructure** | Cache, rate limiting, short-lived locks and transient coordination only; never sole durable task storage |
+| Redis | **Server Profile only; optional infrastructure** | Cache, rate limiting, short-lived locks and transient coordination only; never sole durable task storage. Forbidden as a startup/runtime prerequisite for Mother Local |
 
 Avoid adding both a vector database and a vector extension before the memory retrieval benchmark demonstrates a need. The first memory implementation should preserve the three approved memory classes and a replaceable retrieval interface.
 
@@ -125,9 +142,9 @@ Only suitable owner data (memory, settings and project context) may use CRDT sem
 
 | Component | Disposition | Integration notes |
 |---|---|---|
-| `restic` | **MVP candidate for Mother/Server backup** | Built-in repository encryption; verify snapshot retention, restore, portability and key recovery |
+| `restic` | **MVP candidate for Mother/Server backup** | Built-in repository encryption; verify snapshot retention, restore, portability and key recovery. Each backup set also needs a signed manifest, checksums, and a successful clean-environment restore drill |
 | `rclone` | **MVP candidate for provider transport** | Use as a replaceable provider adapter for owner-approved cloud destinations; verify Yandex Disk first and Google Drive next, OAuth token storage and restore from a clean host |
-| Healthchecks | **Deferred** | Local watchdog and freshness checks first; external monitoring later |
+| Healthchecks | **Optional, owner-controlled MVP integration** | Backup/cron freshness notifications only; local watchdog and freshness checks remain native and never depend on Healthchecks |
 | `age` | **Optional, not layered by default** | Do not double-encrypt restic repositories without a separate export requirement |
 
 Backup is not synchronization. Android local export/restore, Mother local backup and Server-profile backup have different data owners and must have explicit domain manifests. A successful upload is not a successful backup; integrity verification and a clean-environment restore drill are required.
@@ -158,7 +175,7 @@ The Android model is approximately 1.12 GB and the minimum device has 4 GB RAM. 
 |---|---|---|
 | Tauri 2 + Rust | **Accepted architecture baseline** | Standalone Windows application with a supervised Python 3.12 Core sidecar |
 | `tauri-plugin-updater` | **Accepted direction** | Official updater with Ed25519 signatures, private key in GitHub Actions Secrets, public key in app config, rollback and signed artifacts |
-| `tauri-plugin-shell` | **Conditional, least privilege** | Prefer Rust-owned process supervision. If used, allow only named sidecars and exact arguments; never grant arbitrary shell execution to the WebView |
+| `tauri-plugin-shell` | **Conditional, least privilege** | Only pre-authorized sidecars invoked through a Rust-owned executable/argument allowlist. No arbitrary shell.open, generic command execution or frontend-controlled Command::new; deny shell capability to the WebView by default. Desktop Node receives no shell capability; production Core lifecycle belongs to a supervisor/service, not a GUI child process alone |
 | fs / http / log / store / dialog plugins | **Per-capability evaluation** | Add only required capabilities and restrict filesystem paths, network origins and exposed commands |
 | React + TypeScript + Vite | **Pending UI-stack ADR** | Tauri is selected; this frontend stack is not automatically approved by that decision |
 | Tailwind, TanStack Query, Zod | **Conditional on React/TypeScript selection** | Do not add before the frontend ADR and actual UI implementation |
@@ -176,7 +193,7 @@ The Android model is approximately 1.12 GB and the minimum device has 4 GB RAM. 
 | WorkManager | **MVP candidate** | Deferrable background work only; do not promise exact periodic execution under Android Doze/OEM policies |
 | Hilt or Koin | **Not selected** | Choose one only when dependency graph complexity justifies DI; do not add both |
 | ZXing + CameraX | **Conditional pairing capability** | Add when QR pairing is implemented; verify camera permission and offline pairing flows |
-| AndroidX Biometric + Android Keystore | **Accepted platform direction** | Use platform APIs for authentication/key operations |
+| AndroidX Biometric + Android Keystore | **Accepted platform direction** | Use AndroidX Biometric for biometric UX where needed; use Android Keystore directly via KeyGenParameterSpec and Cipher for key generation/use. Do not introduce AndroidX Security Crypto as a new abstraction |
 | AndroidX Security Crypto | **Excluded for new code** | All APIs deprecated in 1.1.0 in favor of platform APIs and Android Keystore |
 
 ## 12. Build, CI and documentation tooling
@@ -231,6 +248,11 @@ At each stage transition, the project owner/GLAFIRA workflow reviews the matchin
 - No Grafana OSS in the default stack.
 - No forktex-flow in core.
 - No new broker or durable workflow service just because it appears in a candidate list.
+- No Redis, PostgreSQL, arq or cloud dependency in Mother Local; local and LAN profiles use LocalTaskQueue, Server may select RedisTaskQueue or a separately evaluated Valkey adapter.
+- No single shared SBOM/license scan for all products: generate separate reports for each actual distributable profile.
+- No shell capability for Desktop Node; Mother frontend shell access remains restricted to approved sidecars through Rust.
+- No PostgreSQL/Redis/server packages in Android or Mother Local dependency manifests.
+- No production release using plain Room plus field-level encryption as a substitute for ADR-0007 full local database encryption.
 - No separate vector database or graph database for MVP.
 - No second memory system that owns or duplicates the canonical owner memory.
 - No automatic addition of React/Tailwind, Hilt/Koin, OkHttp/Ktor, or multiple CRDT engines.
