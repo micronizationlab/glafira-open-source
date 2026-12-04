@@ -11,7 +11,7 @@ The listed Qwen2.5 model cards display Apache License 2.0 and the upstream repos
 | Server general | Qwen/Qwen2.5-14B-Instruct | cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8 | Ollama qwen2.5:14b-instruct-q4_K_M; Q4_K_M | Ollama display prefix 7cdf5a0187d5; full manifest SHA-256 not yet captured — deployment blocked |
 | Coding bot primary | Qwen/Qwen2.5-Coder-14B-Instruct | aedcc2d42b622764e023cf882b6652e646b95671 | Ollama qwen2.5-coder:14b; Q4_K_M | Ollama display prefix 9ec8897f747e; full manifest SHA-256 not yet captured — deployment blocked |
 | Coding bot lower resource | Qwen/Qwen2.5-Coder-7B-Instruct | c03e6d358207e414f1eca0bb1891e29f1db0e242 | Ollama qwen2.5-coder:7b-instruct; Q4_K_M | Ollama display prefix dae161e27b0e; full manifest SHA-256 not yet captured — deployment blocked |
-| Android local | Qwen/Qwen2.5-1.5B-Instruct-GGUF | 91cad51170dc346986eccefdc2dd33a9da36ead9 | qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; 1.12 GB | expected SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`; recorded in [Android model manifest](../../apps/android/app/src/main/assets/model-manifest.json), but not yet verified against the remote artifact |
+| Android local | Qwen/Qwen2.5-1.5B-Instruct-GGUF | 91cad51170dc346986eccefdc2dd33a9da36ead9 | qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; 1.12 GB | SHA-256 `6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e`; verified against the Xet pointer for the exact pinned file revision and recorded in [Android model manifest](../../apps/android/app/src/main/assets/model-manifest.json) |
 
 ### Official provenance
 
@@ -34,7 +34,7 @@ The pinned Qwen artifacts below have technical license evidence recorded at thei
 | Qwen2.5-Coder-7B-Instruct | `c03e6d358207e414f1eca0bb1891e29f1db0e242` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
 | Qwen2.5-1.5B-Instruct-GGUF | `91cad51170dc346986eccefdc2dd33a9da36ead9` | Pinned upstream model card; GGUF artifact SHA-256 recorded above | Internal on-device evaluation only; preserve Apache notices | No redistribution until final package notice/provenance review |
 
-The short Ollama identifiers in the deployment-pin column are display prefixes, not cryptographic integrity pins. The Android GGUF's full SHA-256 identifies the downloaded file, but does not replace the upstream license review. A model may be used for internal evaluation only while its release/deployment pin remains blocked.
+The short Ollama identifiers in the deployment-pin column are display prefixes, not cryptographic integrity pins. The Android GGUF's full SHA-256 matches the upstream Xet pointer at the pinned revision; this verifies the expected file identity, but does not itself grant redistribution approval. A model may be used for internal evaluation only while its release/deployment pin remains blocked.
 
 ## Server upgrade target
 
