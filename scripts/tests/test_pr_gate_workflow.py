@@ -12,8 +12,8 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
 
     def test_android_smoke_uses_explicit_bash_compatible_script(self):
         self.assertIn("script: |", self.source)
-        self.assertGreaterEqual(self.source.count("script: |\\n            set -eu"), 2)
-        self.assertNotIn("script: |\\n            set -euo pipefail", self.source)
+        self.assertGreaterEqual(self.source.count("script: |\n            set -eu"), 2)
+        self.assertNotIn("script: |\n            set -euo pipefail", self.source)
 
     def test_android_instrumentation_requires_positive_test_count(self):
         self.assertGreaterEqual(self.source.count(r"OK \([1-9][0-9]* tests?\)"), 2)
