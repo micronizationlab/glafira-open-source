@@ -2,6 +2,8 @@ name: PR Gate
 
 on:
   pull_request:
+  push:
+    branches: [bootstrap/trusted-pr-policy-audit]
 
 permissions:
   contents: read
@@ -17,12 +19,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout pull request candidate
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
+
+      - name: Run trusted PR policy audit unit tests
+        run: python -m unittest scripts.bots.tests.test_pr_audit -v
+
+      - name: Validate trusted workflow YAML syntax
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
 
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py

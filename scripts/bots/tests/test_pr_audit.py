@@ -1,0 +1,241 @@
+import unittest
+import json
+import tempfile
+from datetime import datetime, timezone
+
+from unittest.mock import patch
+
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, _safe_markdown_path
+
+POLICY = {
+    "paths": {
+        "forbidden": ["infra/secrets/**"],
+        "high_risk": ["apps/android/**", "contracts/**"],
+        "low_risk_auto_merge": ["docs/**", "*.md"],
+    },
+    "review": {"require_human_for_high_risk": True},
+}
+HEAD = "a" * 40
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+
+
+def review(review_id, state="APPROVED", login="reviewer", account_type="User",
+           association="COLLABORATOR", commit_id=HEAD, submitted_at=None):
+    return {
+        "id": review_id,
+        "state": state,
+        "user": {"login": login, "type": account_type},
+        "author_association": association,
+        "commit_id": commit_id,
+        "submitted_at": submitted_at or f"2026-12-0{review_id}T10:00:00Z",
+    }
+
+
+def owner_comment(comment_id, body, login="micronizationlab", account_type="User",
+                  association="OWNER", created_at=None):
+    return {
+        "id": comment_id,
+        "body": body,
+        "user": {"login": login, "type": account_type},
+        "author_association": association,
+        "created_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
+        "updated_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
+    }
+
+
+class PrAuditTests(unittest.TestCase):
+    def approvals(self, reviews, author="micronizationlab", head=HEAD):
+        return has_human_approval(
+            reviews, author, ["OWNER", "MEMBER", "COLLABORATOR"],
+            ["github-actions[bot]", "dependabot[bot]"], head, now=NOW,
+        )
+
+    def test_author_cannot_approve_own_high_risk_pr(self):
+        approvals = self.approvals([review(1, login="micronizationlab", association="OWNER")])
+        result = evaluate(POLICY, ["apps/android/app/build.gradle"], approvals)
+        self.assertEqual(approvals, [])
+        self.assertTrue(result["blocked"])
+
+    def test_other_human_collaborator_approval_on_current_head_allows_high_risk(self):
+        approvals = self.approvals([review(1)])
+        result = evaluate(POLICY, ["contracts/v1/openapi.yaml"], approvals)
+        self.assertEqual(approvals, ["reviewer"])
+        self.assertFalse(result["blocked"])
+
+    def test_bot_account_cannot_satisfy_human_approval(self):
+        reviews = [
+            review(1, login="reviewer[bot]", account_type="Bot"),
+            review(2, login="dependabot[bot]", account_type="Bot"),
+        ]
+        self.assertEqual(self.approvals(reviews), [])
+
+    def test_missing_pr_author_fails_closed_for_human_approval(self):
+        approvals = has_human_approval(
+            [review(1)], None, ["OWNER", "MEMBER", "COLLABORATOR"],
+            ["github-actions[bot]"], HEAD, now=NOW,
+        )
+        self.assertEqual(approvals, [])
+
+    def test_unknown_account_type_fails_closed(self):
+        self.assertEqual(self.approvals([review(1, account_type=None)]), [])
+
+    def test_approval_for_old_head_does_not_authorize_new_head(self):
+        old_head_review = review(1, commit_id="b" * 40)
+        self.assertEqual(self.approvals([old_head_review]), [])
+        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+
+    def test_latest_changes_requested_overrides_approval(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="CHANGES_REQUESTED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), [])
+
+    def test_comment_only_review_does_not_erase_approval(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="COMMENTED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), ["reviewer"])
+
+    def test_dismissed_approval_does_not_authorize(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="DISMISSED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), [])
+
+    def test_repository_owner_can_attest_to_exact_current_head(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
+        comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
+        comments = [
+            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer"),
+            owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
+        ]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_latest_owner_revoke_cancels_same_sha_attestation(self):
+        comments = [
+            owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
+            owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_forbidden_path_always_blocks(self):
+        result = evaluate(POLICY, ["infra/secrets/production.env"], [])
+        self.assertEqual(result["risk"], "forbidden")
+        self.assertTrue(result["blocked"])
+
+    def test_pr_number_owner_exception_is_rejected_by_policy_loader(self):
+        from scripts.bots.common.policy import load_policy
+        policy = {
+            "version": 1,
+            "paths": {"forbidden": [], "high_risk": [], "low_risk_auto_merge": []},
+            "review": {"owner_approved_prs": [33]},
+            "budgets": {"max_files_changed": 20, "max_patch_lines": 800},
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json") as stream:
+            json.dump(policy, stream)
+            stream.flush()
+            with self.assertRaises(ValueError):
+                load_policy(stream.name)
+
+    def test_policy_requires_explicit_path_sections(self):
+        from scripts.bots.common.policy import load_policy
+        policy = {
+            "version": 1,
+            "paths": {"high_risk": [], "low_risk_auto_merge": []},
+            "review": {},
+            "budgets": {"max_files_changed": 20, "max_patch_lines": 800},
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", suffix=".json") as stream:
+            json.dump(policy, stream)
+            stream.flush()
+            with self.assertRaises(ValueError):
+                load_policy(stream.name)
+
+    def test_changed_paths_use_nul_delimiters_and_include_rename_endpoints(self):
+        names = b"infra/secrets/old\tname\nfile.txt\0docs/new-name.md\0"
+        numstat = b"0\t1\tinfra/secrets/old\tname\nfile.txt\0" + b"1\t0\tdocs/new-name.md\0"
+        with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]) as git:
+            paths, patch_lines = changed_paths_and_patch_lines(HEAD, "b" * 40)
+        self.assertEqual(paths, ["docs/new-name.md", "infra/secrets/old\tname\nfile.txt"])
+        self.assertEqual(patch_lines, 2)
+        self.assertIn("--no-renames", git.call_args_list[0].args)
+
+    def test_binary_diff_is_rejected_instead_of_counted_as_zero(self):
+        names = b"assets/image.png\0"
+        numstat = b"-\t-\tassets/image.png\0"
+        with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]):
+            with self.assertRaisesRegex(ValueError, "Cannot measure binary"):
+                changed_paths_and_patch_lines(HEAD, "b" * 40)
+
+    def test_markdown_path_output_is_inert_hex(self):
+        value = _safe_markdown_path("a](/evil)\\n|# heading")
+        self.assertRegex(value, r"^[0-9a-f]+$")
+
+    def test_old_head_approval_expires_after_seven_days(self):
+        stale = review(1, submitted_at="2026-11-20T10:00:00Z")
+        self.assertEqual(self.approvals([stale]), [])
+
+    def test_audit_implementation_paths_are_high_risk(self):
+        from scripts.bots.common.policy import classify_risk
+        policy = {"paths": {"forbidden": [], "high_risk": ["scripts/bots/**"], "low_risk_auto_merge": ["docs/**"]}}
+        self.assertEqual(classify_risk(policy, ["scripts/bots/pr_audit.py"]), "high")
+
+    def test_embedded_double_star_matches_zero_or_many_directories(self):
+        from scripts.bots.common.policy import matches_pattern
+        self.assertTrue(matches_pattern("app/payment/provider.py", "app/**/payment/**"))
+        self.assertTrue(matches_pattern("app/v2/payment/provider.py", "app/**/payment/**"))
+        self.assertTrue(matches_pattern("desktop-bridge/credential/token.py", "desktop-bridge/**/credential/**"))
+
+    def test_double_star_directory_glob_preserves_component_boundaries(self):
+        from scripts.bots.common.policy import matches_pattern
+        self.assertTrue(matches_pattern("secrets/readme.md", "**/secrets/**"))
+        self.assertTrue(matches_pattern("docs/secrets/readme.md", "**/secrets/**"))
+        self.assertFalse(matches_pattern("docs/applicationsecrets/readme.md", "**/secrets/**"))
+
+    def test_specialist_gate_requires_configured_owner_even_if_general_gate_disabled(self):
+        policy = {
+            "paths": {"forbidden": [], "high_risk": ["contracts/**"], "low_risk_auto_merge": []},
+            "review": {
+                "require_human_for_high_risk": False,
+                "require_human_for_contract_changes": True,
+                "required_approvers": {"require_human_for_contract_changes": ["micronizationlab"]},
+            },
+        }
+        self.assertTrue(evaluate(policy, ["contracts/api.yaml"], ["collaborator"])["blocked"])
+        self.assertFalse(evaluate(policy, ["contracts/api.yaml"], ["micronizationlab"])["blocked"])
+
+    def test_edited_owner_attestation_is_rejected(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
+        comments[0]["updated_at"] = "2026-12-04T11:00:00Z"
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_new_immutable_owner_comment_can_replace_previous_decision(self):
+        comments = [
+            owner_comment(1, f"/owner-revoke {HEAD}", created_at="2026-12-01T10:00:00Z"),
+            owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_expired_owner_attestation_is_rejected(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_budget_overrun_is_a_blocking_policy_decision(self):
+        from scripts.bots.pr_audit import budget_exceeded
+        policy = {"budgets": {"max_files_changed": 1, "max_patch_lines": 2}}
+        self.assertTrue(budget_exceeded(policy, ["docs/a.md", "docs/b.md"], 1))
+        self.assertTrue(budget_exceeded(policy, ["docs/a.md"], 3))
+        self.assertFalse(budget_exceeded(policy, ["docs/a.md"], 2))
+
+
+if __name__ == "__main__":
+    unittest.main()
