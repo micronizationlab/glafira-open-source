@@ -159,18 +159,28 @@ class PrAuditTests(unittest.TestCase):
 
     def test_organization_owner_association_can_authorize_size_exception(self):
         comments = [owner_comment(1, f"/size-exception {HEAD}", login="human-org-owner")]
-        self.assertTrue(has_owner_size_exception(comments, "org-slug", HEAD, "org-slug", now=NOW))
+        self.assertTrue(has_owner_size_exception(
+            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
+            pr_author_association="OWNER",
+        ))
+
+    def test_organization_owner_can_attest_to_exact_head(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}", login="human-org-owner")]
+        self.assertTrue(has_owner_approval(
+            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
+            pr_author_association="OWNER",
+        ))
 
     def test_deleted_exception_comment_does_not_leave_authorization(self):
         comments = []
         self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_revoke_command_is_not_an_authorization_or_revocation_mechanism(self):
+    def test_size_revoke_command_invalidates_earlier_size_exception(self):
         comments = [
             owner_comment(1, f"/size-exception {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/size-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
@@ -179,12 +189,12 @@ class PrAuditTests(unittest.TestCase):
         ]
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_owner_revoke_command_is_not_supported(self):
+    def test_owner_revoke_command_invalidates_earlier_approval(self):
         comments = [
             owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
