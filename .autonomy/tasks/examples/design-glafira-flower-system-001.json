@@ -26,7 +26,8 @@
     "docs/design/asset-ledger.csv",
     "docs/architecture/REPOSITORY_LAYOUT.md",
     "README.md",
-    "MASTER_ARCHITECTURE.md"
+    "MASTER_ARCHITECTURE.md",
+    "ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md"
   ],
   "acceptance_criteria": [
     "The original five-petal Compose flower source is preserved with historical repository, PR and commit provenance.",
@@ -44,7 +45,10 @@
     "The regression suite verifies duplicate pair names using distinct objects and is invoked directly by CI so a missing or renamed test file fails rather than yielding zero discovered tests.",
     "Design and architecture entry-point documentation describes the owner-approved visual direction and starter tokens accurately without implying that a production Android UI toolkit is selected.",
     "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates.",
-    "Regression tests independently prove foreground and background palette binding for every one of the nine approved contrast pairs."
+    "Regression tests independently prove foreground and background palette binding for every one of the nine approved contrast pairs.",
+    "Design principles require every operational status to have a readable text label and semantic token; icons are supplementary.",
+    "Design principles and research-update entry points do not imply that Jetpack Compose or another production Android/iOS UI framework has been selected.",
+    "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
@@ -62,7 +66,8 @@
     "docs/design/asset-ledger.csv",
     "docs/architecture/REPOSITORY_LAYOUT.md",
     "README.md",
-    "MASTER_ARCHITECTURE.md"
+    "MASTER_ARCHITECTURE.md",
+    "ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md"
   ],
   "forbidden_paths": [
     ".autonomy/policies/**",
@@ -94,5 +99,5 @@
     "design-reviewer",
     "license-reviewer"
   ],
-  "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented. The owner-approved scope also includes correcting directly affected README/master-architecture/brand guidance so the enforced checks and framework-selection boundary are accurately documented."
+  "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented. The owner-approved scope also includes correcting directly affected README/master-architecture/brand guidance so the enforced checks and framework-selection boundary are accurately documented. The owner-approved scope includes correcting design-principles and architecture-research references that still contradicted the approved visual direction and framework-selection gate."
 }
