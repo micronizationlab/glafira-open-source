@@ -2,6 +2,8 @@ name: PR Gate
 
 on:
   pull_request:
+  push:
+    branches: [bootstrap/trusted-pr-policy-audit]
 
 permissions:
   contents: read
