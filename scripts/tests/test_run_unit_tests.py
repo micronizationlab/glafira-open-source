@@ -26,12 +26,16 @@ class UnitTestRunnerTests(unittest.TestCase):
         fake_runner = Mock()
         fake_runner.run.side_effect = results
 
-        with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
-             patch.object(run_unit_tests, "ROOT", Path("/virtual/repo")), \\
-             patch.object(run_unit_tests, "load_test_suite",
-                          side_effect=[(suite, 1) for suite in suites]) as discover, \\
-             patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
-            self.assertEqual(run_unit_tests.main(), 0)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative_dir, _ in groups:
+                (root / relative_dir).mkdir(parents=True)
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
+                 patch.object(run_unit_tests, "ROOT", root), \\
+                 patch.object(run_unit_tests, "load_test_suite",
+                              side_effect=[(suite, 1) for suite in suites]) as discover, \\
+                 patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
+                self.assertEqual(run_unit_tests.main(), 0)
 
         self.assertEqual(discover.call_count, len(groups))
         self.assertEqual([call.args[0] for call in fake_runner.run.call_args_list], suites)
@@ -46,12 +50,16 @@ class UnitTestRunnerTests(unittest.TestCase):
         fake_runner = Mock()
         fake_runner.run.side_effect = results
 
-        with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
-             patch.object(run_unit_tests, "ROOT", Path("/virtual/repo")), \\
-             patch.object(run_unit_tests, "load_test_suite",
-                          side_effect=[(suite, 1) for suite in suites]), \\
-             patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
-            self.assertEqual(run_unit_tests.main(), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative_dir, _ in groups:
+                (root / relative_dir).mkdir(parents=True)
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \\
+                 patch.object(run_unit_tests, "ROOT", root), \\
+                 patch.object(run_unit_tests, "load_test_suite",
+                              side_effect=[(suite, 1) for suite in suites]), \\
+                 patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
+                self.assertEqual(run_unit_tests.main(), 1)
 
         self.assertEqual(fake_runner.run.call_count, 2)
 
