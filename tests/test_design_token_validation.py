@@ -33,6 +33,13 @@ class DesignTokenValidationTests(unittest.TestCase):
         result = self.run_validator(self.data)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_schema_reference_must_resolve_to_local_contract(self):
+        data = copy.deepcopy(self.data)
+        data["$schema"] = "https://example.invalid/remote-schema.json"
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must reference the local ./tokens.schema.json contract", result.stderr)
+
     def test_empty_pairs_fail(self):
         data = copy.deepcopy(self.data)
         data["accessibility"]["contrastPairs"] = []
