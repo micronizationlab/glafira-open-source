@@ -20,8 +20,8 @@ The listed Qwen2.5 model cards display Apache License 2.0 and the upstream repos
 - [Qwen2.5-Coder-7B-Instruct model card](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/tree/c03e6d358207e414f1eca0bb1891e29f1db0e242) and [LICENSE](https://huggingface.co/Qwen/Qwen2.5-Coder-7B-Instruct/blob/c03e6d358207e414f1eca0bb1891e29f1db0e242/LICENSE).
 - [Qwen2.5-1.5B-Instruct-GGUF model card](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/tree/91cad51170dc346986eccefdc2dd33a9da36ead9) and [Q4_K_M artifact](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf).
 - [Ollama Qwen2.5 14B Q4_K_M](https://ollama.com/library/qwen2.5:14b-instruct-q4_K_M): digest prefix 7cdf5a0187d5, approximately 9 GB.
-- [Ollama Qwen2.5-Coder 14B](https://ollama.com/library/qwen2.5-coder:14b-instruct): digest prefix 9ec8897f747e, approximately 9 GB.
-- [Ollama Qwen2.5-Coder tags](https://ollama.com/library/qwen2.5-coder/tags): 7B Q4_K_M digest prefix dae161e27b0e, approximately 4.7 GB.
+- [Ollama Qwen2.5-Coder 14B](https://ollama.com/library/qwen2.5-coder:14b): digest prefix 9ec8897f747e, approximately 9 GB.
+- [Ollama Qwen2.5-Coder tags](https://ollama.com/library/qwen2.5-coder:7b-instruct): 7B Q4_K_M digest prefix dae161e27b0e, approximately 4.7 GB.
 
 ## Per-artifact license decision
 
