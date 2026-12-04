@@ -3,18 +3,16 @@ name: PR Gate
 on:
   pull_request:
     types: [opened, reopened, synchronize, ready_for_review, edited]
-  pull_request_review:
-    types: [submitted, edited, dismissed]
 
 permissions:
   contents: read
   pull-requests: read
 
 concurrency:
-  # Code-change events supersede stale runs. Review events queue behind
-  # active validation so they cannot restart Android instrumentation.
+  # PR Gate runs only for PR changes; review events are handled by the
+  # unprivileged Review Event Relay and do not rerun Android instrumentation.
   group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: true
 
 jobs:
   changes:
