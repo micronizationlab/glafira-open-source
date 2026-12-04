@@ -1,8 +1,9 @@
 # Architecture Proposals — Research Update
 
 **Date:** 2026-12-04  
-**Status:** Community research proposal. NOT audited. NOT accepted.  
-**Decision rule:** Every candidate remains unapproved until its exact upstream repository, version, license, platform support, maintenance and security posture are verified, and the owner explicitly accepts the relevant decision block.
+**Status:** Community research proposal for technology candidates. NOT audited. NOT accepted.  
+**Design exception:** The earlier visual-design proposal in section 14 is superseded for identity and light-theme token decisions by the owner-approved [GLAFIRA Visual Design System](docs/design/DESIGN_SYSTEM_PROPOSAL.md) and [starter tokens](docs/design/tokens.json). The visual direction, flower identity and initial light-theme token values are approved. This does not approve a production UI framework, third-party package, font, icon pack, chart library, third-party ICQ asset, project license or legal/trademark claim.  
+**Decision rule:** Every technology candidate remains unapproved until its exact upstream repository, version, license, platform support, maintenance and security posture are verified, and the owner explicitly accepts the relevant decision block.
 
 This document consolidates the research corrections discussed in the workstream issues. It does not select the final project license, approve dependencies, or authorize implementation.
 
@@ -129,7 +130,7 @@ Design is a system-level concern affecting security, trust, accessibility and op
 ### Required artifacts
 - `BRAND.md`: identity rules, logo/flower usage, brand-green policy and prohibited visual patterns.
 - `DESIGN_PRINCIPLES.md`: information-first hierarchy, status clarity, owner authority, and explicit local/cloud transparency.
-- `tokens/`: platform-agnostic color, typography, spacing, radius, motion and semantic status tokens.
+- `docs/design/tokens.json` and `docs/design/tokens.schema.json`: owner-approved light-theme starter tokens and their enforced schema contract; dark-theme tokens and generated platform outputs remain follow-up work.
 - `components/`: behavioral/visual contracts for StatusChip, ApprovalCard, TaskCard, AgentCard, ModelBadge, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner and RecoveryBanner.
 - `platforms/`: adaptation rules for Android, iOS, Windows Desktop, Windows Agent and web/admin.
 - `accessibility/`: WCAG 2.2 AA target contract, screen-reader labels, focus/navigation policy, reduced motion and Dynamic Type.
@@ -161,22 +162,22 @@ Implement one representative screen in each viable candidate stack, including an
 For each icon, font, illustration and identity asset record source, exact version, license, attribution requirements, permitted usage and platforms. MIT, Apache-2.0, ISC, SIL OFL and CC0 are acceptable candidate license families for initial screening, not blanket approval: verify exact terms and compatibility with the eventual project license. Logo/flower-derived identity marks require provenance and trademark/derivative-work review; an icon library license does not automatically clear a brand mark.
 
 ### Status
-This proposal adds scope to WBS 09.05. It does not approve a framework, visual asset, font, icon pack, chart library or project license.
+This research section is superseded for visual identity and starter-token decisions by `docs/design/DESIGN_SYSTEM_PROPOSAL.md` and `docs/design/tokens.json`. The visual direction, flower identity and initial light-theme token values are owner-approved. This research update still does not approve a production UI framework, third-party visual asset, font, icon pack, chart library or project license.
 
 ## 14. Detailed visual design and shared UI strategy (WS09.05 / WS09.06)
 
-A second, more detailed community proposal refines the design foundation. The complete research-stage specification is recorded in [docs/design/DESIGN_SYSTEM_PROPOSAL.md](docs/design/DESIGN_SYSTEM_PROPOSAL.md).
+An earlier community proposal was superseded for visual identity and starter-token decisions by the owner-approved [GLAFIRA Visual Design System](docs/design/DESIGN_SYSTEM_PROPOSAL.md) and [starter tokens](docs/design/tokens.json). The bullets below are retained only as historical research context; they must not override the approved direction or imply that a UI framework has been selected.
 
 Key additions:
-- "Quiet Owner Console" is a proposed visual philosophy: information-first, restrained decoration, 4px spacing hypothesis, high-contrast hierarchy and approximately 360dp mobile layout.
-- Proposed palette separates identity green (#78B83A) from success green (#238343); exact values remain unapproved and require light/dark contrast testing.
+- The owner-approved visual direction is a light-gray canvas, white surfaces, ICQ 2003-inspired friendliness, restrained Apple/macOS gloss and the original green glossy five-petal GLAFIRA flower.
+- The initial light-theme token values are owner-approved in `docs/design/tokens.json`; CI validates the supported schema subset, exact nine palette-bound contrast fixtures and calculated contrast thresholds. Dark-theme mappings and rendered-platform accessibility evidence remain follow-up work.
 - Explicit semantic states include Active/Ready, Waiting/Attention, Error/Danger, Offline/Neutral, persistent Recovery Required and Quota Exhausted.
 - Local Model, Cloud Provider, Offline Mode and Syncing require visible locality/status indicators.
-- Candidate stack priority is KMP + CMP, conditional on iOS accessibility evidence; Flutter and Tauri remain alternatives. Native SwiftUI is the fallback UI candidate if CMP fails, while KMP may retain shared domain logic.
+- No production UI framework is selected for Android or iOS. Compose, Flutter, Tauri, KMP and native UI approaches remain candidates for the framework evaluation plan; Compose in the archived flower source is not a production toolkit decision.
 - Candidate components/assets include Material 3, Vico, fl_chart, Recharts/Chart.js, TanStack Table, Lucide/Tabler/Phosphor, Inter, JetBrains Mono and Style Dictionary. All exact versions, licenses and asset provenance remain [VERIFY].
 - Required design artifacts include brand/principles docs, JSON tokens, component contracts, WCAG/accessibility contract, QA materials and an asset ledger.
 - The proposed two-day iOS Accessibility Spike must test VoiceOver, Dynamic Type, nested scrolling, modal focus, contrast, non-color cues, reduced motion, performance and binary size. Two days is an estimate only.
 - UI security requirements include default PII/secret redaction, exact-action approval prompts, accessible alternatives to hold-to-confirm, and persistent recovery visibility.
 - WS09.06 is expanded to platform-neutral domain/use-case models, typed networking/serialization, state/event contracts, locality metadata, approval request models, OS capability interfaces and token bindings. Presentation state is never a security boundary.
 
-No visual philosophy, color value, framework, package, asset or license is approved by this research update. WCAG 2.2 AA remains a target complemented by native assistive-technology testing; a single spike cannot prove full-product compliance.
+The visual philosophy, GLAFIRA flower identity and initial light-theme token values are owner-approved in `docs/design/`. This research update does not approve a production UI framework, third-party package, font, icon pack, chart library, third-party ICQ artwork, asset rights or project license. WCAG 2.2 AA remains a target complemented by native assistive-technology testing; a single spike cannot prove full-product compliance.
