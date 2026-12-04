@@ -167,4 +167,25 @@ public class AndroidSmokeInstrumentationTest {
         launchWithoutForceStop();
         tapIncrementAndAssertCounter();
     }
+    @Test
+    public void test04CounterSurvivesActivityRecreation() throws Exception {
+        resetStateWithoutStoppingInstrumentation();
+        launchWithoutForceStop();
+        tapIncrementAndAssertCounter();
+        activityScenario.onActivity(activity -> {
+            View button = activity.findViewById(R.id.incrementButton);
+            assertNotNull("Increment control is missing", button);
+            assertTrue("Second increment was not handled", button.performClick());
+            assertTrue("Second increment was not persisted",
+                    "Counter: 2".contentEquals(((TextView) activity.findViewById(R.id.counterValue)).getText()));
+        });
+        activityScenario.recreate();
+        activityScenario.onActivity(activity -> {
+            TextView counter = activity.findViewById(R.id.counterValue);
+            assertNotNull("Counter view is missing after recreation", counter);
+            assertTrue("Counter was not restored after activity recreation",
+                    "Counter: 2".contentEquals(counter.getText()));
+        });
+    }
+
 }
