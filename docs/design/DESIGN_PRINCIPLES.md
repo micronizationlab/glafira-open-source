@@ -21,7 +21,7 @@ Do not introduce Windows XP styling, blue-violet brand identity, heavy glassmorp
 
 ## 3. State and status
 
-Never communicate state by color alone. Every status must include a readable text label and its semantic token; an icon is supplementary and never replaces the text label. Keep brand identity colors separate from success, warning, danger, information and offline states. Distinguish action affordances from confirmed outcomes.
+Never communicate state by color alone. Every status must include a semantic icon, a readable text label and its semantic token; all three reinforce the same state, and neither color nor icon replaces the readable label. Keep brand identity colors separate from success, warning, danger, information and offline states. Distinguish action affordances from confirmed outcomes.
 
 ## 4. Owner authority and safety
 
