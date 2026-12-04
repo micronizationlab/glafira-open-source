@@ -203,7 +203,7 @@
       "externalReferences": [
         {
           "type": "website",
-          "url": "https://dl.google.com/dl/android/maven2/androidx/test/uiautomator/2.3.0/uiautomator-2.3.0.pom"
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/uiautomator/uiautomator/2.3.0/uiautomator-2.3.0.pom"
         }
       ],
       "properties": [
