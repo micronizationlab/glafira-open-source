@@ -43,7 +43,8 @@
     "The validator rejects non-standard JSON constants, non-finite numeric thresholds, malformed schema bounds, schema-valued additionalProperties and unsupported keywords.",
     "The regression suite verifies duplicate pair names using distinct objects and is invoked directly by CI so a missing or renamed test file fails rather than yielding zero discovered tests.",
     "Design and architecture entry-point documentation describes the owner-approved visual direction and starter tokens accurately without implying that a production Android UI toolkit is selected.",
-    "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates."
+    "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates.",
+    "Regression tests independently prove foreground and background palette binding for every one of the nine approved contrast pairs."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
