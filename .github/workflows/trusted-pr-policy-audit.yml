@@ -31,7 +31,7 @@ jobs:
     name: resolve-trusted-pr-context
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.issue.pull_request != null && github.event.comment.user.login == github.repository_owner) ||
+      (github.event.issue.pull_request != null && (github.event.comment.user.login == github.repository_owner || github.event.comment.author_association == 'OWNER')) ||
       (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay'))
     permissions:
       contents: read
@@ -111,7 +111,7 @@ jobs:
     # This also covers review-relay runs whose payload has no PR number.
     concurrency:
       group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
-      cancel-in-progress: true
+      cancel-in-progress: false
     if: >-
       !cancelled() &&
       needs.resolve.outputs.base_ref == 'main' &&
