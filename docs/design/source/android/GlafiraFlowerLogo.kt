@@ -1,7 +1,7 @@
 package com.micronizationlab.glafira
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Modifier
+import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
