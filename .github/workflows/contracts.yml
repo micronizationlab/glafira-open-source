@@ -36,12 +36,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Reject remote or escaping contract references
+        run: python scripts/validate_contract_refs.py
       - name: Validate OpenAPI and JSON Schema references
         uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
         with:
           spec: contracts/v1/openapi.yaml
           fail-on: ERR
-          allow-external-refs: false
+          allow-external-refs: true
       - name: Detect breaking OpenAPI changes
         if: github.event_name == 'pull_request'
         uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342
@@ -50,6 +52,7 @@ jobs:
           revision: 'HEAD:contracts/v1/openapi.yaml'
           fail-on: WARN
           review: false
+          allow-external-refs: true
       - name: Generate TypeScript types from canonical contract
         run: |
           npx --yes openapi-typescript@7.8.0 contracts/v1/openapi.yaml --output "${{ runner.temp }}/glafira-openapi.d.ts"
