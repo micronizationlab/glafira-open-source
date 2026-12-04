@@ -106,7 +106,7 @@ The existing `docs/design/asset-ledger.csv` remains the machine-readable record;
 
 ### 52. DCO 1.1
 
-Adopt Developer Certificate of Origin (DCO) version 1.1; do not require a CLA for MVP. Every non-merge commit submitted by an external contributor must contain a `Signed-off-by: Full Name <email>` trailer matching the contributor's commit identity. Document `git commit -s` and mandatory sign-off in CONTRIBUTING.md.
+Adopt Developer Certificate of Origin (DCO) version 1.1; do not require a CLA for MVP. Every non-merge commit authored by an external contributor must contain a `Signed-off-by: Full Name <email>` trailer matching the contributor's commit identity. Repository-owner-authored commits are exempt; a commit authored by an external contributor remains subject to DCO even if it is cherry-picked or committed by a maintainer. Document `git commit -s` and mandatory sign-off in CONTRIBUTING.md.
 
 Add a repository-owned GitHub Actions DCO check that fails the PR when any applicable commit lacks a valid sign-off. Configure the DCO job as a required status check in branch protection before accepting external contributions. No merge may bypass a failed/missing DCO check. Any later CLA requirement needs a separate owner decision and legal review.
 
