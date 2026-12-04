@@ -110,11 +110,23 @@ class SettingsTests(unittest.TestCase):
                 "GLAFIRA_CORE_PORT": "0",
                 "LOCALAPPDATA": "",
             },
-            clear=True,
         ):
+            os.environ.pop("GLAFIRA_DATA_DIR", None)
             settings = load_settings()
         self.assertTrue(settings.data_dir.is_absolute())
         self.assertEqual(settings.data_dir.name, "Mother")
+
+    def test_explicit_settings_ignore_invalid_ambient_port(self) -> None:
+        settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path("C:/GLAFIRA/Mother"),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        with patch.dict(os.environ, {"GLAFIRA_CORE_PORT": "not-an-integer"}):
+            app = create_app(settings=settings)
+        self.assertIsNotNone(app)
 
 
 class ApiTests(unittest.TestCase):
