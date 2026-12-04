@@ -122,6 +122,15 @@ These are target UI areas, not claims that corresponding backend APIs or product
 
 Mother Desktop has one persistent Windows notification-area (system tray) entry. Its tray icon is the GLAFIRA five-petal flower mark. The application can remain minimized to this icon without keeping a full window open.
 
+### Authenticated health source and local status channel
+
+- A dedicated **Mother Connectivity Monitor** component is responsible for authenticated Mother health checks while the tray launcher is running, including when both Desktop and Server windows are closed. The monitor is a distinct, least-privilege component; it is not the Server administration console and cannot perform administrative operations.
+- The monitor uses a dedicated read-only health credential/scope stored with Windows-protected credential storage. It must not receive, cache or share Mother administrator credentials, signing keys or general-purpose API tokens.
+- The monitor calls only the configured Mother health endpoint over authenticated TLS, validates the configured server identity, and emits a minimal status record: environment/server identifier, online/offline/error state, request generation, check timestamp and expiry. It must not forward prompts, user data or administrative payloads.
+- The monitor publishes status to the tray launcher through a local Windows named pipe (or an equivalently ACL-protected local IPC mechanism). Restrict access to the current owner account and the exact launcher identity; validate message schema and freshness. Do not expose a local unauthenticated HTTP status endpoint.
+- The launcher consumes status only; it cannot request elevated operations through the monitor channel. If the monitor is unavailable, its credential is invalid, the IPC channel is untrusted or the status expires, the flower must show gray (or red when a verified error is reported), never green.
+- The monitor and launcher lifecycle must be visible in the app's diagnostics. Startup-at-login remains opt-in; no hidden background service is installed without owner consent.
+
 ### Tray icon and connection status
 
 - The flower is the persistent entry point to the application; do not create separate tray icons for Desktop and Server.
@@ -167,7 +176,7 @@ The switcher is a launcher/navigation surface, not a third full application mode
 ## 7. Delivery sequence
 
 1. **Specification and contract alignment:** reconcile Mother Desktop with Mother server, Core, Bridge, identity, audit and existing GLAFIRA Desktop boundaries.
-2. **Scaffold:** pin Tauri 2, React 19, TypeScript, Vite, Tailwind 4, shadcn/ui, Zustand and TanStack Query versions; establish lint, formatting, type-check and Rust checks.
+2. **Scaffold after ADR acceptance:** implement the desktop shell and frontend using the exact stack and versions approved in the accepted architecture decision record. The candidate list in section 2 is not a mandatory acceptance target; if the ADR selects an alternative, scaffold and test that approved alternative.
 3. **Read-only connectivity:** implement authenticated Mother health/status and local Ollama/FastAPI health checks with explicit endpoint identity.
 4. **Owner UI foundation:** navigation, environment indicator, connection state, accessible layout and diagnostics.
 5. **Authorized operations:** add one service contract at a time, with permission checks, confirmation, idempotency and audit evidence.
@@ -179,7 +188,7 @@ No phase is complete merely because its design is documented.
 ## 8. Acceptance criteria
 
 - Mother Desktop is clearly separated from the Mother server, GLAFIRA Desktop and GLAFIRA Agent.
-- The application uses the pinned Tauri 2 / React / TypeScript frontend stack and passes reproducible CI checks.
+- The application uses the exact desktop stack and versions approved by the accepted architecture decision record and passes reproducible CI checks for that chosen stack. No candidate stack is mandatory before the ADR is accepted.
 - Mother API requests use authenticated TLS and server-side authorization; sensitive actions are audited.
 - Local Ollama access is explicitly configured and does not expose an unauthenticated service beyond loopback by default.
 - FastAPI and Ollama connection failures are distinguishable from Mother server failures.
