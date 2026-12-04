@@ -16,6 +16,11 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("needs.changes.outputs.android_instrumentation == 'true'", self.source)
         self.assertEqual(self.source.count("needs.changes.outputs.android_instrumentation == 'true'"), 2)
 
+    def test_pull_request_validation_uses_the_event_merge_tree(self):
+        self.assertIn("refs/pull/${{ github.event.pull_request.number }}/merge", self.source)
+        self.assertIn("test_merge_sha: ${{ steps.current.outputs.test_merge_sha }}", self.source)
+        self.assertNotIn("ref: ${{ needs.changes.outputs.head_sha }}", self.source)
+
     def test_android_build_can_run_without_emulator_instrumentation(self):
         build = re.search(r"(?ms)^  android-build:\n(.*?)(?=^  android-smoke:\n|\Z)", self.source)
         self.assertIsNotNone(build)
