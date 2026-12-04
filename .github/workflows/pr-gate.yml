@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
+  group: pr-gate-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -19,15 +19,19 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout the exact pull request candidate without persisting credentials
+      - name: Checkout triggering ref without persisting credentials
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}
           persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Run Python unit and regression tests
+        run: python scripts/run_unit_tests.py
 
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
