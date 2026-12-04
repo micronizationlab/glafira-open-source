@@ -16,10 +16,10 @@ The workflow deliberately does not use `pull_request_target`: GitHub's current p
 
 High-risk changes require an APPROVED human review from an eligible human other than the PR author. For an owner-authored PR, the repository owner may explicitly attest to the exact current head by posting:
 
-- `/owner-approve <40-character-head-sha>`
-- `/owner-revoke <40-character-head-sha>`
+- `/owner-approve <40-character-head-sha>` — grants owner approval for that exact head.
+- `/size-exception <40-character-head-sha>` — permits that exact head to exceed the configured size budget.
 
-Only immutable owner comments are accepted; editing an old comment does not create a valid attestation. A new owner comment is required after any head change. No PR-number-based exceptions are permitted.
+Only immutable owner comments are accepted. These grants do not expire while the head SHA remains unchanged. To revoke a grant, delete its original comment; there are no `/owner-revoke` or `/size-revoke` commands, so deleting a revoke command cannot resurrect an older grant. A new head requires new owner comments. No PR-number-based exceptions are permitted.
 
 ## Disabled capabilities
 
