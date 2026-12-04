@@ -39,7 +39,8 @@
   "allowed_paths": [
     ".autonomy/tasks/examples/core-local-foundation-001.json",
     "apps/mother-core/**",
-    "docs/IMPLEMENTATION_REGISTER.md"
+    "docs/IMPLEMENTATION_REGISTER.md",
+    ".github/workflows/mother-core-windows.yml"
   ],
   "forbidden_paths": [
     "AGENTS.md",
@@ -70,7 +71,8 @@
   ],
   "required_checks": [
     "python-unit-tests",
-    "python-compileall"
+    "python-compileall",
+    "windows-python-3.12-ci"
   ],
   "data_classification": "internal",
   "external_egress": "denied",
