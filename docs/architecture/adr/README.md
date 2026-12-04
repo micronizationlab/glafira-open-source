@@ -31,6 +31,4 @@ For model-backed features, the runtime license and model-weight license are sepa
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](0001-mvp-stack-and-models.md) | v0.1 MVP stack and model baseline | Accepted |
-| [0002](0002-python-backend-kotlin-android-client.md) | Python backend and native Kotlin Android boundary | Accepted |
 | [0003](0003-first-release-platform-and-core-bridge-boundaries.md) | Q85–Q86 first-release scope, minimum Android device, Core Foundation, Bridge and Desktop boundaries | Accepted |
