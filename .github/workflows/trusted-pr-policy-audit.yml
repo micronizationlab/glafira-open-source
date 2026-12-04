@@ -22,7 +22,6 @@ permissions:
   contents: read
   pull-requests: read
   issues: read
-  checks: write
 
 concurrency:
   group: trusted-pr-policy-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
@@ -65,6 +64,11 @@ jobs:
     name: trusted-pr-policy-audit
     needs: resolve
     if: needs.resolve.outputs.base_ref == 'main'
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      checks: write
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
