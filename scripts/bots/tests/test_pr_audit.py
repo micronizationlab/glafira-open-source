@@ -68,6 +68,13 @@ class PrAuditTests(unittest.TestCase):
         ]
         self.assertEqual(self.approvals(reviews), [])
 
+    def test_missing_pr_author_fails_closed_for_human_approval(self):
+        approvals = has_human_approval(
+            [review(1)], None, ["OWNER", "MEMBER", "COLLABORATOR"],
+            ["github-actions[bot]"], HEAD, now=NOW,
+        )
+        self.assertEqual(approvals, [])
+
     def test_unknown_account_type_fails_closed(self):
         self.assertEqual(self.approvals([review(1, account_type=None)]), [])
 
