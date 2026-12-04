@@ -46,6 +46,8 @@
 
 28. **Resolved by owner decision 111 (emergency recovery):** provide a separate emergency recovery code, stored by the owner independently of trusted devices. It must support recovery when all trusted devices are lost and Windows Mother is unavailable. The code must not be stored on a server or uploaded with backup files. Its format, entropy/cryptographic role, issuance and replacement process, and replay protection remain design work; recovery must not be represented as guaranteed until this mechanism is implemented and tested.
 
+29. **Resolved by owner decision 112 (emergency recovery-code format):** use a mnemonic recovery phrase of 12–24 words. Exact word count, entropy source, wordlist, checksum, input format, and cryptographic role require a separate design decision and cross-platform validation on Windows and Android. The phrase must be stored separately from backup files and from the device it is intended to recover.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
