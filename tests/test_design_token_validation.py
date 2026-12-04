@@ -62,6 +62,26 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["color"]["surface"]["panel"]["value"] = "#F0F0F0"
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
+    def test_every_contrast_pair_background_is_palette_bound(self):
+        for original in self.data["accessibility"]["contrastPairs"]:
+            with self.subTest(pair=original["name"]):
+                data = copy.deepcopy(self.data)
+                pair = next(p for p in data["accessibility"]["contrastPairs"] if p["name"] == original["name"])
+                pair["background"] = "#000000" if pair["background"] != "#000000" else "#FFFFFF"
+                result = self.run_validator(data)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("background is stale", result.stderr)
+
+    def test_every_contrast_pair_foreground_is_palette_bound(self):
+        for original in self.data["accessibility"]["contrastPairs"]:
+            with self.subTest(pair=original["name"]):
+                data = copy.deepcopy(self.data)
+                pair = next(p for p in data["accessibility"]["contrastPairs"] if p["name"] == original["name"])
+                pair["foreground"] = "#000000" if pair["foreground"] != "#000000" else "#FFFFFF"
+                result = self.run_validator(data)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("foreground is stale", result.stderr)
+
     def test_extra_pair_fails(self):
         data = copy.deepcopy(self.data)
         data["accessibility"]["contrastPairs"].append(copy.deepcopy(data["accessibility"]["contrastPairs"][0]))
