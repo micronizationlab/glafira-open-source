@@ -3,6 +3,10 @@
 **Baseline:** v0.1 MVP, owner-approved 2026-12-04.
 **Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Out of scope v0.x = explicitly excluded unless the owner changes scope.
 
+## Implementation register
+
+See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the audited distinction between implemented code, specifications, scaffolds and missing product functions. Android emulator instrumentation remains blocked until real product features and owner-attested evidence exist.
+
 ## Selected MVP baseline
 
 - Server: Python 3.12 + FastAPI modular monolith.
