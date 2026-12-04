@@ -41,7 +41,7 @@ Node **не** получает shell, произвольное выполнен�
 
 ### 2.4 Android
 
-Production-клиент — Kotlin + Jetpack Compose. Функции: регистрация/авторизация, чат и streaming, баланс, покупка токенов после юридического и платежного допуска, VPN entitlement/статус, heartbeat, разрешённые лёгкие задачи, offline queue, secure storage, device fingerprint, backup/restore и resource governor.
+Production-клиент — Kotlin + Jetpack Compose. Функции: регистрация/авторизация, чат и streaming, баланс, покупка токенов после юридического и платежного допуска, VPN entitlement/статус, heartbeat, разрешённые лёгкие задачи, offline queue, secure storage, privacy-preserving installation identity, backup/restore и resource governor.
 
 PWA/WebView допустимы для демо, но не заменяют полноценный Android-агент с VPN, foreground service, Keystore, fingerprint и контролем фоновых ресурсов. Python не используется для production Android-клиента.
 
@@ -103,7 +103,7 @@ UI показывает понятную причину состояния, а �
 
 Базовый стек: FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic, PostgreSQL, Redis, Celery или Dramatiq/RQ, httpx, sse-starlette или WebSocket при обосновании, Ollama client или llama-cpp-python adapters, psutil, pynvml, structlog, OpenTelemetry, pytest, ruff, mypy, bandit. Kafka на старте не нужна.
 
-PostgreSQL хранит users, devices, sessions, wallets/token_balances, token_ledger, vpn_profiles, vpn_entitlements, tasks, task_assignments, task_consensus, trust_events, honeypot_results, audit_logs, backup_snapshots и restore_events. Каждое изменение баланса отражается в append-only ledger; молчаливое изменение запрещено. Каждое устройство имеет device_fingerprint; участие в экономике требует регистрации fingerprint и проверки Core.
+PostgreSQL хранит users, devices, sessions, wallets/token_balances, token_ledger, vpn_profiles, vpn_entitlements, tasks, task_assignments, task_consensus, trust_events, honeypot_results, audit_logs, backup_snapshots и restore_events. Каждое изменение баланса отражается в append-only ledger; молчаливое изменение запрещено. Каждое устройство имеет случайный installation_id и привязанный публичный ключ устройства; аппаратный fingerprint не используется. Участие в экономике требует регистрации устройства и проверки Core.
 
 Внешние модели вызываются только после policy check, consent, PII masking, budget enforcement и audit.
 
