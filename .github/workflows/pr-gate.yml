@@ -77,6 +77,9 @@ jobs:
 
       - name: Run Android instrumentation tests on emulator
         timeout-minutes: 15
+        env:
+          # Hosted Linux runners may not expose KVM; explicitly allow the emulator's TCG fallback.
+          ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
