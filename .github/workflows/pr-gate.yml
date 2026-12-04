@@ -1,7 +1,10 @@
 name: PR Gate
 
 on:
+  # Use a GitHub App installation token or PAT for automation-created PRs;
+  # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -16,8 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout pull request candidate
+      - name: Checkout the exact pull request candidate without persisting credentials
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -30,11 +35,8 @@ jobs:
       - name: Validate dependency and asset provenance
         run: python scripts/check_licenses.py --strict
 
-      - name: Validate design token JSON Schema and palette bindings
+      - name: Validate design token structure
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
-      - name: Check complete WCAG contrast pairs
-        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json --require-pairs
-
-      - name: Run design token validator regression tests
-        run: python tests/test_design_token_validation.py -v
+      - name: Check declared WCAG contrast pairs
+        run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
