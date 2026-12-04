@@ -140,3 +140,24 @@ These answers apply only to **GLAFIRA Open Source** and do not import the separa
 - **GLAFIRA Desktop:** standalone application with its own UI, using Core through Bridge.
 
 Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundaries.md). These decisions do not certify that the corresponding components are implemented.
+
+
+## Additional owner decisions — Android + Mother Desktop synchronization (2026-12-04)
+
+The following choices apply to the current two-application integration-test configuration. They do not create a third GLAFIRA Server application.
+
+- **20 — Android autonomy:** Android continues operating with its own mobile core and local SQLite while the laptop/Mother Desktop is unavailable; synchronization resumes automatically after reconnection. Offline AI is limited to locally available models/services.
+- **21 — conflict authority:** for shared synchronized data, Mother Desktop wins regardless of timestamps. Android-only local data is not overwritten.
+- **22 — offline changes:** Android retains outbound changes locally and synchronizes them after reconnection.
+- **23 — synchronization journal:** full history is stored only on Mother Desktop; Android keeps only operational queue/retry state.
+- **24 — retention:** Mother Desktop keeps the synchronization history for 90 days.
+- **25 — expiry:** records older than 90 days are deleted automatically without archive.
+- **26 — notifications:** notify the owner only about synchronization errors and conflicts; ordinary success is shown as interface status.
+- **27 — queue pressure:** limit the outbound synchronization queue and warn the owner as it approaches capacity.
+- **28 — queue full:** block only new changes that require synchronization; preserve existing queued changes and allow unrelated local work.
+- **29 — initial queue limit:** 1 MiB.
+- **30 — owner configuration:** the owner may manually increase the queue limit in GLAFIRA settings.
+- **31 — queue visibility:** queue size and remaining capacity are shown only in Mother Desktop.
+- **32 — trigger:** synchronization is automatic; no manual “Synchronize now” command.
+
+Recorded in [ADR-0004](adr/0004-android-mother-desktop-sync-policy.md). These are accepted architecture decisions, not proof that implementation or validation is complete.
