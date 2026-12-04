@@ -7,12 +7,15 @@ license/provenance data and requires human review records.
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDENCY_LEDGER = ROOT / "docs/dependencies/dependency-ledger.csv"
 ASSET_LEDGER = ROOT / "docs/design/asset-ledger.csv"
+MODEL_MANIFEST = ROOT / "apps/android/app/src/main/assets/model-manifest.json"
+SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 REQUIRED_DEPENDENCY = {
     "component_id", "component_name", "upstream_url", "version_or_commit",
     "component_type", "direct_or_transitive", "license_spdx",
@@ -53,6 +56,48 @@ def check_rows(rows: list[dict[str, str]], required_fields: set[str], label: str
         license_value = (row.get("license_spdx") or row.get("license_id") or "").strip()
         if license_value.upper() in UNRESOLVED:
             errors.append(f"{label} row {number}: unresolved license identifier")
+    return errors
+
+
+def check_model_manifest(data: dict | None = None) -> list[str]:
+    """Require exact expected model digests and explicit release gating."""
+    errors = []
+    if data is None:
+        try:
+            data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            return [f"Android model manifest: cannot read valid JSON: {exc}"]
+    if not isinstance(data, dict) or data.get("schema_version") != 1:
+        return ["Android model manifest: schema_version must be 1"]
+    models = data.get("models")
+    if not isinstance(models, list) or not models:
+        return ["Android model manifest: models must be a non-empty array"]
+    required = {
+        "id", "source_url", "source_revision", "file_name", "quantization",
+        "expected_sha256", "sha256_verified", "license_id",
+        "license_evidence_url", "permitted_use", "release_status",
+    }
+    for index, model in enumerate(models):
+        label = f"Android model manifest model {index + 1}"
+        if not isinstance(model, dict):
+            errors.append(f"{label}: entry must be an object")
+            continue
+        missing = sorted(key for key in required if not str(model.get(key, "")).strip())
+        if missing:
+            errors.append(f"{label}: missing fields: {', '.join(missing)}")
+            continue
+        if not SHA256_PATTERN.fullmatch(model["expected_sha256"]):
+            errors.append(f"{label}: expected_sha256 must be exactly 64 lowercase hexadecimal characters")
+        if model["license_id"].upper() in UNRESOLVED:
+            errors.append(f"{label}: unresolved license identifier")
+        if not str(model["license_evidence_url"]).startswith("https://"):
+            errors.append(f"{label}: license_evidence_url must be HTTPS")
+        if not isinstance(model["sha256_verified"], bool):
+            errors.append(f"{label}: sha256_verified must be a boolean")
+        elif not model["sha256_verified"] and not str(model["release_status"]).startswith("blocked"):
+            errors.append(f"{label}: unverified model digest must remain release-blocked")
+        if model["sha256_verified"] and str(model["release_status"]).startswith("blocked"):
+            errors.append(f"{label}: verified model digest must not be the only release blocker")
     return errors
 
 
@@ -107,6 +152,8 @@ def main() -> int:
         errors += check_rows(assets, REQUIRED_ASSET, "asset ledger")
         sbom_count, sbom_errors = scan_sboms()
         errors += sbom_errors
+        model_errors = check_model_manifest()
+        errors += model_errors
 
         manifests = [p for p in ROOT.rglob("*") if p.is_file() and p.name in MANIFEST_NAMES]
         if args.strict and manifests and sbom_count == 0:
@@ -115,6 +162,7 @@ def main() -> int:
         print(f"Dependency ledger rows: {len(deps)}")
         print(f"Asset ledger rows: {len(assets)}")
         print(f"SBOM components inspected: {sbom_count}")
+        print(f"Android model manifest entries: {len(json.loads(MODEL_MANIFEST.read_text(encoding='utf-8')).get('models', []))}")
         print(f"Build manifests found: {len(manifests)}")
         if not deps and not assets and sbom_count == 0:
             print("INFO: no dependencies/assets are currently declared; no license approval is implied.")
