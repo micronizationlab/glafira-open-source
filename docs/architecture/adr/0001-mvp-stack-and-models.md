@@ -1,0 +1,71 @@
+# ADR-0001 — GLAFIRA v0.1 MVP stack and model baseline
+
+- **Status:** Accepted by project owner
+- **Date:** 2026-12-04
+- **Decision owner:** @micronizationlab
+- **Scope:** v0.1 only; supersedes earlier candidate-only architecture statements.
+
+## Accepted stack
+
+### Server
+- Python 3.12 + FastAPI, one modular monolith for GLAFIRA Core.
+- PostgreSQL is authoritative for users, devices, tasks, attempts, settings and audit records.
+- Redis is ephemeral cache, rate limiting, short-lived locks and transient coordination only. Durable task state never lives only in Redis.
+- Ollama is the initial local/self-hosted inference server.
+- General model: Qwen2.5-14B-Instruct, Ollama tag qwen2.5:14b-instruct-q4_K_M, observed digest prefix 7cdf5a0187d5, Q4_K_M, about 9 GB.
+- Coding profiles: qwen2.5-coder:14b Q4_K_M (digest prefix 9ec8897f747e) and qwen2.5-coder:7b-instruct Q4_K_M (digest prefix dae161e27b0e).
+- Release deployment must store full Ollama manifest digest and upstream model snapshot SHA; mutable tags alone are not a release pin.
+
+### Android
+- Native Kotlin application.
+- llama.cpp is the Android inference runtime.
+- Model: Qwen/Qwen2.5-1.5B-Instruct-GGUF, snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9.
+- File: qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; approximately 986 MB.
+- Initial context budget: 1,024 tokens. Increase to 2,048 only after RAM/thermal testing.
+- UI must launch and render without waiting for model load. Defer local inference under low memory, thermal pressure or low battery. No silent cloud fallback.
+
+### Upgrade path
+- Server general model: Qwen2.5-32B-Instruct Q4_K_M, candidate Ollama tag qwen2.5:32b-instruct-q4_K_M, digest prefix 9f13ba1299af, approximately 20 GB.
+- 32B is a gated upgrade only after measured quality gain and proof of sufficient RAM/VRAM, latency, concurrency, thermal envelope and operating cost.
+- 14B remains the default if the 32B gate does not pass.
+
+## Scope reduction for v0.1
+
+| Area | Decision |
+|---|---|
+| Core framework | FastAPI modular monolith; no LangGraph/Semantic Kernel orchestration |
+| Persistence | PostgreSQL; no separate document or vector database |
+| Cache/queue | Redis transient only; no NATS/RabbitMQ/Kafka/Temporal |
+| Model serving | Ollama; no vLLM/SGLang/Kubernetes serving stack |
+| Android inference | llama.cpp + one Qwen 1.5B GGUF; no ONNX Runtime/MLX or second model |
+| Retrieval | PostgreSQL structured records/full text first; no Chroma/Qdrant/Milvus/graph DB |
+| Clients | Android first; Desktop/iOS later |
+| Voice/multimodal | Parked |
+| WS13–WS15 | Outside scope v0.x; research retained |
+| WS16 B2B | Outside scope v0.x; depends on WS13–WS15 |
+| GitHub bots | One read-only PR policy-audit scenario only |
+
+## GitHub bot scenario
+
+For each pull-request head SHA, required-ci:
+1. Enumerates changed paths and patch size.
+2. Classifies risk using .github/ai-policy.yaml.
+3. Fails on forbidden paths.
+4. Requires an APPROVED human review by someone other than the PR author for high-risk paths, except for a recorded owner-authorized PR-number exception.
+5. Publishes one JSON report and one Actions job summary; no PR comments.
+6. Never edits code, creates branches/PRs, deploys, approves or merges.
+
+Success metrics: one report per PR SHA; zero forbidden-path passes; zero high-risk passes without human approval/explicit owner exception; zero bot comments or merges. BOT_PAT is not required.
+
+## Consequences and gates
+
+- Keep the stack small; do not split services without measured scaling, isolation or release need.
+- Redis loss must not lose durable tasks or user data.
+- Model output never grants permissions or directly executes tools/shell commands.
+- The Android model's ~986 MB file is significant on a 4 GB device. Keep default context at 1,024; model loading must not block UI startup.
+- No production deployment until hardware, privacy, auth, backup/restore and recovery tests pass.
+- Apache-2.0 model metadata was checked for selected Qwen artifacts. This is a technical ledger, not legal advice; preserve LICENSE/NOTICE and review distribution obligations before shipping weights.
+
+## Revisit when
+
+Hardware profile changes; a model revision/license changes; Android benchmarks fail; PostgreSQL/Redis limits are measured; or a v0.1 acceptance test demonstrates a deferred dependency is necessary.

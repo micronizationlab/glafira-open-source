@@ -121,3 +121,8 @@ llama.cpp is the runtime candidate. Output is structured JSON validated against 
 Task routing is tiered: small tasks on Android local; medium tasks on a server quantized model; heavy tasks on a server full model or evaluated fine-tuned LoRA; optional external Premium/special-task API only with explicit consent and policy. Server specialization candidates include Qwen2.5-Coder 32B or DeepSeek-Coder-V2 33B for coding, Qwen2.5/DeepSeek for general analysis, and DeepSeek-R1 or another evaluated reasoning model for complex decisions. These are not Android deployment targets. External APIs are optional adapters, not mandatory dependencies.
 
 The model router selects by task class, data classification, local resource governor, network, server capacity, cost, user consent and measured quality. It must not silently transmit prompts or personal memory. On route failure, preserve task state and use bounded retry/reconciliation; do not silently change the data-egress tier.
+
+
+## Owner decision — v0.1 runtime/model selection (2026-12-04)
+
+This supersedes the earlier statement that no runtime or model is approved. Android: llama.cpp + Qwen2.5-1.5B-Instruct GGUF Q4_K_M, snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9, file qwen2.5-1.5b-instruct-q4_k_m.gguf (~986 MB). Initial context 1,024 tokens; 2,048 only after RAM/thermal evidence. UI must render without waiting for model load; defer inference under low battery, thermal pressure or low memory. No silent cloud fallback. Server: Ollama + Qwen2.5-14B-Instruct Q4_K_M; coding profiles Qwen2.5-Coder-14B/7B Q4_K_M. Qwen2.5-32B is gated by measured quality, throughput, memory and hardware. See MODEL_LICENSE_LEDGER.md and ADR-0001.

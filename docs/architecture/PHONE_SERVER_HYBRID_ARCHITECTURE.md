@@ -252,3 +252,8 @@ A local Qwen/DeepSeek path is preferred; the specific mobile baseline is Qwen2.5
 ## Core agent permission examples
 
 VPN Agent can read its own entitlement/profile status but cannot spend tokens or mutate entitlement. OSINT Bot can read public/authorized sources but cannot access private personal data. Procurement Bot can read scoped sales and inventory but cannot change prices without exact approval. Code Bot can write within its assigned sandbox but cannot execute arbitrary commands. Core checks each resource/action scope at execution time; prompt instructions are not a security boundary.
+
+
+## Owner-approved deployment/model baseline — 2026-12-04
+
+The prior proposal language saying runtime/database/model size were unapproved is superseded for v0.1. Server Core: Python/FastAPI modular monolith; PostgreSQL source of truth; Redis transient cache/coordination; Ollama serves Qwen2.5-14B-Instruct Q4_K_M. Coding profiles: Qwen2.5-Coder-14B/7B-Instruct Q4_K_M. Android: Kotlin, llama.cpp, Qwen2.5-1.5B-Instruct GGUF Q4_K_M, initial 1,024-token context. Qwen2.5-32B is a later server upgrade after measured gates. No mandatory cloud provider, vector DB, broker, workflow engine or paid hosting in v0.1. See ADR-0001.
