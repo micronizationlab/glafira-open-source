@@ -236,9 +236,17 @@ jobs:
     name: android-smoke-instrumentation
     needs: [changes, android-build]
     if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Require hardware acceleration (same as GLAFIRA Android CI)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm || { echo "KVM required; refusing slow software CPU emulation." >&2; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Download APKs for exact PR head
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -258,13 +266,17 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 34
-          target: default
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 180
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           script: |
             set -euo pipefail
             mkdir -p artifacts/android-apks/ci-logs
@@ -296,9 +308,17 @@ jobs:
     name: android-persisted-state-instrumentation
     needs: [changes, android-build, android-smoke]
     if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success' && needs.android-smoke.result == 'success'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Require hardware acceleration (same as GLAFIRA Android CI)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm || { echo "KVM required; refusing slow software CPU emulation." >&2; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Download APKs for exact PR head
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -318,13 +338,17 @@ jobs:
           ANDROID_I_WANT_MY_TCG: "yes"
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
-          api-level: 34
-          target: default
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 180
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 900
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           script: |
             set -euo pipefail
             mkdir -p artifacts/android-apks/ci-logs
