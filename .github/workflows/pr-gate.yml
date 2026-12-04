@@ -30,7 +30,8 @@ jobs:
         run: python -m unittest scripts.bots.tests.test_pr_audit -v
 
       - name: Validate trusted workflow YAML syntax
-        run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
 
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
