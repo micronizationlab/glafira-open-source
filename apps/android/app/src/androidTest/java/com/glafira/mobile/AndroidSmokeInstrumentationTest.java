@@ -14,10 +14,13 @@ import androidx.test.uiautomator.Until;
 
 import org.junit.After;
 import org.junit.Before;
+import org.junit.FixMethodOrder;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.junit.runners.MethodSorters;
 
 @RunWith(AndroidJUnit4.class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 public class AndroidSmokeInstrumentationTest {
     private static final String PACKAGE = "com.glafira.mobile";
     private UiDevice device;
@@ -32,9 +35,12 @@ public class AndroidSmokeInstrumentationTest {
         device.executeShellCommand("dumpsys battery reset");
     }
 
+    private Context appContext() {
+        return InstrumentationRegistry.getInstrumentation().getTargetContext();
+    }
+
     private void resetStateWithoutStoppingInstrumentation() throws Exception {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        context.getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
+        appContext().getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
             .edit()
             .clear()
             .commit();
@@ -56,24 +62,7 @@ public class AndroidSmokeInstrumentationTest {
     }
 
     @Test
-    public void launchRendersFirstFrame() throws Exception {
-        resetStateWithoutStoppingInstrumentation();
-        launchWithoutForceStop();
-
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
-        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
-        boolean rendered = false;
-        while (android.os.SystemClock.uptimeMillis() < deadline) {
-            rendered = context.getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
-                .getBoolean("first_frame_rendered", false);
-            if (rendered) break;
-            Thread.sleep(100);
-        }
-        assertTrue("First frame was never drawn", rendered);
-    }
-
-    @Test
-    public void appRemainsResponsiveAtSimulatedFivePercentBattery() throws Exception {
+    public void test01AppRemainsResponsiveAtSimulatedFivePercentBattery() throws Exception {
         resetStateWithoutStoppingInstrumentation();
         device.executeShellCommand("dumpsys battery unplug");
         device.executeShellCommand("dumpsys battery set level 5");
@@ -85,6 +74,31 @@ public class AndroidSmokeInstrumentationTest {
         launchWithoutForceStop();
         tapIncrement();
         assertNotNull("UI stopped responding at low battery",
+            device.wait(Until.findObject(By.text("Counter: 1")), 5000));
+    }
+
+    @Test
+    public void test02LaunchRendersFirstFrame() throws Exception {
+        resetStateWithoutStoppingInstrumentation();
+        launchWithoutForceStop();
+
+        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+        boolean rendered = false;
+        while (android.os.SystemClock.uptimeMillis() < deadline) {
+            rendered = appContext().getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
+                .getBoolean("first_frame_rendered", false);
+            if (rendered) break;
+            Thread.sleep(100);
+        }
+        assertTrue("First frame was never drawn", rendered);
+    }
+
+    @Test
+    public void test03WriteStateBeforeWorkflowStopsTheAppProcess() throws Exception {
+        resetStateWithoutStoppingInstrumentation();
+        launchWithoutForceStop();
+        tapIncrement();
+        assertNotNull("Counter did not reach one",
             device.wait(Until.findObject(By.text("Counter: 1")), 5000));
     }
 }
