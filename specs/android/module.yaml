@@ -1,12 +1,20 @@
 schema_version: "1.0"
 module: android
-status: proposed_machine_readable_spec
-goals: [safe_mobile_client, offline_capable_interaction, policy_checked_core_requests, resource_bounded_local_inference]
-entities: [installation, device_session, local_task, model_profile, battery_guard_event]
-invariants: [client_is_not_authority, secrets_use_platform_key_storage, local_data_is_classified, resource_guard_is_observable]
-api: {source_of_truth: contracts/v1, rules: [versioned_core_contracts, backward_compatibility, reject_forged_entitlements]}
-events: [app_crash, app_anr, battery_guard_triggered, sync_state_changed]
-constraints: [no_secret_in_logs, bounded_background_work, explicit_permissions, offline_state_is_not_authorization]
+status: accepted_architecture_boundary
+goals: [native_android_client, offline_capable_interaction, policy_checked_core_requests, resource_bounded_local_inference, native_system_capability_adapters]
+entities: [installation, device_session, local_task, model_profile, battery_guard_event, vpn_session, backup_snapshot]
+invariants: [client_is_not_authority, secrets_use_platform_key_storage, local_data_is_classified, resource_guard_is_observable, no_python_runtime_in_android, device_identity_is_privacy_preserving, side_effects_are_typed_scoped_and_idempotent]
+api:
+  source_of_truth: contracts/v1
+  backend: python_fastapi
+  transports: [https, sse, websocket]
+  rules: [versioned_core_contracts, backward_compatibility, reject_forged_entitlements, tls_and_authenticated_sessions, idempotent_side_effects]
+client:
+  language: kotlin
+  ui: jetpack_compose
+  system_adapters: [vpn_service, foreground_service, android_keystore, battery_and_thermal_governor, bounded_heartbeat, allowlisted_local_task_executor, backup_restore]
+constraints: [no_python_runtime, no_secret_in_logs, bounded_background_work, explicit_permissions, offline_state_is_not_authorization, no_hardware_identifier_fingerprinting, foreground_service_requires_eligible_user_visible_work]
 acceptance_criteria_ref: [.autonomy/specs/acceptance_criteria.yaml]
-tests: [unit, integration, contract, device, regression, battery, backup_restore]
-risks: [battery_drain, process_death, data_loss, client_side_authority_confusion]
+tests: [unit, integration, contract, device, regression, battery, thermal, vpn, backup_restore]
+risks: [battery_drain, process_death, data_loss, client_side_authority_confusion, privacy_overcollection]
+architecture_ref: docs/architecture/ANDROID_BACKEND_BOUNDARY.md
