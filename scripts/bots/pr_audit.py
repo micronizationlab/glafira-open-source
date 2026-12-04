@@ -313,9 +313,8 @@ def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now
 def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None):
     """Accept an immutable repository-owner exception for one exact PR head.
 
-    Exceptions do not expire while the head SHA remains unchanged. Revocation
-    is performed by deleting the exception comment; no reversible revoke
-    comment is supported, so deleting a revoke cannot resurrect old approval.
+    Exceptions do not expire while the head SHA remains unchanged. Deleting
+    the grant comment revokes it; no separate revoke command is supported.
     """
     if not isinstance(pr_author, str) or pr_author.casefold() != repository_owner.casefold():
         return False
@@ -435,34 +434,6 @@ def main():
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
     }
-    Path("ai-policy-report.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
-    )
-
-    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
-    if summary_path:
-        lines = [
-            "## GLAFIRA PR Policy Audit", "",
-            f"- PR: #{pr_number}",
-            f"- Base SHA: {base_sha}",
-            f"- Head SHA: {head_sha}",
-            f"- Risk: {result['risk']}",
-            f"- Changed files: {len(files)}",
-            f"- Patch lines: {patch_lines}",
-            f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
-            f"- Result: {report['status'].upper()}",
-        ]
-        if report["budget_exceeded"] and report["budget_exception_applied"]:
-            lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
-        elif report["budget_exceeded"]:
-            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
-        if files:
-            lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
-        if result["reasons"]:
-            lines += ["", "### Blocking reasons"] + [f"- {reason}" for reason in result["reasons"]]
-        with open(summary_path, "a", encoding="utf-8") as stream:
-            stream.write("\n".join(lines) + "\n")
-
     # Re-read the authoritative PR head and owner comments immediately before
     # publishing. If an exception was revoked (comment deleted) or the head
     # moved while this audit ran, fail closed instead of publishing stale success.
@@ -499,6 +470,34 @@ def main():
         raise RuntimeError("Human or owner approval state changed during final revalidation; refusing stale success")
     if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author) != owner_size_exception:
         raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
+    Path("ai-policy-report.json").write_text(
+        json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
+    )
+
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        lines = [
+            "## GLAFIRA PR Policy Audit", "",
+            f"- PR: #{pr_number}",
+            f"- Base SHA: {base_sha}",
+            f"- Head SHA: {head_sha}",
+            f"- Risk: {result['risk']}",
+            f"- Changed files: {len(files)}",
+            f"- Patch lines: {patch_lines}",
+            f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
+            f"- Result: {report['status'].upper()}",
+        ]
+        if report["budget_exceeded"] and report["budget_exception_applied"]:
+            lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
+        elif report["budget_exceeded"]:
+            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
+        if files:
+            lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
+        if result["reasons"]:
+            lines += ["", "### Blocking reasons"] + [f"- {reason}" for reason in result["reasons"]]
+        with open(summary_path, "a", encoding="utf-8") as stream:
+            stream.write("\n".join(lines) + "\n")
+
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
