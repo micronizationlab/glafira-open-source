@@ -20,6 +20,11 @@ TEST_GROUPS = (
 def load_test_suite(start_dir, pattern):
     loader = unittest.TestLoader()
     suite = loader.discover(str(start_dir), pattern=pattern)
+    if loader.errors:
+        details = "\n".join(loader.errors)
+        raise RuntimeError(
+            f"Test discovery failed in {start_dir} with pattern {pattern}:\n{details}"
+        )
     count = suite.countTestCases()
     if count == 0:
         raise RuntimeError(f"No tests discovered in {start_dir} with pattern {pattern}")
