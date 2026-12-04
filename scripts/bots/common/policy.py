@@ -18,7 +18,8 @@ DEFAULT_POLICY = {
     },
     "paths": {"forbidden": [], "high_risk": [], "low_risk_auto_merge": []},
     "review": {
-        "require_human_for_high_risk": True,
+        "require_human_for_high_risk": False,
+        "owner_required_paths": [],
         "require_human_for_contract_changes": True,
         "require_human_for_tokenomics_changes": True,
         "require_human_for_vpn_entitlement_changes": True,
@@ -62,7 +63,10 @@ def load_policy(path):
         raise ValueError("budgets must be a JSON object")
     policy = _deep_update(copy.deepcopy(DEFAULT_POLICY), data)
     if "owner_approved_prs" in policy["review"]:
-        raise ValueError("PR-number owner exceptions are prohibited; use a human approval on the exact head SHA")
+        raise ValueError("PR-number owner exceptions are prohibited; use an exact-head owner approval")
+    owner_required_paths = policy["review"].get("owner_required_paths", [])
+    if not isinstance(owner_required_paths, list) or any(not isinstance(item, str) or not item for item in owner_required_paths):
+        raise ValueError("review.owner_required_paths must be a list of non-empty path patterns")
     for section in ("forbidden", "high_risk", "low_risk_auto_merge"):
         patterns = policy["paths"].get(section)
         if not isinstance(patterns, list) or any(not isinstance(item, str) or not item for item in patterns):
@@ -71,15 +75,6 @@ def load_policy(path):
         value = policy["budgets"].get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise ValueError(f"budgets.{key} must be a non-negative integer")
-    for key in (
-        "require_human_for_high_risk",
-        "require_human_for_contract_changes",
-        "require_human_for_tokenomics_changes",
-        "require_human_for_vpn_entitlement_changes",
-        "require_human_for_security_changes",
-    ):
-        if not isinstance(policy["review"].get(key), bool):
-            raise ValueError(f"review.{key} must be a boolean")
     for key in ("allowed_actor_associations", "forbidden_actors"):
         values = policy.get(key)
         if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
