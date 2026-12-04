@@ -32,3 +32,4 @@ For model-backed features, the runtime license and model-weight license are sepa
 | ADR | Decision | Status |
 |---|---|---|
 | [0003](0003-first-release-platform-and-core-bridge-boundaries.md) | Q85–Q86 first-release scope, minimum Android device, Core Foundation, Bridge and Desktop boundaries | Accepted |
+| [0004](0004-independent-owner-accounts-and-isolation.md) | Independent owners; private personal GLAFIRA environments; no base shared-team or cross-owner access | Accepted |
