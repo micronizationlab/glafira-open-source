@@ -1,13 +1,13 @@
 # GLAFIRA Product Topology
 
-**Status:** canonical product boundaries; scope and platform decisions are governed by ADR-0003 and ADR-0006.
+**Status:** canonical product boundaries; scope and platform decisions are governed by ADR-0003, ADR-0006 and ADR-0007.
 **Active delivery scope:** WS00–WS12 for the Android + Mother first stage. **WS13–WS16 are frozen until v1.0.**
 
 This document is the single reference for the five GLAFIRA product groups. Android and iOS are two platform deliverables of one Mobile product group.
 
 ## Current Android + Mother Desktop test-profile override
 
-For the current Stage 1 acceptance configuration, use only GLAFIRA Android on the phone and GLAFIRA Mother Desktop on Windows. Each has its own local core and SQLite; Bridge connects them. No third separately deployed GLAFIRA Server is required. This current topology is normative under [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md); broader server-product descriptions below are target/future boundaries, not a requirement to deploy a server now.
+For the current Stage 1 acceptance configuration, use only GLAFIRA Android on the phone and GLAFIRA Mother Desktop on Windows. Each has its own local core and SQLite; Bridge connects them. No third separately deployed GLAFIRA Server is required for Stage 1. This current topology is normative under [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md). [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md) defines future local, LAN and server deployment profiles for the same Python Core; a separately deployed Server is a supported future profile, not a separate codebase or a Stage 1 dependency.
 
 ## Five product groups
 

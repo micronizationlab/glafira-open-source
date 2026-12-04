@@ -1,6 +1,8 @@
 # Local AI Runtime v0.1 — Scope, Architecture and Delivery Estimate
 
-**Status:** the v0.1 implementation baseline is owner-selected in ADR-0001/0002: FastAPI/PostgreSQL/Redis/Ollama with Qwen2.5-14B server inference, and Kotlin/Jetpack Compose with llama.cpp/Qwen2.5-1.5B Android inference. Production release, server manifest pinning, distribution rights, minimum-device suitability and deployment remain evidence-gated.
+**Status:** the v0.1 implementation baseline is owner-selected in ADR-0001/0002: FastAPI/PostgreSQL/Redis/Ollama with Qwen2.5-14B server inference, and Kotlin/Jetpack Compose with llama.cpp/Qwen2.5-1.5B Android inference. Production release, server manifest pinning, distribution rights, minimum-device suitability and deployment remain evidence-gated. [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md) refines model placement: Android lightweight local intent/offline, Mother local fallback/control, and separately deployed Server primary for heavy tasks when available.
+
+> **Scope note:** This document describes the Android local-runtime slice, not the complete Stage 1 product topology. Stage 1 also includes Mother Desktop and Bridge under ADR-0005/0006/0007. Its Android-only wording below must not be read as excluding the approved two-app acceptance scope.
 
 ## 1. Goal and scope
 

@@ -1,6 +1,6 @@
 # Owner Decision Queue
 
-**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md). WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005.
+**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md); the 40 follow-up decisions are accepted in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). Do not ask these decisions again. WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005.
 
 > **RRS scope freeze:** RRS is out of scope until v1.0. WS13–WS16 research has moved to [experimental RRS archive](../experimental/rrs/README.md). Historical queue entries are retained for traceability only.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
@@ -20,20 +20,20 @@
 
 ### Gate 3 — Data, security and recovery
 8. **Resolved by ADR-0006 decision 17:** recovery key/owner backup only; no support bypass or service-side encryption reset; loss of all recovery material means loss of encrypted data.
-9. Confirm the review baseline: random high-entropy data-encryption key (DEK), wrapped by an Argon2id-derived key, with device-bound protection kept separate. This is a security design decision, not a UI preference.
+9. **Resolved by ADR-0007 decisions 14–17:** envelope encryption, Argon2id-derived KEK, random DEK, full SQLite encryption, per-device keys and app-level authentication.
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 
 ### Gate 4 — Framework and implementation choices
 11. **Deferred/resolved by ADR-0006 decision 46:** if iOS is reopened after Android/Core stabilization, use KMP domain logic + native SwiftUI. iOS is frozen for the current stage.
 12. **Resolved by ADR-0006 decision 2:** Tauri 2 + Rust is accepted for GLAFIRA Mother Desktop and future Desktop Node. Exact frontend libraries/dependency versions remain subject to review.
 13. **Resolved by ADR-0006 decision 6:** three memory levels; SQLite locally, PostgreSQL for a separately deployed server Core; prefer maintained sqlite-vec if vector retrieval is justified; no separate vector DB in v0.1.
-14. Which model execution tiers are required on the minimum device: local only, optional cloud, or both?
+14. **Resolved by ADR-0007 decisions 23–26:** lightweight Android local capability, Mother local fallback/control, Server primary for heavy tasks when deployed; no silent external-provider fallback; verified manual model downloads and sandbox evaluation.
 15. **Resolved by ADR-0006 decisions 24–28:** voice is out of MVP; later begin with local push-to-talk, not wake word/background listening.
-16. Integration: MCP support in v1, or first a narrow internal tool contract with later MCP adapter?
+16. **Resolved by ADR-0007 decision 27:** typed internal tool contract first; MCP may be added later as an adapter.
 
 ### Gate 5 — Distribution and governance
-17. What distribution modes are planned: personal sideloading, public app stores, downloadable desktop releases, self-hosted server?
-18. What project-level license direction is acceptable, considering the actual dependency set and possible copyleft obligations? No license is preselected.
+17. **Resolved by ADR-0007 decisions 2, 3, 36–38:** Android signed direct APK for MVP; Mother signed updater with owner-confirmed install; Linux primary for separately deployed Server; exact Windows build support only after tests.
+18. **Resolved by ADR-0007 decision 39:** Apache-2.0 selected as project-level license direction, subject to dependency compatibility and notices audit before publishing the LICENSE file.
 19. Which third-party assets (fonts, icons, logo/flower mark, voice/model weights) may be bundled, and which must remain user-supplied/downloaded?
 
 ## Evidence required before each decision
@@ -149,7 +149,7 @@ Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundarie
 The following choices apply to the current two-application integration-test configuration. They do not create a third GLAFIRA Server application.
 
 - **20 — Android autonomy:** Android continues operating with its own mobile core and local SQLite while the laptop/Mother Desktop is unavailable; synchronization resumes automatically after reconnection. Offline AI is limited to locally available models/services.
-- **21 — conflict authority:** for shared synchronized data, Mother Desktop wins regardless of timestamps. Android-only local data is not overwritten.
+- **21 — conflict authority:** historical answer refined by ADR-0007 decisions 4 and 7. Apply CRDT merge first for compatible user-owned data; use domain-specific authority for unresolved conflicts; never silently overwrite Android concurrent changes.
 - **22 — offline changes:** Android retains outbound changes locally and synchronizes them after reconnection.
 - **23 — synchronization journal:** full history is stored only on Mother Desktop; Android keeps only operational queue/retry state.
 - **24 — retention:** Mother Desktop keeps the synchronization history for 90 days.

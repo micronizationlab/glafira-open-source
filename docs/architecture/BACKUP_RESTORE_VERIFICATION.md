@@ -3,6 +3,8 @@
 **Status:** mandatory acceptance plan before declaring backup/recovery production-ready.
 **Owner:** WS08; each data domain remains accountable for its export/restore semantics. Mother Console is an operator client, not the owner of all data.
 
+> **MVP backup decisions:** See [ADR-0007 decisions 19–22](adr/0007-core-server-bridge-security-release-decisions.md): provider-agnostic adapters; Yandex Disk first and Google Drive next; daily + manual + pre-critical-operation snapshots; initial 7–14 recent versions; measured RPO/RTO rather than unverified promises. All cloud backups are client-side encrypted.
+
 ## Ownership
 
 - Mobile/Desktop own personal local data exports and device-local restore.

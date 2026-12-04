@@ -1,9 +1,9 @@
 # License Policy
 
-**Project license: TBD. This document does not grant or select a license.**
+**Project license direction: Apache-2.0, selected by owner in [ADR-0007 decision 39](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md). This document does not itself grant third-party rights; publish the repository LICENSE file only after dependency compatibility and notice review.**
 
 ## Project-level decision
-The repository owner must explicitly choose a license after considering distribution, contribution model, patent provisions, compatibility with third-party dependencies and legal advice. Until then, do not add a LICENSE file or claim MIT, Apache-2.0 or another license.
+Apache-2.0 is the selected project-level license direction. Before publishing the LICENSE file or distributing releases, complete exact direct/transitive dependency compatibility, required notices and contribution-process review. The project license does not relicense dependencies, model weights or other third-party artifacts.
 
 ## Third-party components
 For every dependency:

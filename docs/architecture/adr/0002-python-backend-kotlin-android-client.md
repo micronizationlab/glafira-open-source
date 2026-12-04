@@ -4,6 +4,7 @@
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner (explicit direction)
 - **Related workstreams:** WS01 Core; WS06 Identity/Security; WS07 Bridge; WS08 Backup/Restore; WS09 Client Applications & UI; WS11 Observability; WS12 Lifecycle
+- **Refinement:** [ADR-0007](0007-core-server-bridge-security-release-decisions.md) specifies Mother Desktop's supervised Python Core sidecar and local/LAN/server deployment profiles. Python remains excluded from the Android production runtime.
 
 ## Context
 

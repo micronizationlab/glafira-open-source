@@ -3,7 +3,7 @@
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** @micronizationlab
-- **Scope:** v0.1 only; supersedes earlier candidate-only architecture statements.
+- **Scope:** v0.1 only; supersedes earlier candidate-only architecture statements. Deployment profiles, Mother sidecar lifecycle and the distinction between local SQLite and separately deployed Server storage are further refined by [ADR-0007](0007-core-server-bridge-security-release-decisions.md).
 
 ## Accepted stack
 

@@ -1,6 +1,6 @@
 # Local-First Synchronization Semantics
 
-**Status:** contract proposal with owner-approved current two-app synchronization policy. The current Android + Mother Desktop rules in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) are normative for this test configuration; this document supplies protocol details that do not conflict with that ADR.
+**Status:** contract proposal with owner-approved current two-app synchronization policy. The current Android + Mother Desktop topology, queue and retention rules in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) remain normative; conflict and domain-authority semantics are refined by [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). This document supplies protocol details consistent with both.
 > **Current test topology:** GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each has its own local core and SQLite. Bridge connects the two over the selected REST + WebSocket mechanisms. No third GLAFIRA Server application is part of this test setup. Server-side variants below are future/optional architecture only.
 
 ## 1. Separate three concerns
@@ -17,7 +17,7 @@ Wall-clock timestamps alone are insufficient to establish causal order. Device c
 
 ## 3. Conflict classes
 
-The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0006 refines conflict semantics: approved user-owned data classes use CRDT merge; Mother Desktop remains the current coordination/authoritative local endpoint but must not discard valid concurrent CRDT operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
+The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0007 refines conflict semantics: approved user-owned data classes use CRDT merge; Mother Desktop remains the current coordination/authoritative local endpoint but must not discard valid concurrent CRDT operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
 
 Classify conflicts by domain before selecting an algorithm:
 - immutable append-only events: preserve both; deduplicate by stable event ID;

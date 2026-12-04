@@ -1,6 +1,6 @@
 # Privacy-Graded Telemetry Specification
 
-**Status:** proposed privacy contract; implementation and legal review required.
+**Status:** proposed privacy contract; implementation and legal review required. Default local diagnostics, redaction, manual export and opt-in remote telemetry are owner-approved by [ADR-0007 decision 40](adr/0007-core-server-bridge-security-release-decisions.md).
 **Owner:** WS11 with WS06 and each product data owner.
 
 ## 1. Default
