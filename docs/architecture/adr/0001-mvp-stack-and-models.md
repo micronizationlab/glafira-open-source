@@ -50,7 +50,7 @@
 The trusted policy audit is implemented by `.github/workflows/trusted-pr-policy-audit.yml`, using `.github/ai-policy.json` as its policy source. The candidate `PR Gate` runs tests only; it does not authorize or execute candidate policy code. The trusted workflow checks out the default branch, fetches the PR head as Git data only, and audits that exact SHA.
 
 - High-risk changes require an eligible human approval on the exact current head SHA.
-- Only owner-authored PRs may use an immutable `/owner-approve <exact-head-sha>` or `/size-exception <exact-head-sha>` comment. Delete the corresponding grant comment to revoke it; no revoke command is implemented. A new head requires a new attestation.
+- Only owner-authored PRs may use an immutable `/owner-approve <exact-head-sha>` or `/size-exception <exact-head-sha>` comment. A later immutable `/owner-revoke <exact-head-sha>` or `/size-revoke <exact-head-sha>` comment revokes the corresponding grant. Deleting the grant comment also revokes it; do not delete revoke comments, because GitHub does not expose deleted-comment history. A new head requires a new attestation.
 - PR-number-only exceptions are forbidden.
 - The audit fails closed on forbidden paths, missing/malformed policy, unmeasurable diffs, and exceeded size budgets.
 - The trusted audit publishes `trusted-pr-policy-audit` to the exact evaluated head SHA. It does not edit code, create branches/PRs, deploy, or merge.
@@ -61,7 +61,7 @@ Success metrics: one trusted report per evaluated PR SHA; zero forbidden-path pa
 - Keep the stack small; do not split services without measured scaling, isolation or release need.
 - Redis loss must not lose durable tasks or user data.
 - Model output never grants permissions or directly executes tools/shell commands.
-- The Android model's ~986 MB file is significant on a 4 GB device. Keep default context at 1,024; model loading must not block UI startup.
+- The Android model's approximately 1.12 GB file is significant on a 4 GB device. Keep default context at 1,024; model loading must not block UI startup.
 - No production deployment until hardware, privacy, auth, backup/restore and recovery tests pass.
 - Apache-2.0 model metadata was checked for selected Qwen artifacts. This is a technical ledger, not legal advice; preserve LICENSE/NOTICE and review distribution obligations before shipping weights.
 
