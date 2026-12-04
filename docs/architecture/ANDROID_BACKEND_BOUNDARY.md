@@ -1,7 +1,7 @@
 # GLAFIRA Android ↔ Backend responsibility contract
 
-**Decision:** Python backend; native Android client in Kotlin + Jetpack Compose.  
-**Normative ADR:** [ADR-0002](adr/0002-python-backend-kotlin-android-client.md).  
+**Decision:** Python backend; native Android client in Kotlin + Jetpack Compose.
+**Normative ADR:** [ADR-0002](adr/0002-python-backend-kotlin-android-client.md).
 **Scope:** architecture and responsibility boundaries; listed capabilities are not claimed to be implemented.
 
 ## 1. Runtime boundary
