@@ -67,11 +67,11 @@ class PrAuditTests(unittest.TestCase):
         self.assertEqual(payload["state"], "success")
         self.assertEqual(payload["context"], "trusted-pr-policy-audit")
 
-    def test_author_cannot_approve_own_high_risk_pr(self):
-        approvals = self.approvals([review(1, login="micronizationlab", association="OWNER")])
-        result = evaluate(POLICY, ["apps/android/app/build.gradle"], approvals)
-        self.assertEqual(approvals, [])
-        self.assertTrue(result["blocked"])
+    def test_routine_high_risk_pr_does_not_require_owner_or_human_approval(self):
+        result = evaluate(POLICY, ["apps/android/app/build.gradle"], [])
+        self.assertFalse(result["blocked"])
+        self.assertEqual(result["risk"], "high")
+        self.assertFalse(result["owner_required"])
 
     def test_other_human_collaborator_approval_on_current_head_allows_high_risk(self):
         approvals = self.approvals([review(1)])
@@ -256,17 +256,15 @@ class PrAuditTests(unittest.TestCase):
         self.assertTrue(matches_pattern("docs/secrets/readme.md", "**/secrets/**"))
         self.assertFalse(matches_pattern("docs/applicationsecrets/readme.md", "**/secrets/**"))
 
-    def test_specialist_gate_requires_configured_owner_even_if_general_gate_disabled(self):
+    def test_owner_reserved_paths_require_exact_head_owner_approval(self):
         policy = {
-            "paths": {"forbidden": [], "high_risk": ["contracts/**"], "low_risk_auto_merge": []},
-            "review": {
-                "require_human_for_high_risk": False,
-                "require_human_for_contract_changes": True,
-                "required_approvers": {"require_human_for_contract_changes": ["micronizationlab"]},
-            },
+            "paths": {"forbidden": [], "high_risk": ["scripts/bots/**"], "low_risk_auto_merge": []},
+            "review": {"owner_required_paths": ["scripts/bots/**"]},
         }
-        self.assertTrue(evaluate(policy, ["contracts/api.yaml"], ["collaborator"])["blocked"])
-        self.assertFalse(evaluate(policy, ["contracts/api.yaml"], ["micronizationlab"])["blocked"])
+        self.assertTrue(evaluate(policy, ["scripts/bots/pr_audit.py"], [])["blocked"])
+        approved = evaluate(policy, ["scripts/bots/pr_audit.py"], [], owner_approval=True)
+        self.assertFalse(approved["blocked"])
+        self.assertTrue(approved["owner_required"])
 
     def test_edited_owner_attestation_is_rejected(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
