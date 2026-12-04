@@ -142,6 +142,22 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["accessibility"]["contrastPairs"][0]["foreground"] = malformed
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
+    def test_prefix_newline_before_color_or_dimension_fails(self):
+        mutations = [
+            (("color", "brand", "primary", "value"), "junk\\n#78B83A"),
+            (("spacing", "base", "value"), "junk\\n4px"),
+        ]
+        for path, malformed in mutations:
+            with self.subTest(path=path):
+                data = copy.deepcopy(self.data)
+                target = data
+                for part in path[:-1]:
+                    target = target[part]
+                target[path[-1]] = malformed
+                result = self.run_validator(data)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("does not match pattern", result.stderr)
+
     def test_unanchored_schema_pattern_uses_search_semantics(self):
         schema = self.schema_copy()
         schema["properties"]["motion"]["properties"]["principle"]["properties"]["value"]["pattern"] = "state"
