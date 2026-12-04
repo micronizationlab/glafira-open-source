@@ -2,10 +2,8 @@ name: Trusted PR Policy Audit
 
 # Trusted base code only; PR-head content is fetched as Git data, never executed.
 on:
-  pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review, edited]
   workflow_run:
-    workflows: ["Review Event Relay"]
+    workflows: ["PR Gate", "Review Event Relay"]
     types: [completed]
   issue_comment:
     types: [created, edited, deleted]
@@ -28,9 +26,8 @@ jobs:
     name: resolve-trusted-pr-context
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      github.event.pull_request != null ||
       github.event.issue.pull_request != null ||
-      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+      (github.event_name == 'workflow_run' && github.event.workflow_run.pull_requests[0].number != null)
     permissions:
       contents: read
       pull-requests: read
@@ -41,33 +38,18 @@ jobs:
       base_ref: ${{ steps.resolve.outputs.base_ref }}
       base_sha: ${{ steps.resolve.outputs.base_sha }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
+      trusted_sha: ${{ steps.resolve.outputs.trusted_sha }}
     steps:
       - name: Resolve and verify latest PR context before checkout
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number || inputs.pr_number }}
-          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
-          WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          WORKFLOW_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          EVENT_PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
         shell: bash
         run: |
           set -euo pipefail
           pr_number="${EVENT_PR_NUMBER:-}"
-          if [[ "$EVENT_NAME" == "workflow_run" ]]; then
-            if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
-              echo "Review relay run has no resolvable head repository metadata; skipping safely."
-              exit 0
-            fi
-            head_owner="${WORKFLOW_HEAD_REPO%%/*}"
-            candidates="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&head=${head_owner}:${WORKFLOW_HEAD_BRANCH}&per_page=100")"
-            pr_number="$(jq -r --arg sha "$WORKFLOW_HEAD_SHA" '[.[] | select(.head.sha == $sha)] | if length == 1 then .[0].number else empty end' <<<"$candidates")"
-            if [[ -z "$pr_number" ]]; then
-              echo "No unique open PR matches the verified review relay head; skipping safely."
-              exit 0
-            fi
-          fi
           if [[ -z "$pr_number" ]]; then
             echo "No PR number supplied; skipping."
             exit 0
@@ -76,16 +58,14 @@ jobs:
           base_ref="$(jq -r '.base.ref' <<<"$pr")"
           base_sha="$(jq -r '.base.sha' <<<"$pr")"
           head_sha="$(jq -r '.head.sha' <<<"$pr")"
-          [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$EVENT_NAME" == "workflow_run" && "$head_sha" != "$WORKFLOW_HEAD_SHA" ]]; then
-            echo "Resolved PR head does not match the completed relay run; refusing stale event."
-            exit 1
-          fi
+          trusted_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ && "$trusted_sha" =~ ^[0-9a-f]{40}$ ]]
           {
             echo "pr_number=$pr_number"
             echo "base_ref=$base_ref"
             echo "base_sha=$base_sha"
             echo "head_sha=$head_sha"
+            echo "trusted_sha=$trusted_sha"
           } >> "$GITHUB_OUTPUT"
 
   audit:
@@ -118,7 +98,7 @@ jobs:
       - name: Checkout trusted base revision only
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.resolve.outputs.base_sha }}
+          ref: ${{ needs.resolve.outputs.trusted_sha }}
           fetch-depth: 0
           persist-credentials: false
 
