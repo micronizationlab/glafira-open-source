@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA / РРС
 
-**Срез аудита:** `main` at `b0ff8a626e33914150ff6e411236b49f559b14d3`, 2026-12-04. Это зафиксированный снимок на момент проверки, а не динамическое указание на текущий HEAD.
+**Срез аудита:** база `main` at `e9050675ccafa34354a20a2b3e20d0caaa3750bb`; кандидат Core находится в `feat/core-local-foundation` и ещё не слит, 2026-12-04. Это зафиксированный снимок, а не динамическое указание на текущий HEAD.
 **Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
 
 ## 1. Реализовано (инструменты разработки и контроля)
@@ -14,13 +14,14 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
+| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; Python 3.12/Windows CI ещё должен подтвердить запуск. Нет auth, TaskQueue и выполнения задач. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 
 | Область | Где описано | Чего это пока не доказывает |
 |---|---|---|
-| GLAFIRA Core и API | `specs/core/module.yaml`, `contracts/v1/openapi.yaml`, `docs/architecture/*` | Нет работающего FastAPI сервиса, авторизации, task runtime и production API |
+| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Реализован только минимальный локальный FastAPI scaffold на отдельной ветке: health/readiness и SQLite bootstrap. Нет аутентификации, TaskQueue, task runtime, Bridge или production API |
 | AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
 | Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
 | Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
@@ -36,7 +37,7 @@
 - Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
-- Серверный Core с API, авторизацией, задачами и постоянным хранилищем.
+- Аутентификация владельца/устройства, защищённые сессии, TaskQueue и выполнение задач; локальный Core scaffold пока предоставляет только health/readiness и SQLite metadata.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -115,3 +116,15 @@
 - Не реализованы: авторизация/сессионный секрет Mother, task queue/dispatcher, агенты, память, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
 
 До прохождения Python 3.12/Windows и CI проверок этот каркас нельзя считать принятым или готовым к релизу.
+
+
+## Candidate implementation evidence — Mother Local Core foundation
+
+The unmerged branch `feat/core-local-foundation` contains a first executable local Core slice:
+- Python 3.12 package metadata and FastAPI entry point;
+- loopback-only listener configuration, client/Host/Origin request checks;
+- SQLite file bootstrap with WAL, foreign keys and schema version 1;
+- liveness and readiness endpoints;
+- unit tests plus a Windows process-start smoke test.
+
+This candidate is not yet part of `main`. Its Windows/Python 3.12 workflow must pass on the exact PR candidate before the scaffold is accepted. This is not evidence of owner authentication, durable task execution, TaskQueue recovery, Mother Desktop supervision or production readiness.
