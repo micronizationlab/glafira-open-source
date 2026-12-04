@@ -66,7 +66,7 @@ The detailed proposed tree and package boundaries are maintained in [docs/archit
 - Create a package only after its owner, boundary, contract, dependency direction, acceptance criteria and tests are defined.
 
 ### Design and asset sources
-`docs/design/tokens.json` is the owner-approved source for the current semantic light-theme starter values, and `docs/design/tokens.schema.json` defines the enforced supported schema subset. CI validates required nested tokens, the exact nine palette-bound contrast fixtures and calculated contrast thresholds. This does not approve a generator: Style Dictionary remains a candidate, no generated platform outputs are selected, and dark-theme/component mappings remain follow-up work.
+`docs/design/tokens.json` is the owner-approved source for the current semantic light-theme starter values, and `docs/design/tokens.schema.json` defines the enforced supported schema subset. CI validates required nested tokens, the exact eleven palette-bound contrast fixtures, including 4.5:1 text/status and 3:1 focus-indicator thresholds and calculated contrast thresholds. This does not approve a generator: Style Dictionary remains a candidate, no generated platform outputs are selected, and dark-theme/component mappings remain follow-up work.
 
 `docs/design/asset-ledger.csv` records provenance and license evidence for fonts, icons, illustrations, marks, native binaries, and model/voice assets. A license-check script is an aid, not a substitute for human review of exact versions, transitive dependencies, bundled assets and model terms.
 
