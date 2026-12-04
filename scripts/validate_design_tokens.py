@@ -134,8 +134,8 @@ def validate_schema(instance, schema, path="$"):
     if isinstance(instance, str):
         if len(instance) < schema.get("minLength", 0):
             fail(path, f"must contain at least {schema['minLength']} characters")
-        if "pattern" in schema and re.fullmatch(schema["pattern"], instance) is None:
-            fail(path, f"does not fully match pattern {schema['pattern']!r}")
+        if "pattern" in schema and re.search(schema["pattern"], instance) is None:
+            fail(path, f"does not match pattern {schema['pattern']!r}")
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
         if not math.isfinite(instance):
             fail(path, "number must be finite")
