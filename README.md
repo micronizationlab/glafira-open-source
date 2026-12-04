@@ -19,6 +19,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - Record evidence and rationale for every decision.
 
 ## Documents
+- [Owner Architecture Blocks — Integration Register](docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md)
 - [Architecture Audit 02 — owner requirements integration](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md)
 - [Contracts v1 — OpenAPI, JSON Schema and compatibility fixtures](contracts/v1/README.md)
 - [Agent Permission Matrix](docs/architecture/AGENT_PERMISSION_MATRIX.md)
