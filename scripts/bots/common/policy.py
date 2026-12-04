@@ -1,7 +1,7 @@
 import copy
 import json
-import fnmatch
 import os
+import re
 
 
 DEFAULT_POLICY = {
@@ -108,10 +108,27 @@ def matches_pattern(path, pattern):
     normalized_pattern = pattern.replace("\\", "/").casefold()
     if not normalized_path or not normalized_pattern:
         return False
-    # fnmatch's * also matches separators. Collapsing **/ to * makes
-    # the directory segment optional at every position, including the middle.
-    normalized_pattern = normalized_pattern.replace("**/", "*")
-    return fnmatch.fnmatchcase(normalized_path, normalized_pattern)
+    # Match path components, not arbitrary character suffixes. A **/ prefix
+    # represents zero or more complete directory components.
+    expression = []
+    index = 0
+    while index < len(normalized_pattern):
+        if normalized_pattern.startswith("**/", index):
+            expression.append("(?:.*/)?")
+            index += 3
+        elif normalized_pattern.startswith("**", index):
+            expression.append(".*")
+            index += 2
+        elif normalized_pattern[index] == "*":
+            expression.append("[^/]*")
+            index += 1
+        elif normalized_pattern[index] == "?":
+            expression.append("[^/]")
+            index += 1
+        else:
+            expression.append(re.escape(normalized_pattern[index]))
+            index += 1
+    return re.fullmatch("".join(expression), normalized_path) is not None
 
 
 def any_match(paths, patterns):
