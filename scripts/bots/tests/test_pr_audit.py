@@ -1,4 +1,5 @@
 import unittest
+from datetime import datetime, timezone
 
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ POLICY = {
     "review": {"require_human_for_high_risk": True},
 }
 HEAD = "a" * 40
+NOW = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
 
 
 def review(review_id, state="APPROVED", login="reviewer", account_type="User",
@@ -42,7 +44,7 @@ class PrAuditTests(unittest.TestCase):
     def approvals(self, reviews, author="micronizationlab", head=HEAD):
         return has_human_approval(
             reviews, author, ["OWNER", "MEMBER", "COLLABORATOR"],
-            ["github-actions[bot]", "dependabot[bot]"], head,
+            ["github-actions[bot]", "dependabot[bot]"], head, now=NOW,
         )
 
     def test_author_cannot_approve_own_high_risk_pr(self):
@@ -95,7 +97,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_repository_owner_can_attest_to_exact_current_head(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
@@ -136,6 +138,52 @@ class PrAuditTests(unittest.TestCase):
     def test_markdown_path_output_is_inert_hex(self):
         value = _safe_markdown_path("a](/evil)\\n|# heading")
         self.assertRegex(value, r"^[0-9a-f]+$")
+
+    def test_old_head_approval_expires_after_seven_days(self):
+        stale = review(1, submitted_at="2026-11-20T10:00:00Z")
+        self.assertEqual(self.approvals([stale]), [])
+
+    def test_audit_implementation_paths_are_high_risk(self):
+        from scripts.bots.common.policy import classify_risk
+        policy = {"paths": {"forbidden": [], "high_risk": ["scripts/bots/**"], "low_risk_auto_merge": ["docs/**"]}}
+        self.assertEqual(classify_risk(policy, ["scripts/bots/pr_audit.py"]), "high")
+
+    def test_embedded_double_star_matches_zero_or_many_directories(self):
+        from scripts.bots.common.policy import matches_pattern
+        self.assertTrue(matches_pattern("app/payment/provider.py", "app/**/payment/**"))
+        self.assertTrue(matches_pattern("app/v2/payment/provider.py", "app/**/payment/**"))
+        self.assertTrue(matches_pattern("desktop-bridge/credential/token.py", "desktop-bridge/**/credential/**"))
+
+    def test_specialist_gate_requires_configured_owner_even_if_general_gate_disabled(self):
+        policy = {
+            "paths": {"forbidden": [], "high_risk": ["contracts/**"], "low_risk_auto_merge": []},
+            "review": {
+                "require_human_for_high_risk": False,
+                "require_human_for_contract_changes": True,
+                "required_approvers": {"require_human_for_contract_changes": ["micronizationlab"]},
+            },
+        }
+        self.assertTrue(evaluate(policy, ["contracts/api.yaml"], ["collaborator"])["blocked"])
+        self.assertFalse(evaluate(policy, ["contracts/api.yaml"], ["micronizationlab"])["blocked"])
+
+    def test_owner_edit_timestamp_controls_latest_decision(self):
+        comments = [
+            owner_comment(1, f"/owner-revoke {HEAD}", created_at="2026-12-01T10:00:00Z"),
+            owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
+        ]
+        comments[0]["updated_at"] = "2026-12-03T10:00:00Z"
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_expired_owner_attestation_is_rejected(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_budget_overrun_is_a_blocking_policy_decision(self):
+        from scripts.bots.pr_audit import budget_exceeded
+        policy = {"budgets": {"max_files_changed": 1, "max_patch_lines": 2}}
+        self.assertTrue(budget_exceeded(policy, ["docs/a.md", "docs/b.md"], 1))
+        self.assertTrue(budget_exceeded(policy, ["docs/a.md"], 3))
+        self.assertFalse(budget_exceeded(policy, ["docs/a.md"], 2))
 
 
 if __name__ == "__main__":
