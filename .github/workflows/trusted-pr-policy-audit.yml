@@ -20,7 +20,8 @@ concurrency:
 jobs:
   trusted-pr-policy-audit:
     name: trusted-pr-policy-audit
-    if: github.event.pull_request != null
+    # Never trust a PR-controlled target branch as the audit base.
+    if: github.event.pull_request != null && github.event.pull_request.base.ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
