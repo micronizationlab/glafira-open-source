@@ -118,6 +118,8 @@ def _recent(timestamp, now=None):
 
 
 def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actors, head_sha, now=None):
+    if not isinstance(pr_author, str) or not pr_author.strip():
+        return []
     allowed = set(allowed_associations)
     forbidden = {actor.casefold() for actor in forbidden_actors}
     latest_by_reviewer = {}
