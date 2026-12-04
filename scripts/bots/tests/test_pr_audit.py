@@ -137,7 +137,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_non_owner_bot_or_edited_comment_cannot_authorize_size_exception(self):
         comments = [
-            owner_comment(1, f"/size-exception {HEAD}", login="reviewer"),
+            owner_comment(1, f"/size-exception {HEAD}", login="reviewer", association="COLLABORATOR"),
             owner_comment(2, f"/size-exception {HEAD}", account_type="Bot"),
         ]
         self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
