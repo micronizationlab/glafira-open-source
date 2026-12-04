@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from scripts import run_unit_tests
 
@@ -13,6 +13,13 @@ class UnitTestRunnerTests(unittest.TestCase):
     def test_empty_test_directory_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "No tests discovered"):
+                run_unit_tests.load_test_suite(Path(directory), "test_*.py")
+
+    def test_import_error_stops_discovery_before_suite_execution(self):
+        with tempfile.TemporaryDirectory() as directory:
+            test_file = Path(directory) / "test_broken.py"
+            test_file.write_text("def broken(:\n    pass\n", encoding="utf-8")
+            with self.assertRaisesRegex(RuntimeError, "Test discovery failed"):
                 run_unit_tests.load_test_suite(Path(directory), "test_*.py")
 
     def test_main_executes_the_design_token_group_listed_in_configuration(self):
@@ -38,6 +45,9 @@ class UnitTestRunnerTests(unittest.TestCase):
                 self.assertEqual(run_unit_tests.main(), 0)
 
         self.assertEqual(discover.call_count, len(groups))
+        discover.assert_has_calls([
+            call(root / relative_dir, pattern) for relative_dir, pattern in groups
+        ])
         self.assertEqual([call.args[0] for call in fake_runner.run.call_args_list], suites)
 
     def test_main_runs_later_groups_after_an_earlier_group_fails(self):
