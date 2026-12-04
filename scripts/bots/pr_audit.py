@@ -290,40 +290,39 @@ def main():
         raise RuntimeError("Missing GITHUB_REPOSITORY, GITHUB_TOKEN or GITHUB_EVENT_PATH")
 
     event = json.loads(Path(event_path).read_text(encoding="utf-8"))
-    pull = event.get("pull_request")
-    if pull:
-        pr_number = int(pull["number"])
-        pr_author = pull["user"]["login"]
-        base_sha = pull["base"]["sha"]
-        head_sha = pull["head"]["sha"]
-        base_ref = pull["base"]["ref"]
+    event_pull = event.get("pull_request")
+    if event_pull:
+        pr_number = int(event_pull["number"])
     elif event.get("issue", {}).get("pull_request"):
         pr_number = int(event["issue"]["number"])
-        pull = fetch_pull_request(repository, pr_number, token)
-        pr_author = pull["user"]["login"]
-        base_sha = pull["base"]["sha"]
-        head_sha = pull["head"]["sha"]
-        base_ref = pull["base"]["ref"]
     elif os.environ.get("PR_NUMBER"):
         pr_number = int(os.environ["PR_NUMBER"])
-        pull = fetch_pull_request(repository, pr_number, token)
-        pr_author = pull["user"]["login"]
-        base_sha = pull["base"]["sha"]
-        head_sha = pull["head"]["sha"]
-        base_ref = pull["base"]["ref"]
     else:
         raise RuntimeError("This audit only supports pull request events, comments and explicit PR dispatches")
-    if base_ref != "main":
-        raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
+
     expected_base = os.environ.get("EXPECTED_BASE_SHA", "")
     expected_head = os.environ.get("EXPECTED_HEAD_SHA", "")
-    if not expected_base or not expected_head or base_sha != expected_base or head_sha != expected_head:
+    if not expected_base or not expected_head:
+        raise RuntimeError("Missing trusted base/head SHA resolved by the workflow")
+    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (expected_base, expected_head)):
+        raise ValueError("Malformed expected PR base/head SHA")
+    global ACTIVE_CHECK_ID
+    ACTIVE_CHECK_ID = create_pending_check(repository, token, expected_head)
+
+    # Always use a fresh API snapshot, never stale event payload fields.
+    pull = fetch_pull_request(repository, pr_number, token)
+    pr_author = pull["user"]["login"]
+    base_sha = pull["base"]["sha"]
+    head_sha = pull["head"]["sha"]
+    base_ref = pull["base"]["ref"]
+    if base_ref != "main":
+        raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
+    if base_sha != expected_base or head_sha != expected_head:
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
     if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
         raise ValueError("Malformed PR base/head SHA")
-    global ACTIVE_CHECK_ID
-    ACTIVE_CHECK_ID = create_pending_check(repository, token, head_sha)
-
+    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
+        raise ValueError("Malformed PR base/head SHA")
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
         raise ValueError("PR-number owner exceptions are prohibited; authorize the exact head through a human review")
