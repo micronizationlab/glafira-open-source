@@ -93,3 +93,11 @@ Agent permissions are centrally enforced by Core at execution time. The VPN Agen
 
 
 See [Agent Permission Matrix](AGENT_PERMISSION_MATRIX.md) for the owner-defined VPN, OSINT, Procurement and Code agent scopes and explicit denies.
+
+## Owner-approved Mother operating boundary
+
+Mother is a continuously available server-side platform; its lifecycle is independent of the Windows client. The Windows GLAFIRA Mother Console is the primary owner-facing administration interface for Mother services. It remains distinct from the user-facing GLAFIRA Desktop, Mobile clients and the separately installed GLAFIRA Agent. The Agent is an execution node, not an additional Mother or a place where global policy is decided.
+
+The server-side Mother memory is authoritative for shared RRS memory. Clients may maintain local caches and bounded offline changes, which are reconciled after authenticated reconnection under the domain-specific sync rules. This shared-memory mechanism does not automatically transfer file contents: files between server and clients are transferred manually on explicit request. See `LOCAL_FIRST_SYNC_SEMANTICS.md`.
+
+Mother coordinates only owner-approved agents and capabilities. It may propose new agents, roles and scopes, but creation and activation require owner approval. Temporary restriction is permitted to contain a security threat; ordinary disablement or removal requires owner approval. Performance scores are evidence-based decision support and cannot silently alter agent permissions or roster membership. See `AGENT_PERMISSION_MATRIX.md` and `AGENT_SECURITY_LIFECYCLE.md`.

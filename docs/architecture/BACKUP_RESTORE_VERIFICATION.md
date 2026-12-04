@@ -71,3 +71,15 @@ Additional requirements:
 - Ledger recovery verifies immutable postings, idempotency uniqueness, accounting invariants and rebuilt balance projections; restoring a balance value alone is insufficient.
 
 See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md for the reconciled P0 sequence and domain authority.
+
+## Owner-approved backup coverage and cadence
+
+The target RRS backup inventory includes source code, authoritative databases, shared Mother memory and knowledge metadata, versioned configuration, documentation, approved agent definitions/settings and required domain metadata. Each domain owner must define export semantics and data classification; secrets and private keys are never copied in plaintext.
+
+- Run backups on a documented schedule and before material changes such as migrations, upgrades, policy/configuration changes and releases.
+- Target two independent copies: one under owner control on the self-hosted server and one in a free cloud destination selected only after security, privacy, encryption, portability, retention and terms-of-service review. This target does not approve a particular provider or waive the requirement for a tested restore.
+- Verify both copies' manifests, hashes, signatures and completeness; monitor freshness and alert on missed or invalid backup runs.
+- Perform periodic clean-environment restore drills and test rollback before installing a new application version. A successful upload or the presence of a backup file is not proof of recoverability.
+- Mother may diagnose and prepare recovery, but promotion of restored state over a live authoritative environment requires explicit operator/owner approval under the restore protocol.
+
+This policy does not turn backup into synchronization. The server-authoritative memory change feed and the manual file-transfer rule are specified in `LOCAL_FIRST_SYNC_SEMANTICS.md`.

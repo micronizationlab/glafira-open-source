@@ -52,6 +52,16 @@ Before execution, Agent verifies signature, expiry, replay/idempotency, local op
 - Pause stops new work and reaches a documented safe checkpoint; cancel is best-effort and reports whether work actually stopped.
 - Mother records unknown outcomes and reconciles by attempt/idempotency key before retrying.
 
+## Owner approval and agent lifecycle authority
+
+- Mother may propose a new agent, its purpose, role and capability set, but only the owner may create/authorize a new agent. This includes temporary agents.
+- Mother may propose role and permission changes. The owner must approve the role and scope before they become active; Core and the local execution boundary enforce the resulting capability manifest.
+- Mother may assign work only to enrolled, owner-approved agents and only within the approved capability, project, data, resource and time limits.
+- For a credible security threat, Mother may temporarily restrict an agent's ability to accept new work or access affected resources. The containment action must be narrowly scoped, time-stamped, evidence-backed and reported to the owner. It does not authorize permanent disablement or deletion.
+- Ordinary disablement, retirement, replacement or deletion requires owner approval. Owner-authorized revocation must invalidate credentials and prevent new task acceptance; the audit record must retain actor, reason, target and policy version.
+- Mother maintains a performance record from verified outcomes, including quality/correctness, reliability, speed, deadline adherence and frequency/severity of errors. A rating may guide task assignment proposals but cannot automatically grant/revoke permissions or alter the approved agent roster.
+- Mother resolves disagreements by evidence review first, then independent review where useful; unresolved material disagreements and reserved decisions are escalated to the owner.
+
 ## Update and uninstall
 
 - Packages are signed; Agent verifies publisher and artifact signature before installation/update.

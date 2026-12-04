@@ -51,3 +51,16 @@ Events contain schema version, event type, timestamp precision, product/componen
 WS11 owns event schemas, collection/export controls and tests. WS06 owns identity, authorization, secret classification and diagnostic access. WS03 owns memory classification/deletion. WS07 transports only authorized classified events. WS08 owns durable retention and restore for telemetry stores.
 
 Remote destination, retention periods, lawful basis, analytics/crash vendor and default local retention window require owner/legal decisions. No vendor or remote collection is approved here.
+
+## 7. External model/provider data egress
+
+This section governs inference/provider egress and is separate from telemetry export. The owner permits use of external AI models when doing so materially improves task quality, but that permission is bounded:
+
+- Apply data classification and minimize each request to the information needed for the task. Prefer local/self-hosted processing for content that does not need external processing.
+- Passwords, API keys, private keys, session tokens, recovery material and other critical credentials must never be sent to external models or providers.
+- Personal, confidential, business-sensitive and regulated data require purpose limitation, minimization, applicable consent/legal basis, provider terms review and the configured owner policy before egress.
+- A provider/model choice is not itself permission to disclose data. Routing must record the policy decision, data class, provider identity, purpose and minimized request metadata without logging raw prompt content.
+- New categories of data sharing, new provider permissions or expanded connector scopes require owner approval. Do not silently fall back to an external provider when local inference is unavailable.
+- The user/owner must be able to enforce local-only mode and inspect the active provider/data-sharing policy.
+
+These rules do not relax the T3/T4 telemetry restrictions above: external inference payloads are not telemetry, but secrets remain prohibited and content logging remains disabled by default.

@@ -57,3 +57,11 @@ A retry after timeout must query the change/task idempotency key before reapplyi
 ## 6. Decision gate
 
 Before implementing multi-device sync, inventory replicated entity types and their invariants, choose conflict behavior per type, document owner authority and create executable test vectors. Then compare operation-log, field-merge and CRDT approaches against those vectors. Do not select a database or transport as a substitute for defining semantics.
+
+## 7. Owner-approved Mother memory and file-transfer boundary
+
+The server-side GLAFIRA Mother memory is the authoritative source of truth for shared RRS memory. Mobile, Desktop and other authorized devices may keep bounded local caches and create offline changes within their local authority. On reconnect, devices authenticate and reconcile queued memory changes with the server using the domain-specific conflict classes above. The system preserves provenance, competing versions and decision history; it must not silently overwrite material decisions or use generic last-write-wins for identity, permissions, financial state or task lifecycle.
+
+Cross-device file transfer is a separate capability from memory synchronization. Files between the Mother server, Windows, Android and iOS are transferred manually on an explicit request; do not infer automatic bidirectional file synchronization from the memory change feed. A file may be referenced by a memory record without making its bytes part of automatic memory replication.
+
+Offline operation does not grant new network permissions, agent capabilities, high-impact approvals or assignments. Locally queued changes remain pending until authenticated reconciliation succeeds. Revoked or stale devices cannot use offline state to override server authority.

@@ -226,3 +226,49 @@ The authoritative product and technical baseline is consolidated in [GLAFIRA / Ð
 - Backup and Recovery is P0. Android local inference is optional and resource-governed. The 90-day roadmap and scope freeze are defined in the target architecture document.
 
 This owner-provided baseline supersedes earlier candidate-only wording where the two conflict. It does not imply that the target components have been implemented or that every listed dependency/version is approved. ADR, license, benchmark, security and legal gates remain mandatory for implementation choices.
+
+## Owner-approved Mother governance and operating requirements
+
+The owner-approved GLAFIRA Mother requirements collected in the GLAFIRA AI HUB survey (decisions 1â€“83, source snapshot 2026-12-04) are integrated here as product and governance requirements for GLAFIRA Open Source. They do not import AI HUB code, dependencies or implementation status. The canonical crosswalk and conflict resolutions are maintained in `docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md`; detailed enforcement belongs in the existing domain specifications and contracts.
+
+### Mother autonomy and owner authority
+
+- Mother is the continuously available server-side coordinator; closing or powering off a client does not stop server services. Windows Mother Console is the primary owner-facing administration interface; GLAFIRA Desktop remains a separate user application and GLAFIRA Agent remains a separate bounded execution runtime.
+- Mother may analyze, plan, coordinate approved agents, execute tasks within granted capabilities, write and test code in assigned workspaces, maintain documentation, monitor systems, and propose architecture or operational improvements. Autonomy never grants new authority.
+- The owner alone creates new AI agents. Mother may prepare a proposal, rationale and capability specification, but cannot create even temporary agents.
+- Mother proposes agent roles and permission scopes; the owner approves them before activation. Mother may assign work only within the approved roster and current capability grants.
+- Mother may temporarily restrict an agent during a security incident to contain a credible threat. Ordinary disablement, permanent revocation or deletion requires owner approval.
+- Mother continuously evaluates agents using verifiable task evidence: correctness/quality, reliability, latency/speed, deadline adherence and error frequency/severity. Ratings inform monitoring and proposals; they do not silently change roles, permissions or roster.
+- For agent disagreements, Mother first compares evidence, expertise and source reliability; if needed, it requests an independent review. Escalate to the owner when material disagreement remains or the decision crosses an owner-approval boundary.
+- The executor's self-check is a pre-submission quality gate, not independent acceptance. Independent testers and deterministic checks retain their separate duties; no worker approves or merges its own work.
+
+### Owner approval and high-impact operations
+
+Owner approval is required for creating agents, approving agent roles/permissions, ordinary agent disablement/removal, launching new projects, material architecture changes, strategic plans, financial commitments, prices and obligations, legally significant submissions, dangerous or irreversible actions, installing/publishing application releases, and expanding external data-sharing categories or service permissions. Approvals must bind to the exact action, arguments, target resources, actor and expiry. A model response, agent role name or prior unrelated approval is never authority.
+
+Mother may prepare documents, calculations, correspondence and proposals for government/legal systems, customers and external channels, but sending, filing, making commitments or taking legally significant action remains subject to the applicable owner approval and jurisdictional controls. Administrators receive only owner-assigned and revocable scopes.
+
+### Memory, offline work and files
+
+- The server-side Mother memory is the authoritative shared-memory source of truth. Devices may keep bounded local caches and offline changes; after reconnection they authenticate, reconcile changes by domain-specific conflict rules, and preserve provenance/history.
+- File transfer is a separate capability: files between server, Windows, Android and iOS are transferred manually on request. Do not infer automatic bidirectional file synchronization from shared-memory synchronization.
+- Offline capability is a system requirement, but the exact offline feature set is platform- and release-gated. A device may continue only work within its local authority; offline status never grants new permissions, assignments or high-impact approval.
+- Voice interaction is a first-class capability target: speech recognition, spoken responses and command execution, with explicit activation by an in-app control or supported headset. Always-on keyword listening is not the default; any optional background mode must be opt-in, time-bounded or explicitly left active, visibly indicate microphone use, be manually stoppable and remain off after reboot.
+- Voice identification may supplement personalization and authentication, but must not be the sole factor for critical operations. Require PIN/password or another approved strong factor for important actions.
+
+### Infrastructure, models and resource policy
+
+- Target a self-hosted server as the stable foundation, with free cloud resources considered only as optional backup/extension after privacy, security, availability, portability and license review. No mandatory paid infrastructure, API, model or compute dependency is assumed.
+- Mother may place workloads across the owner server, approved local devices and approved free resources according to task needs, privacy, capacity and performance. Resource scheduling cannot override device-owner consent, isolation, quotas or revocation.
+- Model routing may select an appropriate approved model by task and device capability, with a manual override. External model use is allowed only under the owner's data-sharing policy, data minimization and applicable law/service terms. Passwords, secret keys and critical credentials must never be disclosed to external models.
+- Token/GCU and the wider internal economy remain future architecture concerns until their separate legal, economic and scope gates are accepted; these requirements do not expand ADR-0001 v0.1.
+
+### Audit, safety and recovery
+
+- Preserve an append-only, attributable history of material decisions and operations, including rationale, alternatives, actor, approval, affected resources, outcome and rollback/reversal reference. Avoid logging every low-level event indiscriminately; security and operational telemetry remains privacy-classified.
+- Assess risk, consequence and reversibility before important operations. Block dangerous or unauthorized operations; request exact owner approval when policy requires it.
+- Maintain a knowledge base with source provenance and confidence; verify important claims against independent sources and retain disagreements rather than silently overwriting history.
+- Back up code, databases, memory, configurations, documents and agent settings on a schedule and before material changes. The target is two independent copies: the owner's server and a free cloud destination, subject to security and portability review. Verify integrity and perform clean restore drills; a successful upload alone is not proof of recoverability.
+- Maintain an isolated test environment, resource monitoring, incident detection, controlled configuration history, signed updates and tested rollback. Installation of new versions remains owner-controlled.
+
+These requirements define target behavior, not current implementation. Each capability must be mapped to an owner, contract, permission boundary, measurable acceptance criteria and implementation evidence before it is represented as available.

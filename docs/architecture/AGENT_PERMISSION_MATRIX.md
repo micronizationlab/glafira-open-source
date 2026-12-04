@@ -32,3 +32,16 @@
 ## Required negative tests
 
 For each role, prove denied actions fail even if requested by the model, injected through retrieved content, replayed with a prior approval, or invoked after expiry/revocation. Test cross-tenant access and path traversal. Verify that an approval for one target/argument set cannot be reused for another.
+
+## Owner-governed agent lifecycle and performance
+
+- **Creation:** only the owner may create or authorize creation of a new AI agent, including a temporary agent. Mother may prepare a proposal, role description, capability manifest, risk assessment and justification; proposal does not create an identity or grant access.
+- **Roles and scopes:** Mother may recommend roles and permissions, but the owner must approve them before activation. Core enforces the approved role/capability set at execution time. Agents cannot create agents, change their own roles, expand scopes, delegate authority or modify policy.
+- **Assignment:** Mother may select and schedule work among already approved agents, within their approved capabilities, project/data boundaries, resource budgets and expiry. Assignment is not permission expansion.
+- **Emergency restriction:** Mother may temporarily suspend task acceptance or restrict a suspected compromised agent to contain an active security threat. Record the trigger, evidence, exact restriction, time and review state. This containment measure is not permanent disablement or deletion.
+- **Ordinary disablement/removal:** disabling, retiring, replacing or deleting an agent outside emergency containment requires owner approval. Revocation of credentials remains immediate when the owner authorizes it or when a narrowly scoped security containment rule requires temporary denial pending owner review.
+- **Performance rating:** maintain a traceable, evidence-based rating from verified task outcomes: correctness/quality, reliability, speed/latency, deadline adherence and frequency/severity of errors. Retain the underlying measurements, task class, environment and reviewer evidence. Do not rank agents solely by self-reported metrics.
+- **No automatic privilege changes:** ratings may inform routing, monitoring and recommendations, but must not silently create agents, alter roles/scopes, disable agents or remove them. Such changes follow the owner-approval rules above.
+- **Disagreement handling:** Mother compares arguments, competence and source reliability; an independent reviewer may be assigned. Escalate unresolved material disagreements or owner-reserved decisions with evidence and competing positions.
+
+Performance ratings are decision-support data, not a substitute for per-action authorization, deterministic validation, tester independence or appeal/review.

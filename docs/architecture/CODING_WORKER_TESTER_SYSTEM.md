@@ -258,3 +258,13 @@ The Worker/Tester system is not considered implemented merely because this docum
 - operational metrics and a documented recovery path.
 
 Until these gates exist, the agents are proposals or assisted workflows, not autonomous production coding infrastructure.
+
+## Owner-approved roster, performance and acceptance boundary
+
+Repository workers and testers must belong to the owner-approved agent roster. The orchestrator may propose additional specialist roles and capability scopes, but creation of any new agent (including temporary agents) and activation of new roles/scopes require owner approval. Work assignment remains limited to the approved roster and each agent's current capability manifest.
+
+Every executor performs a documented self-check before submission. This is a preflight quality step only: it does not constitute independent acceptance, review approval or merge authorization. Independent testers remain separate from the implementation worker wherever practical; deterministic CI and required security/contract checks remain authoritative. A worker cannot approve or merge its own change.
+
+The orchestrator maintains evidence-based agent performance records using verified correctness/quality, reliability, speed/latency, deadline adherence and error frequency/severity. Ratings may inform task routing and recommendations but cannot silently change agent roles, permissions, roster membership or removal status. Any such change follows the owner-approval and emergency-containment rules in `AGENT_PERMISSION_MATRIX.md` and `AGENT_SECURITY_LIFECYCLE.md`.
+
+Disagreements are handled by comparing evidence and source reliability, followed by independent review when needed. Unresolved material disagreements, conflicts affecting security/finance/legal matters, and decisions outside the approved policy are escalated to the owner with both positions and supporting evidence.
