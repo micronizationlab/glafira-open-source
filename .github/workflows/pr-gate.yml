@@ -54,7 +54,7 @@ jobs:
                 architecture=true ;;
             esac
             case "$path" in
-              docs/dependencies/*|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
+              docs/dependencies/*|docs/architecture/MODEL_LICENSE_LEDGER.md|LICENSE_POLICY.md|docs/design/asset-ledger.csv|*bom*.json|*.cdx.json|package.json|*/package.json|*lock*|*.gradle|*.gradle.kts|gradle/libs.versions.toml|*/Cargo.toml|Cargo.toml|scripts/check_licenses.py|.github/workflows/check-licenses.yml)
                 licenses=true ;;
             esac
             case "$path" in
@@ -62,7 +62,7 @@ jobs:
                 accessibility=true ;;
             esac
             case "$path" in
-              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|scripts/bots/*)
+              .github/ai-policy.json|.github/workflows/trusted-pr-policy-audit.yml|.github/workflows/review-event-relay.yml|scripts/bots/*)
                 policy=true ;;
             esac
             case "$path" in
@@ -122,9 +122,13 @@ jobs:
         if: needs.changes.outputs.policy == 'true'
         run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
 
+      - name: Validate trusted workflow YAML syntax
+        if: needs.changes.outputs.policy == 'true'
+        run: ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
+
       - name: Note trusted audit boundary
         if: needs.changes.outputs.policy == 'true'
-        run: echo "Candidate policy code is tested only; authorization is enforced by the separate pull_request_target workflow from the protected base revision."
+        run: echo "Candidate policy code is tested only; authorization is enforced by the default-branch trusted workflow_run consumer and owner issue-comment audit."
 
   android-lifecycle:
     name: android-lifecycle
