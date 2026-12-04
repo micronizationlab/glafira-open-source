@@ -26,6 +26,7 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           set -euo pipefail
           missing=0
@@ -33,7 +34,7 @@ jobs:
             [[ -z "$commit" ]] && continue
             author="$(git show -s --format='%an <%ae>' "$commit")"
             author_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.author.login // ""')"
-            if [[ "$author_login" == "$REPOSITORY_OWNER" ]]; then
+            if [[ "$author_login" == "$REPOSITORY_OWNER" && "$PR_AUTHOR" == "$REPOSITORY_OWNER" ]]; then
               echo "Owner-authored commit exempt from external-contributor DCO: $commit"
               continue
             fi
