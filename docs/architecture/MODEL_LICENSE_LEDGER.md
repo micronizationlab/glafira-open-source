@@ -23,6 +23,19 @@ The listed Qwen2.5 model cards display Apache License 2.0 and the upstream repos
 - [Ollama Qwen2.5-Coder 14B](https://ollama.com/library/qwen2.5-coder:14b-instruct): digest prefix 9ec8897f747e, approximately 9 GB.
 - [Ollama Qwen2.5-Coder tags](https://ollama.com/library/qwen2.5-coder/tags): 7B Q4_K_M digest prefix dae161e27b0e, approximately 4.7 GB.
 
+## Per-artifact license decision
+
+The pinned Qwen artifacts below have technical license evidence recorded at their immutable upstream revisions. The model cards identify Apache License 2.0 and the corresponding upstream repositories expose a `LICENSE` file at the same revision. Apache 2.0 permits commercial use and redistribution subject to its conditions; it does not grant trademark rights. This records the upstream license evidence, **not** an owner decision to redistribute weights.
+
+| Artifact | Immutable source revision | License evidence | Project use decision | Release decision |
+|---|---|---|---|---|
+| Qwen2.5-14B-Instruct | `cf98f3b3bbb457ad9e2bb7baf9a0125b6b88caa8` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-Coder-14B-Instruct | `aedcc2d42b622764e023cf882b6652e646b95671` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-Coder-7B-Instruct | `c03e6d358207e414f1eca0bb1891e29f1db0e242` | Apache-2.0 model card and pinned `LICENSE` | Internal evaluation/inference only; preserve Apache notices | No bundled or redistributed weights until full Ollama manifest digest and release review |
+| Qwen2.5-1.5B-Instruct-GGUF | `91cad51170dc346986eccefdc2dd33a9da36ead9` | Pinned upstream model card; GGUF artifact SHA-256 recorded above | Internal on-device evaluation only; preserve Apache notices | No redistribution until final package notice/provenance review |
+
+The short Ollama identifiers in the deployment-pin column are display prefixes, not cryptographic integrity pins. The Android GGUF's full SHA-256 identifies the downloaded file, but does not replace the upstream license review. A model may be used for internal evaluation only while its release/deployment pin remains blocked.
+
 ## Server upgrade target
 
 Qwen/Qwen2.5-32B-Instruct is Apache-2.0 in its model metadata. Candidate Ollama tag qwen2.5:32b-instruct-q4_K_M has digest prefix 9f13ba1299af and is approximately 20 GB. It is not the v0.1 default. Upgrade only after quality, memory/VRAM, throughput, latency, concurrency and cost benchmarks pass. See [model card](https://huggingface.co/Qwen/Qwen2.5-32B-Instruct) and [Ollama tag](https://ollama.com/library/qwen2.5:32b-instruct-q4_K_M).
