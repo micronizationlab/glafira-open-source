@@ -4,13 +4,9 @@ This is the first runnable Android target for v0.1 lifecycle CI. It is intention
 
 Instrumentation coverage:
 - launcher starts and a real first frame is drawn;
-- a durable UI counter survives force-stop and process relaunch;
-- the UI remains interactive while the emulator reports 5% battery.
+- the UI remains interactive while the emulator reports 5% battery;
+- durable UI state survives a real force-stop and a separate instrumentation relaunch.
 
-The battery case simulates the OS battery state; it does not reproduce every OEM power-saver policy. Physical-device testing on the minimum supported phone is still required.
+The process-death check is deliberately split across separate instrumentation invocations. The test process must exit before the workflow issues `adb shell am force-stop`; invoking `am force-stop` from inside the instrumentation process can kill the runner itself and produce a false test failure. The final verification starts a fresh instrumentation invocation and checks that the persisted counter is restored.
 
-Build/test from repository root:
-- gradle -p apps/android assembleDebug assembleDebugAndroidTest
-- gradle -p apps/android connectedDebugAndroidTest
-
-Toolchain: JDK 17, Gradle 8.9, AGP 8.7.3, Kotlin 2.0.21, compile/target SDK 35, min SDK 26.
+This is a lifecycle CI shell, not evidence of production UI completeness or physical-device battery behavior.
