@@ -13,7 +13,24 @@
 - Generate and retain an SBOM for every distributable build once build manifests exist.
 - A version catalog is a version declaration mechanism, not a license, vulnerability, or compatibility audit.
 
-## 2. Kotlin / Gradle
+## 2. Candidate lifecycle and stage-gate reactivation
+
+The maintained candidate list is [GLUE_PACK_MVP.md](../dependencies/GLUE_PACK_MVP.md). It combines MVP glue components with specialized/deferred components and records the event that should trigger their next review.
+
+Use these states consistently:
+
+1. `tracked`: captured in the candidate register; no technical conclusion yet.
+2. `evaluated`: upstream, license, compatibility, maintenance, security and resource impact reviewed.
+3. `selected`: an ADR or explicit approved decision chooses the component for a defined capability and target.
+4. `integrated`: exact version is added behind the approved interface and recorded in the dependency ledger.
+5. `verified`: required tests, SBOM/provenance checks and acceptance evidence pass.
+6. `deferred` / `rejected`: retain the reason and a concrete re-evaluation trigger where applicable.
+
+At every product-stage transition, the project workflow must scan all deferred entries whose trigger is now met and record a disposition. This re-opens evaluation automatically; it does not automatically install packages, change architecture, accept licenses, or bypass owner approval.
+
+The dependency ledger contains only actual resolved dependencies. Candidate lists must not be copied into build manifests or lockfiles.
+
+## 3. Kotlin / Gradle
 
 If Kotlin Multiplatform or Compose is selected, use Gradle Version Catalogs (gradle/libs.versions.toml) for centralized plugin and library aliases. Also commit the Gradle Wrapper, wrapper distribution checksum, dependency lockfiles, and Gradle dependency-verification metadata.
 
@@ -21,13 +38,13 @@ Do not create a catalog containing speculative versions. Populate it only after 
 
 CI must use dependency locking and verification. Review plugin portal dependencies separately from Maven dependencies. Use platform source sets and explicit target declarations; do not assume an Android-compatible artifact is automatically valid for iOS or desktop.
 
-## 3. Web / Tauri
+## 4. Web / Tauri
 
 If a web or Tauri surface is selected, choose one package manager and commit its lockfile (pnpm-lock.yaml for pnpm or package-lock.json for npm). CI must use frozen/clean installation. Pin Node.js and package-manager versions. Keep build-time tooling distinct from runtime dependencies and audit transitive packages.
 
 Do not introduce Radix UI, Tailwind, React, or Tauri until the relevant desktop/UI ADR is accepted.
 
-## 4. Rust / C++ and native engines
+## 5. Rust / C++ and native engines
 
 Native engines are not ordinary Gradle resources. Treat each target build as a separately versioned, reproducible artifact with:
 - upstream repository and immutable release/tag/commit;
@@ -42,13 +59,13 @@ Use platform-specific packaging and source-set conventions. Android .so, Apple .
 
 Prefer building from audited source in a controlled pipeline. If prebuilt binaries are used, verify their provenance and hashes before packaging. Model files and voice weights are separate artifacts with their own licenses, checksums and update lifecycle.
 
-## 5. Storage, database and vector search
+## 6. Storage, database and vector search
 
 SQLite + FTS5 is a possible MVP baseline to evaluate, not an approved database decision. Vector search must be justified by measured retrieval requirements. For every candidate, verify the exact mobile/desktop bindings, extension loading model, ABI coverage, filtering/ANN behavior, data migration, encryption boundary and maintenance burden.
 
 Do not assume LanceDB has official supported Kotlin bindings or that sqlite-vec is production-ready on every target. Avoid a custom JNI/FFI bridge until the total maintenance and testing cost is compared with alternatives.
 
-## 6. License and provenance records
+## 7. License and provenance records
 
 Maintain two related but distinct records:
 - docs/dependencies/dependency-ledger.csv: software libraries, plugins, native engines, runtime tools and transitive packages.
