@@ -156,7 +156,7 @@ The provisional schema and invariants are documented in [WS14–WS15 Data Model 
 - **14.12 Consensus and adjudication:** 14.12.01 task-class verification policy (majority/weighted/expert); 14.12.02 normalized answer/equivalence contracts; 14.12.03 immutable consensus rounds and vote provenance; 14.12.04 validator independence, conflict and collusion controls; 14.12.05 confidence calibration and benchmark evaluation; 14.12.06 ambiguous-result escalation, human review and appeals; 14.12.07 anomaly corroboration and false-positive controls.
 - **15.11 Consensus reward settlement:** 15.11.01 signed idempotent WS14 consensus events; 15.11.02 optional base/consensus/expert reward policy; 15.11.03 refundable expert holds and release/forfeit/dispute lifecycle; 15.11.04 double-entry settlement, reconciliation and reversal tests.
 
-These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md).
+These packages do not approve majority thresholds, consensus task coverage, reward amounts, expert stakes or accuracy guarantees. See the [consensus schema and policy proposal](docs/research/WS14_WS15_DATABASE_SCHEMA.md).
 
 
 ## 16. Kadrovik B2B Campaign Platform
