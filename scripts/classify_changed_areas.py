@@ -65,11 +65,14 @@ def main() -> int:
     source.add_argument("--stdin-nul", action="store_true", help="Read NUL-delimited paths from stdin")
     args = parser.parse_args()
     import sys
-    paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\0")
-             if args.stdin_nul else json.loads(args.paths_json))
+    try:
+        paths = (sys.stdin.buffer.read().decode("utf-8", errors="surrogateescape").split("\\0")
+                 if args.stdin_nul else json.loads(args.paths_json))
+    except json.JSONDecodeError as exc:
+        parser.error(f"--paths-json is not valid JSON: {exc}")
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        parser.error("paths must be an array of strings")
     paths = [path for path in paths if path]
-    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths):
-        parser.error("--paths-json must be a JSON array of strings")
     print(json.dumps(classify_paths(paths), sort_keys=True))
     return 0
 
