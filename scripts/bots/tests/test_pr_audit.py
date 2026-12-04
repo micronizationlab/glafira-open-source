@@ -166,7 +166,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
-            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer"),
+            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR"),
             owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
         ]
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
