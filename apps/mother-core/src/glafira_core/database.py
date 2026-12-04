@@ -20,10 +20,14 @@ class Database:
             raise ValueError("A file-backed SQLite database is required for the local Core")
         self.path.parent.mkdir(parents=True, exist_ok=True)
         connection = sqlite3.connect(self.path, timeout=5.0)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys = ON")
-        connection.execute("PRAGMA busy_timeout = 5000")
-        return connection
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA busy_timeout = 5000")
+            return connection
+        except BaseException:
+            connection.close()
+            raise
 
     @contextmanager
     def connection(self) -> Iterator[sqlite3.Connection]:
@@ -36,13 +40,17 @@ class Database:
 
     def initialize(self) -> None:
         with self.connection() as connection:
+            # Validate the existing schema before changing persistent journal settings.
+            current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            if current_version < 0:
+                raise RuntimeError("Database schema version is invalid")
+            if current_version > SCHEMA_VERSION:
+                raise RuntimeError("Database schema is newer than this Core version")
+
             mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
             if str(mode).lower() != "wal":
                 raise RuntimeError("SQLite WAL mode could not be enabled")
 
-            current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
-            if current_version > SCHEMA_VERSION:
-                raise RuntimeError("Database schema is newer than this Core version")
             if current_version == 0:
                 connection.execute(
                     """
@@ -56,7 +64,8 @@ class Database:
                     "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
                     ("schema_version", str(SCHEMA_VERSION)),
                 )
-                connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                # SQLite PRAGMA user_version does not accept bound parameters.
+                connection.execute("PRAGMA user_version = 1")
 
     def check_ready(self) -> bool:
         try:
