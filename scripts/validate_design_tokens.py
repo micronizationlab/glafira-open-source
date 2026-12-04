@@ -23,7 +23,14 @@ EXPECTED_PAIRS = {
     "danger text on panel": ("color.status.danger.value", "color.surface.panel.value"),
     "info text on panel": ("color.status.info.value", "color.surface.panel.value"),
     "offline text on panel": ("color.status.offline.value", "color.surface.panel.value"),
+    "focus indicator on panel": ("color.focus.value", "color.surface.panel.value"),
+    "focus indicator on canvas": ("color.focus.value", "color.surface.canvas.value"),
 }
+MINIMUM_RATIOS = {name: 4.5 for name in EXPECTED_PAIRS}
+MINIMUM_RATIOS.update({
+    "focus indicator on panel": 3.0,
+    "focus indicator on canvas": 3.0,
+})
 
 
 def fail(path: str, message: str) -> None:
