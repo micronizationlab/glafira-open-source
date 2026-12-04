@@ -248,7 +248,7 @@ No answers are implied. The owner must decide enrollment/identity, supported nod
 
 ## 8. Related architecture
 
-- [WS14 Internal Kadrovik](NETWORK_WORKFORCE_ORCHESTRATOR.md)
+- [WS14 Internal Kadrovik / Network Workforce Orchestrator](../architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md)
 - [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
 - [Repository Layout Proposal](REPOSITORY_LAYOUT.md)
 
