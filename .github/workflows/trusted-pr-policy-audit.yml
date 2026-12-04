@@ -110,7 +110,11 @@ jobs:
     concurrency:
       group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
       cancel-in-progress: false
-    if: needs.resolve.outputs.base_ref == 'main' && needs.resolve.outputs.pr_number != ''
+    if: >-
+      always() &&
+      needs.resolve.outputs.base_ref == 'main' &&
+      needs.resolve.outputs.pr_number != '' &&
+      needs.resolve.outputs.head_sha != ''
     permissions:
       contents: read
       pull-requests: read
@@ -119,7 +123,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Publish failure when trusted context resolution fails
+        if: needs.resolve.result == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
+            -f state=failure \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy context resolution failed; inspect the workflow run"
+          exit 1
+
       - name: Publish pending trusted policy status before preparation
+        if: needs.resolve.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
@@ -174,34 +193,6 @@ jobs:
           path: ai-policy-report.json
           if-no-files-found: ignore
           retention-days: 7
-
-  finalize-audit-failure:
-    name: finalize-trusted-audit-failure
-    needs: [resolve, audit]
-    # Failure status writes share the same per-PR lock as successful audits.
-    concurrency:
-      group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
-      cancel-in-progress: false
-    if: >-
-      always() &&
-      needs.resolve.outputs.base_ref == 'main' &&
-      needs.resolve.outputs.head_sha != '' &&
-      (needs.resolve.result == 'failure' || needs.audit.result == 'failure')
-    permissions:
-      statuses: write
-    runs-on: ubuntu-latest
-    steps:
-      - name: Publish failure for preparation or audit failure
-        env:
-          GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${HEAD_SHA}" \
-            -f state=failure \
-            -f context=trusted-pr-policy-audit \
-            -f description="Trusted policy audit workflow failed; inspect the workflow run"
 
   reaudit-open-PRs-after-policy-or-expiry:
     name: re-audit-open-PRs-after-approval-expiry
