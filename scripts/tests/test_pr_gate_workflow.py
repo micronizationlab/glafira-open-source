@@ -26,8 +26,9 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("ref: ${{ github.sha }}", self.source)
         self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
 
-    def test_concurrency_group_separates_manual_refs(self):
-        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || github.run_id }}", self.source)
+    def test_concurrency_group_separates_pull_requests_from_manual_runs(self):
+        self.assertIn("format('pr-{0}', github.event.pull_request.number)", self.source)
+        self.assertIn("format('manual-{0}', github.run_id)", self.source)
         self.assertIn("cancel-in-progress: true", self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
@@ -35,21 +36,24 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn(marker, self.source)
         step = self.source.split(marker, 1)[1].split("      - name:", 1)[0]
         self.assertIn("run: python scripts/run_unit_tests.py", step)
-        self.assertNotIn("continue-on-error: true", step)
+        self.assertNotIn("continue-on-error", step)
 
     def test_design_token_suite_and_all_required_groups_are_explicit(self):
         self.assertIn(("tests", "test_design_token_validation.py"), TEST_GROUPS)
         self.assertIn(("scripts/tests", "test_*.py"), TEST_GROUPS)
         self.assertIn(("scripts/bots/tests", "test_*.py"), TEST_GROUPS)
 
-    def test_static_validators_remain_required(self):
-        for command in (
+    def test_static_validators_run_before_python_tests(self):
+        commands = (
             "python scripts/validate_architecture_contracts.py",
             "python scripts/check_licenses.py --strict",
             "python scripts/validate_design_tokens.py docs/design/tokens.json",
             "python scripts/verify_wcag_contrast.py docs/design/tokens.json",
-        ):
+        )
+        test_step = self.source.index("run: python scripts/run_unit_tests.py")
+        for command in commands:
             self.assertIn(command, self.source)
+            self.assertLess(self.source.index(command), test_step)
 
     def test_android_build_and_emulator_tests_remain_out_of_this_gate(self):
         self.assertNotIn("assembleDebug", self.source)
