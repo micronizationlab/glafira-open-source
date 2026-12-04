@@ -139,3 +139,10 @@ These are suggested change categories, not claims that code changes already exis
 ## 11. Explicitly unresolved
 
 ADR-0001 selects the v0.1 model artifacts/profiles and FastAPI/PostgreSQL/Redis/Ollama baseline; ADR-0002 selects the Python/Kotlin boundary. The server model's full immutable Ollama manifest digest, production distribution/release clearance, hardware, hosting provider, API generator, OpenAPI deployment, production database isolation, Trust Score formula, token rate/legal classification, OSINT source list, B2B price, payment provider and VPN operating model remain unapproved and require evidence plus separate owner decisions.
+
+
+## Current integration-test scope clarification (owner decision, 2026-12-04)
+
+The server/local model-placement and orchestration proposals in this document describe possible target capabilities. The current test deployment is only GLAFIRA Android on the phone plus GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android has its own mobile core; both retain local SQLite. They connect through Bridge using REST + WebSocket. No third GLAFIRA Server application is required for this pair. Android continues locally while the laptop is off. Mother Desktop is authoritative for conflicts only on shared synchronized records; Android-only data remains local. See [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+
+Do not interpret model-routing tiers labelled “server” as proof that a separate server is currently deployed or as a mandatory dependency of the current test pair. Local AI availability is device-specific; offline Android can use only models/services actually available on the phone.
