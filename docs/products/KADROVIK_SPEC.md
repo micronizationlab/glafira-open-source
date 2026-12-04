@@ -1,6 +1,6 @@
 # Кадровик / HR Intelligence — product specification
 
-**Stable ID:** `hr-intelligence`  
+**Stable ID:** `hr-intelligence`
 **Status:** migrated specification; implementation deferred until platform, connectors, privacy and security gates pass.
 
 ## Mission
