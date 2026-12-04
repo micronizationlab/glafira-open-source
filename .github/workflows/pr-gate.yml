@@ -11,9 +11,10 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # A newer PR event supersedes the previous run for the same PR.
+  # Code-change events supersede stale runs. Review events queue behind
+  # active validation so they cannot restart Android instrumentation.
   group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
