@@ -1,7 +1,6 @@
 package com.glafira.mobile
 
 import android.app.Activity
-import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Bundle
 import android.view.Gravity
@@ -9,23 +8,15 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 
 class MainActivity : Activity() {
     private val preferences by lazy { getSharedPreferences("glafira_state", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        preferences.edit().putBoolean("first_frame_rendered", false).apply()
 
-        val root = object : FrameLayout(this) {
-            override fun onDraw(canvas: Canvas) {
-                super.onDraw(canvas)
-                if (!preferences.getBoolean("first_frame_rendered", false)) {
-                    preferences.edit().putBoolean("first_frame_rendered", true).commit()
-                }
-            }
-        }.apply {
-            setWillNotDraw(false)
+        val root = FrameLayout(this).apply {
             setBackgroundColor(Color.rgb(245, 248, 246))
             contentDescription = "GLAFIRA application root"
         }
@@ -61,9 +52,12 @@ class MainActivity : Activity() {
             id = R.id.incrementButton
             text = "Increment"
             setOnClickListener {
-                preferences.edit()
-                    .putInt("counter", preferences.getInt("counter", 0) + 1)
-                    .commit()
+                val nextCounter = preferences.getInt("counter", 0) + 1
+                val saved = preferences.edit().putInt("counter", nextCounter).commit()
+                if (!saved) {
+                    Toast.makeText(this@MainActivity, "Unable to save counter", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
                 renderCounter()
             }
         }
