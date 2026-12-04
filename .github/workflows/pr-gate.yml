@@ -24,6 +24,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Run trusted PR policy audit unit tests
+        run: python -m unittest scripts.bots.tests.test_pr_audit -v
+
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
 
