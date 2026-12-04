@@ -123,6 +123,73 @@ def fetch_all_reviews(repository, pr_number, token):
         page += 1
 
 
+def fetch_pull_request(repository, pr_number, token):
+    request = Request(
+        f"{API}/repos/{repository}/pulls/{pr_number}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urlopen(request, timeout=20) as response:
+        pull = json.loads(response.read().decode("utf-8"))
+    if not isinstance(pull, dict) or not pull.get("base") or not pull.get("head"):
+        raise ValueError("GitHub pull request response is incomplete")
+    return pull
+
+
+def fetch_all_issue_comments(repository, pr_number, token):
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "Authorization": f"Bearer {token}",
+        "X-GitHub-Api-Version": "2022-11-28",
+    }
+    comments = []
+    page = 1
+    while True:
+        query = urlencode({"per_page": 100, "page": page})
+        request = Request(
+            f"{API}/repos/{repository}/issues/{pr_number}/comments?{query}",
+            headers=headers,
+        )
+        with urlopen(request, timeout=20) as response:
+            batch = json.loads(response.read().decode("utf-8"))
+        if not isinstance(batch, list):
+            raise ValueError("GitHub issue comments response must be a list")
+        comments.extend(batch)
+        if len(batch) < 100:
+            return comments
+        page += 1
+
+
+def has_owner_approval(comments, repository_owner, head_sha):
+    """Accept an explicit owner attestation bound to this exact PR head SHA."""
+    owner = repository_owner.casefold()
+    approve = f"/owner-approve {head_sha}"
+    revoke = f"/owner-revoke {head_sha}"
+    decision = False
+    ordered = sorted(
+        comments,
+        key=lambda item: (item.get("created_at") or "", item.get("id", 0)),
+    )
+    for comment in ordered:
+        user = comment.get("user") or {}
+        login = (user.get("login") or "").casefold()
+        if (
+            user.get("type") != "User"
+            or login != owner
+            or comment.get("author_association") != "OWNER"
+        ):
+            continue
+        body = (comment.get("body") or "").strip()
+        if body == approve:
+            decision = True
+        elif body == revoke:
+            decision = False
+    return decision
+
+
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
     return path.encode("utf-8", "surrogateescape").hex()
@@ -138,13 +205,24 @@ def main():
 
     event = json.loads(Path(event_path).read_text(encoding="utf-8"))
     pull = event.get("pull_request")
-    if not pull:
-        raise RuntimeError("This audit only supports pull_request and pull_request_target events")
+    if pull:
+        pr_number = int(pull["number"])
+        pr_author = pull["user"]["login"]
+        base_sha = pull["base"]["sha"]
+        head_sha = pull["head"]["sha"]
+        base_ref = pull["base"]["ref"]
+    elif event.get("issue", {}).get("pull_request"):
+        pr_number = int(event["issue"]["number"])
+        pull = fetch_pull_request(repository, pr_number, token)
+        pr_author = pull["user"]["login"]
+        base_sha = pull["base"]["sha"]
+        head_sha = pull["head"]["sha"]
+        base_ref = pull["base"]["ref"]
+    else:
+        raise RuntimeError("This audit only supports pull request events and pull request comments")
+    if base_ref != "main":
+        raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
 
-    pr_number = int(pull["number"])
-    pr_author = pull["user"]["login"]
-    base_sha = pull["base"]["sha"]
-    head_sha = pull["head"]["sha"]
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
         raise ValueError("PR-number owner exceptions are prohibited; authorize the exact head through a human review")
@@ -158,6 +236,10 @@ def main():
         policy.get("forbidden_actors", []),
         head_sha,
     )
+    owner_comments = fetch_all_issue_comments(repository, pr_number, token)
+    repository_owner = repository.split("/", 1)[0]
+    if has_owner_approval(owner_comments, repository_owner, head_sha):
+        approvals = sorted(set(approvals + [repository_owner]))
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
