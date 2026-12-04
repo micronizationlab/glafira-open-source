@@ -108,7 +108,7 @@ class PrAuditTests(unittest.TestCase):
             owner_comment(1, f"/owner-approve {HEAD}", login="reviewer"),
             owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_latest_owner_revoke_cancels_same_sha_attestation(self):
         comments = [
