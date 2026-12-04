@@ -142,3 +142,6 @@ These WS14/WS15 decisions remain unanswered. PostgreSQL is selected for Core v0.
 67. What webhook signing, retry, ordering, delivery SLA, endpoint verification and customer data disclosure contract is required?
 68. Which service-level objectives for throughput, completion time and quality may be published, based on what pilot evidence?
 69. Which report statements may be called a certificate or guarantee, and what independent audit/certification regime supports them?
+
+
+24. **Resolved by owner decision 106 — no mandatory server / client-side workload:** v1 has no required always-on GLAFIRA server or remote infrastructure. Windows Mother is the local coordinator; Android connects directly over the owner's LAN. Backup creation, encryption, integrity checks, restore tests, cloud upload/retry and restore execute on owner-controlled devices. Google Drive and Yandex Disk are storage-only destinations for client-side encrypted files; GLAFIRA does not proxy or process backup contents on a remote server. Android remains locally usable while Mother is unavailable and queues eligible exchanges for LAN reconnection. Core LAN operation does not require internet. Optional external services may create their own traffic/workload and remain outside this no-mandatory-server baseline.
