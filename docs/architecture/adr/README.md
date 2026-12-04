@@ -33,3 +33,4 @@ For model-backed features, the runtime license and model-weight license are sepa
 |---|---|---|
 | [0003](0003-first-release-platform-and-core-bridge-boundaries.md) | Q85–Q86 first-release scope, minimum Android device, Core Foundation, Bridge and Desktop boundaries | Accepted |
 | [0004](0004-independent-owner-accounts-and-isolation.md) | Independent owners; private personal GLAFIRA environments; no base shared-team or cross-owner access | Accepted |
+| [0005](0005-android-mother-desktop-sync-policy.md) | Current Android + Mother Desktop two-app test topology, offline autonomy, sync authority, queue and retention policy | Accepted by owner |
