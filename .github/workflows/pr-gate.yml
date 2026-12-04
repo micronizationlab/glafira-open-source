@@ -23,6 +23,7 @@ jobs:
       accessibility: ${{ steps.changed.outputs.accessibility }}
       policy: ${{ steps.changed.outputs.policy }}
       android: ${{ steps.changed.outputs.android }}
+      android_instrumentation: ${{ steps.readiness.outputs.ready }}
       head_sha: ${{ steps.current.outputs.head_sha }}
       base_ref: ${{ steps.current.outputs.base_ref }}
     steps:
@@ -68,6 +69,10 @@ jobs:
             value="$(jq -r ".${area}" /tmp/changed-areas.json)"
             echo "${area}=${value}" >> "$GITHUB_OUTPUT"
           done
+
+      - name: Check real Android product readiness (no emulator)
+        id: readiness
+        run: python3 scripts/check_android_instrumentation_readiness.py apps/android/instrumentation-readiness.json >> "$GITHUB_OUTPUT"
 
   static-checks:
     name: static-and-policy-tests
@@ -205,7 +210,7 @@ jobs:
   android-smoke:
     name: android-smoke-instrumentation
     needs: [changes, android-build]
-    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success'
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.changes.outputs.android_instrumentation == 'true' && needs.android-build.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -283,7 +288,7 @@ jobs:
   android-persistence:
     name: android-persisted-state-instrumentation
     needs: [changes, android-build, android-smoke]
-    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success' && needs.android-smoke.result == 'success'
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.changes.outputs.android_instrumentation == 'true' && needs.android-build.result == 'success' && needs.android-smoke.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
