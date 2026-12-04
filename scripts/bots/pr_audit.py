@@ -264,6 +264,28 @@ def has_owner_approval(comments, repository_owner, head_sha, now=None):
     return decision
 
 
+def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
+    """Accept an immutable repository-owner exception for one exact PR head.
+
+    Exceptions do not expire while the head SHA remains unchanged. Revocation
+    is performed by deleting the exception comment; no reversible revoke
+    comment is supported, so deleting a revoke cannot resurrect old approval.
+    """
+    approve = f"/size-exception {head_sha}"
+    for comment in comments:
+        user = comment.get("user") or {}
+        if (
+            user.get("type") != "User"
+            or comment.get("author_association") != "OWNER"
+            or not comment.get("created_at")
+            or comment.get("updated_at") != comment.get("created_at")
+        ):
+            continue
+        if (comment.get("body") or "").strip() == approve:
+            return True
+    return False
+
+
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
     return path.encode("utf-8", "surrogateescape").hex()
@@ -327,13 +349,15 @@ def main():
         # Owner attestation is an explicit owner decision; normalize casing so
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
+    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha)
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
-    if over_budget:
+    budget_exception_applied = over_budget and owner_size_exception
+    if over_budget and not owner_size_exception:
         result["blocked"] = True
-        result["reasons"].append("Configured changed-file or patch-line budget exceeded.")
+        result["reasons"].append("Configured changed-file or patch-line budget exceeded without an exact-head owner size exception.")
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
@@ -345,6 +369,7 @@ def main():
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
         "budget_exceeded": over_budget,
+        "budget_exception_applied": budget_exception_applied,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -366,8 +391,10 @@ def main():
             f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
             f"- Result: {report['status'].upper()}",
         ]
-        if report["budget_exceeded"]:
-            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget."]
+        if report["budget_exceeded"] and report["budget_exception_applied"]:
+            lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
+        elif report["budget_exceeded"]:
+            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:
@@ -375,6 +402,16 @@ def main():
         with open(summary_path, "a", encoding="utf-8") as stream:
             stream.write("\n".join(lines) + "\n")
 
+    print(json.dumps(report, ensure_ascii=True))
+    # Re-read the authoritative PR head and owner comments immediately before
+    # publishing. If an exception was revoked (comment deleted) or the head
+    # moved while this audit ran, fail closed instead of publishing stale success.
+    latest_pull = fetch_pull_request(repository, pr_number, token)
+    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    if latest_pull["head"]["sha"] != head_sha or latest_pull["base"]["sha"] != base_sha:
+        raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
+    if has_owner_size_exception(latest_comments, repository_owner, head_sha) != owner_size_exception:
+        raise RuntimeError("Owner size-exception comments changed during audit; refusing to publish a stale decision")
     print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
