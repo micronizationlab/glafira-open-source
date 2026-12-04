@@ -1,82 +1,103 @@
 name: Trusted PR Policy Audit
 
-# This workflow is intentionally pull_request_target: GitHub loads it from the
-# default branch. It checks out only the trusted base SHA and treats the PR head
-# strictly as Git data; no code, action, dependency or script from the PR is run.
+# Trusted base code only; PR-head content is fetched as Git data, never executed.
 on:
   pull_request_target:
-    types: [opened, reopened, synchronize, ready_for_review]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
   pull_request_review:
     types: [submitted, dismissed]
   issue_comment:
-    types: [created, edited]
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
+    paths:
+      - ".github/ai-policy.json"
+      - ".github/workflows/trusted-pr-policy-audit.yml"
+      - "scripts/bots/pr_audit.py"
+      - "scripts/bots/common/policy.py"
 
 permissions:
   contents: read
   pull-requests: read
   issues: read
+  checks: write
 
 concurrency:
-  group: trusted-pr-policy-${{ github.event.pull_request.number || github.event.issue.number }}
-  cancel-in-progress: true
+  group: trusted-pr-policy-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
-  trusted-pr-policy-audit:
-    name: trusted-pr-policy-audit
-    # Never trust a PR-controlled target branch as the audit base.
+  resolve:
+    name: resolve-trusted-pr-context
     if: >-
-      (github.event.pull_request != null && github.event.pull_request.base.ref == 'main') ||
-      (github.event.issue.pull_request != null)
+      github.event_name != 'push' &&
+      (github.event.pull_request != null || github.event.issue.pull_request != null)
+    runs-on: ubuntu-latest
+    outputs:
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      base_ref: ${{ steps.resolve.outputs.base_ref }}
+      base_sha: ${{ steps.resolve.outputs.base_sha }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+    steps:
+      - name: Resolve latest PR context before checkout
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          base_ref="$(jq -r '.base.ref' <<<"$pr")"
+          base_sha="$(jq -r '.base.sha' <<<"$pr")"
+          head_sha="$(jq -r '.head.sha' <<<"$pr")"
+          [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo "pr_number=$PR_NUMBER"
+            echo "base_ref=$base_ref"
+            echo "base_sha=$base_sha"
+            echo "head_sha=$head_sha"
+          } >> "$GITHUB_OUTPUT"
+
+  audit:
+    name: trusted-pr-policy-audit
+    needs: resolve
+    if: needs.resolve.outputs.base_ref == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Resolve trusted base revision
-        id: resolve-base
-        env:
-          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          base_sha="$EVENT_BASE_SHA"
-          if [[ -z "$base_sha" ]]; then
-            base_sha="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.base.sha')"
-          fi
-          [[ "$base_sha" =~ ^[0-9a-f]{40}$ ]]
-          echo "sha=$base_sha" >> "$GITHUB_OUTPUT"
-
       - name: Checkout trusted base revision only
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ steps.resolve-base.outputs.sha }}
+          ref: ${{ needs.resolve.outputs.base_sha }}
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fetch PR head as data and verify event SHA
+      - name: Fetch PR head as Git data with token authentication
         env:
-          PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
-          EXPECTED_HEAD_SHA: ${{ github.event.pull_request.head.sha || '' }}
           GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
-          expected_head="$EXPECTED_HEAD_SHA"
-          if [[ -z "$expected_head" ]]; then
-            expected_head="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}" --jq '.head.sha')"
-          fi
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
           actual_head="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
-          test "$actual_head" = "$expected_head"
+          test "$actual_head" = "$EXPECTED_HEAD_SHA"
 
       - name: Set up Python from trusted base
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
-      - name: Run trusted policy audit against PR diff
+      - name: Run trusted policy audit and publish head-SHA check
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          EXPECTED_BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
           POLICY_FILE: .github/ai-policy.json
         run: python scripts/bots/pr_audit.py
 
@@ -88,3 +109,19 @@ jobs:
           path: ai-policy-report.json
           if-no-files-found: ignore
           retention-days: 7
+
+  reaudit-open-PRs-after-policy-change:
+    name: re-audit-open-PRs-after-policy-change
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enumerate open PRs for explicit re-audit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" --jq '.[].number' |
+          while read -r pr; do
+            gh workflow run trusted-pr-policy-audit.yml --ref main -f pull_request_number="$pr"
+          done
