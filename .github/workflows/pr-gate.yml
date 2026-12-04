@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number || github.run_id }}
+  group: pr-gate-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
@@ -30,9 +30,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Python unit and regression tests
-        run: python scripts/run_unit_tests.py
-
+      # Run static validators before the test suite so their results remain
+      # visible even when a Python regression test fails.
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
 
@@ -44,3 +43,6 @@ jobs:
 
       - name: Check declared WCAG contrast pairs
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Run Python unit and regression tests
+        run: python scripts/run_unit_tests.py
