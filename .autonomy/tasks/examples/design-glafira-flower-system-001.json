@@ -48,7 +48,8 @@
     "Regression tests independently prove foreground and background palette binding for every one of the nine approved contrast pairs.",
     "Design principles require every operational status to have a readable text label and semantic token; icons are supplementary.",
     "Design principles and research-update entry points do not imply that Jetpack Compose or another production Android/iOS UI framework has been selected.",
-    "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens."
+    "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens.",
+    "The validator implements JSON Schema pattern search semantics (patterns are not implicitly anchored), while color/dimension patterns use explicit strict-end expressions to reject trailing characters and newlines."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
