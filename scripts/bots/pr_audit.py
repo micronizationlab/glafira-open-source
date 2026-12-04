@@ -123,10 +123,8 @@ def fetch_all_reviews(repository, pr_number, token):
 
 
 def _safe_markdown_path(path):
-    # JSON quoting escapes control characters; neutralize Markdown delimiters too.
-    encoded = json.dumps(path, ensure_ascii=True)
-    return (encoded.replace("`", "\\u0060").replace("|", "\\u007c")
-            .replace("<", "\\u003c").replace(">", "\\u003e"))
+    # Hex encoding makes attacker-controlled names inert in Markdown summaries.
+    return path.encode("utf-8", "surrogateescape").hex()
 
 
 def main():
@@ -200,7 +198,7 @@ def main():
         if report["budget_warning"]:
             lines += ["", "Budget visibility warning: PR exceeds the configured file or patch-line threshold."]
         if files:
-            lines += ["", "### Changed paths"] + [f"- { _safe_markdown_path(path) }" for path in files]
+            lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:
             lines += ["", "### Blocking reasons"] + [f"- {reason}" for reason in result["reasons"]]
         with open(summary_path, "a", encoding="utf-8") as stream:
