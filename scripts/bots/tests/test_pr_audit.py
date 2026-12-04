@@ -101,7 +101,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
