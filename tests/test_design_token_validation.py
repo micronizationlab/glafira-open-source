@@ -10,6 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VALIDATOR = ROOT / "scripts" / "validate_design_tokens.py"
 TOKENS = ROOT / "docs" / "design" / "tokens.json"
+SCHEMA_PATH = ROOT / "docs" / "design" / "tokens.schema.json"
 
 
 class DesignTokenValidationTests(unittest.TestCase):
@@ -21,9 +22,12 @@ class DesignTokenValidationTests(unittest.TestCase):
             token_path = Path(directory) / "tokens.json"
             schema_path = Path(directory) / "tokens.schema.json"
             token_path.write_text(json.dumps(data), encoding="utf-8")
-            schema_content = schema if schema is not None else (ROOT / "docs" / "design" / "tokens.schema.json").read_text(encoding="utf-8")
+            schema_content = schema if schema is not None else SCHEMA_PATH.read_text(encoding="utf-8")
             schema_path.write_text(schema_content, encoding="utf-8")
             return subprocess.run([sys.executable, str(VALIDATOR), str(token_path)], capture_output=True, text=True)
+
+    def schema_copy(self):
+        return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 
     def test_approved_tokens_pass(self):
         result = self.run_validator(self.data)
@@ -39,10 +43,14 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["accessibility"]["contrastPairs"] = [p for p in data["accessibility"]["contrastPairs"] if p["name"] != "offline text on panel"]
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
-    def test_duplicate_pair_fails(self):
+    def test_duplicate_pair_names_fail_even_when_entries_are_distinct(self):
         data = copy.deepcopy(self.data)
-        data["accessibility"]["contrastPairs"][-1] = copy.deepcopy(data["accessibility"]["contrastPairs"][0])
-        self.assertNotEqual(self.run_validator(data).returncode, 0)
+        pairs = data["accessibility"]["contrastPairs"]
+        pairs[-1]["name"] = pairs[0]["name"]
+        pairs[-1]["minRatio"] = 4.75
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("required pair set mismatch", result.stderr)
 
     def test_stale_foreground_fixture_fails(self):
         data = copy.deepcopy(self.data)
@@ -64,12 +72,50 @@ class DesignTokenValidationTests(unittest.TestCase):
         data["accessibility"]["contrastPairs"][0]["minRatio"] = 99
         self.assertNotEqual(self.run_validator(data).returncode, 0)
 
+    def test_missing_required_brand_token_fails(self):
+        data = copy.deepcopy(self.data)
+        del data["color"]["brand"]["primary"]
+        self.assertNotEqual(self.run_validator(data).returncode, 0)
+
+    def test_malformed_status_token_fails(self):
+        data = copy.deepcopy(self.data)
+        data["color"]["status"]["warning"]["type"] = "dimension"
+        self.assertNotEqual(self.run_validator(data).returncode, 0)
+
+    def test_nan_contrast_threshold_fails(self):
+        data = copy.deepcopy(self.data)
+        data["accessibility"]["contrastPairs"][0]["minRatio"] = float("nan")
+        result = self.run_validator(data)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("non-standard JSON numeric constant", result.stderr)
+
+    def test_trailing_newline_in_hex_value_fails(self):
+        data = copy.deepcopy(self.data)
+        malformed = "#182019\n"
+        data["color"]["text"]["primary"]["value"] = malformed
+        data["accessibility"]["contrastPairs"][0]["foreground"] = malformed
+        self.assertNotEqual(self.run_validator(data).returncode, 0)
+
     def test_unsupported_schema_keyword_fails_closed(self):
-        schema = json.loads((ROOT / "docs" / "design" / "tokens.schema.json").read_text(encoding="utf-8"))
+        schema = self.schema_copy()
         schema["patternProperties"] = {}
         result = self.run_validator(self.data, json.dumps(schema))
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unsupported JSON Schema keywords", result.stderr)
+
+    def test_schema_valued_additional_properties_is_rejected(self):
+        schema = self.schema_copy()
+        schema["properties"]["color"]["additionalProperties"] = {"type": "string"}
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("schema-valued additionalProperties is unsupported", result.stderr)
+
+    def test_negative_min_items_is_rejected(self):
+        schema = self.schema_copy()
+        schema["properties"]["accessibility"]["properties"]["contrastPairs"]["minItems"] = -1
+        result = self.run_validator(self.data, json.dumps(schema))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("minItems must be a nonnegative integer", result.stderr)
 
 
 if __name__ == "__main__":
