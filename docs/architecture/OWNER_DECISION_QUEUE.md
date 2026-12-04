@@ -23,6 +23,7 @@
 9. **Deferred by owner decision 92:** do not accept Argon2id + DEK as the baseline yet. Compare viable encryption/key-management alternatives for security, owner recovery, offline operation, Windows/Android portability, device loss and catastrophic data-loss risk. No cryptographic design is approved until the comparison is reviewed.
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 11. **Resolved by owner decision 93:** first-release backups are stored locally on the Windows Mother computer and in the owner's Google Drive. A separate USB drive is not mandatory for v1. Backups must be encrypted by GLAFIRA before upload; the cryptographic scheme and recovery mechanism remain deferred under decision 92.
+12. **Resolved by owner decision 94:** run backups automatically every day and before every important GLAFIRA update. Define important-update triggers explicitly in the updater workflow.
 
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
