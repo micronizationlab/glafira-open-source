@@ -287,6 +287,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: Checkout verifier for exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.changes.outputs.head_sha }}
+          persist-credentials: false
+
       - name: Require hardware acceleration (same as GLAFIRA Android CI)
         shell: bash
         run: |
@@ -326,7 +332,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
           script: |
-            set -euo pipefail
+            set -eu
             mkdir -p artifacts/android-apks/ci-logs
             echo "::notice::[android-persistence] waiting for emulator"
             timeout 120s adb wait-for-device
