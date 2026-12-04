@@ -58,23 +58,25 @@ public class AndroidSmokeInstrumentationTest {
         device.pressBack();
     }
 
-    private boolean containsReadyTitle(View view) {
-        if ("GLAFIRA READY".contentEquals(view.getContentDescription())) {
-            return true;
+    private View findReadyTitle(View view) {
+        CharSequence description = view.getContentDescription();
+        if (description != null && "GLAFIRA READY".contentEquals(description)) {
+            return view;
         }
         if (view instanceof TextView
                 && "GLAFIRA READY".contentEquals(((TextView) view).getText())) {
-            return true;
+            return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int index = 0; index < group.getChildCount(); index++) {
-                if (containsReadyTitle(group.getChildAt(index))) {
-                    return true;
+                View match = findReadyTitle(group.getChildAt(index));
+                if (match != null) {
+                    return match;
                 }
             }
         }
-        return false;
+        return null;
     }
 
     private void launchWithoutForceStop() throws Exception {
@@ -86,7 +88,7 @@ public class AndroidSmokeInstrumentationTest {
         activityScenario.onActivity(activity -> {
             View decor = activity.getWindow().getDecorView();
             assertTrue("Main activity window is not visible", decor.isShown());
-            assertTrue("Application did not render its main screen", containsReadyTitle(decor));
+            assertNotNull("Application did not render its main screen", findReadyTitle(decor));
             assertTrue("Main activity has no laid-out content", decor.getWidth() > 0 && decor.getHeight() > 0);
         });
     }
@@ -127,18 +129,35 @@ public class AndroidSmokeInstrumentationTest {
         Bitmap bitmap = BitmapFactory.decodeFile(screenshot.getAbsolutePath());
         assertNotNull("First-frame screenshot could not be decoded", bitmap);
 
-        int firstColor = bitmap.getPixel(0, 0);
-        boolean visiblePixelsDiffer = false;
-        for (int y = 0; y < bitmap.getHeight() && !visiblePixelsDiffer; y++) {
-            for (int x = 0; x < bitmap.getWidth(); x++) {
-                if (bitmap.getPixel(x, y) != firstColor) {
-                    visiblePixelsDiffer = true;
+        int[] titleBounds = new int[4];
+        activityScenario.onActivity(activity -> {
+            View title = findReadyTitle(activity.getWindow().getDecorView());
+            assertNotNull("Rendered title view is missing", title);
+            int[] location = new int[2];
+            title.getLocationOnScreen(location);
+            titleBounds[0] = location[0];
+            titleBounds[1] = location[1];
+            titleBounds[2] = title.getWidth();
+            titleBounds[3] = title.getHeight();
+        });
+        int left = Math.max(0, titleBounds[0]);
+        int top = Math.max(0, titleBounds[1]);
+        int right = Math.min(bitmap.getWidth(), titleBounds[0] + titleBounds[2]);
+        int bottom = Math.min(bitmap.getHeight(), titleBounds[1] + titleBounds[3]);
+        assertTrue("Rendered title bounds are outside the captured display",
+                right > left && bottom > top);
+        int backgroundColor = bitmap.getPixel(left, top);
+        boolean titlePixelsDiffer = false;
+        for (int y = top; y < bottom && !titlePixelsDiffer; y++) {
+            for (int x = left; x < right; x++) {
+                if (bitmap.getPixel(x, y) != backgroundColor) {
+                    titlePixelsDiffer = true;
                     break;
                 }
             }
         }
         bitmap.recycle();
-        assertTrue("Title region contains no rendered text pixels", visiblePixelsDiffer);
+        assertTrue("Title bounds contain no rendered text pixels", titlePixelsDiffer);
         assertTrue("Could not remove first-frame screenshot", screenshot.delete());
     }
 
