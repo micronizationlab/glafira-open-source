@@ -93,7 +93,7 @@ class PrAuditTests(unittest.TestCase):
 
     def test_changed_paths_use_nul_delimiters_and_include_rename_endpoints(self):
         names = b"infra/secrets/old\tname\nfile.txt\0docs/new-name.md\0"
-        numstat = b"0\\t1\\tinfra/secrets/old\\tname\\nfile.txt\\0" + b"1\\t0\\tdocs/new-name.md\\0"
+        numstat = b"0\t1\tinfra/secrets/old\tname\nfile.txt\0" + b"1\t0\tdocs/new-name.md\0"
         with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]) as git:
             paths, patch_lines = changed_paths_and_patch_lines(HEAD, "b" * 40)
         self.assertEqual(paths, ["docs/new-name.md", "infra/secrets/old\tname\nfile.txt"])
