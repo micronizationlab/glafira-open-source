@@ -20,19 +20,22 @@ From this directory:
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[test]"
+python -m pip install -r requirements.lock
+$env:PYTHONPATH = "$PWD\src"
 $env:GLAFIRA_DATA_DIR = "$env:LOCALAPPDATA\GLAFIRA\Mother"
 python -m glafira_core
 ```
 
-The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one startup JSON record containing the bound address and port so a future supervised Mother host can consume it. Do not expose this development endpoint to a LAN.
+The lock file pins the exact runtime and test dependency set used by the verified Windows CI job. Update it only together with a deliberate dependency/toolchain review.
+
+The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one startup JSON record containing the actual socket-bound address and port so a future supervised Mother host can consume it. Do not expose this development endpoint to a LAN.
 
 ## Endpoints
 
 - `GET /health/live` — process liveness only.
 - `GET /health/ready` — readiness after the SQLite schema has been initialized and queried successfully.
 
-Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. The default allowed Origins are the documented Tauri local origins; override them only through an explicit local configuration.
+Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET requests only.
 
 ## Data
 
@@ -42,6 +45,7 @@ The initial migration creates only a schema metadata table and sets SQLite `user
 
 ```powershell
 python -m unittest discover -s tests -v
+python -m compileall -q src tests
 ```
 
 A green unit suite is not evidence of Windows packaging, sidecar supervision, task execution, authentication or production security acceptance.
