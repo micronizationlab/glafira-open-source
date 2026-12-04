@@ -32,7 +32,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.issue.pull_request != null && (github.event.comment.user.login == github.repository_owner || github.event.comment.author_association == 'OWNER')) ||
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay'))
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay' || github.event.workflow_run.name == 'PR Gate'))
     permissions:
       contents: read
       pull-requests: read
@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           pr_number="${EVENT_PR_NUMBER:-}"
-          if [[ "$EVENT_NAME" == "workflow_run" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_run" && ( "$WORKFLOW_NAME" == "Review Event Relay" || ( "$WORKFLOW_NAME" == "PR Gate" && -z "$pr_number" ) ) ]]; then
             if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
               echo "Review relay run has no resolvable PR metadata; skipping safely."
               exit 0
@@ -119,7 +119,7 @@ jobs:
       needs.resolve.outputs.head_sha != '' &&
       needs.resolve.outputs.merge_sha != ''
     permissions:
-      contents: read
+      contents: write
       pull-requests: write
       issues: read
       statuses: write
@@ -195,6 +195,7 @@ jobs:
           python-version: "3.12"
 
       - name: Run trusted policy audit and publish verified merge-SHA status
+        id: policy_audit
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -252,7 +253,7 @@ jobs:
           retention-days: 7
 
       - name: Publish failure if trusted audit preparation or execution fails
-        if: failure() && needs.resolve.result == 'success'
+        if: failure() && steps.policy_audit.outcome != 'success' && needs.resolve.result == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}

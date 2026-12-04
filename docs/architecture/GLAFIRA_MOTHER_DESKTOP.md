@@ -29,7 +29,7 @@ The following is the proposed implementation stack, not an approved dependency s
 - Zustand for ephemeral client/UI state;
 - TanStack Query for remote and local service data fetching, cache, invalidation and synchronization.
 
-Use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. A candidate starter must be reviewed for maintenance activity, dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Do not treat a template as an approved runtime dependency until that review is recorded.
+If the accepted ADR selects Tauri, use a maintained Tauri 2 + React + TypeScript + Tailwind starter as the initial scaffold rather than recreating standard frontend infrastructure. If the ADR selects another shell, use a maintained starter for that selected stack and do not apply Tauri-specific setup instructions. In either case, review maintenance activity, dependency versions, license, security posture, Windows build support and unnecessary features before adoption. Do not treat a template as an approved runtime dependency until that review is recorded.
 
 Zustand must not become a second source of truth for server-owned state. TanStack Query caches data returned by Mother/FastAPI/Ollama; authoritative changes remain on the service that owns the data. UI-only transient state (open panels, selected tab, temporary filters) belongs in Zustand or component state.
 
@@ -39,11 +39,11 @@ Zustand must not become a second source of truth for server-owned state. TanStac
 
 1. **React presentation:** administration screens, dashboards, settings, connection status, operational logs and owner confirmation flows.
 2. **Frontend application state:** Zustand for transient UI state; TanStack Query for request lifecycle and cache.
-3. **Tauri command boundary:** narrowly scoped Rust commands for OS integration, secure local configuration access, process lifecycle and approved local-service operations.
+3. **Native host-command boundary:** if Tauri is selected, use narrowly scoped Rust/Tauri commands for OS integration, secure local configuration access, process lifecycle and approved local-service operations. For another ADR-approved shell, use its equivalent native boundary with the same least-privilege guarantees.
 4. **Service adapters:** typed clients for Mother APIs, the existing FastAPI service and Ollama's local HTTP API.
 5. **Operating-system integration:** Windows credential protection, installer/update lifecycle, notifications and controlled process management.
 
-Do not put secrets, authorization decisions or unrestricted process execution in the React layer. Tauri commands must validate inputs and enforce explicit allowlists. Avoid broad shell, filesystem or arbitrary URL capabilities.
+Do not put secrets, authorization decisions or unrestricted process execution in the UI layer. Native host commands must validate inputs and enforce explicit allowlists. When Tauri is selected, apply its command and capability model; another shell must provide equivalent restrictions. Avoid broad shell, filesystem or arbitrary URL capabilities.
 
 ### 3.2 Mother connection
 
@@ -73,21 +73,21 @@ Ollama's OpenAI compatibility is the minimal-integration path. A direct llama.cp
 
 ## 4. Secure updater and release distribution
 
-A production-distributed Mother Desktop build must have a secure update path. The selected direction is the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel.
+A production-distributed Mother Desktop build must have a secure update path. If the accepted ADR selects Tauri, use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel. If another shell is selected, use an updater supported by that shell and preserve every trust, signing, rotation, recovery and publication guarantee below; do not apply Tauri-specific configuration to a non-Tauri build.
 
 Expected release flow:
 
 1. Establish an offline root signing key whose public key is embedded in installed clients as the trust anchor. Keep the root private key encrypted offline under owner control; it is never available to CI.
 2. Create a separate release-signing key pair. Store the active release private key only in protected GitHub Actions Secrets (for example, TAURI_SIGNING_PRIVATE_KEY and its required password secret, if configured). Never commit it, include it in build artifacts or place it in the installed client. An encrypted offline recovery copy of this release key may be held under owner control; this is the only permitted private-key copy outside CI and must be access-controlled and periodically recovery-tested.
 3. Publish versioned updater keyset metadata that is signed by the offline root key. Installed clients trust only keyset metadata whose root signature verifies and whose version is newer than the locally accepted version. The keyset identifies the active release public key; the release private key is not embedded in clients.
-4. Put the root public verification key and the initial signed keyset in the Tauri updater configuration/bootstrap trust data. Generate updater artifacts and detached signatures with the active release key.
+4. For Tauri, put the root public verification key and initial signed keyset in the Tauri updater configuration/bootstrap trust data. For another shell, place the same trust anchors in its equivalent protected bootstrap configuration. Generate updater artifacts and detached signatures with the active release key.
 5. If a release-signing key is compromised, publish a higher-version keyset signed by the offline root key that revokes the compromised key and selects a replacement release key. The replacement update and manifest must verify under the new keyset; rotation must not depend on a signature from the compromised key.
 6. If the offline root key is compromised or unavailable, do not attempt self-update using the compromised trust chain. The recovery path is a clean reinstall from an independently trusted distribution channel, with the new root public key verified out of band by the owner. Preserve user data only through the separately authenticated backup/restore process.
-7. Enable updater artifact generation (for example, createUpdaterArtifacts: true) in the release build configuration. Build and sign all artifacts in CI, upload them as an unpublished/draft release, then verify every uploaded artifact's existence, digest and signature from the release endpoint. Publish the updater manifest (commonly latest.json) only after all referenced artifacts are available and verified; publish the manifest last. On any failure, keep the release unpublished and do not expose a partial manifest.
+7. Enable the selected updater's artifact-generation mechanism (for Tauri, for example, createUpdaterArtifacts: true) in the release build configuration. Build and sign all artifacts in CI, upload them as an unpublished/draft release, then verify every uploaded artifact's existence, digest and signature from the release endpoint. Publish the updater manifest (commonly latest.json) only after all referenced artifacts are available and verified; publish the manifest last. On any failure, keep the release unpublished and do not expose a partial manifest.
 8. Configure the client to check the intended release endpoint, verify keyset, manifest and artifact signatures before installation, enforce monotonic keyset/version state, and present update state clearly to the owner.
 9. Test clean install, update from the previous supported version, release-key rollover after simulated compromise, root-key recovery/reinstall, invalid signature rejection, missing artifact/manifest publication failure, interrupted download/install recovery and rollback/recovery behavior before enabling automatic production rollout.
 
-The exact configuration keys, CLI flags, action inputs and manifest behavior must be checked against the pinned Tauri/plugin/action versions during implementation; examples in this document are architectural guidance, not a tested workflow.
+The exact configuration keys, CLI flags, action inputs and manifest behavior must be checked against the pinned versions of the ADR-selected shell, updater and CI actions during implementation. Tauri-specific examples apply only when Tauri is selected. These examples are architectural guidance, not a tested workflow.
 
 **Key custody and compromise recovery:** the offline root private key and the active release-signing private key have different roles. The root key is never stored in CI; the release key is available to the protected release workflow, with an encrypted offline recovery copy under owner control. Compromise of the release key is handled by a higher-version keyset signed by the uncompromised offline root, so installed clients can trust a replacement key without accepting an update signed by the compromised key. Compromise of the root key requires an independently trusted reinstall path and out-of-band verification of the replacement root. Never place private keys in source control, installed clients or public artifacts.
 
@@ -96,7 +96,7 @@ GitHub Releases is the initial distribution choice, not a permanent requirement.
 ## 5. Windows security and permissions
 
 - Use Windows-protected credential storage (DPAPI-backed or an appropriately reviewed OS credential store) for device-bound tokens and secrets. Do not store secrets in plaintext frontend storage, logs, crash reports or synchronized project memory.
-- Use least-privilege Tauri capabilities and narrowly scoped commands. Review the Tauri permission/capability manifest as part of each feature.
+- If Tauri is selected, use least-privilege Tauri capabilities and narrowly scoped commands, and review the Tauri permission/capability manifest as part of each feature. Other shells must enforce equivalent least-privilege host permissions and command allowlists.
 - Restrict local AI connections to explicitly configured endpoints; validate schemes, hosts and ports and prevent arbitrary URL or SSRF-style access through privileged commands.
 - Do not enable unrestricted shell execution, arbitrary filesystem access, silent startup persistence, microphone capture or screen capture.
 - Any process start/stop feature must use a fixed executable allowlist, validated arguments, bounded output capture and explicit owner-visible controls.
@@ -156,7 +156,7 @@ The switcher is a launcher/navigation surface, not a third full application mode
 ### Lifecycle and behavior
 
 - Closing or minimizing the active interface window returns the application to the tray; it does not silently stop Mother services or background connectivity monitoring.
-- An explicit **Exit** command is separate from closing/minimizing and terminates the desktop client cleanly. Any active local process it owns must be stopped or safely handed off according to the process lifecycle contract.
+- An explicit **Exit** command is separate from closing/minimizing. The tray launcher is the lifecycle coordinator: Exit must stop the Mother Connectivity Monitor, cancel and await completion of authenticated polling, expire the last status, close the local IPC channel, remove the flower icon and terminate the launcher. Separately launched Desktop and Server applications remain open; Exit must not send them an implicit quit signal. Each child application retains responsibility for its own process lifecycle.
 - If the Mother server is offline, the flower shows gray (or red for a detected error); the switcher remains available so the owner can still open the Desktop interface and inspect the Server interface's offline/diagnostic state.
 - Switching between Desktop and Server must preserve each interface's session/navigation state where practical and must not duplicate messages, commands, background jobs or service processes.
 - Enforce a Windows single-instance lock for the tray launcher (for example, a named mutex). A second launch must signal and activate the existing launcher, never create a second flower/tray process or duplicate connectivity monitoring. Each separately identified child application must also enforce single-instance activation for its own app identity.
@@ -170,7 +170,7 @@ The switcher is a launcher/navigation surface, not a third full application mode
 - Green/gray/red status reflects verified online/offline/error state and is also available as accessible text.
 - Clicking the flower presents exactly two destinations: Desktop and Server.
 - Desktop opens the regular Windows GLAFIRA Desktop interface; Server opens the GLAFIRA server/Mother administration interface.
-- Closing either interface returns to the tray without terminating the client; explicit Exit terminates it.
+- Closing either interface returns to the tray without terminating the launcher; explicit Exit stops the monitor and authenticated polling, removes the tray icon and terminates the launcher while separately launched Desktop and Server applications remain open.
 - Switching destinations does not create duplicate service processes or bypass authorization.
 
 ## 7. Delivery sequence

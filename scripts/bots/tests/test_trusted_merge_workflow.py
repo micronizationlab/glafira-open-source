@@ -10,8 +10,13 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         source = (ROOT / ".github" / "workflows" / "trusted-pr-policy-audit.yml").read_text(encoding="utf-8")
         audit_job = source.split("  audit:", 1)[1]
         self.assertIn("pull-requests: write", audit_job)
-        self.assertNotIn("contents: write", audit_job)
+        self.assertIn("contents: write", audit_job)
+        self.assertIn("id: policy_audit", audit_job)
+        self.assertIn("steps.policy_audit.outcome != 'success'", audit_job)
         self.assertNotIn("administration: write", audit_job)
+        resolve_job = source.split("  resolve:", 1)[1].split("  audit:", 1)[0]
+        self.assertIn("contents: read", resolve_job)
+        self.assertNotIn("contents: write", resolve_job)
 
     def test_merge_occurs_only_after_successful_trusted_audit_and_on_exact_head(self):
         source = (ROOT / ".github" / "workflows" / "trusted-pr-policy-audit.yml").read_text(encoding="utf-8")
@@ -21,6 +26,13 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         self.assertIn('current_head" != "$EXPECTED_HEAD_SHA"', merge_step)
         self.assertIn("gh api --method PUT", merge_step)
         self.assertIn("merge_method=squash", merge_step)
+
+    def test_pr_gate_workflow_run_can_resolve_pr_when_payload_has_no_pr_number(self):
+        source = (ROOT / ".github" / "workflows" / "trusted-pr-policy-audit.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event.workflow_run.name == 'PR Gate'", source)
+        self.assertIn('"$WORKFLOW_NAME" == "PR Gate" && -z "$pr_number"', source)
+        self.assertIn('select(.head.sha == $sha)', source)
+        self.assertIn('test "$actual_head" = "$EXPECTED_HEAD_SHA"', source)
 
     def test_owner_approval_is_limited_to_explicit_reserved_paths(self):
         policy = (ROOT / ".github" / "ai-policy.json").read_text(encoding="utf-8")

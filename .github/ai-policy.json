@@ -56,6 +56,7 @@
     "owner_required_paths": [
       ".github/ai-policy.json",
       ".github/workflows/**",
+      "docs/governance/AUTOMATED_PR_MERGE_POLICY.md",
       "scripts/bots/**",
       "src/security/**",
       "src/core/wallet/**",

@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
+  group: pr-gate-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
@@ -19,9 +19,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Checkout the exact pull request candidate without persisting credentials
+      - name: Checkout the exact triggering commit without persisting credentials
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Python
@@ -29,6 +30,8 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Run static validators before the test suite so their results remain
+      # visible even when a Python regression test fails.
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
 
@@ -41,10 +44,5 @@ jobs:
       - name: Check declared WCAG contrast pairs
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
 
-      - name: Set up Python for trusted policy regression tests
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
-        with:
-          python-version: "3.12"
-
-      - name: Run trusted PR policy regression tests
-        run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
+      - name: Run Python unit and regression tests
+        run: python scripts/run_unit_tests.py
