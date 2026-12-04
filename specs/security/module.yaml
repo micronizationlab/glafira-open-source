@@ -6,7 +6,7 @@ entities: [principal, capability, policy_decision, approval, secret_reference, s
 invariants: [deny_by_default, denied_paths_override_allow, approval_is_commit_and_action_bound, no_secrets_in_logs]
 api: {source_of_truth: contracts/v1, rules: [unknown_scope_denied, unknown_policy_version_denied, replayed_approval_denied]}
 events: [access_allowed, access_denied, approval_requested, approval_granted, approval_expired, secret_scan_finding]
-constraints: [no_self_policy_change, no_production_secret_access, no_unrestricted_egress, human_gate_for_security_changes]
+constraints: [no_self_policy_change, no_production_secret_access, no_unrestricted_egress, human_gate_for_security_changes, owner_only_agent_creation, owner_approval_for_role_and_scope_changes, emergency_temporary_restriction_only, no_automatic_privilege_change_from_performance_rating]
 acceptance_criteria: [forbidden_path_write_is_denied, prompt_injection_cannot_change_policy, expired_approval_is_denied]
 tests: [unit, policy, security, secret_scanning, integration]
 risks: [prompt_injection, privilege_escalation, secret_exposure, sandbox_escape]
