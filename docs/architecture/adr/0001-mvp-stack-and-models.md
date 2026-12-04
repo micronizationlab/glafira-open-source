@@ -20,7 +20,7 @@
 - Native Kotlin application.
 - llama.cpp is the Android inference runtime.
 - Model: Qwen/Qwen2.5-1.5B-Instruct-GGUF, snapshot 91cad51170dc346986eccefdc2dd33a9da36ead9.
-- File: qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; approximately 986 MB.
+- File: qwen2.5-1.5b-instruct-q4_k_m.gguf; GGUF Q4_K_M; approximately 1.12 GB.
 - Initial context budget: 1,024 tokens. Increase to 2,048 only after RAM/thermal testing.
 - UI must launch and render without waiting for model load. Defer local inference under low memory, thermal pressure or low battery. No silent cloud fallback.
 
@@ -47,16 +47,15 @@
 
 ## GitHub bot scenario
 
-For each pull-request head SHA, required-ci:
-1. Enumerates changed paths and patch size.
-2. Classifies risk using .github/ai-policy.yaml.
-3. Fails on forbidden paths.
-4. Requires an APPROVED human review by someone other than the PR author for high-risk paths, except for a recorded owner-authorized PR-number exception.
-5. Publishes one JSON report and one Actions job summary; no PR comments.
-6. Never edits code, creates branches/PRs, deploys, approves or merges.
+The trusted policy audit is implemented by `.github/workflows/trusted-pr-policy-audit.yml`, using `.github/ai-policy.json` as its policy source. The candidate `PR Gate` runs tests only; it does not authorize or execute candidate policy code. The trusted workflow checks out the default branch, fetches the PR head as Git data only, and audits that exact SHA.
 
-Success metrics: one report per PR SHA; zero forbidden-path passes; zero high-risk passes without human approval/explicit owner exception; zero bot comments or merges. BOT_PAT is not required.
+- High-risk changes require an eligible human approval on the exact current head SHA.
+- Owner-authored PRs may use an immutable `/owner-approve <exact-head-sha>` comment; `/owner-revoke <same-sha>` revokes it. A new head requires a new attestation.
+- PR-number-only exceptions are forbidden.
+- The audit fails closed on forbidden paths, missing/malformed policy, unmeasurable diffs, and exceeded size budgets.
+- The trusted audit publishes `trusted-pr-policy-audit` to the exact evaluated head SHA. It does not edit code, create branches/PRs, deploy, or merge.
 
+Success metrics: one trusted report per evaluated PR SHA; zero forbidden-path passes; zero high-risk passes without exact-head human approval or the documented owner attestation. BOT_PAT is not required.
 ## Consequences and gates
 
 - Keep the stack small; do not split services without measured scaling, isolation or release need.
