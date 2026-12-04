@@ -15,21 +15,29 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
     def test_candidate_validation_uses_unprivileged_pull_request_event(self):
         self.assertIn("pull_request:", self.source)
         self.assertNotIn("pull_request_target:", self.source)
-        self.assertIn("permissions:\n  contents: read", self.source)
+        self.assertIn("permissions:\\n  contents: read", self.source)
         self.assertNotIn("secrets.", self.source)
 
     def test_checkout_does_not_persist_credentials(self):
         self.assertIn("uses: actions/checkout@v4", self.source)
         self.assertIn("persist-credentials: false", self.source)
 
-    def test_pull_request_checks_merge_ref_and_manual_run_checks_triggering_ref(self):
-        expected = "ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/merge', github.event.pull_request.number) || github.ref }}"
-        self.assertIn(expected, self.source)
-        self.assertIn("Checkout triggering ref without persisting credentials", self.source)
-        self.assertIn("workflow_dispatch:", self.source)
+    def test_checkout_is_pinned_to_the_triggering_commit_sha(self):
+        self.assertIn("ref: ${{ github.sha }}", self.source)
+        self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
 
-    def test_python_runner_is_required_and_design_token_suite_is_explicit(self):
-        self.assertIn("python scripts/run_unit_tests.py", self.source)
+    def test_concurrency_group_separates_manual_refs(self):
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || github.ref }}", self.source)
+        self.assertIn("cancel-in-progress: true", self.source)
+
+    def test_python_runner_is_required_and_cannot_tolerate_failure(self):
+        marker = "      - name: Run Python unit and regression tests"
+        self.assertIn(marker, self.source)
+        step = self.source.split(marker, 1)[1].split("      - name:", 1)[0]
+        self.assertIn("run: python scripts/run_unit_tests.py", step)
+        self.assertNotIn("continue-on-error: true", step)
+
+    def test_design_token_suite_and_all_required_groups_are_explicit(self):
         self.assertIn(("tests", "test_design_token_validation.py"), TEST_GROUPS)
         self.assertIn(("scripts/tests", "test_*.py"), TEST_GROUPS)
         self.assertIn(("scripts/bots/tests", "test_*.py"), TEST_GROUPS)
