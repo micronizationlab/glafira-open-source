@@ -24,8 +24,11 @@ permissions:
 # A new owner-comment event must cancel any older audit immediately, before
 # the replacement run resolves context or queues its audit job.
 concurrency:
-  group: trusted-pr-policy-${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.run_id }}
-  cancel-in-progress: true
+  # Non-owner comments are ineligible and must never cancel an owner-triggered
+  # audit for the same PR. Serialize eligible audits without canceling a run
+  # that is already revalidating its final approval snapshot.
+  group: trusted-pr-policy-${{ github.event_name == 'issue_comment' && github.event.comment.user.login != github.repository_owner && github.run_id || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   resolve:
