@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -33,7 +35,25 @@ class WindowsProcessSmokeTests(unittest.TestCase):
             )
             try:
                 self.assertIsNotNone(process.stdout)
-                startup_line = process.stdout.readline()
+                startup_result: queue.Queue[str | OSError] = queue.Queue(maxsize=1)
+
+                def read_startup_line() -> None:
+                    try:
+                        startup_result.put(process.stdout.readline())
+                    except OSError as error:
+                        startup_result.put(error)
+
+                # Windows anonymous pipes cannot be waited on with selectors.
+                # Keep the blocking read on a daemon thread and bound the wait.
+                reader = threading.Thread(target=read_startup_line, daemon=True)
+                reader.start()
+                try:
+                    startup_line = startup_result.get(timeout=10)
+                except queue.Empty:
+                    self.fail("Core did not publish its startup endpoint within 10 seconds")
+
+                if isinstance(startup_line, OSError):
+                    raise startup_line
                 self.assertTrue(startup_line, "Core exited before publishing its bound endpoint")
                 startup = json.loads(startup_line)
                 self.assertEqual(startup["event"], "mother_core_started")
