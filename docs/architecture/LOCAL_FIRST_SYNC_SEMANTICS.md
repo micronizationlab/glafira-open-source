@@ -1,6 +1,9 @@
 # Local-First Synchronization Semantics
 
-**Status:** contract proposal; conflict algorithm and transport remain unselected.
+**Status:** contract proposal with owner-approved current two-app synchronization policy. The current Android + Mother Desktop rules in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) are normative for this test configuration; this document supplies protocol details that do not conflict with that ADR.
+**Owners:** WS07 sync protocol, WS03 domain semantics, WS08 persistence and backup.
+
+> **Current test topology:** GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each has its own local core and SQLite. Bridge connects the two over the selected REST + WebSocket mechanisms. No third GLAFIRA Server application is part of this test setup. Server-side variants below are future/optional architecture only.
 **Owners:** WS07 sync protocol, WS03 domain semantics, WS08 persistence and backup.
 
 ## 1. Separate three concerns
@@ -58,10 +61,28 @@ A retry after timeout must query the change/task idempotency key before reapplyi
 
 Before implementing multi-device sync, inventory replicated entity types and their invariants, choose conflict behavior per type, document owner authority and create executable test vectors. Then compare operation-log, field-merge and CRDT approaches against those vectors. Do not select a database or transport as a substitute for defining semantics.
 
-## 7. Owner-approved Mother memory and file-transfer boundary
+## 7. Owner-approved Android + Mother Desktop synchronization boundary
 
-The server-side GLAFIRA Mother memory is the authoritative source of truth for shared RRS memory. Mobile, Desktop and other authorized devices may keep bounded local caches and create offline changes within their local authority. On reconnect, devices authenticate and reconcile queued memory changes with the server using the domain-specific conflict classes above. The system preserves provenance, competing versions and decision history; it must not silently overwrite material decisions or use generic last-write-wins for identity, permissions, financial state or task lifecycle.
+For the current test pair, **GLAFIRA Mother Desktop is the authoritative source for shared synchronized data**. This is the owner's explicit decision and supersedes any generic server-authority wording in older proposals for this test profile.
 
-Cross-device file transfer is a separate capability from memory synchronization. Files between the Mother server, Windows, Android and iOS are transferred manually on an explicit request; do not infer automatic bidirectional file synchronization from the memory change feed. A file may be referenced by a memory record without making its bytes part of automatic memory replication.
+- Android and Mother Desktop each retain their own local SQLite database and local runtime/core.
+- Android remains locally usable while the laptop is off. It persists eligible outbound changes in its local Bridge Outbox.
+- On reconnection, Bridge automatically resumes delivery and reconciliation.
+- For a shared record changed on both devices, the Mother Desktop version wins regardless of timestamps. The conflicting Android version is replaced during reconciliation.
+- Android-only records that are not in the shared-data catalogue remain local and are not overwritten by Mother Desktop.
+- The initial Android outbound queue limit is 1 MiB and is owner-adjustable. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve queued changes and unrelated local work.
+- Full synchronization history is stored only on Mother Desktop for 90 days, then deleted without archive. Android keeps only the operational queue/retry/acknowledgement state.
+- Notify only on synchronization errors and conflicts. Successful sync is shown as ordinary UI status. Queue size/capacity is shown only on Mother Desktop.
+- Synchronization is automatic; there is no manual “Synchronize now” command.
 
-Offline operation does not grant new network permissions, agent capabilities, high-impact approvals or assignments. Locally queued changes remain pending until authenticated reconciliation succeeds. Revoked or stale devices cannot use offline state to override server authority.
+The exact shared-data catalogue, per-entity authorization, event envelope, idempotency keys, acknowledgement protocol, schema compatibility, tombstones and atomic reconciliation algorithm still require implementation specifications and executable tests. The owner's authority decision does not justify applying Mother Desktop overwrite semantics to Android-only data, financial ledger, security credentials, identity or permissions without their own domain authorization rules.
+
+### Future server and additional-device profiles
+
+A separately deployed Mother server may be considered in a future architecture decision. If introduced, its authority, data ownership and deployment topology must be explicitly approved; it must not be silently substituted for Mother Desktop in the current test profile. Additional devices/platforms likewise require an explicit extension of the shared-data catalogue and authority model.
+
+### File transfer boundary
+
+Cross-device file transfer is separate from memory synchronization. Do not infer automatic bidirectional file-byte replication from the memory change feed. A file may be referenced by a memory record without making its bytes part of automatic memory replication. Transfer behavior must be specified separately.
+
+Offline operation does not grant new network permissions, agent capabilities, high-impact approvals or assignments.
