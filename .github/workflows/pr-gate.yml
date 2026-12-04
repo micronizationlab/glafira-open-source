@@ -262,6 +262,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 180
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
           script: |
@@ -321,6 +322,7 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_2
+          emulator-boot-timeout: 180
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 3072
           script: |
