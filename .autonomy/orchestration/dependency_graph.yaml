@@ -12,4 +12,5 @@ rules:
   - "Edges with edge_type=evidence_only provide optional evidence and must never block task start or require a dependency waiver."
   - "A task cannot start before all hard_prerequisite dependencies are DONE or explicitly waived by owner."
   - "A dependency waiver is audited and cannot waive security, legal or human approval gates."
-  - "Unknown edge types and cycles are invalid unless modeled as a coordinated milestone."
+  - "The only recognized edge_type values are hard_prerequisite and evidence_only; every other value is invalid regardless of milestone membership."
+  - "Cycles are invalid unless the cycle is explicitly modeled as a coordinated milestone; this exception never permits an unknown edge_type."
