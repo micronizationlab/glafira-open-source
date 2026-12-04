@@ -52,9 +52,9 @@ class PrAuditTests(unittest.TestCase):
 
     def test_commit_status_response_without_sha_is_validated_by_state_and_context(self):
         import json
-        from unittest.mock import Mock
+        from unittest.mock import MagicMock
 
-        response = Mock()
+        response = MagicMock()
         response.__enter__().read.return_value = json.dumps({
             "state": "success",
             "context": "trusted-pr-policy-audit",
