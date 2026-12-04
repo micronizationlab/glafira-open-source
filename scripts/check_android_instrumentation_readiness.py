@@ -12,9 +12,9 @@ def is_ready(data):
     implemented = data.get("implemented_features")
     evidence = data.get("evidence")
     attestation = data.get("owner_attestation")
-    if not isinstance(required, list) or not required:
+    if not isinstance(required, list) or not required or not all(isinstance(item, str) and item.strip() for item in required):
         return False
-    if not isinstance(implemented, list) or not set(required).issubset(set(implemented)):
+    if not isinstance(implemented, list) or not all(isinstance(item, str) and item.strip() for item in implemented) or not set(required).issubset(set(implemented)):
         return False
     if not isinstance(evidence, list) or not evidence or not all(
         isinstance(item, str) and item.strip() for item in evidence
@@ -27,7 +27,7 @@ def main():
     path = Path(sys.argv[1] if len(sys.argv) > 1 else "apps/android/instrumentation-readiness.json")
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         data = None
     print("ready=" + ("true" if is_ready(data) else "false"))
     return 0
