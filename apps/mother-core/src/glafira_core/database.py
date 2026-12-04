@@ -29,7 +29,8 @@ class Database:
     def connection(self) -> Iterator[sqlite3.Connection]:
         connection = self._connect()
         try:
-            yield connection
+            with connection:
+                yield connection
         finally:
             connection.close()
 
