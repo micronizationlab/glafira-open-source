@@ -2,9 +2,9 @@
 """Read-only, fail-closed policy audit. Must run from a trusted base revision."""
 import json
 import os
-import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from urllib.parse import urlencode
@@ -16,18 +16,19 @@ sys.path.insert(0, str(ROOT))
 from scripts.bots.common.policy import classify_risk, load_policy
 
 API = "https://api.github.com"
+APPROVAL_MAX_AGE = timedelta(days=7)
 
 
 def _git(*args):
-    executable = shutil.which("git")
-    if not executable:
-        raise RuntimeError("git executable is unavailable")
+    # argv is passed directly; no shell is involved. The executable is a
+    # constant and revision arguments are validated before this function runs.
     return subprocess.run(
-        [executable, *args],
+        ["git", *args],
         check=True,
         capture_output=True,
         text=False,
         timeout=30,
+        shell=False,
     ).stdout
 
 
@@ -51,7 +52,21 @@ def changed_paths_and_patch_lines(base_sha, head_sha):
     return sorted(set(paths)), patch_lines
 
 
-def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actors, head_sha):
+def _recent(timestamp, now=None):
+    if not timestamp:
+        return False
+    try:
+        parsed = datetime.fromisoformat(timestamp.replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return False
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    age = current - parsed.astimezone(timezone.utc)
+    return timedelta(0) <= age <= APPROVAL_MAX_AGE
+
+
+def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actors, head_sha, now=None):
     allowed = set(allowed_associations)
     forbidden = {actor.casefold() for actor in forbidden_actors}
     latest_by_reviewer = {}
@@ -79,6 +94,7 @@ def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actor
             and reviewer != (pr_author or "").casefold()
             and review.get("author_association") in allowed
             and review.get("commit_id") == head_sha
+            and _recent(review.get("submitted_at"), now)
         ):
             approvals.append(reviewer)
     return sorted(set(approvals))
@@ -87,13 +103,30 @@ def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actor
 def evaluate(policy, files, approvals):
     risk = classify_risk(policy, files)
     reasons = []
+    review = policy["review"]
+    approved = {item.casefold() for item in approvals}
     if risk == "forbidden":
         reasons.append("A forbidden path is included in this PR.")
-    if risk == "high" and policy["review"].get("require_human_for_high_risk", True) and not approvals:
-        reasons.append("High-risk changes require a human APPROVED review on the exact current head SHA.")
+    if risk == "high" and review.get("require_human_for_high_risk", True) and not approvals:
+        reasons.append("High-risk changes require a human approval on the exact current head SHA.")
+    from scripts.bots.common.policy import any_match
+    category_rules = {
+        "require_human_for_contract_changes": ("contracts/**",),
+        "require_human_for_tokenomics_changes": ("docs/economy/**", "**/*token*", "**/*ledger*"),
+        "require_human_for_vpn_entitlement_changes": ("src/core/vpn/**", "**/*entitlement*"),
+        "require_human_for_security_changes": ("src/security/**", "scripts/bots/**", ".github/ai-policy.json", ".github/workflows/trusted-pr-policy-audit.yml"),
+    }
+    required_approvers = review.get("required_approvers", {})
+    for setting, patterns in category_rules.items():
+        if review.get(setting, False) and any_match(files, patterns):
+            required = {name.casefold() for name in required_approvers.get(setting, [])}
+            if not required:
+                reasons.append(f"{setting} is enabled but has no configured required approver.")
+            elif not (approved & required):
+                reasons.append(f"Changes covered by {setting} require a configured owner/specialist approval.")
     return {
         "risk": risk,
-        "approved_by": approvals,
+        "approved_by": sorted(approved),
         "blocked": bool(reasons),
         "reasons": reasons,
     }
@@ -163,7 +196,7 @@ def fetch_all_issue_comments(repository, pr_number, token):
         page += 1
 
 
-def has_owner_approval(comments, repository_owner, head_sha):
+def has_owner_approval(comments, repository_owner, head_sha, now=None):
     """Accept an explicit owner attestation bound to this exact PR head SHA."""
     owner = repository_owner.casefold()
     approve = f"/owner-approve {head_sha}"
@@ -171,7 +204,7 @@ def has_owner_approval(comments, repository_owner, head_sha):
     decision = False
     ordered = sorted(
         comments,
-        key=lambda item: (item.get("created_at") or "", item.get("id", 0)),
+        key=lambda item: (item.get("updated_at") or item.get("created_at") or "", item.get("id", 0)),
     )
     for comment in ordered:
         user = comment.get("user") or {}
@@ -183,6 +216,8 @@ def has_owner_approval(comments, repository_owner, head_sha):
         ):
             continue
         body = (comment.get("body") or "").strip()
+        if not _recent(comment.get("updated_at") or comment.get("created_at"), now):
+            continue
         if body == approve:
             decision = True
         elif body == revoke:
@@ -222,6 +257,12 @@ def main():
         raise RuntimeError("This audit only supports pull request events and pull request comments")
     if base_ref != "main":
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
+    expected_base = os.environ.get("EXPECTED_BASE_SHA", "")
+    expected_head = os.environ.get("EXPECTED_HEAD_SHA", "")
+    if not expected_base or not expected_head or base_sha != expected_base or head_sha != expected_head:
+        raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
+    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
+        raise ValueError("Malformed PR base/head SHA")
 
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
@@ -243,6 +284,13 @@ def main():
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
+    budget_exceeded = (
+        len(files) > int(budgets["max_files_changed"])
+        or patch_lines > int(budgets["max_patch_lines"])
+    )
+    if budget_exceeded:
+        result["blocked"] = True
+        result["reasons"].append("Configured changed-file or patch-line budget exceeded.")
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
@@ -253,10 +301,7 @@ def main():
         "changed_files": files,
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
-        "budget_warning": (
-            len(files) > int(budgets["max_files_changed"])
-            or patch_lines > int(budgets["max_patch_lines"])
-        ),
+        "budget_warning": budget_exceeded,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -288,6 +333,32 @@ def main():
             stream.write("\n".join(lines) + "\n")
 
     print(json.dumps(report, ensure_ascii=True))
+    conclusion = "failure" if result["blocked"] else "success"
+    check_payload = {
+        "name": "trusted-pr-policy-audit",
+        "head_sha": head_sha,
+        "status": "completed",
+        "conclusion": conclusion,
+        "output": {
+            "title": "Trusted PR policy audit: " + report["status"].upper(),
+            "summary": "\n".join(result["reasons"]) if result["reasons"] else "Policy checks passed for the verified base/head revision.",
+        },
+    }
+    check_request = Request(
+        f"{API}/repos/{repository}/check-runs",
+        data=json.dumps(check_payload).encode("utf-8"),
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "Content-Type": "application/json",
+        },
+        method="POST",
+    )
+    with urlopen(check_request, timeout=20) as response:
+        check_result = json.loads(response.read().decode("utf-8"))
+    if check_result.get("head_sha") != head_sha:
+        raise RuntimeError("Trusted audit check was not attached to the verified PR head SHA")
     return 1 if result["blocked"] else 0
 
 
