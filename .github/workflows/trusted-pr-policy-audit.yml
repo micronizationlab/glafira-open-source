@@ -32,7 +32,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.issue.pull_request != null && (github.event.comment.user.login == github.repository_owner || github.event.comment.author_association == 'OWNER')) ||
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay'))
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay' || github.event.workflow_run.name == 'PR Gate'))
     permissions:
       contents: read
       pull-requests: read
@@ -60,7 +60,7 @@ jobs:
         run: |
           set -euo pipefail
           pr_number="${EVENT_PR_NUMBER:-}"
-          if [[ "$EVENT_NAME" == "workflow_run" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+          if [[ "$EVENT_NAME" == "workflow_run" && ( "$WORKFLOW_NAME" == "Review Event Relay" || ( "$WORKFLOW_NAME" == "PR Gate" && -z "$pr_number" ) ) ]]; then
             if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
               echo "Review relay run has no resolvable PR metadata; skipping safely."
               exit 0
