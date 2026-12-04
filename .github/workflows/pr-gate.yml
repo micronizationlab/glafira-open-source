@@ -210,25 +210,29 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/android-instrumentation.sh" <<'BASH'
           set -euo pipefail
-          adb wait-for-device
+          mkdir -p apps/android/app/build/outputs/androidTest-results/ci-logs
+          LOG_DIR="apps/android/app/build/outputs/androidTest-results/ci-logs"
+          trap 'status=$?; if [ "$status" -ne 0 ]; then echo "Android instrumentation failed; recent emulator log:"; timeout 20s adb logcat -d -t 500 || true; fi; exit "$status"' EXIT
+          timeout 120s adb wait-for-device
+          ready=false
           for attempt in $(seq 1 60); do
-            if adb shell service check package 2>/dev/null | grep -Eq ": found$" && adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
+            if timeout 10s adb shell service check package 2>/dev/null | grep -Eq ": found$" && timeout 10s adb shell service check activity 2>/dev/null | grep -Eq ": found$"; then
+              ready=true
               break
             fi
             sleep 2
           done
-          adb shell service check package | grep -Eq ": found$"
-          adb shell service check activity | grep -Eq ": found$"
-          adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
-          adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
-          adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-smoke.log"
-          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-smoke.log"
-          adb shell am force-stop com.glafira.mobile
-          adb shell service check package | grep -Eq ": found$"
-          adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$RUNNER_TEMP/android-persistence.log"
-          grep -Eq 'OK \(?[1-9][0-9]* tests?\)?' "$RUNNER_TEMP/android-persistence.log"
-          adb shell dumpsys battery reset
+          test "$ready" = true || { echo "Emulator system services did not become ready within 120 seconds."; exit 1; }
+          timeout 90s adb install -r apps/android/app/build/outputs/apk/debug/app-debug.apk
+          timeout 90s adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+          timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-smoke.log"
+          grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' "$LOG_DIR/android-smoke.log"
+          timeout 30s adb shell am force-stop com.glafira.mobile
+          timeout 15s adb shell service check package | grep -Eq ": found$"
+          timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee "$LOG_DIR/android-persistence.log"
+          grep -Eq 'OK \\(?[1-9][0-9]* tests?\\)?' "$LOG_DIR/android-persistence.log"
+          timeout 30s adb shell dumpsys battery reset
           BASH
 
       - name: Run Android instrumentation tests on emulator
