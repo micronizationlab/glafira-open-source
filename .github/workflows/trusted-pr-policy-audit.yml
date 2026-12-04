@@ -171,6 +171,10 @@ jobs:
   finalize-audit-failure:
     name: finalize-trusted-audit-failure
     needs: [resolve, audit]
+    # Failure status writes share the same per-PR lock as successful audits.
+    concurrency:
+      group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
+      cancel-in-progress: false
     if: >-
       always() &&
       needs.resolve.outputs.base_ref == 'main' &&
