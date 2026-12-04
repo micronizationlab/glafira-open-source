@@ -90,6 +90,9 @@ def check_model_manifest(data: dict | None = None) -> list[str]:
         if missing:
             errors.append(f"{label}: missing fields: {', '.join(missing)}")
             continue
+        if "sha256_verified" not in model:
+            errors.append(f"{label}: missing field: sha256_verified")
+            continue
         sha256_verified = model.get("sha256_verified")
         if not isinstance(sha256_verified, bool):
             errors.append(f"{label}: sha256_verified must be a boolean")
