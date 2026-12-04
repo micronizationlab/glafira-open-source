@@ -204,4 +204,3 @@ jobs:
             -f state=failure \
             -f context=trusted-pr-policy-audit \
             -f description="Trusted policy audit failed; inspect the workflow run"
-
