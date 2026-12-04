@@ -76,3 +76,22 @@ An SBOM complements these ledgers; it does not replace manual license interpreta
 ## 8. Deployment profiles and TaskQueue isolation
 
 Mother Local and Mother LAN must operate without PostgreSQL, Redis, arq, Docker, cloud credentials or remote monitoring. Local durable tasks use SQLite plus an in-process asyncio dispatcher behind the GLAFIRA-owned TaskQueue interface (LocalTaskQueue). The Server Profile may use PostgreSQL plus an optional Redis-backed RedisTaskQueue adapter; PostgreSQL remains durable authority and Redis is ephemeral coordination only. Keep Android, Mother Local and Server manifests/lockfiles/environments separate. See Task Queue Contract.
+
+
+## 9. Profile-level packaging, SBOM and license gates
+
+- Keep independently resolvable dependency graphs and lockfiles for Android Client, Mother Local, Server Profile, Desktop Node and Bots. Do not use one universal Python environment or one combined product manifest.
+- Produce a separate SBOM and license/vulnerability report for each distributable artifact/profile: Android APK, Mother Local/Desktop bundle, Desktop Node, Server image and bot tooling. An aggregate report may supplement, but never replace, these per-profile outputs.
+- Mother Local architecture CI must fail if its manifest imports or installs PostgreSQL drivers/ORMs, Redis clients, arq, pgvector or other Server-only packages. Android packaging must not include Python server dependencies. Server image checks must not silently absorb desktop/client dependencies.
+- A profile with no executable package manifest is not yet testable. CI must report that profile as pending/not present, not as a passed isolation test. Add the profile-specific check as soon as its first manifest is introduced.
+- Review Redis licensing by exact version and distribution method before adoption. Valkey is a candidate alternative, not a pre-approved dependency. External service deployment does not remove operational, network-disclosure or legal review.
+- Generate and retain signed backup manifests and checksums; validate integrity and perform clean-host restore tests. Restic repository encryption does not replace backup authenticity/integrity verification.
+- Tauri Desktop Node receives no shell capability. Mother Desktop shell access is restricted to named sidecars through Rust-owned allowlists; the GUI is not the sole supervisor for production Core lifecycle.
+
+## 10. Contract CI gates and branch protection
+
+- OpenAPI linting, breaking-change detection, JSON Schema validation and reproducible client generation are required contract checks for changes to API/DTO/event/task schemas.
+- Schemathesis becomes a blocking runtime API test only when a real FastAPI ASGI application can be launched in CI. Until then its result is explicitly pending, not passed.
+- TypeScript generation is active now. Kotlin and Rust generation/check-only jobs must be enabled before those client implementations consume a changed contract; generator choice, pinned version and output policy must be recorded first.
+- Compatibility tests against released client versions become mandatory when such clients exist.
+- A workflow being present or passing does not by itself make it a GitHub required status check. Repository ruleset administration must explicitly require the stable check names; until then, report this as a governance action still outstanding.
