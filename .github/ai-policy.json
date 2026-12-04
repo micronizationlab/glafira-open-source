@@ -42,7 +42,8 @@
       "docs/research/WS15*",
       "**/*token*",
       "**/*ledger*",
-      "**/*entitlement*"
+      "**/*entitlement*",
+      "scripts/bots/**"
     ],
     "low_risk_auto_merge": [
       "docs/**",
@@ -56,7 +57,21 @@
     "require_human_for_contract_changes": true,
     "require_human_for_tokenomics_changes": true,
     "require_human_for_vpn_entitlement_changes": true,
-    "require_human_for_security_changes": true
+    "require_human_for_security_changes": true,
+    "required_approvers": {
+      "require_human_for_contract_changes": [
+        "micronizationlab"
+      ],
+      "require_human_for_tokenomics_changes": [
+        "micronizationlab"
+      ],
+      "require_human_for_vpn_entitlement_changes": [
+        "micronizationlab"
+      ],
+      "require_human_for_security_changes": [
+        "micronizationlab"
+      ]
+    }
   },
   "pr": {
     "auto_merge_enabled": false
