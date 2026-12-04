@@ -19,7 +19,7 @@
 8. **Resolved by owner decision 90:** files received by Windows from Android first go to a dedicated incoming folder. The owner reviews each file and chooses its final destination; Mother does not automatically classify or move files into destination folders.
 
 ### Gate 3 — Data, security and recovery
-8. Is permanent data loss acceptable if the owner loses both the passphrase and every trusted device? If not, what recovery model is acceptable without a service-controlled backdoor?
+8. **Owner preference recorded (decision 91):** the owner chooses identity verification as the preferred recovery route, without a separately stored recovery key. **Implementation remains unresolved:** identity verification alone cannot recreate a lost encryption key. Evaluate technically sound owner-controlled recovery designs; do not introduce a service-controlled backdoor or claim encrypted data can be recovered unless the cryptographic mechanism proves it.
 9. Confirm the review baseline: random high-entropy data-encryption key (DEK), wrapped by an Argon2id-derived key, with device-bound protection kept separate. This is a security design decision, not a UI preference.
 10. What are the retention, deletion, export and backup expectations for memory, logs, prompts and tool traces?
 
