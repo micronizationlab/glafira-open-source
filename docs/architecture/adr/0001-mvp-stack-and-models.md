@@ -50,12 +50,10 @@
 The trusted policy audit is implemented by `.github/workflows/trusted-pr-policy-audit.yml`, using `.github/ai-policy.json` as its policy source. The candidate `PR Gate` runs tests only; it does not authorize or execute candidate policy code. The trusted workflow checks out the default branch, fetches the PR head as Git data only, and audits that exact SHA.
 
 - High-risk changes require an eligible human approval on the exact current head SHA.
-- Only owner-authored PRs may use an immutable `/owner-approve <exact-head-sha>` or `/size-exception <exact-head-sha>` comment. A later immutable `/owner-revoke <exact-head-sha>` or `/size-revoke <exact-head-sha>` comment revokes the corresponding grant. Deleting the grant comment also revokes it; do not delete revoke comments, because GitHub does not expose deleted-comment history. A new head requires a new attestation.
+- Only owner-authored PRs may use an immutable `/owner-approve <exact-head-sha>` or `/size-exception <exact-head-sha>` comment. Deleting the grant comment removes that authorization. There are no comment-based revoke commands: GitHub does not expose deleted-comment history, so a deleted revoke could resurrect an earlier grant. To invalidate an existing grant, delete its grant comment or push a new commit; every new head requires a fresh exact-head attestation.
 - PR-number-only exceptions are forbidden.
-- The audit fails closed on forbidden paths, missing/malformed policy, unmeasurable diffs, and exceeded size budgets.
-- The trusted audit publishes `trusted-pr-policy-audit` to the exact evaluated head SHA. It does not edit code, create branches/PRs, deploy, or merge.
-
-Success metrics: one trusted report per evaluated PR SHA; zero forbidden-path passes; zero high-risk passes without exact-head human approval or the documented owner attestation. BOT_PAT is not required.
+- The audit fails closed on forbidden paths, missing/malformed policy, unmeasurable diffs, and exceeded size budgets. It verifies that the synthetic merge commit has exactly the resolved `main` and PR-head parents, then classifies the diff from the base parent to the merge tree.
+- The trusted audit publishes `trusted-pr-policy-audit` to the verified synthetic PR merge SHA, not the shared PR-head SHA. The final API revalidation and status write are not atomic; branch protection and required human review remain independently authoritative. It does not edit code, create branches/PRs, deploy, or merge.
 ## Consequences and gates
 
 - Keep the stack small; do not split services without measured scaling, isolation or release need.
