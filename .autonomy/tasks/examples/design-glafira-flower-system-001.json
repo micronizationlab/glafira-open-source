@@ -35,7 +35,7 @@
     "The approved design language records light-gray canvas, white surfaces, ICQ 2003-inspired character, restrained Apple/macOS gloss and the original green flower.",
     "Semantic brand, surface, text and status tokens are recorded separately.",
     "The token document validates against the versioned JSON Schema.",
-    "The validator requires all nine approved contrast pairs, rejects empty/incomplete/duplicate/extra pairs, and binds fixture colors to their source palette tokens.",
+    "The validator requires all eleven approved contrast pairs, rejects empty/incomplete/duplicate/extra pairs, and binds fixture colors to their source palette tokens.",
     "The contrast checker runs in fail-closed mode and every approved pair meets its declared threshold.",
     "Cross-platform principles distinguish shared semantics from native platform implementations.",
     "Asset licensing and trademark uncertainty remain explicit in the asset ledger and are not falsely marked cleared.",
@@ -45,11 +45,13 @@
     "The regression suite verifies duplicate pair names using distinct objects and is invoked directly by CI so a missing or renamed test file fails rather than yielding zero discovered tests.",
     "Design and architecture entry-point documentation describes the owner-approved visual direction and starter tokens accurately without implying that a production Android UI toolkit is selected.",
     "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates.",
-    "Regression tests independently prove foreground and background palette binding for every one of the nine approved contrast pairs.",
+    "Regression tests independently prove foreground and background palette binding for every one of the eleven approved contrast pairs.",
     "Design principles require every operational status to have a readable text label and semantic token; icons are supplementary.",
     "Design principles and research-update entry points do not imply that Jetpack Compose or another production Android/iOS UI framework has been selected.",
     "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens.",
-    "The validator implements JSON Schema pattern search semantics (patterns are not implicitly anchored), while color/dimension patterns use explicit strict-end expressions to reject trailing characters and newlines."
+    "The validator implements JSON Schema pattern search semantics (patterns are not implicitly anchored), while color/dimension patterns use explicit strict-end expressions to reject trailing characters and newlines.",
+    "The required contrast set includes focus-indicator foreground/background pairs against both panel and canvas; non-text focus indicators enforce at least 3:1 while text/status pairs enforce at least 4.5:1.",
+    "A missing pair test preserves the required array length with a distinct duplicate-name entry so the exact-name set check, not minItems, is what detects the omission."
   ],
   "allowed_paths": [
     "docs/design/BRAND.md",
