@@ -37,4 +37,4 @@ jobs:
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json --require-pairs
 
       - name: Run design token validator regression tests
-        run: python -m unittest discover -s tests -p 'test_*.py' -v
+        run: python tests/test_design_token_validation.py -v
