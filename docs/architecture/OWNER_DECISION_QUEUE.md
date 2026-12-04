@@ -56,6 +56,8 @@
 
 33. **Resolved by owner decision 116 (recovery security alerts):** deliver threshold-triggered failed-recovery alerts to both Windows Mother and Android GLAFIRA. Queue alerts durably while either client is offline and deliver them on its next connection. Alerts must survive application restarts; record delivery/acknowledgement using safe audit metadata.
 
+34. **Resolved by owner decision 117 (trusted devices after emergency recovery):** do not automatically revoke previously registered trusted devices after emergency-phrase recovery; they remain trusted until the owner explicitly revokes them. Every recovery must notify the owner and be audited. Show the active trusted-device list and provide a clear owner-controlled revocation path. This preserves convenience but retains compromise risk for any lost or compromised old device until manually revoked.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
