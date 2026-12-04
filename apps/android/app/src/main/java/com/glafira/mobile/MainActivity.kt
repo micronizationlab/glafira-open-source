@@ -63,7 +63,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 preferences.edit()
                     .putInt("counter", preferences.getInt("counter", 0) + 1)
-                    .apply()
+                    .commit()
                 renderCounter()
             }
         }
