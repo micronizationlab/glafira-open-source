@@ -38,7 +38,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git diff --name-only "origin/${BASE_REF}...HEAD" > /tmp/changed-files.txt
+          # NUL-delimited names preserve tabs/newlines; disabling rename detection
+          # classifies both the protected source and destination paths.
+          git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" > /tmp/changed-files.zlist
 
           architecture=false
           licenses=false
@@ -46,7 +48,7 @@ jobs:
           policy=false
           android=false
 
-          while IFS= read -r path; do
+          while IFS= read -r -d '' path; do
             case "$path" in
               MASTER_ARCHITECTURE.md|MASTER_ROADMAP.md|SUBPROJECTS.md|docs/architecture/*|03-memory-knowledge/README.md|04-workflow-task-management/README.md|07-device-bridge-network/README.md|08-data-backup/README.md|09-client-applications-ui/README.md|scripts/validate_architecture_contracts.py|.github/workflows/architecture-contract-check.yml)
                 architecture=true ;;
@@ -67,7 +69,7 @@ jobs:
               apps/android/*|gradle/*|gradle.properties|settings.gradle|settings.gradle.kts|build.gradle|build.gradle.kts|gradlew|gradlew.bat)
                 android=true ;;
             esac
-          done < /tmp/changed-files.txt
+          done < /tmp/changed-files.zlist
 
           {
             echo "architecture=$architecture"
