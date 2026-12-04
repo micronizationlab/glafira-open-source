@@ -43,14 +43,22 @@ def load_policy(path):
     with open(path, encoding="utf-8") as stream:
         data = json.load(stream)
     if not isinstance(data, dict):
-        raise ValueError("AI policy must be a YAML mapping")
+        raise ValueError("AI policy must be a JSON object")
     required = {"version", "paths", "review", "budgets"}
     missing = sorted(required - data.keys())
     if missing:
         raise ValueError(f"AI policy is missing required sections: {', '.join(missing)}")
+    if isinstance(data.get("version"), bool) or data.get("version") != 1:
+        raise ValueError(f"Unsupported AI policy version: {data.get('version')!r}")
+    if not isinstance(data["paths"], dict):
+        raise ValueError("paths must be a JSON object")
+    if not isinstance(data["review"], dict):
+        raise ValueError("review must be a JSON object")
+    if not isinstance(data["budgets"], dict):
+        raise ValueError("budgets must be a JSON object")
     policy = _deep_update(copy.deepcopy(DEFAULT_POLICY), data)
-    if policy["version"] != 1:
-        raise ValueError(f"Unsupported AI policy version: {policy['version']!r}")
+    if "owner_approved_prs" in policy["review"]:
+        raise ValueError("PR-number owner exceptions are prohibited; use a human approval on the exact head SHA")
     for section in ("forbidden", "high_risk", "low_risk_auto_merge"):
         patterns = policy["paths"].get(section)
         if not isinstance(patterns, list) or any(not isinstance(item, str) or not item for item in patterns):
@@ -59,8 +67,19 @@ def load_policy(path):
         value = policy["budgets"].get(key)
         if not isinstance(value, int) or isinstance(value, bool) or value < 0:
             raise ValueError(f"budgets.{key} must be a non-negative integer")
-    if not isinstance(policy["review"].get("require_human_for_high_risk"), bool):
-        raise ValueError("review.require_human_for_high_risk must be a boolean")
+    for key in (
+        "require_human_for_high_risk",
+        "require_human_for_contract_changes",
+        "require_human_for_tokenomics_changes",
+        "require_human_for_vpn_entitlement_changes",
+        "require_human_for_security_changes",
+    ):
+        if not isinstance(policy["review"].get(key), bool):
+            raise ValueError(f"review.{key} must be a boolean")
+    for key in ("allowed_actor_associations", "forbidden_actors"):
+        values = policy.get(key)
+        if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
+            raise ValueError(f"{key} must be a list of non-empty strings")
     return policy
 
 
