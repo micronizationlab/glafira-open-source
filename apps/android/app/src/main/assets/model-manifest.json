@@ -10,11 +10,12 @@
       "file_name": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
       "quantization": "Q4_K_M",
       "expected_sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
-      "sha256_verified": false,
+      "sha256_verified": true,
       "license_id": "Apache-2.0",
       "license_evidence_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/LICENSE",
       "permitted_use": "internal-evaluation-and-inference-only",
-      "release_status": "blocked-pending-digest-verification-and-owner-release-review"
+      "release_status": "blocked-pending-owner-release-review",
+      "sha256_evidence_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/blob/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf"
     }
   ]
 }
