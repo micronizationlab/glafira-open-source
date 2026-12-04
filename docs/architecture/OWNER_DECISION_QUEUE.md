@@ -8,7 +8,7 @@
 ### Gate 1 — Product/platform scope
 1. **Resolved by owner decision 85:** the first usable release must include Windows Desktop (GLAFIRA Mother) and Android (connected client over the owner's LAN). iOS and Windows Agent are deferred to later releases; web/admin is not part of this first-release commitment.
 2. Is iOS accessibility parity (VoiceOver, Dynamic Type, native navigation) a hard release gate?
-3. What is the weakest supported device profile: RAM, CPU/SoC class, storage, Android/iOS version and thermal/battery expectations?
+3. **Resolved by owner decision 86:** the minimum Android compatibility target is the owner's weakest device, Realme 8i (RMX3151), 4 GB RAM, 128 GB storage, Android 13 / realme UI. CPU/SoC performance, free storage and thermal/battery limits must be measured on this device before setting quantitative performance guarantees; do not infer them from the model name.
 
 ### Gate 2 — Core architecture
 4. **Resolved by owner decision 84:** first full Mother deployment is local-only across the owner's personal LAN. GLAFIRA Mother runs on the Windows Desktop computer, and the Android app connects to it over the home Wi-Fi network. No mandatory remote server or cloud is required. Core data and authority remain local; LAN communication must work without internet. Android retains its own local capabilities and queues changes when the Desktop/Mother is unavailable; reconciliation occurs when the LAN connection returns. Remote access, external models and cloud services remain optional future extensions.
