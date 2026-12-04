@@ -21,7 +21,7 @@ Do not introduce Windows XP styling, blue-violet brand identity, heavy glassmorp
 
 ## 3. State and status
 
-Never communicate state by color alone. Pair status color with a text label and/or icon. Keep brand identity colors separate from success, warning, danger, information and offline states. Distinguish action affordances from confirmed outcomes.
+Never communicate state by color alone. Every status must include a readable text label and its semantic token; an icon is supplementary and never replaces the text label. Keep brand identity colors separate from success, warning, danger, information and offline states. Distinguish action affordances from confirmed outcomes.
 
 ## 4. Owner authority and safety
 
@@ -33,7 +33,7 @@ Never communicate state by color alone. Pair status color with a text label and/
 
 ## 5. Platform implementations
 
-The semantic design language is shared across Android, iOS, Windows Desktop and Windows Agent. Each platform uses its native accessibility, navigation, focus, lifecycle and control conventions. Shared tokens do not require identical widgets or platform code. Android's selected UI framework is Kotlin + Jetpack Compose.
+The semantic design language is shared across Android, iOS, Windows Desktop and Windows Agent. Each platform uses its native accessibility, navigation, focus, lifecycle and control conventions. Shared tokens do not require identical widgets or platform code. No production UI framework is selected for Android or iOS. Jetpack Compose appears only in the archived historical logo source and is not an approved production toolkit. Any framework choice requires the evaluation evidence and owner-approved ADR in the framework evaluation plan.
 
 ## 6. Accessibility
 
