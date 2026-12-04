@@ -145,12 +145,24 @@ class PrAuditTests(unittest.TestCase):
         edited[0]["updated_at"] = "2026-12-04T11:00:00Z"
         self.assertFalse(has_owner_size_exception(edited, "micronizationlab", HEAD, now=NOW))
 
-    def test_latest_size_revoke_cancels_exact_head_exception(self):
+    def test_size_exception_is_not_expired_for_unchanged_head(self):
+        comments = [owner_comment(1, f"/size-exception {HEAD}", created_at="2026-11-01T10:00:00Z")]
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_organization_owner_association_can_authorize_size_exception(self):
+        comments = [owner_comment(1, f"/size-exception {HEAD}", login="human-org-owner")]
+        self.assertTrue(has_owner_size_exception(comments, "org-slug", HEAD, now=NOW))
+
+    def test_deleted_exception_comment_does_not_leave_authorization(self):
+        comments = []
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_revoke_command_is_not_an_authorization_or_revocation_mechanism(self):
         comments = [
             owner_comment(1, f"/size-exception {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/size-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
