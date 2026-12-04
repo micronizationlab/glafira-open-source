@@ -1,155 +1,100 @@
-# GLAFIRA Visual Design System & UI Architecture Strategy
+# GLAFIRA Visual Design System
 
-**Workstreams:** WS09 — Client Applications & UI  
+**Workstream:** WS09 — Client Applications & UI  
 **Packages:** 09.05 Design System; 09.06 Shared Client Logic  
 **Date:** 2026-12-04  
-**Status:** Research-stage proposal for independent audit. NOT accepted. NOT an implementation baseline.
+**Status:** Owner-approved visual direction; platform implementation and accessibility evidence remain staged follow-up work.
 
-This document records a proposed visual language and validation strategy. It does not approve a brand identity, color palette, framework, asset, dependency, or project license.
+## 1. Approved identity and visual direction
 
-## 1. Design philosophy: Quiet Owner Console
+The approved GLAFIRA visual direction combines:
 
-GLAFIRA is proposed as an owner-operated command console for autonomous agents, rather than a generic consumer chatbot.
+1. Light-gray canvas, white cards/surfaces, clear grouping and readable hierarchy.
+2. ICQ 2003-inspired friendly character and compact visual rhythm.
+3. Restrained Apple/macOS-style gloss, without heavy glass blur.
+4. The original green glossy five-petal GLAFIRA flower as the canonical brand mark.
 
-- Information first; decoration second.
-- Avoid heavy glassmorphism and ornamental gradients where they reduce readability or increase rendering cost.
-- Use a high-contrast text hierarchy and a consistent 4px spacing base as a hypothesis to validate.
-- Use dense but breathable layouts and support approximately 360dp mobile widths before scaling to multi-pane desktop.
-- Preserve clear owner authority and visible consequences for sensitive operations.
+The flower is not to be replaced by a generic icon or a newly invented logo. Its historical source was found in the merged owner-approved change in micronizationlab/glafira-ai-hub PR #860 (merge commit 5985933b078fa665372d51cd5441871a0efaba5a). The original implementation was a Jetpack Compose Canvas drawing in MainActivity.kt, not a standalone image file. This repository preserves that source in source/android/GlafiraFlowerLogo.kt and provides a derived scalable SVG at assets/glafira-flower.svg. The SVG is a reconstruction from the source geometry, not an original historical binary asset.
 
-### Status and semantic language
+See [BRAND.md](BRAND.md), [DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md) and [asset-ledger.csv](asset-ledger.csv).
 
-Never communicate state by color alone. Use icon + text label + semantic token. Proposed state families:
+## 2. Cross-platform application
 
-- Active/Ready — positive operational state.
-- Waiting/Attention — warning state.
-- Error/Danger — failure state.
-- Offline/Neutral — unavailable/disconnected state.
-- Recovery Required — persistent, distinct recovery state, not a transient network error.
-- Quota Exhausted — distinct limit state; show reset timing only when known.
+The visual language and semantic tokens apply to:
+- GLAFIRA Android
+- GLAFIRA iOS
+- GLAFIRA Desktop (Windows user application)
+- GLAFIRA Mother Console / Windows Agent surfaces where GLAFIRA identity is presented
 
-Brand identity colors and operational status colors must be separate. The proposal suggests brand green `#78B83A` for identity/navigation accents and success green `#238343` for positive operational states. These exact values are unapproved and require contrast testing in light/dark themes. A Save button is an action affordance; a Saved confirmation is an outcome status. They must not be visually conflated.
+The visual language is shared; platform widgets and interaction patterns are not required to be identical. Use native accessibility, focus, navigation, lifecycle and control conventions on each platform. Android's selected UI baseline is Kotlin + Jetpack Compose.
 
-Persistent locality indicators should distinguish Local Model, Cloud Provider, Offline Mode and Syncing. Sensitive operations (file access, external API calls, sending messages, destructive changes) require explicit owner approval with clear target, scope and consequence.
+## 3. Semantic token source
 
-## 2. UI architecture candidates — no selection
+The canonical starter token file is [tokens.json](tokens.json), validated against [tokens.schema.json](tokens.schema.json). It contains the historical brand/surface palette, semantic status colors, spacing and shape roles, and declared light-theme contrast pairs.
 
-| Priority | Candidate | Proposed role | Open questions |
-|---|---|---|---|
-| Primary hypothesis | Kotlin Multiplatform + Compose Multiplatform | Shared domain/client logic and potentially shared UI | iOS VoiceOver, Dynamic Type, semantics, focus behavior, packaging and performance |
-| Alternative | Flutter | Cross-platform UI | Native integration, accessibility, binary size, plugin license fragmentation |
-| Desktop/admin alternative | Tauri v2 + React/Radix | Windows desktop or web/admin surface | Separate web UI stack, integration boundary with KMP, exact plugin and dependency licenses |
+Key historical values:
+- Brand green: #78B83A
+- Action green: #3E6F20
+- Canvas: #F3F6F0
+- Panel: #FFFFFF
+- Group header: #E8F1E4
+- Flower highlights/mid/shadow: #DDF5AC / #83BF46 / #3E6F20
+- Flower center: #FFF3C6
 
-CMP is only a baseline hypothesis, conditional on passing the iOS accessibility spike. If it fails the required bar, evaluate native SwiftUI for iOS while sharing domain logic through KMP. Tauri is not presumed to be the mobile strategy.
+Brand identity colors and operational status colors are separate. The bright brand green is not an approved small-text foreground on white. Never communicate state by color alone. Dark-theme mappings, token compilation and platform-specific output bindings remain follow-up tasks.
 
-## 3. Component, icon, typography and token candidates
+## 4. Component contracts
 
-- Base components: Material 3 for CMP; native SwiftUI/Cupertino patterns if iOS UI is native.
-- Charts: Vico (Kotlin), fl_chart (Flutter), Recharts or Chart.js (web).
-- Tables: TanStack Table for web; native lazy lists/grids where appropriate.
-- Icons: choose one consistent family; Lucide is the primary candidate, Tabler and Phosphor are alternatives. Apple SF Symbols are platform-native and must not be treated as a cross-platform bundled asset.
-- UI font: Inter; diagnostics/monospace: JetBrains Mono; Roboto is a possible Android fallback.
-- Token compilation: Style Dictionary with a platform-neutral JSON source producing Kotlin, Swift and CSS outputs.
+The following component contracts are required before broad production UI rollout:
+- StatusChip: semantic icon + label + state, never color alone.
+- ApprovalCard: exact action, target, arguments, consequence and accessible confirmation.
+- AgentCard: identity, role, provider/locality, readiness and current task.
+- ModelBadge: local/cloud/offline provenance and model identity without exposing secrets.
+- DiagnosticsPanel: privacy-safe health and resource signals with secrets/PII masked.
+- TaskCard: durable task state, owner, progress and cancellation.
+- QuotaMeter: measured usage and reset time only when authoritative.
+- MemorySnippet: source, scope and privacy visibility.
+- TraceRow: bounded, redacted event metadata.
+- ErrorBanner and RecoveryBanner: distinct transient failure and persistent recovery-required states.
 
-Every exact upstream repository, version, transitive dependency and license must be verified. The stated MIT/Apache/ISC/BSD/OFL labels are research claims, not a completed license audit. Font and icon licensing does not automatically grant rights to a derived logo or flower mark.
+## 5. Status and locality semantics
 
-## 4. Required design artifacts (proposed)
+Operational state families:
+- Active / Ready
+- Waiting / Attention
+- Error / Danger
+- Offline / Neutral
+- Recovery Required
+- Quota Exhausted
 
-Before production UI implementation, create and review:
+Locality must distinguish Local Model, Cloud Provider, Offline Mode and Syncing. A save/action control must not be visually conflated with a saved/completed outcome. Recovery Required remains visible until recovery is verified.
 
-- `docs/design/BRAND.md`: identity, logo/flower usage, palette and prohibited patterns.
-- `docs/design/DESIGN_PRINCIPLES.md`: information hierarchy, status clarity, owner authority and locality transparency.
-- `docs/design/tokens/*.json`: source tokens for color, typography, spacing, radius and motion.
-- `docs/design/components/*.md`: component contracts for StatusChip, ApprovalCard, AgentCard, ModelBadge and DiagnosticsPanel; extend with TaskCard, QuotaMeter, MemorySnippet, TraceRow, ErrorBanner and RecoveryBanner.
-- `docs/design/accessibility/WCAG_CONTRACT.md`: WCAG 2.2 AA target, contrast, focus, screen-reader labels and platform-specific criteria.
-- `docs/design/ASSET_LEDGER.csv`: source URL, exact version, license, attribution, permitted use and target platforms for each asset.
-- `docs/design/qa/`: design review checklist, test plan and evidence.
+## 6. Accessibility and validation
 
-The initial token appendix below is illustrative only. It is not yet the source of truth and must not be shipped without contrast, dark-theme and semantic-state review.
+Target WCAG 2.2 AA for applicable user-facing experiences, with native platform accessibility tests. Verify:
+1. Contrast for text, controls, focus and semantic states in light and dark themes.
+2. Screen-reader names, roles, order, actions and focus behavior.
+3. Keyboard, switch and other assistive navigation.
+4. Large text without clipping or loss of functionality.
+5. Touch targets and reduced-motion behavior.
+6. Narrow mobile widths, keyboard/insets, long text and localization.
+7. Startup, frame stability, rendering performance and package size on target devices.
 
-## 5. Accessibility Spike — proposed validation gate
+Do not claim WCAG compliance or full redesign completion without platform-specific evidence. The current PR establishes identity and tokens, not a completed redesign of every screen.
 
-The proposal estimates a two-day spike; that duration is an estimate, not a committed schedule or evidence of feasibility.
+## 7. Asset provenance and licensing
 
-Implement one representative Agent Task Approval screen in CMP on iOS, with:
-- nested scrollable content;
-- dynamic status chips;
-- an approval modal with logical focus entry/exit and dismissal;
-- light/dark mode;
-- VoiceOver enabled;
-- large Dynamic Type sizes.
+Every asset must be recorded in asset-ledger.csv with source, exact revision, license, attribution, modifications, permitted use and target platforms. The flower's historical source commit and derived SVG are recorded separately. The source provenance is established; exact license grant and trademark/derivative-work permissions have not been independently established and remain pending legal review. This PR does not grant rights to third-party ICQ marks or artwork.
 
-Compare CMP behavior with a native SwiftUI reference where practical.
+Fonts and icon packages remain candidates until exact upstream package, version, asset-level terms and transitive licenses are verified. Do not add dependencies solely because they appear in this design document.
 
-Record reproducible evidence for:
-1. VoiceOver order, labels, roles, actions and focus behavior.
-2. Dynamic Type at XXL/accessibility sizes without clipped or inaccessible content.
-3. Keyboard/switch/focus navigation where applicable.
-4. Reduced motion and animation stability.
-5. Contrast, touch target size and non-color state identification.
-6. Frame stability, startup/performance and final IPA/APK size.
+## 8. Implementation boundaries
 
-WCAG 2.2 AA is a target contract, but native iOS/Android accessibility APIs and assistive-technology behavior require platform-specific tests; do not claim WCAG compliance from a single screen spike alone.
+- Android: Kotlin + Jetpack Compose, with native Android lifecycle and accessibility.
+- iOS: platform-native implementation using the shared semantic language; framework choice is not made by this document.
+- Windows Desktop and Mother Console: platform-appropriate native controls and accessibility; keep end-user and administrative application identities separate.
+- Shared design tokens may be compiled into platform-specific outputs only after the generator, version and reproducible invocation are approved.
 
-Decision proposal: if CMP meets the agreed accessibility and usability acceptance criteria, retain it as a candidate shared UI. If it fails, use KMP for shared domain/client logic and evaluate native SwiftUI for iOS. No outcome is presumed.
+## 9. Remaining work and non-claims
 
-## 6. Security and privacy requirements in the UI
-
-- Diagnostic panels mask PII and secrets by default. Debug mode may expose additional permitted diagnostics only after explicit owner unlock, but must never disable secret redaction or reveal credentials.
-- Approval prompts bind to the exact action, arguments, target resources and consequences; generic “allow agent” approvals are insufficient for sensitive operations.
-- Irreversible actions require deliberate confirmation. Hold-to-confirm may be considered, but must never be the only accessible confirmation method; provide screen-reader, keyboard and motor-accessible alternatives.
-- Recovery Required remains persistently visible until the recovery condition is resolved and verified.
-- Local/cloud/offline/sync state must remain explicit during model routing and data transfer.
-
-## 7. Shared client logic (09.06)
-
-The shared layer should be defined by contracts, not by assuming one UI toolkit. Candidate responsibilities:
-- platform-neutral domain models and use cases;
-- typed API/network client and serialization contracts;
-- state and event models with predictable lifecycle;
-- provider/session and locality metadata surfaced to UI;
-- permission/approval request models (policy enforcement remains in the authoritative core, not in presentation code);
-- platform interfaces for secure storage, notifications, files, background execution and accessibility-specific presentation;
-- generated design-token bindings for Kotlin/Swift/CSS, if Style Dictionary is selected.
-
-Do not put platform-specific UI widgets, OS permissions, secret material or authoritative security decisions into the shared presentation state. UI state is not a security boundary. Shared code must not silently downgrade native accessibility or platform security capabilities.
-
-## 8. Asset provenance and license policy
-
-Maintain a provenance ledger for every font, icon, illustration and identity asset. Record source, exact version, license text, attribution requirements, allowed use, modifications and platforms. Candidate license families (MIT, Apache-2.0, ISC, BSD-3-Clause, SIL OFL and CC0) are initial screening categories only. Confirm the exact package and asset-level terms, and review logo/flower mark provenance and trademark/derivative-work issues independently.
-
-## Appendix A. Illustrative starter token fragment
-
-```json
-{
-  "color": {
-    "brand": {
-      "primary": { "value": "#78B83A", "type": "color" },
-      "action": { "value": "#3E6F20", "type": "color" }
-    },
-    "status": {
-      "success": { "value": "#238343", "type": "color" },
-      "warning": { "value": "#A96708", "type": "color" },
-      "danger": { "value": "#B4232C", "type": "color" },
-      "neutral": { "value": "#66736A", "type": "color" }
-    },
-    "surface": {
-      "canvas": { "value": "#F3F6F0", "type": "color" },
-      "panel": { "value": "#FFFFFF", "type": "color" }
-    }
-  },
-  "typography": {
-    "ui-font": { "value": "Inter", "type": "fontFamily" },
-    "mono-font": { "value": "JetBrains Mono", "type": "fontFamily" }
-  },
-  "spacing": {
-    "unit": { "value": "4px", "type": "dimension" }
-  }
-}
-```
-
-This fragment is incomplete by design: dark-theme values, contrast pairs, semantic state metadata, typography scales, radius, motion, component tokens and platform mappings still require review. It must not be treated as a complete token system.
-
-## 9. Decision status
-
-This proposal refines WBS 09.05 and 09.06. It does not approve Quiet Owner Console as the final brand direction, the palette, CMP, Flutter, Tauri, any asset, or any dependency. Owner decisions remain pending.
+This decision approves the visual direction, flower identity and initial semantic token values. It does not claim that all screens are implemented, that a dark theme is complete, that a token compiler is selected, that fonts/icons have passed license review, or that legal/trademark review is complete. Detailed per-screen design, platform screenshots, dark-theme contrast, component QA and license review remain separately verifiable tasks.
