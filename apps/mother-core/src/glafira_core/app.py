@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .config import Settings, load_settings
@@ -15,7 +16,7 @@ from .database import Database
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
-    if not value or "," in value or "@" in value:
+    if not value or value.endswith(":") or "," in value or "@" in value:
         return False
     try:
         parsed = urlsplit(f"//{value}")
@@ -48,7 +49,8 @@ def create_app(
     *,
     settings: Settings | None = None,
 ) -> FastAPI:
-    active_settings = settings or load_settings()
+    # Explicit settings must remain usable even if ambient process variables are invalid.
+    active_settings = settings if settings is not None else load_settings()
     database = Database(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
@@ -93,13 +95,18 @@ def create_app(
     async def liveness():
         return {"status": "alive", "profile": "local"}
 
+    # A synchronous endpoint is dispatched by Starlette to its worker threadpool;
+    # SQLite busy waits therefore cannot stall the event loop or liveness requests.
     @app.get("/health/ready")
-    async def readiness():
+    def readiness():
         if not ready or not database.check_ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(active_settings.allowed_origins),
+        allow_methods=["GET"],
+        allow_headers=[],
+    )
     return app
-
-
-app = create_app()
