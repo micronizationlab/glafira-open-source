@@ -1,6 +1,6 @@
 # GLAFIRA brand identity
 
-**Status:** Owner-approved visual direction; implementation and legal review are separate gates.  
+**Status:** Owner-approved visual direction; implementation remains a staged follow-up.  
 **Source of truth:** this document, the semantic tokens in tokens.json and the original source snapshot in source/android/GlafiraFlowerLogo.kt.
 
 ## Identity
@@ -41,6 +41,6 @@ Do not use the bright brand green as small text on white without a passing contr
 - Use the vector asset where a scalable image is required; use the original Compose implementation for native Android rendering.
 - Platform implementations may use native drawing/rendering, but must preserve the canonical silhouette, colors and semantics.
 
-## Legal and provenance boundary
+## Ownership and provenance
 
-The source provenance is established by the historical merged PR and source commit. The exact license grant and any trademark/derivative-work permissions have not been independently established by this PR. The asset ledger marks legal/trademark review as pending. Do not represent this PR as resolving those rights or as granting third-party ICQ rights.
+The project owner has confirmed that the original GLAFIRA flower source is their property and has authorized its preservation, modification and use in the GLAFIRA project. The historical merged PR and source commit provide traceable provenance. This permission concerns the GLAFIRA flower/source only; it does not grant rights to third-party ICQ wordmarks, artwork or other proprietary materials.
