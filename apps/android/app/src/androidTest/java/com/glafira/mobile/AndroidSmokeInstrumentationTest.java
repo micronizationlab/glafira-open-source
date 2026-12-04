@@ -44,7 +44,7 @@ public class AndroidSmokeInstrumentationTest {
             .edit()
             .clear()
             .commit();
-        device.pressHome();
+        device.pressBack();
     }
 
     private void launchWithoutForceStop() throws Exception {
