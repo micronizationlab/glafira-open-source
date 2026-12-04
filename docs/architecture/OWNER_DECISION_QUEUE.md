@@ -27,6 +27,7 @@
 13. **Resolved by owner decision 95:** retain the latest seven daily backups; monthly archives are not part of v1. Keep pre-update rollback backups outside daily rotation until the update is verified, so rotation cannot remove the only known-good rollback point.
 14. **Resolved by owner decision 96:** support both Google Drive and Yandex Disk as independent cloud backup targets alongside the local Windows copy. Failure or unavailability of one cloud must not block local backup or upload to the other; queue and retry failed uploads automatically. Never upload decryption keys or secrets. Encryption design remains deferred under decision 92.
 15. **Resolved by owner decision 97:** automatically verify integrity of every backup and periodically test actual restorability in an isolated temporary area, without overwriting production data. Log verification timestamps and results; do not present damaged or unverified copies as restore-ready.
+16. **Resolved by owner decision 98:** run an actual restore test weekly in an isolated temporary area. Continue integrity verification on every backup creation. Cover available storage targets over time; log and retry tests skipped because a cloud target was unavailable.
 
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
