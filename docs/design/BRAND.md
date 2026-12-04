@@ -38,8 +38,9 @@ Do not use the bright brand green as small text on white without a passing contr
 - Use the flower as the GLAFIRA identity mark in application launch, navigation and brand locations.
 - Use the simplified StatusFlower only as a small operational indicator; pair it with a readable status label.
 - Preserve aspect ratio and clear space; do not stretch, rotate, recolor arbitrarily, outline, flatten gradients or add decorative animation.
-- Use the vector asset where a scalable image is required; use the original Compose implementation for native Android rendering.
-- Platform implementations may use native drawing/rendering, but must preserve the canonical silhouette, colors and semantics.
+- Use the derived SVG where a scalable image asset is required, subject to the asset-ledger review status.
+- The archived Compose file is a provenance snapshot only, not an approved Android implementation. Do not copy, port, wrap or compile it into the application until the source/provenance and license audit, architecture/security review, dependency review and isolated proof-of-concept in [FRAMEWORK_EVALUATION_PLAN.md](../architecture/FRAMEWORK_EVALUATION_PLAN.md) are complete and an evidence-backed owner ADR explicitly approves reuse.
+- A new platform-native rendering may be evaluated independently; it must preserve the canonical silhouette, colors and semantics and must not inherit unreviewed AI HUB implementation assumptions.
 
 ## Ownership and provenance
 
