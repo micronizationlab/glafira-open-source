@@ -22,6 +22,13 @@ on:
       - ".github/workflows/trusted-pr-policy-audit.yml"
       - "scripts/bots/pr_audit.py"
       - "scripts/bots/common/policy.py"
+  schedule:
+    - cron: "23 * * * *"
+    paths:
+      - ".github/ai-policy.json"
+      - ".github/workflows/trusted-pr-policy-audit.yml"
+      - "scripts/bots/pr_audit.py"
+      - "scripts/bots/common/policy.py"
 
 permissions:
   contents: read
@@ -118,9 +125,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  reaudit-open-PRs-after-policy-change:
-    name: re-audit-open-PRs-after-policy-change
-    if: github.event_name == 'push'
+  reaudit-open-PRs-after-policy-or-expiry:
+    name: re-audit-open-PRs-after-policy-change-or-approval-expiry
+    if: github.event_name == 'push' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Enumerate open PRs for explicit re-audit
