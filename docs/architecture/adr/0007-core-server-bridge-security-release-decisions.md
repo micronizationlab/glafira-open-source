@@ -184,7 +184,7 @@ Tasks require durable state machine, checkpoints, idempotency keys and step logs
 
 ### 31. HUMAN_HOLD
 
-HUMAN_HOLD is reserved for explicit high-risk classes, including financial/legal/ dangerous/irreversible operations, token or entitlement changes if later activated, key rotation, destructive backup restore, external provider transfer involving sensitive data, production deployment, device ban/quarantine, release of sensitive OSINT reports if later approved, and irreversible system/file operations. Ordinary permitted workflow steps must not trigger repeated approval prompts. The permission matrix remains authoritative and must enumerate action classes.
+HUMAN_HOLD is reserved for explicit high-risk classes, including financial, legal, dangerous or irreversible operations, token or entitlement changes if later activated, key rotation, destructive backup restore, external provider transfer involving sensitive data, production deployment, device ban/quarantine, release of sensitive OSINT reports if later approved, and irreversible system/file operations. Ordinary permitted workflow steps must not trigger repeated approval prompts. The permission matrix remains authoritative and must enumerate action classes.
 
 ## VIII. Mother Desktop UI
 
