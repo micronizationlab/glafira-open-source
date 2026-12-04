@@ -80,6 +80,19 @@ def load_policy(path):
         values = policy.get(key)
         if not isinstance(values, list) or any(not isinstance(item, str) or not item for item in values):
             raise ValueError(f"{key} must be a list of non-empty strings")
+    required_approvers = policy["review"].get("required_approvers", {})
+    if not isinstance(required_approvers, dict):
+        raise ValueError("review.required_approvers must be an object")
+    for key, values in required_approvers.items():
+        if key not in {
+            "require_human_for_contract_changes",
+            "require_human_for_tokenomics_changes",
+            "require_human_for_vpn_entitlement_changes",
+            "require_human_for_security_changes",
+        }:
+            raise ValueError(f"Unsupported required approver gate: {key}")
+        if not isinstance(values, list) or not values or any(not isinstance(item, str) or not item.strip() for item in values):
+            raise ValueError(f"review.required_approvers.{key} must be a non-empty list of usernames")
     return policy
 
 
