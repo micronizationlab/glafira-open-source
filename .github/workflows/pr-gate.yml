@@ -11,10 +11,9 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # Resolve the latest PR head/base when each run starts. Let an active audit
-  # finish; the newest queued event will validate the latest PR state afterward.
+  # A newer PR event supersedes the previous run for the same PR.
   group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   changes:
