@@ -3,7 +3,7 @@
   "task_id": "core-local-foundation-001",
   "title": "Implement the first executable Mother Local Core foundation",
   "module": "core",
-  "goal": "Create a minimal Python 3.12 and FastAPI local Core that starts without PostgreSQL, Redis, cloud services or a model; initializes a local SQLite database; and exposes loopback-only liveness and readiness endpoints.",
+  "goal": "Create and verify a minimal Python 3.12 FastAPI local Core that starts without PostgreSQL, Redis, cloud services or a model; initializes local SQLite; exposes loopback-only health endpoints; and passes a real Windows process-start smoke test.",
   "inputs": [
     "AGENTS.md",
     ".autonomy/README.md",
@@ -24,7 +24,9 @@
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/__main__.py",
     "apps/mother-core/tests/test_core.py",
-    "docs/IMPLEMENTATION_REGISTER.md"
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "apps/mother-core/tests/test_windows_process.py",
+    ".github/workflows/mother-core-windows.yml"
   ],
   "acceptance_criteria": [
     "The Core runs on Python 3.12 using the accepted FastAPI modular-monolith baseline.",
@@ -34,7 +36,8 @@
     "The liveness endpoint reports process health without exposing paths, secrets or personal data.",
     "The readiness endpoint reports not-ready until SQLite initialization and a database health query succeed.",
     "Tests cover database initialization, schema version, liveness, readiness and rejection of invalid Host and Origin headers.",
-    "No task execution, AI inference, Bridge, sync, Desktop UI or production security feature is claimed implemented by this foundation."
+    "No task execution, AI inference, Bridge, sync, Desktop UI or production security feature is claimed implemented by this foundation.",
+    "A Windows Python 3.12 CI job launches the real Core process on an ephemeral loopback port, verifies readiness and SQLite file creation, then compiles the package and tests."
   ],
   "allowed_paths": [
     ".autonomy/tasks/examples/core-local-foundation-001.json",
@@ -44,7 +47,6 @@
   ],
   "forbidden_paths": [
     "AGENTS.md",
-    ".github/**",
     ".autonomy/policies/**",
     "infra/secrets/**",
     "production/**",
