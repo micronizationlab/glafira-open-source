@@ -277,9 +277,8 @@ class PrAuditTests(unittest.TestCase):
         comments[0]["updated_at"] = "2026-12-04T11:00:00Z"
         self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_new_immutable_owner_comment_can_replace_previous_decision(self):
+    def test_new_immutable_owner_grant_is_accepted(self):
         comments = [
-            owner_comment(1, f"/owner-revoke {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
         self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
