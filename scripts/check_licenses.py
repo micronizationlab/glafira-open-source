@@ -7,12 +7,15 @@ license/provenance data and requires human review records.
 import argparse
 import csv
 import json
+import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDENCY_LEDGER = ROOT / "docs/dependencies/dependency-ledger.csv"
 ASSET_LEDGER = ROOT / "docs/design/asset-ledger.csv"
+MODEL_MANIFEST = ROOT / "apps/android/app/src/main/assets/model-manifest.json"
+SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
 REQUIRED_DEPENDENCY = {
     "component_id", "component_name", "upstream_url", "version_or_commit",
     "component_type", "direct_or_transitive", "license_spdx",
@@ -56,6 +59,59 @@ def check_rows(rows: list[dict[str, str]], required_fields: set[str], label: str
     return errors
 
 
+def check_model_manifest(data: dict | None = None) -> list[str]:
+    """Require exact expected model digests and explicit release gating."""
+    errors = []
+    if data is None:
+        try:
+            data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            return [f"Android model manifest: cannot read valid UTF-8 JSON: {exc}"]
+    if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != 1:
+        return ["Android model manifest: schema_version must be 1"]
+    models = data.get("models")
+    if not isinstance(models, list) or not models:
+        return ["Android model manifest: models must be a non-empty array"]
+    required = {
+        "id", "source_url", "source_revision", "file_name", "quantization",
+        "expected_sha256", "sha256_verified", "sha256_evidence_url", "license_id",
+        "license_evidence_url", "permitted_use", "release_status",
+    }
+    for index, model in enumerate(models):
+        label = f"Android model manifest model {index + 1}"
+        if not isinstance(model, dict):
+            errors.append(f"{label}: entry must be an object")
+            continue
+        missing = sorted(
+            key for key in required
+            if key != "sha256_verified"
+            and (not isinstance(model.get(key), str) or not model[key].strip())
+        )
+        if missing:
+            errors.append(f"{label}: missing fields: {', '.join(missing)}")
+            continue
+        if "sha256_verified" not in model:
+            errors.append(f"{label}: missing field: sha256_verified")
+            continue
+        sha256_verified = model.get("sha256_verified")
+        if not isinstance(sha256_verified, bool):
+            errors.append(f"{label}: sha256_verified must be a boolean")
+            continue
+        if not isinstance(model["expected_sha256"], str) or not SHA256_PATTERN.fullmatch(model["expected_sha256"]):
+            errors.append(f"{label}: expected_sha256 must be exactly 64 lowercase hexadecimal characters")
+        if model["license_id"].strip().upper() in UNRESOLVED:
+            errors.append(f"{label}: unresolved license identifier")
+        if not str(model["license_evidence_url"]).startswith("https://"):
+            errors.append(f"{label}: license_evidence_url must be HTTPS")
+        if not str(model["sha256_evidence_url"]).startswith("https://"):
+            errors.append(f"{label}: sha256_evidence_url must be HTTPS")
+        if not sha256_verified and not str(model["release_status"]).startswith("blocked"):
+            errors.append(f"{label}: unverified model digest must remain release-blocked")
+        if sha256_verified and "digest-verification" in str(model["release_status"]):
+            errors.append(f"{label}: verified model digest cannot remain blocked for digest verification")
+    return errors
+
+
 def scan_sboms() -> tuple[int, list[str]]:
     files = sorted(ROOT.rglob("*.cdx.json"))
     files += sorted(p for p in ROOT.rglob("*bom*.json") if p not in files)
@@ -95,6 +151,14 @@ def scan_sboms() -> tuple[int, list[str]]:
     return count, errors
 
 
+def model_manifest_entry_count(data) -> int:
+    """Count entries only when the manifest declares a model array."""
+    if not isinstance(data, dict):
+        return 0
+    models = data.get("models")
+    return len(models) if isinstance(models, list) else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--strict", action="store_true")
@@ -107,6 +171,8 @@ def main() -> int:
         errors += check_rows(assets, REQUIRED_ASSET, "asset ledger")
         sbom_count, sbom_errors = scan_sboms()
         errors += sbom_errors
+        model_errors = check_model_manifest()
+        errors += model_errors
 
         manifests = [p for p in ROOT.rglob("*") if p.is_file() and p.name in MANIFEST_NAMES]
         if args.strict and manifests and sbom_count == 0:
@@ -115,6 +181,12 @@ def main() -> int:
         print(f"Dependency ledger rows: {len(deps)}")
         print(f"Asset ledger rows: {len(assets)}")
         print(f"SBOM components inspected: {sbom_count}")
+        try:
+            model_data = json.loads(MODEL_MANIFEST.read_text(encoding="utf-8"))
+            model_count = model_manifest_entry_count(model_data)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError, AttributeError, TypeError):
+            model_count = 0
+        print(f"Android model manifest entries: {model_count}")
         print(f"Build manifests found: {len(manifests)}")
         if not deps and not assets and sbom_count == 0:
             print("INFO: no dependencies/assets are currently declared; no license approval is implied.")

@@ -7,7 +7,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,10 +64,16 @@ def publish_commit_status(repository, token, head_sha, state, description):
         raise RuntimeError("GitHub did not confirm the requested trusted policy status")
 
 
-def changed_paths_and_patch_lines(base_sha, head_sha):
+def verify_merge_commit(base_sha, head_sha, merge_sha):
+    """Require the synthetic PR merge commit to have the verified base/head parents."""
+    raw = _git("rev-list", "--parents", "-n", "1", merge_sha).decode("ascii").strip().split()
+    if len(raw) != 3 or raw[0] != merge_sha or raw[1:] != [base_sha, head_sha]:
+        raise ValueError("PR merge commit parents do not match the verified base and head SHAs")
+
+def changed_paths_and_patch_lines(base_sha, merge_sha):
     # Disabling rename detection yields a deletion and an addition, so both the
     # protected source path and destination path are classified independently.
-    comparison = f"{base_sha}...{head_sha}"
+    comparison = f"{base_sha}..{merge_sha}"
     names_raw = _git("diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", comparison, "--")
     paths = [os.fsdecode(item) for item in names_raw.split(b"\0") if item]
     numstat_raw = _git("diff", "--no-ext-diff", "--no-renames", "--numstat", "-z", comparison, "--")
@@ -191,6 +197,24 @@ def fetch_all_reviews(repository, pr_number, token):
         page += 1
 
 
+def fetch_branch_sha(repository, branch, token):
+    encoded_branch = quote(branch, safe="")
+    request = Request(
+        f"{API}/repos/{repository}/branches/{encoded_branch}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+        },
+    )
+    with urlopen(request, timeout=20) as response:
+        branch_data = json.loads(response.read().decode("utf-8"))
+    sha = (branch_data.get("commit") or {}).get("sha")
+    if not isinstance(sha, str) or len(sha) != 40:
+        raise ValueError(f"GitHub returned an invalid SHA for base branch {branch!r}")
+    return sha
+
+
 def fetch_pull_request(repository, pr_number, token):
     request = Request(
         f"{API}/repos/{repository}/pulls/{pr_number}",
@@ -231,59 +255,58 @@ def fetch_all_issue_comments(repository, pr_number, token):
         page += 1
 
 
-def has_owner_approval(comments, repository_owner, head_sha, now=None):
-    """Accept an explicit owner attestation bound to this exact PR head SHA."""
-    owner = repository_owner.casefold()
-    approve = f"/owner-approve {head_sha}"
-    revoke = f"/owner-revoke {head_sha}"
-    decision = False
-    ordered = sorted(
-        comments,
-        key=lambda item: (item.get("updated_at") or item.get("created_at") or "", item.get("id", 0)),
+def _is_repository_owner_pr(pr_author, repository_owner, pr_author_association=None):
+    """Recognize both personal-repository owners and human owners of an organization repository."""
+    if not isinstance(pr_author, str) or not pr_author.strip():
+        return False
+    return (
+        pr_author.casefold() == str(repository_owner).casefold()
+        or pr_author_association == "OWNER"
     )
-    for comment in ordered:
-        user = comment.get("user") or {}
-        login = (user.get("login") or "").casefold()
-        if (
-            user.get("type") != "User"
-            or login != owner
-            or comment.get("author_association") != "OWNER"
-            # GitHub's issue-comment API does not expose editor identity.
-            # Require immutable comments; revisions must be new owner comments.
-            or not comment.get("created_at")
-            or comment.get("updated_at") != comment.get("created_at")
-        ):
-            continue
-        body = (comment.get("body") or "").strip()
-        if not _recent(comment.get("updated_at") or comment.get("created_at"), now):
-            continue
-        if body == approve:
-            decision = True
-        elif body == revoke:
-            decision = False
-    return decision
 
 
-def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
-    """Accept an immutable repository-owner exception for one exact PR head.
+def _owner_grant_is_active(comments, repository_owner, grant_command,
+                           head_sha, pr_author, pr_author_association=None):
+    """Accept only an immutable exact-head grant from the repository owner.
 
-    Exceptions do not expire while the head SHA remains unchanged. Revocation
-    is performed by deleting the exception comment; no reversible revoke
-    comment is supported, so deleting a revoke cannot resurrect old approval.
+    Revocation is performed by deleting the grant or by pushing a new commit,
+    which changes the exact head SHA and invalidates all prior grants. There is
+    deliberately no comment-based revoke command: GitHub does not expose
+    deleted-comment history, so a deleted revoke could otherwise resurrect a
+    prior grant.
     """
-    approve = f"/size-exception {head_sha}"
+    if not _is_repository_owner_pr(pr_author, repository_owner, pr_author_association):
+        return False
+    grant = f"{grant_command} {head_sha}"
     for comment in comments:
         user = comment.get("user") or {}
         if (
-            user.get("type") != "User"
-            or comment.get("author_association") != "OWNER"
-            or not comment.get("created_at")
-            or comment.get("updated_at") != comment.get("created_at")
+            user.get("type") == "User"
+            and comment.get("author_association") == "OWNER"
+            and comment.get("created_at")
+            and comment.get("updated_at") == comment.get("created_at")
+            and (comment.get("body") or "").strip() == grant
         ):
-            continue
-        if (comment.get("body") or "").strip() == approve:
             return True
     return False
+
+
+def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None,
+                       pr_author_association=None):
+    """Accept an immutable owner attestation for one exact PR head."""
+    return _owner_grant_is_active(
+        comments, repository_owner, "/owner-approve",
+        head_sha, pr_author, pr_author_association,
+    )
+
+
+def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None,
+                             pr_author_association=None):
+    """Accept an immutable repository-owner size exception for one exact PR head."""
+    return _owner_grant_is_active(
+        comments, repository_owner, "/size-exception",
+        head_sha, pr_author, pr_author_association,
+    )
 
 
 def _safe_markdown_path(path):
@@ -321,20 +344,25 @@ def main():
     pr_author = pull["user"]["login"]
     if not isinstance(pr_author, str) or not pr_author.strip():
         raise ValueError("PR author login is missing; cannot verify reviewer independence")
-    base_sha = pull["base"]["sha"]
-    head_sha = pull["head"]["sha"]
     base_ref = pull["base"]["ref"]
+    head_sha = pull["head"]["sha"]
+    merge_sha = pull.get("merge_commit_sha") or ""
     if base_ref != "main":
         raise RuntimeError(f"Trusted policy audit only supports PRs targeting main, not {base_ref!r}")
+    # Pull-request payloads can retain an old base.sha after main advances.
+    # Resolve the live branch tip directly so the audit measures only changes
+    # that are still proposed relative to the current target branch.
+    base_sha = fetch_branch_sha(repository, base_ref, token)
     if base_sha != expected_base or head_sha != expected_head:
         raise RuntimeError("PR base/head changed after trusted resolution; refusing mixed-revision audit")
-    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha)):
-        raise ValueError("Malformed PR base/head SHA")
+    if any(len(value) != 40 or any(ch not in "0123456789abcdef" for ch in value) for value in (base_sha, head_sha, merge_sha)):
+        raise ValueError("Malformed PR base/head/merge SHA; PR merge ref must exist before policy audit")
     policy = load_policy(policy_file)
     if policy["review"].get("owner_approved_prs"):
         raise ValueError("PR-number owner exceptions are prohibited; authorize the exact head through a human review")
 
-    files, patch_lines = changed_paths_and_patch_lines(base_sha, head_sha)
+    verify_merge_commit(base_sha, head_sha, merge_sha)
+    files, patch_lines = changed_paths_and_patch_lines(base_sha, merge_sha)
     reviews = fetch_all_reviews(repository, pr_number, token)
     approvals = has_human_approval(
         reviews,
@@ -345,11 +373,11 @@ def main():
     )
     owner_comments = fetch_all_issue_comments(repository, pr_number, token)
     repository_owner = repository.split("/", 1)[0]
-    if has_owner_approval(owner_comments, repository_owner, head_sha):
+    if has_owner_approval(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association")):
         # Owner attestation is an explicit owner decision; normalize casing so
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
-    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha)
+    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association"))
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
@@ -364,6 +392,7 @@ def main():
         "pull_request": pr_number,
         "base_sha": base_sha,
         "head_sha": head_sha,
+        "merge_sha": merge_sha,
         "risk": result["risk"],
         "changed_files": files,
         "changed_file_count": len(files),
@@ -374,6 +403,40 @@ def main():
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
     }
+    # Re-read authoritative PR revisions immediately before publishing.
+    # The final status write is not atomic with these API reads; merge protection
+    # must independently enforce review and required-check rules.
+    latest_pull = fetch_pull_request(repository, pr_number, token)
+    latest_base_ref = latest_pull["base"]["ref"]
+    latest_merge_sha = latest_pull.get("merge_commit_sha") or ""
+    latest_base_sha = fetch_branch_sha(repository, latest_base_ref, token)
+    if (
+        latest_pull["head"]["sha"] != head_sha
+        or latest_base_ref != base_ref
+        or latest_base_sha != base_sha
+        or latest_merge_sha != merge_sha
+    ):
+        raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
+    latest_pr_author = (latest_pull.get("user") or {}).get("login")
+    if latest_pr_author != pr_author:
+        raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
+    # Revalidate review state first, then fetch owner grants as the final API read
+    # before status publication. The write is still not atomic with that read.
+    latest_reviews = fetch_all_reviews(repository, pr_number, token)
+    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
+    latest_approvals = has_human_approval(
+        latest_reviews,
+        pr_author,
+        policy.get("allowed_actor_associations", ["OWNER", "MEMBER", "COLLABORATOR"]),
+        policy.get("forbidden_actors", []),
+        head_sha,
+    )
+    if has_owner_approval(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")):
+        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
+    if sorted(set(latest_approvals)) != sorted(set(approvals)):
+        raise RuntimeError("Human or owner approval state changed during final revalidation; refusing stale success")
+    if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")) != owner_size_exception:
+        raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     Path("ai-policy-report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
     )
@@ -403,19 +466,9 @@ def main():
             stream.write("\n".join(lines) + "\n")
 
     print(json.dumps(report, ensure_ascii=True))
-    # Re-read the authoritative PR head and owner comments immediately before
-    # publishing. If an exception was revoked (comment deleted) or the head
-    # moved while this audit ran, fail closed instead of publishing stale success.
-    latest_pull = fetch_pull_request(repository, pr_number, token)
-    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
-    if latest_pull["head"]["sha"] != head_sha or latest_pull["base"]["sha"] != base_sha:
-        raise RuntimeError("PR revisions changed during audit; refusing to publish a stale decision")
-    if has_owner_size_exception(latest_comments, repository_owner, head_sha) != owner_size_exception:
-        raise RuntimeError("Owner size-exception comments changed during audit; refusing to publish a stale decision")
-    print(json.dumps(report, ensure_ascii=True))
     conclusion = "failure" if result["blocked"] else "success"
     publish_commit_status(
-        repository, token, head_sha, conclusion,
+        repository, token, merge_sha, conclusion,
         "; ".join(result["reasons"]) if result["reasons"] else "Policy checks passed for verified revisions.",
     )
     return 1 if result["blocked"] else 0

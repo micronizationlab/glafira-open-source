@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path, verify_merge_commit
 
 POLICY = {
     "paths": {
@@ -124,59 +124,63 @@ class PrAuditTests(unittest.TestCase):
 
     def test_repository_owner_can_attest_to_exact_current_head(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+
+    def test_owner_grants_do_not_authorize_prs_by_other_authors(self):
+        comments = [
+            owner_comment(1, f"/owner-approve {HEAD}"),
+            owner_comment(2, f"/size-exception {HEAD}"),
+        ]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
 
     def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
         comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_owner_can_authorize_size_exception_for_exact_current_head(self):
         comments = [owner_comment(1, f"/size-exception {HEAD}")]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", "b" * 40, now=NOW))
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", "b" * 40, "micronizationlab", now=NOW))
 
     def test_non_owner_bot_or_edited_comment_cannot_authorize_size_exception(self):
         comments = [
             owner_comment(1, f"/size-exception {HEAD}", login="reviewer", association="COLLABORATOR"),
             owner_comment(2, f"/size-exception {HEAD}", account_type="Bot"),
         ]
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
         edited = [owner_comment(3, f"/size-exception {HEAD}")]
         edited[0]["updated_at"] = "2026-12-04T11:00:00Z"
-        self.assertFalse(has_owner_size_exception(edited, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_size_exception(edited, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_size_exception_is_not_expired_for_unchanged_head(self):
         comments = [owner_comment(1, f"/size-exception {HEAD}", created_at="2026-11-01T10:00:00Z")]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_organization_owner_association_can_authorize_size_exception(self):
         comments = [owner_comment(1, f"/size-exception {HEAD}", login="human-org-owner")]
-        self.assertTrue(has_owner_size_exception(comments, "org-slug", HEAD, now=NOW))
+        self.assertTrue(has_owner_size_exception(
+            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
+            pr_author_association="OWNER",
+        ))
+
+    def test_organization_owner_can_attest_to_exact_head(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}", login="human-org-owner")]
+        self.assertTrue(has_owner_approval(
+            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
+            pr_author_association="OWNER",
+        ))
 
     def test_deleted_exception_comment_does_not_leave_authorization(self):
         comments = []
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
-
-    def test_revoke_command_is_not_an_authorization_or_revocation_mechanism(self):
-        comments = [
-            owner_comment(1, f"/size-exception {HEAD}", created_at="2026-12-01T10:00:00Z"),
-            owner_comment(2, f"/size-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
-        ]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
         comments = [
-            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer"),
+            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR"),
             owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
         ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
-
-    def test_latest_owner_revoke_cancels_same_sha_attestation(self):
-        comments = [
-            owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
-            owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
-        ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
@@ -267,18 +271,37 @@ class PrAuditTests(unittest.TestCase):
     def test_edited_owner_attestation_is_rejected(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}")]
         comments[0]["updated_at"] = "2026-12-04T11:00:00Z"
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_new_immutable_owner_comment_can_replace_previous_decision(self):
+    def test_new_immutable_owner_grant_is_accepted(self):
         comments = [
-            owner_comment(1, f"/owner-revoke {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
-    def test_expired_owner_attestation_is_rejected(self):
+    def test_owner_attestation_does_not_expire_for_unchanged_head(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
+
+    def test_merge_commit_must_have_exact_base_and_head_parents(self):
+        merge = "c" * 40
+        parents = (merge + " " + HEAD + " " + "b" * 40 + "\n").encode()
+        with patch("scripts.bots.pr_audit._git", return_value=parents):
+            with self.assertRaisesRegex(ValueError, "parents do not match"):
+                verify_merge_commit("b" * 40, HEAD, merge)
+
+    def test_merge_commit_accepts_verified_parent_order(self):
+        merge = "c" * 40
+        parents = (merge + " " + "b" * 40 + " " + HEAD + "\n").encode()
+        with patch("scripts.bots.pr_audit._git", return_value=parents):
+            verify_merge_commit("b" * 40, HEAD, merge)
+
+    def test_pr_policy_status_is_scoped_to_the_pr_merge_sha(self):
+        from pathlib import Path
+        source = Path("scripts/bots/pr_audit.py").read_text(encoding="utf-8")
+        self.assertIn('"merge_sha": merge_sha', source)
+        self.assertIn('repository, token, merge_sha, conclusion', source)
+        self.assertNotIn('fetch_all_open_pull_requests(repository, token)', source)
 
     def test_budget_overrun_is_a_blocking_policy_decision(self):
         from scripts.bots.pr_audit import budget_exceeded

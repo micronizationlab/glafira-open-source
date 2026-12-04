@@ -1,14 +1,7 @@
 name: Accessibility Token Checks
 
 on:
-  pull_request:
-    paths:
-      - 'docs/design/tokens.json'
-      - 'docs/design/tokens.schema.json'
-      - 'docs/design/accessibility/**'
-      - 'scripts/verify_wcag_contrast.py'
-      - 'scripts/validate_design_tokens.py'
-      - '.github/workflows/accessibility-check.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

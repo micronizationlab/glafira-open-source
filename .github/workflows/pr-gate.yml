@@ -2,45 +2,411 @@ name: PR Gate
 
 on:
   pull_request:
-  push:
-    branches: [bootstrap/trusted-pr-policy-audit]
+    types: [opened, reopened, synchronize, ready_for_review]
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number }}
+  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
-  required-ci:
-    name: required-ci
+  changes:
+    name: detect-changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      architecture: ${{ steps.changed.outputs.architecture }}
+      licenses: ${{ steps.changed.outputs.licenses }}
+      accessibility: ${{ steps.changed.outputs.accessibility }}
+      policy: ${{ steps.changed.outputs.policy }}
+      android: ${{ steps.changed.outputs.android }}
+      android_instrumentation: ${{ steps.readiness.outputs.ready }}
+      head_sha: ${{ steps.current.outputs.head_sha }}
+      test_merge_sha: ${{ steps.current.outputs.test_merge_sha }}
+      base_ref: ${{ steps.current.outputs.base_ref }}
+    steps:
+      - name: Checkout pull request candidate
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/merge
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve current PR head and base
+        id: current
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")"
+          current_head="$(jq -r '.head.sha' <<< "$pr_json")"
+          current_base="$(jq -r '.base.ref' <<< "$pr_json")"
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<< "$pr_json")"
+          checked_out_merge="$(git rev-parse HEAD)"
+          test -n "$current_merge" && test "$checked_out_merge" = "$current_merge" || {
+            echo "PR merge tree changed or is unavailable; refusing to validate a stale/non-merge tree."
+            exit 1
+          }
+          git fetch origin "$current_base"
+          {
+            echo "head_sha=$current_head"
+            echo "test_merge_sha=$current_merge"
+            echo "base_ref=$current_base"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Detect changed areas
+        id: changed
+        timeout-minutes: 2
+        env:
+          BASE_REF: ${{ steps.current.outputs.base_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --no-renames --name-only -z "origin/${BASE_REF}...HEAD" | python3 scripts/classify_changed_areas.py --stdin-nul > /tmp/changed-areas.json
+          for area in architecture licenses accessibility policy android; do
+            value="$(jq -r ".${area}" /tmp/changed-areas.json)"
+            echo "${area}=${value}" >> "$GITHUB_OUTPUT"
+          done
+
+      - name: Check real Android product readiness (no emulator)
+        id: readiness
+        run: python3 scripts/check_android_instrumentation_readiness.py apps/android/instrumentation-readiness.json >> "$GITHUB_OUTPUT"
+
+  static-checks:
+    name: static-and-policy-tests
+    needs: changes
+    if: needs.changes.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout pull request candidate
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
 
-      - name: Run trusted PR policy audit unit tests
-        run: python -m unittest scripts.bots.tests.test_pr_audit -v
+      - name: Run CI classifier and instrumentation verifier regression tests
+        run: python3 -m unittest scripts.tests.test_classify_changed_areas scripts.tests.test_verify_instrumentation_output scripts.tests.test_android_instrumentation_readiness scripts.tests.test_pr_gate_workflow -v
 
-      - name: Validate trusted workflow YAML syntax
-        run: |
-          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' .github/workflows/trusted-pr-policy-audit.yml .github/workflows/review-event-relay.yml
+      - name: Check patch whitespace
+        env:
+          BASE_REF: ${{ needs.changes.outputs.base_ref }}
+        run: git diff --check "origin/${BASE_REF}...HEAD"
 
       - name: Validate architecture contracts
+        if: needs.changes.outputs.architecture == 'true'
         run: python scripts/validate_architecture_contracts.py
 
       - name: Validate dependency and asset provenance
+        if: needs.changes.outputs.licenses == 'true'
         run: python scripts/check_licenses.py --strict
 
+      - name: Run license checker regression tests
+        if: needs.changes.outputs.licenses == 'true'
+        run: python -m unittest scripts.bots.tests.test_check_licenses -v
+
       - name: Validate design token structure
+        if: needs.changes.outputs.accessibility == 'true'
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
       - name: Check declared WCAG contrast pairs
+        if: needs.changes.outputs.accessibility == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Run required PR audit regression suite
+        if: needs.changes.outputs.policy == 'true'
+        run: python -m unittest scripts.bots.tests.test_pr_audit -v
+
+      - name: Run all policy regression tests
+        if: needs.changes.outputs.policy == 'true'
+        run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
+
+      - name: Validate trusted workflow YAML syntax
+        if: needs.changes.outputs.policy == 'true'
+        run: |
+          ruby -e 'require "yaml"; ARGV.each { |path| YAML.load_file(path, aliases: true) }' \
+            .github/workflows/trusted-pr-policy-audit.yml \
+            .github/workflows/review-event-relay.yml
+
+      - name: Note trusted audit boundary
+        if: needs.changes.outputs.policy == 'true'
+        run: echo "Candidate policy code is tested only; authorization is enforced by the default-branch trusted workflow_run consumer and owner issue-comment audit."
+
+  android-build:
+    name: android-build-and-unit-tests
+    needs: changes
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
+          persist-credentials: false
+
+      - name: Set up Java
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Install Android API 35 packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c
+        with:
+          gradle-version: "8.9"
+
+      - name: Build app, instrumentation APK and JVM tests
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -uo pipefail
+          log_file="$RUNNER_TEMP/android-gradle-build.log"
+          for attempt in 1 2 3; do
+            echo "::notice::[android-build] Gradle build attempt $attempt/3 started"
+            if timeout --signal=TERM --kill-after=30s 5m gradle -p apps/android --no-daemon assembleDebug assembleDebugAndroidTest testDebugUnitTest 2>&1 | tee "$log_file"; then
+              echo "::notice::[android-build] APKs and JVM tests completed successfully"
+              exit 0
+            else
+              status=$?
+            fi
+            if ! grep -Eqi 'HTTP (429|500|502|503|504)|Too Many Requests|temporarily unavailable|Read timed out|Connection reset' "$log_file"; then
+              echo "Gradle failed for a non-transient reason; not retrying."
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle dependency resolution still failing after 3 attempts."
+              exit "$status"
+            fi
+            delay=$((attempt * 30))
+            echo "::warning::[android-build] transient repository/network failure; retrying after ${delay}s"
+            sleep "$delay"
+          done
+
+      - name: Upload APKs for independent emulator jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: |
+            apps/android/app/build/outputs/apk/debug/app-debug.apk
+            apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  android-smoke:
+    name: android-smoke-instrumentation
+    needs: [changes, android-build]
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.changes.outputs.android_instrumentation == 'true' && needs.android-build.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout verifier for exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
+          persist-credentials: false
+
+      - name: Require hardware acceleration (same as GLAFIRA Android CI)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm || { echo "KVM required; refusing slow software CPU emulation." >&2; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Download APKs for exact PR head
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Run smoke instrumentation on emulator
+        timeout-minutes: 15
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
+          script: |
+            set -eu
+            mkdir -p artifacts/android-apks/ci-logs
+            echo "::notice::[android-smoke] waiting for emulator"
+            timeout 120s adb wait-for-device
+            timeout 120s adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            echo "::notice::[android-smoke] emulator ready; installing APKs"
+            adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
+            LOGCAT_PID=$!
+            trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
+            timeout 90s adb install -r artifacts/android-apks/debug/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/androidTest/debug/app-debug-androidTest.apk
+            timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+            echo "::notice::[android-smoke] TEST START: AndroidSmokeInstrumentationTest"
+            timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-smoke.log
+            python3 scripts/verify_instrumentation_output.py artifacts/android-apks/ci-logs/android-smoke.log
+            echo "::notice::[android-smoke] TEST PASS: AndroidSmokeInstrumentationTest"
+
+      - name: Upload smoke test diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-smoke-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks/ci-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  android-persistence:
+    name: android-persisted-state-instrumentation
+    needs: [changes, android-build, android-smoke]
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.changes.outputs.android_instrumentation == 'true' && needs.android-build.result == 'success' && needs.android-smoke.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout verifier for exact PR head
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.changes.outputs.test_merge_sha }}
+          persist-credentials: false
+
+      - name: Require hardware acceleration (same as GLAFIRA Android CI)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -c /dev/kvm || { echo "KVM required; refusing slow software CPU emulation." >&2; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
+      - name: Download APKs for exact PR head
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: glafira-android-apks-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          cmdline-tools-version: latest
+          packages: |
+            platform-tools
+
+      - name: Run persisted-state instrumentation on emulator
+        timeout-minutes: 15
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          cores: 2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 2048M
+          emulator-boot-timeout: 900
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -no-metrics -camera-back none -camera-front none
+          script: |
+            set -eu
+            mkdir -p artifacts/android-apks/ci-logs
+            echo "::notice::[android-persistence] waiting for emulator"
+            timeout 120s adb wait-for-device
+            timeout 120s adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+            echo "::notice::[android-persistence] emulator ready; installing APKs"
+            adb logcat -v time > artifacts/android-apks/ci-logs/logcat.txt 2>&1 &
+            LOGCAT_PID=$!
+            trap 'status=$?; kill "$LOGCAT_PID" 2>/dev/null || true; wait "$LOGCAT_PID" 2>/dev/null || true; if [ "$status" -ne 0 ]; then tail -n 200 artifacts/android-apks/ci-logs/logcat.txt || true; fi; exit "$status"' EXIT
+            timeout 90s adb install -r artifacts/android-apks/debug/app-debug.apk
+            timeout 90s adb install -r artifacts/android-apks/androidTest/debug/app-debug-androidTest.apk
+            timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+            echo "::notice::[android-persistence] TEST START: PersistedStateSeedTest"
+            timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateSeedTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-persistence-seed.log
+            python3 scripts/verify_instrumentation_output.py artifacts/android-apks/ci-logs/android-persistence-seed.log
+            echo "::notice::[android-persistence] TEST PASS: PersistedStateSeedTest"
+            echo "::notice::[android-persistence] HOST force-stop between instrumentation processes"
+            timeout 30s adb shell am force-stop com.glafira.mobile
+            echo "::notice::[android-persistence] TEST START: PersistedStateVerifyTest"
+            timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-persistence-verify.log
+            python3 scripts/verify_instrumentation_output.py artifacts/android-apks/ci-logs/android-persistence-verify.log
+            echo "::notice::[android-persistence] TEST PASS: PersistedStateVerifyTest"
+            timeout 30s adb shell dumpsys battery reset
+
+      - name: Upload persistence test diagnostics
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: glafira-android-persistence-${{ needs.changes.outputs.head_sha }}
+          path: artifacts/android-apks/ci-logs/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  required-ci:
+    name: required-ci
+    needs: [changes, static-checks, android-build, android-smoke, android-persistence]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Enforce all applicable checks
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          STATIC_RESULT: ${{ needs.static-checks.result }}
+          ANDROID_BUILD_RESULT: ${{ needs.android-build.result }}
+          ANDROID_SMOKE_RESULT: ${{ needs.android-smoke.result }}
+          ANDROID_PERSISTENCE_RESULT: ${{ needs.android-persistence.result }}
+          ANDROID_REQUIRED: ${{ needs.changes.outputs.android }}
+          INSTRUMENTATION_REQUIRED: ${{ needs.changes.outputs.android_instrumentation }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$CHANGES_RESULT" = "success"
+          test "$STATIC_RESULT" = "success"
+          if [[ "$ANDROID_REQUIRED" == "true" ]]; then
+            test "$ANDROID_BUILD_RESULT" = "success"
+          else
+            [[ "$ANDROID_BUILD_RESULT" == "success" || "$ANDROID_BUILD_RESULT" == "skipped" ]]
+          fi
+          if [[ "$ANDROID_REQUIRED" == "true" && "$INSTRUMENTATION_REQUIRED" == "true" ]]; then
+            test "$ANDROID_SMOKE_RESULT" = "success"
+            test "$ANDROID_PERSISTENCE_RESULT" = "success"
+          else
+            [[ "$ANDROID_SMOKE_RESULT" == "success" || "$ANDROID_SMOKE_RESULT" == "skipped" ]]
+            [[ "$ANDROID_PERSISTENCE_RESULT" == "success" || "$ANDROID_PERSISTENCE_RESULT" == "skipped" ]]
+          fi

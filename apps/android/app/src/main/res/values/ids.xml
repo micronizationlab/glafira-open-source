@@ -1,0 +1,4 @@
+<resources>
+    <item name="counterValue" type="id" />
+    <item name="incrementButton" type="id" />
+</resources>

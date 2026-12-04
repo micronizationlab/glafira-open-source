@@ -1,0 +1,221 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "serialNumber": "urn:uuid:7e2c5f2d-8a14-4c42-ae6d-4b8e9a7a0c11",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-04T00:00:00Z",
+    "tools": [
+      {
+        "vendor": "GLAFIRA",
+        "name": "manual-v0.1-android-smoke-sbom",
+        "version": "1"
+      }
+    ]
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "Android Gradle Plugin",
+      "version": "8.7.3",
+      "purl": "pkg:maven/com.android.tools.build/gradle@8.7.3",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/8.7.3/gradle-8.7.3.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "build-time only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Kotlin Gradle Plugin",
+      "version": "2.0.21",
+      "purl": "pkg:maven/org.jetbrains.kotlin/kotlin-gradle-plugin@2.0.21",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://repo1.maven.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.0.21/kotlin-gradle-plugin-2.0.21.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "build-time only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "AndroidX Test Runner",
+      "version": "1.6.2",
+      "purl": "pkg:maven/androidx.test/runner@1.6.2",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/runner/1.6.2/runner-1.6.2.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "test-only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "AndroidX Test Rules",
+      "version": "1.6.1",
+      "purl": "pkg:maven/androidx.test/rules@1.6.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/rules/1.6.1/rules-1.6.1.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "test-only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "AndroidX Test Core",
+      "version": "1.6.1",
+      "purl": "pkg:maven/androidx.test/core@1.6.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/core/1.6.1/core-1.6.1.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "test-only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "AndroidX Test JUnit Extension",
+      "version": "1.2.1",
+      "purl": "pkg:maven/androidx.test.ext/junit@1.2.1",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/ext/junit/1.2.1/junit-1.2.1.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "test-only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "AndroidX UI Automator",
+      "version": "2.3.0",
+      "purl": "pkg:maven/androidx.test.uiautomator/uiautomator@2.3.0",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "website",
+          "url": "https://dl.google.com/dl/android/maven2/androidx/test/uiautomator/uiautomator/2.3.0/uiautomator-2.3.0.pom"
+        }
+      ],
+      "properties": [
+        {
+          "name": "glafira:distribution-mode",
+          "value": "test-only"
+        },
+        {
+          "name": "glafira:review-status",
+          "value": "license-metadata-verified; legal review pending"
+        }
+      ]
+    }
+  ]
+}
