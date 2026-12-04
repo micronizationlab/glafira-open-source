@@ -108,7 +108,7 @@ The MCP client adapter implements protocol interoperability only. MCP is not an 
 
 ## Design source of truth
 
-`docs/design/tokens.json` is the owner-approved authored source for the current semantic light-theme starter values. `docs/design/tokens.schema.json` defines its structural contract. CI validates the schema, requires the complete nine-pair light-theme contrast set, binds each contrast fixture to its source palette token, and calculates each declared ratio. This starter does not constitute a complete production design system: dark-theme values, component mappings, platform outputs, token generation, and native accessibility evidence remain follow-up work. Style Dictionary remains a candidate only; no generator or generated Kotlin/Swift/CSS outputs are selected or enabled.
+`docs/design/tokens.json` is the owner-approved authored source for the current semantic light-theme starter values. `docs/design/tokens.schema.json` defines its structural contract. CI validates the schema, requires the complete eleven-pair light-theme contrast set, binds each contrast fixture to its source palette token, and calculates each declared ratio. This starter does not constitute a complete production design system: dark-theme values, component mappings, platform outputs, token generation, and native accessibility evidence remain follow-up work. Style Dictionary remains a candidate only; no generator or generated Kotlin/Swift/CSS outputs are selected or enabled.
 
 `docs/design/asset-ledger.csv` records at minimum: asset identifier, asset type, source URL, exact version/revision, author, license identifier, license text/source, attribution, modifications, permitted use, target platforms, review status, reviewer, and review date. Include fonts, icons, illustrations, logos/marks, native binaries, and model/voice assets where applicable.
 
@@ -133,14 +133,14 @@ Create a package only when its boundary, accountable owner, public contract, dep
 
 ## Non-decisions
 
-This proposal does not select KMP/CMP, Material 3, Tauri, whisper.cpp, Piper, Syncthing, Restic, MCP SDKs, Style Dictionary, any license, or any production token values. All remain subject to independent review and explicit owner decisions.
+This proposal does not select KMP/CMP, Material 3, Tauri, whisper.cpp, Piper, Syncthing, Restic, MCP SDKs, Style Dictionary, any license, or production token generation; the separately owner-approved light-theme starter values are recorded in `docs/design/tokens.json`. All remain subject to independent review and explicit owner decisions.
 
 
 ## Dependency and automation foundation
 
 The repository now includes a separate software dependency ledger at `docs/dependencies/dependency-ledger.csv`; the design asset ledger remains separate. The owner-approved light-theme starter token source and its JSON Schema live at `docs/design/tokens.json` and `docs/design/tokens.schema.json`. The token file records approved starter palette and semantic values; it does not select a UI framework, complete a dark theme, or claim production UI accessibility.
 
-The active PR Gate validates the design token JSON Schema, complete palette-bound contrast fixtures, and calculated WCAG contrast ratios; it also runs architecture-contract and license/provenance checks. These checks do not claim that a product UI is accessible or that all transitive licenses have been legally cleared. It does not claim that a product UI is accessible or that all transitive licenses have been legally cleared. CycloneDX SBOM generation and platform build workflows must be added when actual build manifests and selected toolchains exist.
+The active PR Gate validates the design token JSON Schema, complete palette-bound contrast fixtures, and calculated WCAG contrast ratios; it also runs architecture-contract and license/provenance checks. These checks do not claim that a product UI is accessible or that all transitive licenses have been legally cleared. CycloneDX SBOM generation and platform build workflows must be added when actual build manifests and selected toolchains exist.
 
 See:
 - [Dependency management and native artifact policy](DEPENDENCY_MANAGEMENT.md)
