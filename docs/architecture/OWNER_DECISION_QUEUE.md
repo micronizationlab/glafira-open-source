@@ -28,6 +28,7 @@
 14. **Resolved by owner decision 96:** support both Google Drive and Yandex Disk as independent cloud backup targets alongside the local Windows copy. Failure or unavailability of one cloud must not block local backup or upload to the other; queue and retry failed uploads automatically. Never upload decryption keys or secrets. Encryption design remains deferred under decision 92.
 15. **Resolved by owner decision 97:** automatically verify integrity of every backup and periodically test actual restorability in an isolated temporary area, without overwriting production data. Log verification timestamps and results; do not present damaged or unverified copies as restore-ready.
 16. **Resolved by owner decision 98:** run an actual restore test weekly in an isolated temporary area. Continue integrity verification on every backup creation. Cover available storage targets over time; log and retry tests skipped because a cloud target was unavailable.
+17. **Resolved by owner decision 99:** immediately notify the owner of any failure in local backup creation, Google Drive/Yandex Disk upload, integrity verification or restore testing. Include the affected copy/stage, timestamp, known cause and retry attempts; never include secrets, keys or backup contents. Successful operations may be summarized in routine logs.
 
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
