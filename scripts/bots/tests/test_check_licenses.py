@@ -26,7 +26,7 @@ def model(**overrides):
 
 class ModelManifestTests(unittest.TestCase):
     def test_expected_digest_and_blocked_unverified_release_are_valid(self):
-        self.assertEqual(check_model_manifest({"schema_version": 1, "models": [model()]}), [])
+        self.assertEqual(check_model_manifest({"schema_version": 1, "models": [model(sha256_verified=False)]}), [])
 
     def test_invalid_utf8_manifest_returns_validation_diagnostic(self):
         with patch("scripts.check_licenses.MODEL_MANIFEST", Path("/invalid/model-manifest.json")):
@@ -37,6 +37,16 @@ class ModelManifestTests(unittest.TestCase):
     def test_rejects_non_sha256_expected_digest(self):
         errors = check_model_manifest({"schema_version": 1, "models": [model(expected_sha256="7cdf5a0187d5")]})
         self.assertTrue(any("64 lowercase hexadecimal" in error for error in errors))
+
+    def test_missing_digest_verification_flag_returns_diagnostic_not_keyerror(self):
+        entry = model()
+        del entry["sha256_verified"]
+        errors = check_model_manifest({"schema_version": 1, "models": [entry]})
+        self.assertTrue(any("sha256_verified" in error for error in errors))
+
+    def test_non_boolean_digest_verification_flag_returns_diagnostic(self):
+        errors = check_model_manifest({"schema_version": 1, "models": [model(sha256_verified=None)]})
+        self.assertTrue(any("sha256_verified must be a boolean" in error for error in errors))
 
     def test_unverified_digest_cannot_be_release_approved(self):
         errors = check_model_manifest({
