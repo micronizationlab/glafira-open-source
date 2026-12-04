@@ -84,7 +84,7 @@ The primary user path is owner-operated hardware running Mother Desktop and loca
 
 Package a separate, isolated Python runtime for Mother Desktop. Do not depend on the user's system Python and do not install a system service in MVP.
 
-Pin the Python version (3.11 is the initial candidate, subject to compatibility tests), lock exact dependencies with hashes, and produce an SBOM for distributable runtime packages. Run Core as the supervised sidecar/service defined in ADR-0007, with health checks, watchdog, graceful shutdown and separate logs. Runtime updates must be signed and must not silently change dependency versions. Keep CUDA and model weights separately managed rather than embedding them in one opaque installer.
+Pin the exact Python version and lock dependencies with hashes. The current Core baseline already accepts Python 3.12 in ADR-0001, so Mother Runtime must use the same Python 3.12 baseline unless a separate compatibility study and owner-approved ADR justify changing it. Produce an SBOM for distributable runtime packages. Run Core as the supervised sidecar/service defined in ADR-0007, with health checks, watchdog, graceful shutdown and separate logs. Runtime updates must be signed and must not silently change dependency versions. Keep CUDA and model weights separately managed rather than embedding them in one opaque installer.
 
 ### 49. Session lock and step-up authentication
 
