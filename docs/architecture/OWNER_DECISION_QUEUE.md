@@ -48,6 +48,8 @@
 
 29. **Resolved by owner decision 112 (emergency recovery-code format):** use a mnemonic recovery phrase of 12–24 words. Exact word count, entropy source, wordlist, checksum, input format, and cryptographic role require a separate design decision and cross-platform validation on Windows and Android. The phrase must be stored separately from backup files and from the device it is intended to recover.
 
+30. **Resolved by owner decision 113 (recovery phrase lifecycle):** the emergency mnemonic phrase remains reusable until the owner explicitly replaces it. Do not invalidate or rotate it automatically after recovery. Each recovery use must trigger owner notification and an audit record. The design must support explicit replacement/revocation of the previous phrase and clearly communicate the increased exposure from repeated use.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
