@@ -82,7 +82,7 @@
 - Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
 - RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
 - Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
-- Synchronization uses CRDT for approved owner data, memory, settings and project context; ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
+- Stage 1/MVP synchronization uses the versioned Operation Log + tombstones with durable per-event ACK (owner-approved refinement in ADR-0007/0009). CRDT is deferred for later domain-specific evaluation. Ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
 - MVP memory has three levels; memory contradiction audits, AI Scout, voice, general password manager and dynamic agent creation are deferred.
 
 **Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.
