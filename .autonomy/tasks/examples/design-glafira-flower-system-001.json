@@ -1,0 +1,109 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "design-glafira-flower-system-001",
+  "title": "Preserve the approved GLAFIRA flower and visual design system",
+  "module": "android",
+  "goal": "Preserve the historical owner-approved five-petal GLAFIRA flower source, provide a derived scalable vector, and establish the approved cross-platform visual identity and semantic starter tokens.",
+  "inputs": [
+    "AGENTS.md",
+    ".autonomy/README.md",
+    "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "micronizationlab/glafira-ai-hub PR #860 at merge commit 5985933b078fa665372d51cd5441871a0efaba5a"
+  ],
+  "outputs": [
+    "docs/design/BRAND.md",
+    "docs/design/DESIGN_PRINCIPLES.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/design/tokens.json",
+    "docs/design/tokens.schema.json",
+    "scripts/validate_design_tokens.py",
+    "scripts/verify_wcag_contrast.py",
+    ".github/workflows/pr-gate.yml",
+    "tests/test_design_token_validation.py",
+    "docs/design/assets/glafira-flower.svg",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/asset-ledger.csv",
+    "docs/architecture/REPOSITORY_LAYOUT.md",
+    "README.md",
+    "MASTER_ARCHITECTURE.md",
+    "ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md"
+  ],
+  "acceptance_criteria": [
+    "The original five-petal Compose flower source is preserved with historical repository, PR and commit provenance.",
+    "The SVG is explicitly labeled as a derived vector reconstruction, not as the historical original asset.",
+    "The approved design language records light-gray canvas, white surfaces, ICQ 2003-inspired character, restrained Apple/macOS gloss and the original green flower.",
+    "Semantic brand, surface, text and status tokens are recorded separately.",
+    "The token document validates against the versioned JSON Schema.",
+    "The validator requires all eleven approved contrast pairs, rejects empty/incomplete/duplicate/extra pairs, and binds fixture colors to their source palette tokens.",
+    "The contrast checker runs in fail-closed mode and every approved pair meets its declared threshold.",
+    "Cross-platform principles distinguish shared semantics from native platform implementations.",
+    "Asset licensing and trademark uncertainty remain explicit in the asset ledger and are not falsely marked cleared.",
+    "The document does not claim that every UI screen is implemented or that accessibility compliance is complete.",
+    "The schema constrains all required nested color, typography, spacing, radius and motion tokens; missing or malformed required tokens fail validation.",
+    "The validator rejects non-standard JSON constants, non-finite numeric thresholds, malformed schema bounds, schema-valued additionalProperties and unsupported keywords.",
+    "The regression suite verifies duplicate pair names using distinct objects and is invoked directly by CI so a missing or renamed test file fails rather than yielding zero discovered tests.",
+    "Design and architecture entry-point documentation describes the owner-approved visual direction and starter tokens accurately without implying that a production Android UI toolkit is selected.",
+    "The archived Compose logo source is explicitly archival and cannot be ported into production without the documented source/license, architecture/security, dependency, proof-of-concept and owner ADR gates.",
+    "Regression tests independently prove foreground and background palette binding for every one of the eleven approved contrast pairs.",
+    "Design principles require every operational status to have a readable text label and semantic token; icons are supplementary.",
+    "Design principles and research-update entry points do not imply that Jetpack Compose or another production Android/iOS UI framework has been selected.",
+    "The older architecture research update explicitly marks its prior visual-design and palette claims as superseded by the owner-approved design system and starter tokens.",
+    "The validator implements JSON Schema pattern search semantics (patterns are not implicitly anchored), while color/dimension patterns use explicit strict-end expressions to reject trailing characters and newlines.",
+    "The required contrast set includes focus-indicator foreground/background pairs against both panel and canvas; non-text focus indicators enforce at least 3:1 while text/status pairs enforce at least 4.5:1.",
+    "A missing pair test preserves the required array length with a distinct duplicate-name entry so the exact-name set check, not minItems, is what detects the omission.",
+    "The token document's `$schema` is pinned to `./tokens.schema.json`; remote, missing, or path-escaping schema references fail CI.",
+    "A malformed prefix followed by a newline and otherwise valid HEX/dimension suffix is rejected; regression tests prove that unflagged Python regex search does not enable multiline start-anchor matching.",
+    "The required nested-token regression asserts the specific missing-required-property error for a token not referenced by any contrast fixture, isolating schema-required enforcement."
+  ],
+  "allowed_paths": [
+    "docs/design/BRAND.md",
+    "docs/design/DESIGN_PRINCIPLES.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/design/tokens.json",
+    "docs/design/tokens.schema.json",
+    "scripts/validate_design_tokens.py",
+    "scripts/verify_wcag_contrast.py",
+    ".github/workflows/pr-gate.yml",
+    "tests/test_design_token_validation.py",
+    ".autonomy/tasks/examples/design-glafira-flower-system-001.json",
+    "docs/design/assets/glafira-flower.svg",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/asset-ledger.csv",
+    "docs/architecture/REPOSITORY_LAYOUT.md",
+    "README.md",
+    "MASTER_ARCHITECTURE.md",
+    "ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md"
+  ],
+  "forbidden_paths": [
+    ".autonomy/policies/**",
+    "infra/secrets/**",
+    "production/**",
+    "main"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": true,
+  "owner": "repository-owner",
+  "priority": "P1",
+  "dependencies": [
+    "Owner-approved combined visual direction",
+    "Historical flower source in glafira-ai-hub PR #860"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    ".autonomy/README.md",
+    "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md"
+  ],
+  "required_checks": [
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "review_roles": [
+    "independent-tester",
+    "design-reviewer",
+    "license-reviewer"
+  ],
+  "approval_reason": "The owner explicitly approved expanding this task to include the token validator, JSON Schema, PR Gate workflow and regression tests so the two outstanding review defects are fixed rather than documented. The owner-approved scope also includes correcting directly affected README/master-architecture/brand guidance so the enforced checks and framework-selection boundary are accurately documented. The owner-approved scope includes correcting design-principles and architecture-research references that still contradicted the approved visual direction and framework-selection gate."
+}
