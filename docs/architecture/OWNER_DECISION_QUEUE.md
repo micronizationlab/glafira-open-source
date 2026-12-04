@@ -40,6 +40,8 @@
 
 25. **Resolved by owner decision 108 (trusted-device recovery quorum):** one previously registered trusted device is sufficient to authorize recovery; loss of other trusted devices must not block it. Compromise of a single trusted device is a material risk, so the design must include owner notification, device revocation and an audit record. This does not by itself define how new trusted devices are enrolled.
 
+26. **Resolved by owner decision 109 (trusted-device enrollment):** a new trusted device may be enrolled after confirmation on any one currently trusted device, or alternatively by direct owner confirmation on Windows Mother. These are alternative authorization paths. Enrollment must be audited and notify the owner; unavailability of one path must not block the other.
+
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
 12. For Windows Desktop and Mother Console, should the target Tauri v2 + Rust approach in `GLAFIRA_RRS_TARGET_ARCHITECTURE.md` be accepted, or should native Windows alternatives be compared first? Keep the user Desktop and privileged Mother Console as separate products either way.
