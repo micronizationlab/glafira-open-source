@@ -1,13 +1,37 @@
 # GitHub Actions — v0.1 PR Policy Audit
 
-The v0.1 bot scope is deliberately limited to one scenario: read-only policy audit of every pull-request head SHA.
+The v0.1 bot scope is deliberately limited to one scenario: a trusted, read-only policy audit of each pull-request head SHA.
 
-The required-ci workflow enumerates changed paths and patch size, classifies risk from .github/ai-policy.yaml, fails closed on forbidden paths, and requires an APPROVED human review from a collaborator other than the PR author for high-risk changes. It writes one JSON report and one Actions job summary and uploads the report as an artifact. It does not post comments.
+## Execution boundary
 
-Explicitly disabled: autonomous worker/code-writing execution; issue commands; bot-created branches/PRs; AI review comments; auto-approval; auto-merge; deployment; branch-protection bypass; GPU/self-hosted execution.
+- `PR Gate` runs candidate tests with a read-only token.
+- `Review Event Relay` is unprivileged: no secrets, no write permissions, no checkout and no candidate-code execution.
+- `Trusted PR Policy Audit` runs from the default branch after trusted workflow-run events, or after an owner issue-comment event. It fetches the current PR metadata from GitHub, checks out the current trusted `main` revision, fetches the PR head only as Git data, and never executes PR-head code.
+- The trusted workflow publishes `trusted-pr-policy-audit` directly to the exact verified head SHA. The status context is not a required branch-protection check until its post-bootstrap behavior has been verified on an ordinary PR.
+- `.github/ai-policy.json` is the sole policy source. Missing, malformed or unrecognized policy data must fail closed.
 
-No BOT_PAT is needed. The workflow uses the built-in GITHUB_TOKEN with contents:read and pull-requests:read. No model process is started and no repository secret is passed to a model.
+The workflow deliberately does not use `pull_request_target`: GitHub's current public-repository event policy can block that event at startup. The trusted `workflow_run` consumer is used instead.
 
-High-risk changes need one APPROVED review by a human OWNER, MEMBER or COLLABORATOR who is not the PR author. PR #26 has a one-time explicit owner authorization recorded in .github/ai-policy.yaml because the owner directly instructed this integration and merge. Remove the exception after merge.
+## Approval rules
 
-Measurable acceptance: one report per PR head SHA; no forbidden-path pass; no high-risk pass without human approval or explicit owner exception; zero bot comments, code changes, PR creation, merges or deployments. File/patch thresholds are visibility warnings for human PRs, not a hard limit for this owner integration.
+High-risk changes require an APPROVED human review from an eligible human other than the PR author. For an owner-authored PR, the repository owner may explicitly attest to the exact current head by posting:
+
+- `/owner-approve <40-character-head-sha>`
+- `/owner-revoke <40-character-head-sha>`
+
+Only immutable owner comments are accepted; editing an old comment does not create a valid attestation. A new owner comment is required after any head change. No PR-number-based exceptions are permitted.
+
+## Disabled capabilities
+
+Autonomous code-writing execution, issue commands, bot-created branches/PRs, AI review comments, auto-approval, auto-merge, deployment, branch-protection bypass, GPU/self-hosted execution and model invocation from CI remain disabled.
+
+No `BOT_PAT` is needed. The trusted workflow uses the built-in `GITHUB_TOKEN` with least-privilege permissions. No repository secret is passed to a model.
+
+## Acceptance
+
+- One trusted report/status per verified PR head SHA.
+- Forbidden paths and unmeasurable diffs fail closed.
+- High-risk changes cannot pass without the required human or exact-head owner attestation.
+- No candidate code executes in the trusted workflow.
+- No bot comments, code changes, PR creation, merges or deployments are performed by the audit.
+- Changed-file and patch-line budgets are blocking policy gates; an exception must be explicitly approved by the repository owner for the individual PR.
