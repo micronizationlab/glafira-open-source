@@ -99,3 +99,6 @@ Offline operation does not grant new network permissions, agent capabilities, hi
 | Task lifecycle and privileged assignments | Durable state machine and authorized transitions; no generic LWW | Task/Core authority |
 
 The current Android + Mother Desktop test pair has no third separately deployed server. Where a security/economic domain is not deployed, do not simulate server authority by allowing Android to mutate it; expose the capability as unavailable or use only the explicitly assigned local Mother core boundary. A future server Core requires a separate deployment decision.
+
+
+<!-- Owner-approved MVP protocol refinement: versioned Operation Log + tombstones; retain outbox entries until durable per-event ACK. See ADR-0007. -->
