@@ -202,8 +202,29 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build Android app and instrumentation APK
-        timeout-minutes: 12
-        run: gradle -p apps/android --no-daemon assembleDebug assembleDebugAndroidTest testDebugUnitTest
+        timeout-minutes: 20
+        shell: bash
+        run: |
+          set -uo pipefail
+          log_file="$RUNNER_TEMP/android-gradle-build.log"
+          for attempt in 1 2 3; do
+            echo "Android Gradle build attempt $attempt/3"
+            if timeout --signal=TERM --kill-after=30s 10m gradle -p apps/android --no-daemon --refresh-dependencies assembleDebug assembleDebugAndroidTest testDebugUnitTest 2>&1 | tee "$log_file"; then
+              exit 0
+            fi
+            status=$?
+            if ! grep -Eqi 'HTTP (429|500|502|503|504)|Too Many Requests|temporarily unavailable|Read timed out|Connection reset' "$log_file"; then
+              echo "Gradle failed for a non-transient reason; not retrying."
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              echo "Gradle dependency resolution still failing after 3 attempts."
+              exit "$status"
+            fi
+            delay=$((attempt * 30))
+            echo "Transient repository/network failure; retrying after ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Prepare Android instrumentation script
         shell: bash
