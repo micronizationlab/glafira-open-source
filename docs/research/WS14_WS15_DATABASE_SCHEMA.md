@@ -244,13 +244,13 @@ These may be tables, event-store records or equivalent durable records; physical
 
 ## 7. Open owner decisions
 
-No answers are implied. The owner must decide enrollment/identity, supported node types, retention, validator independence, database/deployment choice, initial credit/token model and legal/accounting constraints. See the [Owner Decision Queue](OWNER_DECISION_QUEUE.md).
+No answers are implied. The owner must decide enrollment/identity, supported node types, retention, validator independence, database/deployment choice, initial credit/token model and legal/accounting constraints. See the [Owner Decision Queue](../architecture/OWNER_DECISION_QUEUE.md).
 
 ## 8. Related architecture
 
 - [WS14 Internal Kadrovik / Network Workforce Orchestrator](../architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md)
 - [WS15 Token Economy and Settlement](../economy/TOKEN_ECONOMY.md)
-- [Repository Layout Proposal](REPOSITORY_LAYOUT.md)
+- [Repository Layout Proposal](../architecture/REPOSITORY_LAYOUT.md)
 
 
 ## 3.6 Consensus rounds and immutable votes (proposal)
