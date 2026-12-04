@@ -82,7 +82,9 @@ jobs:
           fi
           pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}")"
           base_ref="$(jq -r '.base.ref' <<<"$pr")"
-          base_sha="$(jq -r '.base.sha' <<<"$pr")"
+          # The PR payload's base.sha may lag behind the actual branch tip.
+          # Resolve the current target branch directly before trusted checkout.
+          base_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/${base_ref}" --jq '.object.sha')"
           head_sha="$(jq -r '.head.sha' <<<"$pr")"
           trusted_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
           [[ "$base_sha" =~ ^[0-9a-f]{40}$ && "$head_sha" =~ ^[0-9a-f]{40}$ && "$trusted_sha" =~ ^[0-9a-f]{40}$ ]]
