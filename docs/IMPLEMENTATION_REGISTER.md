@@ -14,7 +14,7 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; Python 3.12/Windows CI ещё должен подтвердить запуск. Нет auth, TaskQueue и выполнения задач. |
+| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; Windows/Python 3.12 CI и семь тестов прошли на SHA `aa14f69c7849b793469af2e9baec20143cb0ec8c`. Это только foundation, не полноценный Core. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
@@ -62,7 +62,6 @@
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
 
-
 ## Owner-approved Android + Mother Desktop architecture decisions (2026-12-04)
 
 [ADR-0005](architecture/adr/0005-android-mother-desktop-sync-policy.md) records owner decisions 20–32 for the current two-app test configuration:
@@ -88,7 +87,6 @@
 
 **Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.
 
-
 ## Owner-approved implementation refinements — 2026-12-04
 
 [ADR-0007 implementation refinements (ADR-0009 index entry)](architecture/adr/0007-core-server-bridge-security-release-decisions.md#owner-approved-implementation-refinements-2026-12-04--adr-0009) records the latest owner decisions:
@@ -102,29 +100,15 @@
 
 **Implementation status: NOT IMPLEMENTED / NOT VERIFIED by this documentation update.** No frontend packages, local Core transport, process supervisor, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is declared implemented here. Each must be evidenced by code and tests before its status changes.
 
+## 6. Mother Local Core foundation — current candidate
 
-## 6. Начало реализации Mother Local Core — отдельная ветка
+**Status:** first executable foundation is implemented on `feat/core-local-foundation`; not yet merged into `main`.
 
-**Статус:** реализован первый исполняемый каркас, ожидает интеграции и проверки в целевом окружении; в `main` пока не включён.
+- Current verified baseline before this review correction: commit `aa14f69c7849b793469af2e9baec20143cb0ec8c`.
+- Runtime: Python 3.12 / FastAPI local profile; SQLite schema bootstrap v1; loopback-only health endpoints and Host/Origin checks.
+- Dependencies PostgreSQL, Redis, Docker and an AI model are not required or connected.
+- Seven tests passed on that SHA, including the Windows sidecar process-start/readiness smoke test.
+- Windows/Python 3.12 CI, compileall, PR Gate, Contract Compatibility, DCO and Review Event Relay passed on that SHA. Any new commit must be checked again.
+- Not implemented: Mother owner/session authentication, task queue/dispatcher, agents, memory, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
 
-- Ветка: `feat/core-local-foundation`
-- Последний проверенный commit на момент записи: `5a67e124749b248e91b8d35ecacdbf8a4197c8e8`
-- Код: `apps/mother-core/` — Python/FastAPI local profile, SQLite schema bootstrap v1, loopback-only health endpoints, проверка Host/Origin.
-- Зависимости PostgreSQL, Redis, Docker и AI-модель не требуются и не подключаются.
-- Добавлены 5 unit/API тестов в `apps/mother-core/tests/test_core.py`.
-- **Проверка:** 5 тестов прошли в локальном проверочном окружении Python 3.13.5 после исправления фиксации SQLite-транзакции. Это не подтверждает целевой Python 3.12, Windows 10, sidecar lifecycle или CI: эти проверки ещё не выполнялись. Тесты пока не включены в обязательный корневой test runner.
-- Не реализованы: авторизация/сессионный секрет Mother, task queue/dispatcher, агенты, память, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
-
-До прохождения Python 3.12/Windows и CI проверок этот каркас нельзя считать принятым или готовым к релизу.
-
-
-## Candidate implementation evidence — Mother Local Core foundation
-
-The unmerged branch `feat/core-local-foundation` contains a first executable local Core slice:
-- Python 3.12 package metadata and FastAPI entry point;
-- loopback-only listener configuration, client/Host/Origin request checks;
-- SQLite file bootstrap with WAL, foreign keys and schema version 1;
-- liveness and readiness endpoints;
-- unit tests plus a Windows process-start smoke test.
-
-This candidate is not yet part of `main`. Its Windows/Python 3.12 workflow must pass on the exact PR candidate before the scaffold is accepted. This is not evidence of owner authentication, durable task execution, TaskQueue recovery, Mother Desktop supervision or production readiness.
+This foundation is not a complete Core or a production-ready service. It remains a candidate until the updated branch passes the required checks and review.
