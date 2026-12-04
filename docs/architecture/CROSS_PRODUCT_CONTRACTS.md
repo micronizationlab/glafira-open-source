@@ -140,3 +140,10 @@ The v1 trace event carries `trace_id`, opaque/pseudonymous `user_id` and `device
 Ledger operation types are purchase, task_reward, vpn_spend, ai_spend, osint_spend, referral_bonus, penalty, expiration and burn. Idempotency and concurrency invariants apply to every posting. Agent capability manifests are expiring and revocable. VPN, OSINT, Procurement and Code agents have separate least-privilege scopes and explicit denied operations; Core and the execution boundary enforce them on every call.
 
 Generated Kotlin/Swift/C# SDKs remain deterministic outputs only after a generator ADR. Do not hand-edit generated DTOs or commit empty generated directories.
+
+
+## Current Android + Mother Desktop test-profile override
+
+This cross-product contract describes broader product/service ownership. For the current integration-test deployment, apply [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md): only GLAFIRA Android and GLAFIRA Mother Desktop are running as the test pair; each has a local core/runtime and SQLite; Bridge connects them; no third GLAFIRA Server app is required. Mother Desktop is authoritative for conflicts only on records explicitly designated as shared/synchronized. Android-only local data remains local. The broader references to Mother-owned services, global tasks and server-side authority describe future/network domains and must not be interpreted as a requirement to deploy a separate server for this test.
+
+The ADR-0005 authority rule is a data-reconciliation policy, not a blanket permission to overwrite identity credentials, permission grants, financial ledger postings, VPN entitlements or task lifecycle transitions. Those domains still require their own authenticated, authorized state transitions. Bridge remains transport, not authority.
