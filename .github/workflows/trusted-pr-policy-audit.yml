@@ -19,9 +19,9 @@ permissions:
   pull-requests: read
   issues: read
 
-# A new eligible PR event supersedes an older audit for that same PR.
-# Non-owner issue comments use a run-specific key and cannot cancel owner audits.
-# The audit job and failure finalizer still share a separate resolved-PR lock.
+# Event intake is run-scoped and never cancels another event before eligibility is known.
+# Status writers serialize inside the audit job on the resolved PR number.
+# Failure publication is handled by guarded steps in the audit job.
 concurrency:
   group: trusted-pr-event-${{ github.run_id }}
   cancel-in-progress: false
@@ -81,7 +81,7 @@ jobs:
           head_sha="$(jq -r '.head.sha' <<<"$pr")"
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
           # Export the verified PR identity before live-base resolution so the
-          # failure finalizer can replace any stale success with failure.
+          # audit job can publish a failure if trusted context resolution later fails.
           {
             echo "pr_number=$pr_number"
             echo "base_ref=$base_ref"
