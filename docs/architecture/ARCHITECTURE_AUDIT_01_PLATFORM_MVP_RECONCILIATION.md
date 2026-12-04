@@ -256,3 +256,10 @@ The project-level architecture is organized into five logical planes:
 These are logical architecture planes, not five mandatory deployable services. Start with a modular Core and explicit interfaces; extract processes only when isolation, scaling or deployment evidence justifies it. Bridge is a boundary/subsystem, Intelligence Center is a capability plane, and Commercial Network is a domain plane. Mother Console remains a separate privileged administration app and is not a sixth client role or part of Desktop.
 
 This five-plane view complements the five product groups in PRODUCT_TOPOLOGY.md; it does not replace their runtime identity and release boundaries. The Android-led vertical slice should cross only the minimum required interfaces and must not implement the entire Commercial Network or Intelligence Center in advance.
+
+
+## Follow-up owner clarification: current integration-test deployment (2026-12-04)
+
+This audit's broader Android ↔ Mother/Core vertical-slice recommendation is not the current two-app test topology. The owner has specified GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop, each with its own local core/runtime and SQLite, communicating through Bridge (REST + WebSocket). No third separately deployed GLAFIRA Server application is part of this test setup. Android remains locally operational while the laptop is off. For shared synchronized records Mother Desktop wins conflicts regardless of timestamps; Android-only data remains local. Queue, journal and reconnect behavior are in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+
+The server-authority tables and future network vertical-slice recommendations above remain applicable only to a separately approved future server/network deployment. They must not override the current two-app test decision or imply that the current Mother Desktop is merely a thin client for a server process. This clarification does not claim the Bridge or either local core is already implemented.
