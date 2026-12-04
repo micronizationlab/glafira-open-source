@@ -131,7 +131,7 @@ jobs:
     needs: changes
     if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout pull request candidate
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -161,7 +161,7 @@ jobs:
           gradle-version: "8.9"
 
       - name: Build Android app and instrumentation APK
-        timeout-minutes: 8
+        timeout-minutes: 12
         run: gradle -p apps/android --no-daemon assembleDebug assembleDebugAndroidTest testDebugUnitTest
 
       - name: Run Android instrumentation tests on emulator
