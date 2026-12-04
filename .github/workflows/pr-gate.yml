@@ -268,7 +268,7 @@ jobs:
             timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
             echo "::notice::[android-smoke] TEST START: AndroidSmokeInstrumentationTest"
             timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.AndroidSmokeInstrumentationTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-smoke.log
-            grep -Eq 'OK \([1-9][0-9]* tests?\)' artifacts/android-apks/ci-logs/android-smoke.log
+            python3 scripts/verify_instrumentation_output.py artifacts/android-apks/ci-logs/android-smoke.log
             echo "::notice::[android-smoke] TEST PASS: AndroidSmokeInstrumentationTest"
 
       - name: Upload smoke test diagnostics
@@ -346,7 +346,7 @@ jobs:
             timeout 15s adb shell pm list instrumentation | grep -F "com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
             echo "::notice::[android-persistence] TEST START: PersistedStateVerifyTest"
             timeout --signal=TERM --kill-after=15s 180s adb shell am instrument -w -e class com.glafira.mobile.PersistedStateVerifyTest com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee artifacts/android-apks/ci-logs/android-persistence.log
-            grep -Eq 'OK \([1-9][0-9]* tests?\)' artifacts/android-apks/ci-logs/android-persistence.log
+            python3 scripts/verify_instrumentation_output.py artifacts/android-apks/ci-logs/android-persistence.log
             echo "::notice::[android-persistence] TEST PASS: PersistedStateVerifyTest"
             timeout 30s adb shell dumpsys battery reset
 
