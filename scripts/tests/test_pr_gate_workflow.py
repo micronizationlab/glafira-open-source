@@ -29,13 +29,17 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertGreaterEqual(self.source.count("timeout-minutes: 15"), 2)
         self.assertGreaterEqual(self.source.count("emulator-boot-timeout: 900"), 2)
 
-    def test_required_ci_accepts_only_success_or_non_applicable_skips(self):
+    def test_required_ci_requires_static_and_conditionally_requires_android_jobs(self):
         block = re.search(r"(?ms)^  required-ci:\n(.*)\Z", self.source)
         self.assertIsNotNone(block)
-        for result in ("STATIC_RESULT", "ANDROID_BUILD_RESULT", "ANDROID_SMOKE_RESULT", "ANDROID_PERSISTENCE_RESULT"):
-            expected = '[[ "' + "$" + result + '" == "success" || "' + "$" + result + '" == "skipped" ]]'
-            self.assertIn(expected, block.group(1))
-        self.assertIn("needs: [changes, static-checks, android-build, android-smoke, android-persistence]", block.group(1))
+        self.assertIn('test "$STATIC_RESULT" = "success"', block.group(1))
+        self.assertIn('if [[ "$ANDROID_REQUIRED" == "true" ]]', block.group(1))
+        self.assertIn('if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]', block.group(1))
+        self.assertIn('test "$ANDROID_SMOKE_RESULT" = "success"', block.group(1))
+        self.assertIn('test "$ANDROID_PERSISTENCE_RESULT" = "success"', block.group(1))
+
+    def test_policy_gate_explicitly_loads_pr_audit_tests(self):
+        self.assertIn("python -m unittest scripts.bots.tests.test_pr_audit -v", self.source)
 
 
 if __name__ == "__main__":
