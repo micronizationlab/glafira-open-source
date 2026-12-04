@@ -39,6 +39,7 @@ def owner_comment(comment_id, body, login="micronizationlab", account_type="User
         "user": {"login": login, "type": account_type},
         "author_association": association,
         "created_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
+        "updated_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
     }
 
 
@@ -168,6 +169,13 @@ class PrAuditTests(unittest.TestCase):
         self.assertEqual(patch_lines, 2)
         self.assertIn("--no-renames", git.call_args_list[0].args)
 
+    def test_binary_diff_is_rejected_instead_of_counted_as_zero(self):
+        names = b"assets/image.png\\0"
+        numstat = b"-\\t-\\tassets/image.png\\0"
+        with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]):
+            with self.assertRaisesRegex(ValueError, "Cannot measure binary"):
+                changed_paths_and_patch_lines(HEAD, "b" * 40)
+
     def test_markdown_path_output_is_inert_hex(self):
         value = _safe_markdown_path("a](/evil)\\n|# heading")
         self.assertRegex(value, r"^[0-9a-f]+$")
@@ -187,6 +195,12 @@ class PrAuditTests(unittest.TestCase):
         self.assertTrue(matches_pattern("app/v2/payment/provider.py", "app/**/payment/**"))
         self.assertTrue(matches_pattern("desktop-bridge/credential/token.py", "desktop-bridge/**/credential/**"))
 
+    def test_double_star_directory_glob_preserves_component_boundaries(self):
+        from scripts.bots.common.policy import matches_pattern
+        self.assertTrue(matches_pattern("secrets/readme.md", "**/secrets/**"))
+        self.assertTrue(matches_pattern("docs/secrets/readme.md", "**/secrets/**"))
+        self.assertFalse(matches_pattern("docs/applicationsecrets/readme.md", "**/secrets/**"))
+
     def test_specialist_gate_requires_configured_owner_even_if_general_gate_disabled(self):
         policy = {
             "paths": {"forbidden": [], "high_risk": ["contracts/**"], "low_risk_auto_merge": []},
@@ -199,13 +213,17 @@ class PrAuditTests(unittest.TestCase):
         self.assertTrue(evaluate(policy, ["contracts/api.yaml"], ["collaborator"])["blocked"])
         self.assertFalse(evaluate(policy, ["contracts/api.yaml"], ["micronizationlab"])["blocked"])
 
-    def test_owner_edit_timestamp_controls_latest_decision(self):
+    def test_edited_owner_attestation_is_rejected(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
+        comments[0]["updated_at"] = "2026-12-04T11:00:00Z"
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+
+    def test_new_immutable_owner_comment_can_replace_previous_decision(self):
         comments = [
             owner_comment(1, f"/owner-revoke {HEAD}", created_at="2026-12-01T10:00:00Z"),
             owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
         ]
-        comments[0]["updated_at"] = "2026-12-03T10:00:00Z"
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, now=NOW))
 
     def test_expired_owner_attestation_is_rejected(self):
         comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
