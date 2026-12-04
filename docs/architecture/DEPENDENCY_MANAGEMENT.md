@@ -72,3 +72,7 @@ Maintain two related but distinct records:
 - docs/design/asset-ledger.csv: fonts, icons, images, logos, illustrations, model weights and other non-code assets.
 
 An SBOM complements these ledgers; it does not replace manual license interpretation or provenance review. Unknown, missing or conflicting license data must be treated as unresolved, never guessed from a badge or package description.
+
+## 8. Deployment profiles and TaskQueue isolation
+
+Mother Local and Mother LAN must operate without PostgreSQL, Redis, arq, Docker, cloud credentials or remote monitoring. Local durable tasks use SQLite plus an in-process asyncio dispatcher behind the GLAFIRA-owned TaskQueue interface (LocalTaskQueue). The Server Profile may use PostgreSQL plus an optional Redis-backed RedisTaskQueue adapter; PostgreSQL remains durable authority and Redis is ephemeral coordination only. Keep Android, Mother Local and Server manifests/lockfiles/environments separate. See Task Queue Contract.
