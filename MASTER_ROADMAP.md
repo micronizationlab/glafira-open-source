@@ -51,21 +51,22 @@ See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATIO
 
 ## Hybrid Phone + Server delivery track
 
-The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) refines the roadmap without approving a provider, model size, hosting model or production financial flow.
+The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) refines the roadmap without approving a provider, model size, hosting model or production financial flow. The v0.x scope exclusion for WS13–WS15 in ADR-0001 takes precedence: token balance, purchase, issuance, transfer and settlement flows are deferred and must not be treated as v0.1 implementation or acceptance targets.
 
-1. Define versioned typed intent, task, device identity, permission and balance-read contracts.
+1. Define versioned typed intent, task, device identity and permission contracts for the approved non-commercial v0.1 slice.
 2. Deliver Android local-first UI, offline state and deterministic intent router.
-3. Add contract tests for buy_tokens and check_balance, including invalid amount/unit, unknown intent, ambiguous parameters, low confidence and duplicate requests.
+3. Add contract tests for the selected non-economic intents, including malformed payloads, unknown intent, ambiguous parameters, low confidence and duplicate requests.
 4. Benchmark one small on-device model against deterministic classification on the minimum supported phone; do not choose model size from assumption.
-5. Prove a read-only balance path with explicit authoritative/cached freshness semantics.
-6. Prove a sandbox side-effect flow with exact quote, explicit user confirmation, idempotency and audit; real-money integration remains separately gated by legal/economic approval.
+5. Prove one read-only, non-economic Core operation with explicit authoritative/cached freshness semantics.
+6. Prove one sandbox side-effect flow unrelated to token purchase or settlement, with explicit user confirmation, idempotency and audit.
 7. Add optional authenticated server pairing and one server-only reasoning workflow, with selective context transfer and outage/reconnect tests.
-8. Add coding agents, OSINT, workforce and B2B as independently governed server modules only after their security, privacy, legal and operational gates.
+8. Add coding agents and other independently governed modules only after their security, privacy, legal and operational gates.
 9. Benchmark phone RAM, battery, storage, bandwidth and p50/p95 latency; benchmark server throughput, GPU/RAM, operating cost and failure recovery before splitting services.
 
-**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; no duplicate ledger posting on retry; stale balance is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
+**Hybrid go/no-go gates:** airplane-mode usability; intent schema rejection; confidence does not bypass permission; duplicate commands do not duplicate side effects; stale authoritative data is visibly stale; server receives only scoped context; device revocation works; tenant and personal data remain isolated; offline/reconnect does not lose or duplicate tasks; backup restore preserves authoritative state.
 
 **Hosting decision:** GLAFIRA Server is a logical role. The owner must decide whether it is self-hosted, privately operated, optionally hosted, or a combination. Do not assume paid cloud resources or make server access mandatory for core phone features.
+
 
 ## Product-family workstream: GLAFIRA Desktop and GLAFIRA Mother
 
