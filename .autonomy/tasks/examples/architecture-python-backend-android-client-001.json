@@ -5,7 +5,7 @@
   "module": "android",
   "goal": "Document the owner-approved Python backend and Kotlin plus Jetpack Compose Android client boundary, including transport, authority, device capabilities, offline behavior and verification criteria.",
   "inputs": ["AGENTS.md", ".autonomy/README.md", "docs/architecture/CODING_WORKER_TESTER_SYSTEM.md", "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md", "specs/android/module.yaml", "specs/core/module.yaml", "contracts/v1/README.md"],
-  "outputs": ["docs/architecture/adr/0001-python-backend-kotlin-android-client.md", "docs/architecture/ANDROID_BACKEND_BOUNDARY.md", "specs/android/module.yaml", "specs/core/module.yaml"],
+  "outputs": ["docs/architecture/adr/0002-python-backend-kotlin-android-client.md", "docs/architecture/ANDROID_BACKEND_BOUNDARY.md", "specs/android/module.yaml", "specs/core/module.yaml"],
   "acceptance_criteria": [
     "The Android application uses Kotlin and Jetpack Compose and does not package or require a Python runtime.",
     "The backend implementation boundary is Python with the existing FastAPI Core baseline.",
@@ -15,7 +15,7 @@
     "Offline queue, idempotency and reconnect reconciliation behavior are documented.",
     "Architecture and Android module specifications point to the accepted decision."
   ],
-  "allowed_paths": ["docs/architecture/adr/0001-python-backend-kotlin-android-client.md", "docs/architecture/ANDROID_BACKEND_BOUNDARY.md", "specs/android/module.yaml", "specs/core/module.yaml", ".autonomy/tasks/examples/architecture-python-backend-android-client-001.json"],
+  "allowed_paths": ["docs/architecture/adr/0002-python-backend-kotlin-android-client.md", "docs/architecture/ANDROID_BACKEND_BOUNDARY.md", "specs/android/module.yaml", "specs/core/module.yaml", ".autonomy/tasks/examples/architecture-python-backend-android-client-001.json"],
   "forbidden_paths": ["AGENTS.md", ".github/workflows/**", ".autonomy/policies/**", "infra/secrets/**", "production/**", "main"],
   "risk_level": "medium",
   "requires_human_approval": true,
