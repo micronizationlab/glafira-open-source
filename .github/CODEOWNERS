@@ -6,9 +6,8 @@
 /infra/ @micronizationlab
 /docs/audit/ @micronizationlab
 /app/ @micronizationlab
+/apps/android/ @micronizationlab
 /desktop-bridge/ @micronizationlab
 /windows-agent/ @micronizationlab
 /windows-desktop/ @micronizationlab
 /ios/ @micronizationlab
-/.github/ @micronizationlab
-/scripts/bots/ @micronizationlab

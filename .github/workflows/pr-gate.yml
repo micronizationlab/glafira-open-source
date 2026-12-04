@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: pr-gate-${{ github.event.pull_request.number }}
@@ -14,21 +15,20 @@ jobs:
   required-ci:
     name: required-ci
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - name: Checkout pull request candidate
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: Install bot policy test dependencies
-        run: pip install -r requirements-bots.txt
-
-      - name: Test bot authorization and path policy
-        run: python -m unittest discover -s scripts/bots/tests -v
+      - name: Install policy audit dependencies
+        run: python -m pip install -r requirements-bots.txt
 
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
@@ -41,3 +41,55 @@ jobs:
 
       - name: Check declared WCAG contrast pairs
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Run policy classifier and PR audit tests
+        run: python -m unittest discover -s scripts/bots/tests -p 'test_*.py' -v
+
+      - name: Run read-only PR policy audit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          POLICY_FILE: .github/ai-policy.yaml
+        run: python scripts/bots/pr_audit.py
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android API 35 packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Android app and instrumentation APK
+        run: gradle -p apps/android assembleDebug assembleDebugAndroidTest testDebugUnitTest
+
+      - name: Run Android instrumentation tests on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          script: gradle -p apps/android connectedDebugAndroidTest
+
+      - name: Upload policy and Android test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glafira-pr-audit-and-android-tests
+          path: |
+            ai-policy-report.json
+            apps/android/app/build/reports/
+            apps/android/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+          retention-days: 14

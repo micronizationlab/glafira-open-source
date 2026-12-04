@@ -1,49 +1,13 @@
-# GitHub Actions Bot Kit — setup and operating limits
+# GitHub Actions — v0.1 PR Policy Audit
 
-This repository integration is deliberately conservative. It creates plans and reviewable draft PRs; it never merges, deploys or changes repository protection.
+The v0.1 bot scope is deliberately limited to one scenario: read-only policy audit of every pull-request head SHA.
 
-## Required repository configuration
+The required-ci workflow enumerates changed paths and patch size, classifies risk from .github/ai-policy.yaml, fails closed on forbidden paths, and requires an APPROVED human review from a collaborator other than the PR author for high-risk changes. It writes one JSON report and one Actions job summary and uploads the report as an artifact. It does not post comments.
 
-Create a fine-grained PAT secret named `BOT_PAT` only if you want worker-created PRs to trigger normal PR workflows. Restrict it to this repository and grant only:
-- Contents: read and write
-- Pull requests: read and write
+Explicitly disabled: autonomous worker/code-writing execution; issue commands; bot-created branches/PRs; AI review comments; auto-approval; auto-merge; deployment; branch-protection bypass; GPU/self-hosted execution.
 
-Do not give the token administration, Actions, secrets, deployments or organization permissions. The worker subprocess never receives GitHub credentials. The workflow uses the built-in `GITHUB_TOKEN` for issue reads and labels; `BOT_PAT` is used only by the draft-PR creation action.
+No BOT_PAT is needed. The workflow uses the built-in GITHUB_TOKEN with contents:read and pull-requests:read. No model process is started and no repository secret is passed to a model.
 
-Set repository variable `WORKER_BOT_CMD` only after reviewing the exact executable and its sandbox. If it is absent, the worker remains in dry-run mode. The command is split into an executable and arguments; shell expansion is not performed. It runs on an ephemeral GitHub-hosted runner and receives no GitHub token. Do not point it at a privileged self-hosted runner.
+High-risk changes need one APPROVED review by a human OWNER, MEMBER or COLLABORATOR who is not the PR author. PR #26 has a one-time explicit owner authorization recorded in .github/ai-policy.yaml because the owner directly instructed this integration and merge. Remove the exception after merge.
 
-## Triggers and authorization
-
-- Issues labeled `ai-plan` or `ai-worker` are accepted only when the person applying the label has verified write-level repository permission.
-- Comment commands are accepted only from OWNER, MEMBER or COLLABORATOR associations: `/plan`, `/worker`, `/cancel`, `/status`.
-- `/cancel` and `/status` are recognized as control-only commands and do not start code execution in this version.
-- A task-state service is not yet implemented, so `/status` does not return a live status report.
-- Pull-request comments never start the worker.
-- Bot actors are denied.
-- The label authorization check fails closed if GitHub cannot verify the actor's permission.
-
-## Risk policy
-
-The policy is in `.github/ai-policy.yaml`. Forbidden paths always deny PR creation. High-risk paths receive a human-review label and are marked as requiring owner review. A mixed patch is never classified as low risk merely because one file is documentation. File-count and patch-line budgets are enforced before PR creation.
-
-The repository ruleset currently requires the `required-ci` check but has zero mandatory approvals and does not enforce CODEOWNERS review. Therefore the high-risk review label is not, by itself, a merge block. Before enabling worker execution on high-risk code, the owner must enable required CODEOWNERS approval (or another explicit owner-approval gate) in branch protection. If using BOT_PAT for worker-created PRs, use a dedicated bot account so the repository owner can approve the bot's PR; a PAT belonging to the owner creates PRs authored by the owner, who cannot approve their own PR.
-
-The low-risk allowlist is classification metadata only. Auto-merge is disabled (`auto_merge_enabled: false`) because repository policy requires the owner to perform merges. No workflow approves, merges, deploys or bypasses branch protection.
-
-## Workflows
-
-- `ai-worker.yml`: authorized issue trigger, plan/dry-run or configured worker, policy validation and draft PR.
-- `ai-tester.yml`: deterministic checks and an artifact report. Skipped checks remain explicitly skipped; partial coverage is not reported as passed.
-- `ai-reviewer.yml`: deterministic path/risk report artifact. It does not post speculative or activity-only comments.
-
-## Labels
-
-Create `ai-plan`, `ai-worker`, `needs-human-review`, `risk-high`, `risk-medium`, `risk-low`. Labels are queue markers, not authorization by themselves.
-
-## Branch protection
-
-Keep the existing required check `required-ci`. Do not add AI Tester or AI Reviewer as required checks until their coverage is complete and the owner explicitly approves that change. Keep PR review and required status checks enabled. Never grant these workflows permission to bypass protection.
-
-## Current limitations
-
-This kit is GitHub Actions glue, not a complete GLAFIRA orchestrator or secure multi-tenant sandbox. The worker command is an owner-configured executable; no LLM, GPU, model provider or remote agent is bundled. The reviewer currently performs deterministic policy classification only. No automated merge is implemented.
+Measurable acceptance: one report per PR head SHA; no forbidden-path pass; no high-risk pass without human approval or explicit owner exception; zero bot comments, code changes, PR creation, merges or deployments. File/patch thresholds are visibility warnings for human PRs, not a hard limit for this owner integration.
