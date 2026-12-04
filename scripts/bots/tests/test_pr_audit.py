@@ -8,55 +8,86 @@ POLICY = {
         "high_risk": ["apps/android/**", "contracts/**"],
         "low_risk_auto_merge": ["docs/**", "*.md"],
     },
-    "review": {"require_human_for_high_risk": True, "owner_approved_prs": [26]},
+    "review": {"require_human_for_high_risk": True},
 }
+HEAD = "a" * 40
+
+
+def review(review_id, state="APPROVED", login="reviewer", account_type="User",
+           association="COLLABORATOR", commit_id=HEAD, submitted_at=None):
+    return {
+        "id": review_id,
+        "state": state,
+        "user": {"login": login, "type": account_type},
+        "author_association": association,
+        "commit_id": commit_id,
+        "submitted_at": submitted_at or f"2026-12-0{review_id}T10:00:00Z",
+    }
 
 
 class PrAuditTests(unittest.TestCase):
+    def approvals(self, reviews, author="micronizationlab", head=HEAD):
+        return has_human_approval(
+            reviews, author, ["OWNER", "MEMBER", "COLLABORATOR"],
+            ["github-actions[bot]", "dependabot[bot]"], head,
+        )
+
     def test_author_cannot_approve_own_high_risk_pr(self):
-        reviews = [{
-            "state": "APPROVED",
-            "user": {"login": "micronizationlab"},
-            "author_association": "OWNER",
-        }]
-        approvals = has_human_approval(reviews, "micronizationlab", ["OWNER", "MEMBER", "COLLABORATOR"])
-        result = evaluate(POLICY, 99, ["apps/android/app/build.gradle"], approvals)
+        approvals = self.approvals([review(1, login="micronizationlab", association="OWNER")])
+        result = evaluate(POLICY, ["apps/android/app/build.gradle"], approvals)
         self.assertEqual(approvals, [])
         self.assertTrue(result["blocked"])
 
-    def test_other_human_collaborator_approval_allows_high_risk(self):
-        reviews = [{
-            "state": "APPROVED",
-            "user": {"login": "reviewer"},
-            "author_association": "COLLABORATOR",
-        }]
-        approvals = has_human_approval(reviews, "micronizationlab", ["OWNER", "MEMBER", "COLLABORATOR"])
-        result = evaluate(POLICY, 99, ["contracts/v1/openapi.yaml"], approvals)
+    def test_other_human_collaborator_approval_on_current_head_allows_high_risk(self):
+        approvals = self.approvals([review(1)])
+        result = evaluate(POLICY, ["contracts/v1/openapi.yaml"], approvals)
         self.assertEqual(approvals, ["reviewer"])
         self.assertFalse(result["blocked"])
 
-    def test_latest_review_state_overrides_earlier_approval(self):
+    def test_bot_account_cannot_satisfy_human_approval(self):
         reviews = [
-            {"id": 1, "submitted_at": "2026-12-01T10:00:00Z", "state": "APPROVED",
-             "user": {"login": "reviewer"}, "author_association": "COLLABORATOR"},
-            {"id": 2, "submitted_at": "2026-12-02T10:00:00Z", "state": "CHANGES_REQUESTED",
-             "user": {"login": "reviewer"}, "author_association": "COLLABORATOR"},
+            review(1, login="reviewer[bot]", account_type="Bot"),
+            review(2, login="dependabot[bot]", account_type="Bot"),
         ]
-        approvals = has_human_approval(reviews, "author", ["OWNER", "MEMBER", "COLLABORATOR"])
-        self.assertEqual(approvals, [])
+        self.assertEqual(self.approvals(reviews), [])
 
-    def test_explicit_owner_exception_is_scoped_to_one_pr(self):
-        result = evaluate(POLICY, 26, ["apps/android/app/build.gradle"], [])
-        self.assertTrue(result["explicit_owner_exception"])
-        self.assertFalse(result["blocked"])
-        other = evaluate(POLICY, 27, ["apps/android/app/build.gradle"], [])
-        self.assertFalse(other["explicit_owner_exception"])
-        self.assertTrue(other["blocked"])
+    def test_unknown_account_type_fails_closed(self):
+        self.assertEqual(self.approvals([review(1, account_type=None)]), [])
+
+    def test_approval_for_old_head_does_not_authorize_new_head(self):
+        old_head_review = review(1, commit_id="b" * 40)
+        self.assertEqual(self.approvals([old_head_review]), [])
+        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+
+    def test_latest_changes_requested_overrides_approval(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="CHANGES_REQUESTED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), [])
+
+    def test_comment_only_review_does_not_erase_approval(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="COMMENTED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), ["reviewer"])
+
+    def test_dismissed_approval_does_not_authorize(self):
+        reviews = [
+            review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
+            review(2, state="DISMISSED", submitted_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertEqual(self.approvals(reviews), [])
 
     def test_forbidden_path_always_blocks(self):
-        result = evaluate(POLICY, 26, ["infra/secrets/production.env"], [])
+        result = evaluate(POLICY, ["infra/secrets/production.env"], [])
         self.assertEqual(result["risk"], "forbidden")
         self.assertTrue(result["blocked"])
+
+    def test_pr_number_cannot_create_owner_exception(self):
+        self.assertNotIn("owner_approved_prs", POLICY["review"])
+        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
 
 
 if __name__ == "__main__":
