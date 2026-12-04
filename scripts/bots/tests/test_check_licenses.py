@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.check_licenses import check_model_manifest
+from scripts.check_licenses import check_model_manifest, model_manifest_entry_count
 
 
 def model(**overrides):
@@ -55,6 +55,22 @@ class ModelManifestTests(unittest.TestCase):
     def test_release_gate_requires_explicit_license_evidence(self):
         errors = check_model_manifest({"schema_version": 1, "models": [model(license_evidence_url="")]})
         self.assertTrue(any("missing fields" in error for error in errors))
+
+    def test_null_required_text_fields_are_rejected(self):
+        for field in ("source_revision", "release_status"):
+            with self.subTest(field=field):
+                errors = check_model_manifest({"schema_version": 1, "models": [model(**{field: None})]})
+                self.assertTrue(any(field in error for error in errors))
+
+    def test_whitespace_padded_unresolved_license_is_rejected(self):
+        errors = check_model_manifest({"schema_version": 1, "models": [model(license_id=" UNKNOWN ")]})
+        self.assertTrue(any("unresolved license identifier" in error for error in errors))
+
+    def test_model_manifest_entry_count_only_counts_arrays(self):
+        self.assertEqual(model_manifest_entry_count({"models": [1, 2]}), 2)
+        self.assertEqual(model_manifest_entry_count({"models": {"first": 1}}), 0)
+        self.assertEqual(model_manifest_entry_count({"models": "not-an-array"}), 0)
+        self.assertEqual(model_manifest_entry_count(None), 0)
 
 
 if __name__ == "__main__":
