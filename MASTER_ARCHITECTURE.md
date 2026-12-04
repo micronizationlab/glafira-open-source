@@ -1,6 +1,6 @@
 # Master Architecture Proposal
 
-**Status: conceptual draft; no component or technology is approved.**
+**Status: owner-approved target baseline for GLAFIRA / РРС as of 2026-12-04.** Product boundaries and the Python Core / Mother / Node / Android platform split are established. Individual dependency versions, licenses, hosting, production economics and legal decisions remain subject to ADR and evidence gates.
 
 ## Logical layers
 1. **Clients:** Android, Windows Desktop Hub, Windows Agent and iOS.
@@ -212,3 +212,17 @@ The canonical system planes are GLAFIRA Core (brain/policies), Bridge (secure de
 Core is authoritative for shared identity, authorization, durable task state and commercial side effects. Bridge transports authenticated, versioned messages but grants no authority. Clients are thin and local-first. Intelligence Center routes model work but model output cannot authorize. Commercial Network owns immutable ledger postings, separate VPN entitlements, billing integration and B2B tenant interfaces, all gated by legal/security/operations decisions.
 
 Owner-provided model profiles, routing tiers, agent permission examples, trace fields, ledger operation types and Kadrovik split are specified in [Architecture Audit 02](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md) and machine-readable [Contracts v1](contracts/v1/README.md).
+
+
+## Owner-provided GLAFIRA / РРС target architecture — 2026-12-04
+
+The authoritative product and technical baseline is consolidated in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md). It resolves the earlier generic platform options for the target product architecture:
+
+- Python Core is the single source of truth for identity, policy, tasks, AI orchestration, token ledger, VPN entitlement, Kadrovik, backup, audit and metrics.
+- GLAFIRA Mother is the server platform; Desktop Mother Console is a separate privileged Tauri v2 + Rust admin application; Desktop Node is a separate least-privilege user node.
+- Android production client is Kotlin + Jetpack Compose; Python remains the Core and GitHub Actions bot language.
+- FastAPI/OpenAPI is the Core API contract; SSE is the first streaming path; inference runtimes remain separate services.
+- Mother and Node must never share privilege boundaries. Clients cannot authorize financial, VPN, trust or dangerous operations.
+- Backup and Recovery is P0. Android local inference is optional and resource-governed. The 90-day roadmap and scope freeze are defined in the target architecture document.
+
+This owner-provided baseline supersedes earlier candidate-only wording where the two conflict. It does not imply that the target components have been implemented or that every listed dependency/version is approved. ADR, license, benchmark, security and legal gates remain mandatory for implementation choices.
