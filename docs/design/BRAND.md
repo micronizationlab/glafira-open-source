@@ -31,7 +31,7 @@ The historical source implemented the flower as a Jetpack Compose Canvas drawing
 
 The original Android design system defines brand green #78B83A, action green #3E6F20, and a green gradient. The flower uses #DDF5AC, #83BF46 and #3E6F20 with a #FFF3C6 center. Semantic status colors are separate from brand identity.
 
-Do not use the bright brand green as small text on white without a passing contrast pair. Use the dark action green for text/actions where the token contrast pair applies. Never communicate operational state by color alone.
+Do not use the bright brand green as small text on white without a passing contrast pair. Use the dark action green for text/actions where the token contrast pair applies. Never communicate operational state by color alone; every state requires a readable text label, with an icon as supplementary reinforcement.
 
 ## Usage
 
