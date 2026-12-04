@@ -87,6 +87,24 @@ class ApiTests(unittest.TestCase):
                 )
             self.assertEqual(response.status_code, 403)
 
+    def test_rejects_non_loopback_client(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            client = TestClient(
+                create_app(settings=settings),
+                base_url="http://127.0.0.1",
+                client=("192.0.2.10", 12345),
+            )
+            with client:
+                response = client.get("/health/live")
+            self.assertEqual(response.status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
