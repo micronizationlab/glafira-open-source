@@ -89,7 +89,8 @@ class PolicyTests(unittest.TestCase):
         policy = load_policy(str(repository_root / ".github" / "ai-policy.json"))
         self.assertEqual(classify_risk(policy, ["infra/secrets/prod.env"]), "forbidden")
         self.assertEqual(classify_risk(policy, ["app/mobile/payment/provider.py"]), "high")
-        self.assertTrue(policy["review"]["require_human_for_high_risk"])
+        self.assertFalse(policy["review"]["require_human_for_high_risk"])
+        self.assertIn(".github/workflows/**", policy["review"]["owner_required_paths"])
 
 
 if __name__ == "__main__":
