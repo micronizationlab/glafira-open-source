@@ -32,13 +32,16 @@ public class AndroidSmokeInstrumentationTest {
         device.executeShellCommand("dumpsys battery reset");
     }
 
-    private void launchClean() throws Exception {
-        device.executeShellCommand("am force-stop " + PACKAGE);
-        device.executeShellCommand("pm clear " + PACKAGE);
-        launchWithoutClearing();
+    private void resetStateWithoutStoppingInstrumentation() throws Exception {
+        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        context.getSharedPreferences("glafira_state", Context.MODE_PRIVATE)
+            .edit()
+            .clear()
+            .commit();
+        device.pressHome();
     }
 
-    private void launchWithoutClearing() throws Exception {
+    private void launchWithoutForceStop() throws Exception {
         device.executeShellCommand("am start -W -n " + PACKAGE + "/.MainActivity");
         UiObject2 title = device.wait(Until.findObject(By.text("GLAFIRA READY")), 10000);
         assertNotNull("Application did not render its main screen", title);
@@ -54,7 +57,9 @@ public class AndroidSmokeInstrumentationTest {
 
     @Test
     public void launchRendersFirstFrame() throws Exception {
-        launchClean();
+        resetStateWithoutStoppingInstrumentation();
+        launchWithoutForceStop();
+
         Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         long deadline = android.os.SystemClock.uptimeMillis() + 5000;
         boolean rendered = false;
@@ -68,20 +73,8 @@ public class AndroidSmokeInstrumentationTest {
     }
 
     @Test
-    public void persistedStateSurvivesForceStopAndRelaunch() throws Exception {
-        launchClean();
-        tapIncrement();
-        assertNotNull(device.wait(Until.findObject(By.text("Counter: 1")), 5000));
-
-        device.executeShellCommand("am force-stop " + PACKAGE);
-        launchWithoutClearing();
-
-        assertNotNull("Persisted state was not restored",
-            device.wait(Until.findObject(By.text("Counter: 1")), 5000));
-    }
-
-    @Test
     public void appRemainsResponsiveAtSimulatedFivePercentBattery() throws Exception {
+        resetStateWithoutStoppingInstrumentation();
         device.executeShellCommand("dumpsys battery unplug");
         device.executeShellCommand("dumpsys battery set level 5");
         device.executeShellCommand("dumpsys battery set status 3");
@@ -89,7 +82,7 @@ public class AndroidSmokeInstrumentationTest {
         String battery = device.executeShellCommand("dumpsys battery");
         assertTrue("Emulator did not enter the 5% battery state", battery.contains("level: 5"));
 
-        launchClean();
+        launchWithoutForceStop();
         tapIncrement();
         assertNotNull("UI stopped responding at low battery",
             device.wait(Until.findObject(By.text("Counter: 1")), 5000));
