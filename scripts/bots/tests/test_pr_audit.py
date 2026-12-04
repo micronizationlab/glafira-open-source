@@ -96,10 +96,15 @@ class PrAuditTests(unittest.TestCase):
     def test_unknown_account_type_fails_closed(self):
         self.assertEqual(self.approvals([review(1, account_type=None)]), [])
 
-    def test_approval_for_old_head_does_not_authorize_new_head(self):
-        old_head_review = review(1, commit_id="b" * 40)
-        self.assertEqual(self.approvals([old_head_review]), [])
-        self.assertTrue(evaluate(POLICY, ["apps/android/app/build.gradle"], [])["blocked"])
+    def test_owner_approval_for_old_head_does_not_authorize_new_head(self):
+        old_sha = "b" * 40
+        old_head_comment = owner_comment(1, f"/owner-approve {old_sha}")
+        self.assertFalse(has_owner_approval([old_head_comment], "micronizationlab", HEAD, "micronizationlab", now=NOW))
+        owner_policy = {
+            **POLICY,
+            "review": {"owner_required_paths": ["apps/android/**"]},
+        }
+        self.assertTrue(evaluate(owner_policy, ["apps/android/app/build.gradle"], [], owner_approval=False)["blocked"])
 
     def test_latest_changes_requested_overrides_approval(self):
         reviews = [
@@ -303,7 +308,7 @@ class PrAuditTests(unittest.TestCase):
         self.assertIn('repository, token, merge_sha, conclusion', source)
         self.assertNotIn('fetch_all_open_pull_requests(repository, token)', source)
 
-    def test_budget_overrun_is_a_blocking_policy_decision(self):
+    def test_budget_overrun_is_reported_for_advisory_warning(self):
         from scripts.bots.pr_audit import budget_exceeded
         policy = {"budgets": {"max_files_changed": 1, "max_patch_lines": 2}}
         self.assertTrue(budget_exceeded(policy, ["docs/a.md", "docs/b.md"], 1))
