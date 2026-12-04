@@ -26,7 +26,7 @@ jobs:
     name: resolve-trusted-pr-context
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
-      (github.event.issue.pull_request != null && github.actor == github.repository_owner) ||
+      (github.event.issue.pull_request != null && github.event.comment.user.login == github.repository_owner) ||
       (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay'))
     permissions:
       contents: read
@@ -47,13 +47,25 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
           WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
-          WORKFLOW_DISPLAY_TITLE: ${{ github.event.workflow_run.display_title }}
+          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
         shell: bash
         run: |
           set -euo pipefail
           pr_number="${EVENT_PR_NUMBER:-}"
-          if [[ "$EVENT_NAME" == "workflow_run" && -z "$pr_number" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
-            pr_number="$(sed -nE 's/^Review Event Relay PR-([0-9]+)$/\1/p' <<<"$WORKFLOW_DISPLAY_TITLE")"
+          if [[ "$EVENT_NAME" == "workflow_run" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+            if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
+              echo "Review relay run has no resolvable PR metadata; skipping safely."
+              exit 0
+            fi
+            head_owner="${WORKFLOW_HEAD_REPO%%/*}"
+            candidates="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&head=${head_owner}:${WORKFLOW_HEAD_BRANCH}&per_page=100")"
+            pr_number="$(jq -r --arg sha "$WORKFLOW_HEAD_SHA" '[.[] | select(.head.sha == $sha)] | if length == 1 then .[0].number else empty end' <<<"$candidates")"
+            if [[ -z "$pr_number" ]]; then
+              echo "No unique open PR matches the exact review relay head; skipping safely."
+              exit 0
+            fi
           fi
           if [[ -z "$pr_number" ]]; then
             echo "No PR number supplied; skipping."
