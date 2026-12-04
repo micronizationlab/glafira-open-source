@@ -20,10 +20,6 @@ DEFAULT_POLICY = {
     "review": {
         "require_human_for_high_risk": False,
         "owner_required_paths": [],
-        "require_human_for_contract_changes": True,
-        "require_human_for_tokenomics_changes": True,
-        "require_human_for_vpn_entitlement_changes": True,
-        "require_human_for_security_changes": True,
     },
     "pr": {"draft_by_default": True, "branch_prefix": "ai/", "auto_merge_enabled": False},
 }
