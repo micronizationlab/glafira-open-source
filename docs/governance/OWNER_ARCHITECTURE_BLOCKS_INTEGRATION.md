@@ -35,7 +35,7 @@ The following artifacts already exist on the default branch and must be reused a
 | Cross-product authority and contracts | `docs/architecture/CROSS_PRODUCT_CONTRACTS.md`, `contracts/v1/` | Extend contracts instead of creating parallel authority models. |
 | Overall target architecture | `docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md`, `MASTER_ARCHITECTURE.md` | Treat as architecture context; verify status and conflicts before promoting a proposal. |
 | Backup and restore | `docs/architecture/BACKUP_RESTORE_VERIFICATION.md` | Extend existing requirements and verification plan; do not create a competing backup model. |
-| Worker/tester and GitHub automation | `docs/architecture/CODING_WORKER_TESTER_SYSTEM.md`, `docs/architecture/CI_AUTOMATION.md`, `.github/ai-policy.json`, `.github/workflows/trusted-pr-policy-audit.yml` | Current workflow permissions include commit-status publication and a narrowly scoped trusted merge job; do not infer authorization for worker/tester execution or broader automation from those permissions. |
+| Worker/tester and GitHub automation | `docs/architecture/CODING_WORKER_TESTER_SYSTEM.md`, `docs/architecture/CI_AUTOMATION.md`, `.github/ai-policy.json`, `.github/workflows/trusted-pr-policy-audit.yml` | Current accepted bot scope is narrow; do not expand permissions by documentation implication. |
 | Agent permissions/security | `docs/architecture/AGENT_PERMISSION_MATRIX.md`, `AGENT_SECURITY_LIFECYCLE.md` | Reuse the existing least-privilege and role boundaries. |
 | Model license evidence | `docs/architecture/MODEL_LICENSE_LEDGER.md` | Model runtime and model-weight licenses remain separate review items. |
 | Mother Desktop | `docs/architecture/GLAFIRA_MOTHER_DESKTOP.md` (owner-provided architecture direction; documentation only; not implemented) | Keep Mother Console distinct from user-facing Desktop and Agent. |
@@ -50,7 +50,7 @@ These do not need duplicate ADRs:
 - **Native Kotlin Android; no Python runtime in Android production:** accepted in ADR-0001 and ADR-0002.
 - **Qwen model baseline:** ADR-0001 records the v0.1 general model and separate Qwen2.5-Coder 14B/7B profiles. It does not establish one universal “Qwen2.5-Coder model core”.
 - **PostgreSQL durable authority and Redis transient-only role:** accepted in ADR-0001.
-- **Small, constrained GitHub policy-audit bot scenario:** accepted in ADR-0001 as trusted policy inspection, not autonomous code changes. The current workflow also publishes commit statuses and now contains an exact-head squash-merge step with scoped write permissions; that merge capability expands the earlier read-only boundary and must be reconciled explicitly with ADR-0001.
+- **Small, constrained GitHub policy-audit bot scenario:** accepted in ADR-0001 as trusted policy inspection, not autonomous code changes. The current workflow also publishes commit statuses and contains an exact-head squash-merge step with scoped write permissions; that merge capability expands the earlier read-only boundary and must be reconciled explicitly with ADR-0001.
 
 ### 3.2 Existing direction that still needs explicit owner reconciliation
 
@@ -149,7 +149,7 @@ Any future bot kit must:
 - make audit logs and provenance available;
 - never autonomously grant itself permissions, approve its own work or merge high-risk changes.
 
-The current `.github/ai-policy.json` remains the policy source until an explicitly reviewed migration says otherwise. The trusted audit reads candidate changes as data, publishes commit status, and its separately scoped trusted job can request an exact-head squash merge; this is not a general-purpose write capability for candidate code. Do not create parallel YAML and JSON policy files.
+The current `.github/ai-policy.json` remains the policy source until an explicitly reviewed migration says otherwise. Do not create parallel YAML and JSON policy files.
 
 ## 7. Change-control rules
 
@@ -166,11 +166,12 @@ The current `.github/ai-policy.json` remains the policy source until an explicit
 
 | Order | PR | Scope | Gate |
 |---|---|---|---|
-| 1 | Governance integration register (this PR) | Map supplied blocks to existing repository artifacts and expose conflicts; workflow files are not changed by this PR | Documentation only |
-| 2 | Scope freeze + release gate | Publish accepted active/experimental/frozen scope and evidence-based release checklist | Requires owner resolution of the ADR-0001 scope conflict |
-| 3 | Focused ADR/spec reconciliation | Only decisions explicitly accepted by owner and not already recorded | One decision/spec concern per PR where practical |
-| 4 | GitHub bot policy/workflow kit | Separate trusted policy, worker/tester/reviewer sandbox and permissions | Security review and explicit owner approval |
-| 5 | Implementation slices | Core → Android → Mother Console / Desktop Node according to accepted critical path | Contracts, tests, recovery and release gates |
+| 1 | PR #40 — PR Gate regression runner and trusted merge workflow hardening | Execute required Python suites, preserve independent static-validation results, and add a trusted exact-head squash-merge step with narrowly scoped write permissions; this expands the previously read-only bot scope and must be reconciled with ADR-0001 and the accepted bot boundary | CI + Python regression checks; workflow and policy changes use the reserved-path owner gate |
+| 2 | PR #44 — governance integration register and dependency-graph corrections | Map supplied blocks to existing repository artifacts, expose scope conflicts and validate dependency-edge semantics; workflow changes already on `main` are not part of this PR | Documentation/configuration checks; no product runtime changes |
+| 3 | Scope freeze + release gate | Publish accepted active/experimental/frozen scope and evidence-based release checklist | Requires owner resolution of the ADR-0001 scope conflict |
+| 4 | Focused ADR/spec reconciliation | Only decisions explicitly accepted by owner and not already recorded | One decision/spec concern per PR where practical |
+| 5 | GitHub bot policy/workflow kit | Separate trusted policy, worker/tester/reviewer sandbox and permissions | Security review and explicit owner approval |
+| 6 | Implementation slices | Core → Android → Mother Console / Desktop Node according to accepted critical path | Contracts, tests, recovery and release gates |
 
 No PR in this sequence should combine unrelated documentation, workflows and application code.
 
