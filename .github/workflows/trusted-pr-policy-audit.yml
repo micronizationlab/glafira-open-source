@@ -27,6 +27,7 @@ permissions:
   pull-requests: read
   issues: read
   checks: write
+  actions: write
 
 concurrency:
   group: trusted-pr-policy-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
