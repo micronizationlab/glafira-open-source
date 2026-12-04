@@ -293,8 +293,8 @@ jobs:
 
   android-persistence:
     name: android-persisted-state-instrumentation
-    needs: [changes, android-build]
-    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success'
+    needs: [changes, android-build, android-smoke]
+    if: needs.changes.result == 'success' && needs.changes.outputs.android == 'true' && needs.android-build.result == 'success' && needs.android-smoke.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
