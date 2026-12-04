@@ -264,6 +264,36 @@ def has_owner_approval(comments, repository_owner, head_sha, now=None):
     return decision
 
 
+def has_owner_size_exception(comments, repository_owner, head_sha, now=None):
+    """Accept an explicit, immutable owner size exception for one exact PR head."""
+    owner = repository_owner.casefold()
+    approve = f"/size-exception {head_sha}"
+    revoke = f"/size-revoke {head_sha}"
+    decision = False
+    ordered = sorted(
+        comments,
+        key=lambda item: (item.get("updated_at") or item.get("created_at") or "", item.get("id", 0)),
+    )
+    for comment in ordered:
+        user = comment.get("user") or {}
+        login = (user.get("login") or "").casefold()
+        if (
+            user.get("type") != "User"
+            or login != owner
+            or comment.get("author_association") != "OWNER"
+            or not comment.get("created_at")
+            or comment.get("updated_at") != comment.get("created_at")
+            or not _recent(comment.get("updated_at") or comment.get("created_at"), now)
+        ):
+            continue
+        body = (comment.get("body") or "").strip()
+        if body == approve:
+            decision = True
+        elif body == revoke:
+            decision = False
+    return decision
+
+
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
     return path.encode("utf-8", "surrogateescape").hex()
@@ -327,13 +357,15 @@ def main():
         # Owner attestation is an explicit owner decision; normalize casing so
         # the report and specialist-gate comparison remain deterministic.
         approvals = sorted(set(approvals + [repository_owner.casefold()]))
+    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha)
     result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
-    if over_budget:
+    budget_exception_applied = over_budget and owner_size_exception
+    if over_budget and not owner_size_exception:
         result["blocked"] = True
-        result["reasons"].append("Configured changed-file or patch-line budget exceeded.")
+        result["reasons"].append("Configured changed-file or patch-line budget exceeded without an exact-head owner size exception.")
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
@@ -345,6 +377,7 @@ def main():
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
         "budget_exceeded": over_budget,
+        "budget_exception_applied": budget_exception_applied,
         "human_approvals": result["approved_by"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
@@ -366,8 +399,10 @@ def main():
             f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
             f"- Result: {report['status'].upper()}",
         ]
-        if report["budget_exceeded"]:
-            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget."]
+        if report["budget_exceeded"] and report["budget_exception_applied"]:
+            lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
+        elif report["budget_exceeded"]:
+            lines += ["", "BLOCKING FAILURE: PR exceeds the configured changed-file or patch-line budget without an exact-head owner exception."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:
