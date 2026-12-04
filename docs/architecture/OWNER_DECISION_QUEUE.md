@@ -29,6 +29,7 @@
 15. **Resolved by owner decision 97:** automatically verify integrity of every backup and periodically test actual restorability in an isolated temporary area, without overwriting production data. Log verification timestamps and results; do not present damaged or unverified copies as restore-ready.
 16. **Resolved by owner decision 98:** run an actual restore test weekly in an isolated temporary area. Continue integrity verification on every backup creation. Cover available storage targets over time; log and retry tests skipped because a cloud target was unavailable.
 17. **Resolved by owner decision 99:** immediately notify the owner of any failure in local backup creation, Google Drive/Yandex Disk upload, integrity verification or restore testing. Include the affected copy/stage, timestamp, known cause and retry attempts; never include secrets, keys or backup contents. Successful operations may be summarized in routine logs.
+18. **Resolved by owner decision 100:** deliver backup-related alerts to both primary clients, Android GLAFIRA and Windows Mother. Queue events while a device is offline and deliver them on its next connection. Telegram is not a required v1 notification channel.
 
 ### Gate 4 — Framework and implementation choices
 11. For iOS, UI strategy: Compose Multiplatform with shared UI, or KMP domain logic + native SwiftUI? Android Kotlin + Jetpack Compose is already selected in ADR-0001/0002.
