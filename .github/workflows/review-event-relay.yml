@@ -1,4 +1,5 @@
 name: Review Event Relay
+run-name: Review Event Relay PR-${{ github.event.pull_request.number }}
 
 # This workflow intentionally has no secrets, no write permissions, no checkout,
 # and no candidate-code execution. The trusted workflow_run consumer performs
