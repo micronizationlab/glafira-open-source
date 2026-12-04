@@ -2,7 +2,7 @@ import unittest
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, _safe_markdown_path
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, _safe_markdown_path
 
 POLICY = {
     "paths": {
@@ -24,6 +24,17 @@ def review(review_id, state="APPROVED", login="reviewer", account_type="User",
         "author_association": association,
         "commit_id": commit_id,
         "submitted_at": submitted_at or f"2026-12-0{review_id}T10:00:00Z",
+    }
+
+
+def owner_comment(comment_id, body, login="micronizationlab", account_type="User",
+                  association="OWNER", created_at=None):
+    return {
+        "id": comment_id,
+        "body": body,
+        "user": {"login": login, "type": account_type},
+        "author_association": association,
+        "created_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
     }
 
 
@@ -81,6 +92,28 @@ class PrAuditTests(unittest.TestCase):
             review(2, state="DISMISSED", submitted_at="2026-12-02T10:00:00Z"),
         ]
         self.assertEqual(self.approvals(reviews), [])
+
+    def test_repository_owner_can_attest_to_exact_current_head(self):
+        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
+        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD))
+
+    def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
+        comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
+
+    def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
+        comments = [
+            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer"),
+            owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
+        ]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
+
+    def test_latest_owner_revoke_cancels_same_sha_attestation(self):
+        comments = [
+            owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-12-01T10:00:00Z"),
+            owner_comment(2, f"/owner-revoke {HEAD}", created_at="2026-12-02T10:00:00Z"),
+        ]
+        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
