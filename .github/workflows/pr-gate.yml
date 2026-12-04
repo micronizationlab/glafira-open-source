@@ -11,10 +11,10 @@ permissions:
   pull-requests: read
 
 concurrency:
-  # Keep review-triggered audits separate from PR retarget/synchronize audits;
-  # a late review must not replace the queued run for a base-branch change.
-  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event_name }}
-  cancel-in-progress: true
+  # Resolve the latest PR head/base when each run starts. Let an active audit
+  # finish; the newest queued event will validate the latest PR state afterward.
+  group: pr-gate-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   changes:
