@@ -9,7 +9,7 @@
 
 ### Gate 1 — Product/platform scope
 1. **Resolved by owner decision Q85:** Windows Desktop + Android for the first release; Android connects over home Wi-Fi / local LAN; no mandatory cloud. iOS and Windows Agent are later; Web is excluded. See ADR-0003.
-2. Is iOS accessibility parity (VoiceOver, Dynamic Type, native navigation) a hard release gate?
+2. **Deferred — iOS is frozen for the current stage.** When iOS is explicitly reopened after Android/Core stabilization, decide accessibility parity (VoiceOver, Dynamic Type, native navigation) as part of the iOS release gate.
 3. **Minimum reference profile resolved by owner decision Q86:** the owner's weakest Android device, Realme 8i (RMX3151), 4 GB RAM, 128 GB storage, Android 13 / realme UI. CPU/SoC-specific limits and thermal/battery benchmark thresholds still require measurement. See ADR-0003.
 
 ### Gate 2 — Core architecture
