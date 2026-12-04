@@ -170,8 +170,8 @@ class PrAuditTests(unittest.TestCase):
         self.assertIn("--no-renames", git.call_args_list[0].args)
 
     def test_binary_diff_is_rejected_instead_of_counted_as_zero(self):
-        names = b"assets/image.png\\0"
-        numstat = b"-\\t-\\tassets/image.png\\0"
+        names = b"assets/image.png\0"
+        numstat = b"-\t-\tassets/image.png\0"
         with patch("scripts.bots.pr_audit._git", side_effect=[names, numstat]):
             with self.assertRaisesRegex(ValueError, "Cannot measure binary"):
                 changed_paths_and_patch_lines(HEAD, "b" * 40)
