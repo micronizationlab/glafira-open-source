@@ -211,8 +211,9 @@ jobs:
             echo "Android Gradle build attempt $attempt/3"
             if timeout --signal=TERM --kill-after=30s 10m gradle -p apps/android --no-daemon --refresh-dependencies assembleDebug assembleDebugAndroidTest testDebugUnitTest 2>&1 | tee "$log_file"; then
               exit 0
+            else
+              status=$?
             fi
-            status=$?
             if ! grep -Eqi 'HTTP (429|500|502|503|504)|Too Many Requests|temporarily unavailable|Read timed out|Connection reset' "$log_file"; then
               echo "Gradle failed for a non-transient reason; not retrying."
               exit "$status"
