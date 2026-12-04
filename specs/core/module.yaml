@@ -13,4 +13,4 @@ constraints: [deny_by_default, idempotent_operations, atomic_ledger_postings, no
 acceptance_ref: [.autonomy/specs/acceptance_criteria.yaml]
 tests: [unit, integration, contract, economic, concurrency, security, regression]
 risks: [double_spend, privilege_escalation, replay, policy_bypass, inconsistent_projection]
-architecture_ref: docs/architecture/adr/0001-python-backend-kotlin-android-client.md
+architecture_ref: docs/architecture/adr/0002-python-backend-kotlin-android-client.md
