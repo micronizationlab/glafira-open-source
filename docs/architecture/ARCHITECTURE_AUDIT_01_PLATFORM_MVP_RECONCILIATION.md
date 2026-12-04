@@ -1,7 +1,7 @@
 # Architecture Audit 01 — Platform Boundaries, MVP and Reconciliation
 
 **Source:** first owner-supplied follow-up architecture audit, 2026-12-03.
-**Status:** integrated review and proposed sequencing; owner decisions and implementation remain pending.
+**Status:** integrated review and proposed sequencing. Later accepted ADRs supersede earlier candidate-only statements where they explicitly decide the v0.1 stack/model or client boundary; implementation and production gates remain pending.
 
 ## 1. Executive result
 
@@ -31,7 +31,7 @@ Bridge transports authenticated versioned messages and sync metadata. It does no
 
 ### Identity separation
 
-Keep separate entities and lifecycles for user/person identity, device/node identity, session/credential, wallet/ledger account (if approved), VPN entitlement/profile, and agent role/capability. Link them through explicit revocable relationships, scopes, retention and audit. A device fingerprint is a risk signal, not proof of a person's identity or a sole basis for irreversible enforcement.
+Keep separate entities and lifecycles for user/person identity, device/node identity, session/credential, wallet/ledger account (if approved), VPN entitlement/profile, and agent role/capability. Link them through explicit revocable relationships, scopes, retention and audit. Device identity uses a random installation ID and public-key-bound credential; hardware-derived fingerprinting is not used. Installation identity is not proof of a person's identity.
 
 ### Client roles
 
@@ -187,7 +187,7 @@ External providers remain optional adapters. Local-only and approved-residency m
 
 ## 11. Android local model and resource policy
 
-Qwen2.5 0.5B/1.5B/3B GGUF Q4_K_M and llama.cpp are benchmark candidates only. Verify exact model revisions, availability, licenses, tokenizer, context behavior, quality, ABI and distribution rights in MODEL_LICENSE_LEDGER.md. Do not commit to a fixed size ladder before minimum-device testing.
+At the time of this audit, Qwen2.5 0.5B/1.5B/3B GGUF Q4_K_M were benchmark candidates. ADR-0001 later selected Qwen2.5-1.5B GGUF Q4_K_M with llama.cpp for the v0.1 Android baseline. The 0.5B/3B tiers remain unselected alternatives. Verify exact model revisions, tokenizer, context behavior, quality, ABI, device performance and distribution rights in MODEL_LICENSE_LEDGER.md.
 
 Android must distinguish chat UI, local inference lifecycle and VPN/network service lifecycle so failure in one does not unnecessarily terminate the others. Exact process/service arrangement must respect Android foreground-service and background-execution rules and requires a platform ADR.
 

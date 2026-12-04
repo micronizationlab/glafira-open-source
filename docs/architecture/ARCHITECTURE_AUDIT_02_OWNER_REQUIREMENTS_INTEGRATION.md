@@ -1,7 +1,7 @@
 # Architecture Audit 02 — Owner Requirements Integration
 
 **Source:** owner-supplied architecture requirements collected 2026-12-03.
-**Status:** integrated as proposed architecture and contract baseline; implementation, technology versions, legal decisions and production operation remain gated.
+**Status:** integrated as proposed architecture and contract baseline. ADR-0001/0002 later accepted the v0.1 Core/server and Android client stack; implementation, remaining technology versions, legal decisions and production operation remain gated.
 **Companion:** [Architecture Audit 01](ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md).
 
 ## 1. Confirmed logical architecture
@@ -22,11 +22,11 @@ These are logical planes, not five mandatory deployable services. Mother may beg
 
 | Profile | Candidate | Format / quantization | Context | Status |
 |---|---|---|---|---|
-| Primary | Qwen2.5-1.5B-Instruct | GGUF / Q4_K_M | 1024–2048 | Preferred benchmark candidate |
+| Primary | Qwen2.5-1.5B-Instruct | GGUF / Q4_K_M | 1,024 initially; 2,048 only after evidence | Selected v0.1 baseline in ADR-0001; device/release gates remain |
 | Low-end | Qwen2.5-0.5B-Instruct | GGUF / Q4_K_M | 1024–2048 | Low-resource candidate |
 | High-end | Qwen2.5-3B-Instruct | GGUF / Q4_K_M | 1024–2048 | Higher-capability phone candidate |
 
-Runtime candidate: llama.cpp. Output contract: structured JSON plus short user-facing text. Exact artifact revision, tokenizer/template, context allocation, license, Android ABI, memory/thermal behavior and benchmark quality must be verified before approval. These names are candidates, not a claim of measured compatibility.
+Runtime: llama.cpp is selected for v0.1 by ADR-0001. Output contract: structured JSON plus short user-facing text. Exact build revision, tokenizer/template, context allocation, license/distribution obligations, Android ABI, memory/thermal behavior and benchmark quality must be verified before release. The 0.5B and 3B model tiers remain candidates, not approved profiles.
 
 ### Specialized server candidates
 
@@ -138,4 +138,4 @@ These are suggested change categories, not claims that code changes already exis
 
 ## 11. Explicitly unresolved
 
-No exact model artifact/version/license, server hardware, hosting provider, API generator, OpenAPI transport deployment, database engine/isolation configuration, trust-score formula, token rate/legal classification, OSINT source list, B2B price, production payment provider or VPN operating model is approved by this integration. These require evidence and separate owner decisions.
+ADR-0001 selects the v0.1 model artifacts/profiles and FastAPI/PostgreSQL/Redis/Ollama baseline; ADR-0002 selects the Python/Kotlin boundary. The server model's full immutable Ollama manifest digest, production distribution/release clearance, hardware, hosting provider, API generator, OpenAPI deployment, production database isolation, Trust Score formula, token rate/legal classification, OSINT source list, B2B price, payment provider and VPN operating model remain unapproved and require evidence plus separate owner decisions.

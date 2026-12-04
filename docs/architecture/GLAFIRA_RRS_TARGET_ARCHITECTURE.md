@@ -21,7 +21,7 @@ Core принимает все критические решения. Клиен
 
 ### 2.1 GLAFIRA Mother / Python Core
 
-Core владеет пользователями, устройствами, сессиями, pairing, fingerprint и revocation; policy, capabilities, approvals и аудитом; долговременным состоянием задач, назначениями, проверкой результатов и retry; ИИ-маршрутизацией, контекстом и provider adapters; token ledger; VPN entitlements; внутренним Кадровиком; backup snapshots, restore events, observability и feature flags.
+Core владеет пользователями, устройствами, сессиями, pairing, privacy-preserving installation identity и revocation; policy, capabilities, approvals и аудитом; долговременным состоянием задач, назначениями, проверкой результатов и retry; ИИ-маршрутизацией, контекстом и provider adapters; token ledger; VPN entitlements; внутренним Кадровиком; backup snapshots, restore events, observability и feature flags.
 
 В production Core работает как системный сервис, а не как дочерний процесс GUI: Linux systemd; Windows Service либо обоснованный эквивалент через NSSM/Task Scheduler; macOS launchd. Закрытие Mother Console не останавливает Core, Ollama, llama-server или vLLM.
 
@@ -43,7 +43,7 @@ Node **не** получает shell, произвольное выполнен�
 
 Production-клиент — Kotlin + Jetpack Compose. Функции: регистрация/авторизация, чат и streaming, баланс, покупка токенов после юридического и платежного допуска, VPN entitlement/статус, heartbeat, разрешённые лёгкие задачи, offline queue, secure storage, privacy-preserving installation identity, backup/restore и resource governor.
 
-PWA/WebView допустимы для демо, но не заменяют полноценный Android-агент с VPN, foreground service, Keystore, fingerprint и контролем фоновых ресурсов. Python не используется для production Android-клиента.
+PWA/WebView допустимы для демо, но не заменяют полноценный Android-агент с VPN, foreground service, Keystore, privacy-preserving installation identity и контролем фоновых ресурсов. Python не используется для production Android-клиента.
 
 ### 2.5 Запрет смешения
 
@@ -117,9 +117,9 @@ VPN entitlement — отдельный объект Core, не выводимы�
 
 ## 9. Кадровик: два изолированных продукта
 
-**Kadrovik.Internal** — внутренний оркестратор сети: fingerprint/enrollment, Trust Score evidence, task routing, honeypot, cross-validation, quarantine, reward policy events и audit trail. Он не редактирует ledger напрямую.
+**Kadrovik.Internal** — внутренний оркестратор сети: installation identity/enrollment, Trust Score evidence, task routing, honeypot, cross-validation, quarantine, reward policy events и audit trail. Он не редактирует ledger напрямую.
 
-Предварительный Trust Score v0: baseline 50, диапазон 0–100; 0–39 quarantine, 40–69 standard, 70–89 reliable, 90–100 elite. Honeypot ориентир 10–15% контрольных задач: known-answer, impossible-condition, timing anomaly, duplicate fingerprint. Cross-validation может назначать задачу трём устройствам и использовать 2-of-3 как стартовую политику. Это калибруемые предложения: нужны threat model, false-positive/negative review, appeals и human review. Один сигнал, root/emulator или IP/geolocation change не доказывает fraud автоматически.
+Предварительный Trust Score v0: baseline 50, диапазон 0–100; 0–39 quarantine, 40–69 standard, 70–89 reliable, 90–100 elite. Honeypot ориентир 10–15% контрольных задач: known-answer, impossible-condition, timing anomaly, duplicate installation identity or credential reuse. Cross-validation может назначать задачу трём устройствам и использовать 2-of-3 как стартовую политику. Это калибруемые предложения: нужны threat model, false-positive/negative review, appeals и human review. Один сигнал, root/emulator или IP/geolocation change не доказывает fraud автоматически.
 
 **Kadrovik.External** — отдельный экспериментальный OSINT-продукт B2B/B2C. Не входит в beta без legal/privacy review. Только разрешённые открытые источники и lawful-purpose gates; запрещены закрытые базы, stolen data, личные переписки, обход авторизации, stalking и автоматические выводы виновности. Указание источника не разрешает scraping или обход его условий.
 
@@ -167,13 +167,13 @@ Backup and Recovery — P0. Состав: token balance/ledger snapshot, VPN ent
 
 Метрики: active/online devices, tasks completed/rejected, honeypot failures, token issued/spent/burned, VPN activations, payment success rate, local/server model latency, GPU utilization, battery drain estimate, crash rate и Android ANR rate.
 
-Структурированные логи: trace_id, user_id, device_id, agent_role, event_type, policy_decision, tokens_delta, latency_ms, model_version, timestamp. Секреты и PII редактируются по умолчанию. Алерты: ledger mismatch, honeypot spike, VPN activation failure, payment webhook failure, Android crash/ANR spike, battery anomaly, model latency regression и duplicate device fingerprints.
+Структурированные логи: trace_id, user_id, device_id, agent_role, event_type, policy_decision, tokens_delta, latency_ms, model_version, timestamp. Секреты и PII редактируются по умолчанию. Алерты: ledger mismatch, honeypot spike, VPN activation failure, payment webhook failure, Android crash/ANR spike, battery anomaly, model latency regression и duplicate installation IDs or credential-reuse signals.
 
 ## 14. Beta release gate и acceptance
 
 Functional: registration, welcome tokens, ledger, in-app payment sandbox/approved flow, VPN activation, heartbeat, desktop node join, backup restore.
 
-Security: no secrets in logs, credential vault wipe, fingerprint uniqueness, schema-validated tool calls, prompt injection tests, quarantine blocks unauthorized rewards.
+Security: no secrets in logs, credential vault wipe, installation ID uniqueness and public-key binding, schema-validated tool calls, prompt injection tests, quarantine blocks unauthorized rewards.
 
 Android: local LLM never in background; battery/thermal guards; low-RAM fallback; crash/ANR thresholds measured and approved.
 
