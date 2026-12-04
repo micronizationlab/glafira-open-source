@@ -18,8 +18,13 @@ import kotlin.math.sin
  * micronizationlab/glafira-ai-hub PR #860, merge commit
  * 5985933b078fa665372d51cd5441871a0efaba5a.
  *
- * Documentation/source archive only. This file is not part of the current
- * Android compilation source set. Reuse it when the Compose UI is implemented.
+ * Archive/provenance reference only; this file is not part of the current
+ * Android compilation source set. Do not copy, port, wrap or compile it into
+ * the application until the source/provenance and license audit, architecture/
+ * security review, dependency review, isolated proof-of-concept and an
+ * evidence-backed owner ADR approve that specific reuse. See
+ * docs/architecture/FRAMEWORK_EVALUATION_PLAN.md. The Android UI toolkit
+ * remains unselected until that evaluation and owner decision are complete.
  */
 @Composable
 fun GlafiraFlowerLogo(size: Dp = 24.dp) {
