@@ -39,7 +39,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIsNotNone(block)
         self.assertIn('test "$STATIC_RESULT" = "success"', block.group(1))
         self.assertIn('if [[ "$ANDROID_REQUIRED" == "true" ]]', block.group(1))
-        self.assertIn('if [[ "$INSTRUMENTATION_REQUIRED" == "true" ]]', block.group(1))
+        self.assertIn('if [[ "$ANDROID_REQUIRED" == "true" && "$INSTRUMENTATION_REQUIRED" == "true" ]]', block.group(1))
         self.assertIn('test "$ANDROID_SMOKE_RESULT" = "success"', block.group(1))
         self.assertIn('test "$ANDROID_PERSISTENCE_RESULT" = "success"', block.group(1))
 
