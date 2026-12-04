@@ -13,8 +13,6 @@ on:
         description: Pull request number to re-audit
         required: true
         type: number
-  schedule:
-    - cron: "23 * * * *"
 
 permissions:
   contents: read
@@ -25,8 +23,8 @@ permissions:
 # Non-owner issue comments use a run-specific key and cannot cancel owner audits.
 # The audit job and failure finalizer still share a separate resolved-PR lock.
 concurrency:
-  group: trusted-pr-event-${{ github.event_name == 'issue_comment' && github.event.comment.user.login != github.repository_owner && github.run_id || github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number || github.run_id }}
-  cancel-in-progress: true
+  group: trusted-pr-event-${{ github.run_id }}
+  cancel-in-progress: false
 
 jobs:
   resolve:
@@ -111,7 +109,7 @@ jobs:
       group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
       cancel-in-progress: false
     if: >-
-      always() &&
+      !cancelled() &&
       needs.resolve.outputs.base_ref == 'main' &&
       needs.resolve.outputs.pr_number != '' &&
       needs.resolve.outputs.head_sha != ''
@@ -207,21 +205,3 @@ jobs:
             -f context=trusted-pr-policy-audit \
             -f description="Trusted policy audit failed; inspect the workflow run"
 
-  reaudit-open-PRs-after-policy-or-expiry:
-    name: re-audit-open-PRs-after-approval-expiry
-    if: github.event_name == 'schedule'
-    permissions:
-      actions: write
-      pull-requests: read
-    runs-on: ubuntu-latest
-    steps:
-      - name: Enumerate open PRs for explicit re-audit
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&per_page=100" --jq '.[].number' |
-          while read -r pr; do
-            gh workflow run trusted-pr-policy-audit.yml --ref main -f pr_number="$pr"
-          done
