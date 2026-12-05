@@ -51,15 +51,23 @@ class IdentityStoreTests(unittest.TestCase):
             self.assertIsNone(self.store.authenticate("wrong password"))
         self.assertIsNone(self.store.authenticate("correct horse battery staple"))
 
-    def test_login_lockout_expires_and_cannot_be_renewed_by_repeated_failures(self) -> None:
+    def test_login_lockout_rearms_after_each_cooldown(self) -> None:
         self.store.setup_owner("correct horse battery staple")
         start = datetime(2026, 12, 5, tzinfo=timezone.utc)
         with patch("glafira_core.identity._now", return_value=start):
             for _ in range(5):
                 self.assertIsNone(self.store.authenticate("wrong password"))
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
-            for _ in range(8):
+            for _ in range(4):
                 self.assertIsNone(self.store.authenticate("wrong password"))
+            self.assertIsNotNone(self.store.authenticate("correct horse battery staple"))
+        # A second burst must trigger another cooldown rather than exhausting
+        # the counter after its first lockout.
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=7)):
+            for _ in range(5):
+                self.assertIsNone(self.store.authenticate("wrong password"))
+            self.assertIsNone(self.store.authenticate("correct horse battery staple"))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=13)):
             self.assertIsNotNone(self.store.authenticate("correct horse battery staple"))
 
     def test_authenticate_prunes_expired_sessions_and_pairing_records(self) -> None:
