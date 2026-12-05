@@ -32,7 +32,7 @@ The three apparent answer differences are resolved as follows:
 - Accessibility: baseline accessibility is required in MVP; a full WCAG 2.2 AA audit is a later v0.2 gate.
 - Windows: Windows 10 is the MVP minimum only at a specifically tested build; Windows 11 is supported only after the relevant test matrix passes.
 
-## I. Core, Mother Desktop and Server
+## I. Core, Server Mother and client boundary
 
 ### 1. Server-hosted Mother Core (Stage 1)
 
@@ -196,11 +196,11 @@ Tasks require durable state machine, checkpoints, idempotency keys and step logs
 
 HUMAN_HOLD is reserved for explicit high-risk classes, including financial, legal, dangerous or irreversible operations, token or entitlement changes if later activated, key rotation, destructive backup restore, external provider transfer involving sensitive data, production deployment, device ban/quarantine, release of sensitive OSINT reports if later approved, and irreversible system/file operations. Ordinary permitted workflow steps must not trigger repeated approval prompts. The permission matrix remains authoritative and must enumerate action classes.
 
-## VIII. Mother Desktop UI
+## VIII. Server Desktop UI
 
 ### 32. Frontend
 
-Use React + TypeScript + Vite in the Tauri 2 Mother Desktop shell. Add Zod for runtime input/API validation, TanStack Query for server state and caching, and React Hook Form or a reviewed equivalent for forms. Provide routing, error boundaries, explicit loading/empty/error states, feature flags, shared design tokens, light/dark themes and an accessibility baseline. Use Vitest, Testing Library, Playwright and MSW for UI/component/e2e/API-mock tests. Mother is an AI-platform control plane with dashboards, tables, filters, pagination, entity details, task queues, health/status views and audit events—not merely a chat window. Pin and audit exact dependencies; keep privileged operations behind narrowly scoped Tauri commands.
+Use React + TypeScript + Vite in the Tauri 2 GLAFIRA Server Desktop client shell. Add Zod for runtime input/API validation, TanStack Query for server state and caching, and React Hook Form or a reviewed equivalent for forms. Provide routing, error boundaries, explicit loading/empty/error states, feature flags, shared design tokens, light/dark themes and an accessibility baseline. Use Vitest, Testing Library, Playwright and MSW for UI/component/e2e/API-mock tests. Server Desktop is an AI-platform client and administrative control plane with dashboards, tables, filters, pagination, entity details, task queues, health/status views and audit events—not merely a chat window. All privileged actions are enforced by server Mother; hiding a control in the UI is not authorization. Pin and audit exact dependencies; keep privileged operations behind narrowly scoped Tauri commands.
 
 ### 33. Themes
 
@@ -220,13 +220,13 @@ Russian is the MVP language. UI strings, prompts, errors, documentation and test
 
 MVP distribution is a signed direct-install APK with version, checksum, signing identity and clear installation/update instructions. Store publication (Google Play/AppGallery or others) is later work after product and policy stabilization. Any AAB/store artifact is subject to the relevant store release gate.
 
-### 37. Mother updates
+### 37. Server Desktop updates
 
 Use the accepted Tauri signed updater design. Auto-download is permitted; installation requires explicit owner confirmation in MVP. Show version and changelog, verify signature and artifact integrity, and preserve signed rollback/recovery. Critical security fixes may use an expedited confirmation flow but not silent installation.
 
 ### 38. Windows support
 
-Windows 10 is the minimum MVP target only at a concrete build proven by CI and real-device tests, including Tauri 2, WebView2, installer, updater and Python Core runtime. Windows 11 is a target after its own test matrix passes. Publish the exact supported build matrix; do not claim generic Windows 10/11 support without evidence.
+Windows 10 is the minimum MVP target only at a concrete build proven by CI and real-device tests, including Tauri 2, WebView2, installer and updater. The Python Core runtime is server-side and is not bundled into or supervised by the Windows client. Windows 11 is a target after its own test matrix passes. Publish the exact supported build matrix; do not claim generic Windows 10/11 support without evidence.
 
 ### 39. Project license
 
@@ -246,13 +246,13 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 
 ## Owner-approved implementation refinements (2026-12-04) — ADR-0009
 
-These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They do not change the current two-app topology or RRS v1.0 freeze.
+These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They apply to the owner-approved Stage 1 topology of Android + Server Desktop clients and server-hosted Mother Core; they do not restore the historical local-sidecar topology or change the RRS v1.0 freeze.
 
-### Mother Desktop ↔ local Core transport — superseded for Stage 1
+### Historical Mother Desktop ↔ local Core transport — superseded for Stage 1
 
 The loopback HTTP/SSE transport and per-launch sidecar secret described in the historical local profile do not define the Stage 1 client/server protocol. Stage 1 requires a separately specified authenticated remote API, encrypted transport, scoped authorization, replay protection, request limits, audit and lifecycle semantics. Do not expose the old loopback sidecar transport to Android or Server Desktop, and do not treat it as an implementation of the server API.
 
-### Windows process lifecycle — superseded for Stage 1
+### Historical Windows process lifecycle — superseded for Stage 1
 
 Tauri does not supervise or own the Stage 1 authoritative Mother Core. The server process lifecycle and recovery mechanism must be designed for the selected server deployment environment. Windows Job Object supervision applies only if a separately approved future Windows-local Core profile is introduced; it is not a Stage 1 requirement.
 
@@ -260,7 +260,7 @@ Tauri does not supervise or own the Stage 1 authoritative Mother Core. The serve
 
 A sender removes an operation from its durable outbox only after a per-event ACK confirms durable commit on the receiver. A transport receipt is not an ACK. Before ACK, the receiver authenticates and authorizes the operation, validates schema/signature/domain invariants, deduplicates by stable event_id, transactionally commits the event and required state, then returns the committed event ID and optional cursor/resolved state. Delivery is at-least-once; processing is idempotent. If ACK is lost or outcome is unknown, retain and retry the same event ID. Batch ACKs identify every committed event. Outbox behavior includes bounded exponential backoff with jitter, retry budget/attempt cap, dead-letter/quarantine state, visible pending/retrying/failed/synced status and cursor/watermark/hash reconciliation. Cancellation after transmission requires a cancel/tombstone operation; unknown outcomes cannot be silently erased. Cancellation before first transmission may remove a local pending event where domain rules permit.
 
-### Mother Desktop frontend dependencies and quality baseline
+### Server Desktop frontend dependencies and quality baseline
 
 The React + TypeScript + Vite baseline includes Zod, TanStack Query, React Hook Form or reviewed equivalent, routing, error boundaries, loading/empty/error states, feature flags, design tokens, light/dark themes and accessibility baseline. Tests use Vitest, Testing Library, Playwright and MSW. Exact package versions and component libraries remain subject to dependency/license/security review.
 
