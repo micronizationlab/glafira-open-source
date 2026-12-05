@@ -28,7 +28,7 @@ An exact-head owner attestation remains mandatory for paths declared in `.github
 - payment provider keys and sensitive economy, token, ledger and entitlement definitions;
 - authorization-related paths.
 
-For an owner-authored PR, the owner attestation is the exact, unedited comment `/owner-approve <40-character-head-SHA>`. Do not edit an existing attestation to correct a SHA: post a new comment with the exact current head SHA. A new commit invalidates the attestation. This attestation satisfies the policy gate; it does **not** cause or authorize an automatic merge. The human owner still performs the merge manually.
+For any PR that changes an owner-reserved path, the repository owner must post the exact, unedited comment `/owner-approve <40-character-head-SHA>`. This applies equally to owner-authored and contributor-authored PRs; the PR author must not self-approve in place of the repository owner. Do not edit an existing attestation to correct a SHA: the owner must post a new comment with the exact current head SHA. A new commit invalidates the attestation. This attestation satisfies the policy gate; it does **not** cause or authorize an automatic merge. The human owner still performs the merge manually.
 
 Forbidden paths remain non-mergeable; an owner attestation cannot override them. Changes listed in `AGENTS.md` as mandatory human-approval gates require that human approval and a manual merge.
 
