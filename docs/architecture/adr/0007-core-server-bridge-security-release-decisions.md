@@ -18,7 +18,7 @@ The server-hosted Mother must be the authoritative execution and policy boundary
 This topology decision does not select or rename the three models, specify server hardware/OS, or claim that any server runtime/API/model/container/storage feature is already implemented. Existing security, encryption, backup and agent-isolation requirements remain applicable only after their boundaries are mapped to the server-hosted architecture and validated; no secret, security or production implementation is authorized by this documentation change.
 
 - **Status:** Accepted by project owner
-- **Date:** 2026-12-04
+- **Date:** 2026-12-05
 - **Decision owner:** Repository owner
 - **Scope:** GLAFIRA Open Source
 - **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54; ADR-0005 remains normative for the current Android + Mother Desktop test topology except where this ADR refines synchronization semantics.
@@ -34,38 +34,35 @@ The three apparent answer differences are resolved as follows:
 
 ## I. Core, Mother Desktop and Server
 
-### 1. Mother Desktop local Core
+### 1. Server-hosted Mother Core (Stage 1)
 
-Use the existing Python/FastAPI Core as a **user-session sidecar process** launched and supervised by Mother Desktop (Tauri 2 + Rust). It is not a Windows Service in the interactive Mother MVP and must not remain silently running after Mother exits.
+The authoritative GLAFIRA Mother main Core runs on the server. It is not launched, supervised or hosted as a sidecar by GLAFIRA Server Desktop, and it is not an authoritative process on the owner's Windows computer.
 
-Required lifecycle behavior: health/readiness checks, structured logs, graceful shutdown, bounded restart policy and explicit process ownership. On Windows, place the process tree in a Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE so descendants cannot remain orphaned. On crash, preserve local data/task state, show the failure and offer controlled restart. Before update, stop the Core, verify signed artifacts, replace the runtime/sidecar and re-check readiness. Package a pinned isolated Python runtime; do not depend on system Python or install a system service in MVP. Development may launch the Python process directly.
+The server owns the execution lifecycle, policy boundary, durable task state and server-side service availability. Server process supervision, deployment topology, operating system, packaging and recovery procedure require their own implementation specification and reproducible operational tests. Tauri does not supervise the Stage 1 Mother Core.
 
-### 2. One Core, multiple deployment profiles
+The earlier local user-session sidecar design below is retained only as historical design context and is superseded for Stage 1. It must not be implemented as a Stage 1 dependency.
 
-Use one Python Core codebase with explicit profiles:
-- `local`: local-only service for Mother Desktop;
-- `lan`: service reachable by explicitly trusted owner devices on the local network;
-- `server`: separately deployed Server profile.
+### 2. Core deployment boundary
 
-Profiles may differ by network binding, authentication, storage adapter, feature flags and policy level. Do not fork the Core into separate products. Migration between profiles must use documented, versioned export/import or replication procedures and preserve data authority.
+Stage 1 has one authoritative server-hosted Mother Core. Android and GLAFIRA Server Desktop connect to it as authenticated clients through an explicitly specified remote service boundary.
+
+Do not treat `local`, `lan` and `server` as interchangeable Stage 1 execution profiles. A later local-only Core profile may be evaluated as a separate future decision, but it is deferred and is not required for either Stage 1 client. Do not create independent authoritative Core instances in Android or Server Desktop.
 
 ### 3. Server platform
 
-Linux is the primary production platform for a separately deployed GLAFIRA Server. Support systemd and container deployment (Docker/Podman) after reproducible tests. Windows may be used for development or owner-admin scenarios but is not the first-version production target.
+The server is execution infrastructure for Stage 1, not a third user-facing application. The production operating system, hardware, process supervisor, container runtime and deployment topology are not selected by this ADR's topology clarification; they require a separately reviewed deployment decision and reproducible validation.
 
 ### 4. Data authority
 
-Authority is domain-specific, never universally “server wins” or “client wins”.
+The server-hosted Mother Core is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, memory and project data, agent execution, audit and other domain state assigned to the server. Security- and economic-critical records use authorized append-only/idempotent domain transitions and explicit compensating events where correction is required; they are never generic client-side CRDT/LWW data.
 
-When a Server profile is deployed, the Core/server domain service is authoritative for security- and economic-critical records, including device trust, credentials, permissions, entitlement decisions, task consensus, quarantine, security audit and any future token ledger. Such records use append-only/idempotent events and explicit compensating events where correction is needed; they are not generic client-side CRDT/LWW data.
+Android and Server Desktop own only client-local presentation state and explicitly designated offline drafts/cache/outbox records. Such local state does not become authoritative merely because the server is unavailable. Every synchronized domain must declare its server authority, client write permissions, conflict policy and offline behavior.
 
-Owner-local domains remain local-first: UI preferences, drafts, offline cache, local memory before synchronization and project context. Shared user-owned records use the approved synchronization contract. Every domain must declare its authority, write permissions, conflict policy and offline behavior.
+### 5. Client behavior during Server outage
 
-### 5. Mother autonomy during Server outage
+If the server is unavailable, Android and Server Desktop may preserve local UI state, cached read-only data and permitted unsent drafts/operations. They must not start a local authoritative Mother Core, silently switch authority to a client, or claim that server-side tasks have executed.
 
-Mother Desktop continues operating with its local Core, local persistence, approved local models/fallbacks and durable task/command queue. It may continue local dialogue, memory, settings and permitted tasks.
-
-It must not fabricate server authority. Operations requiring server authority (for example entitlement changes, trust changes, quarantine, ledger postings or server audit commitments) become pending or are blocked until the authoritative Core is reachable. UI must show pending/blocked state clearly. Reconnection must be idempotent and must not duplicate side effects.
+Operations requiring the server remain visibly pending or unavailable until the authoritative Core is reachable. Reconnection must be authenticated, idempotent and must not duplicate side effects.
 
 ## II. Bridge and synchronization
 
@@ -161,12 +158,9 @@ Instrument backup size, creation duration, restore duration, failure rate, integ
 
 ### 23. Model placement
 
-Use a predictable router, not opportunistic “whichever device is free” scheduling:
-- Android: lightweight local intent/offline capability;
-- Mother Desktop: local fallback and owner control;
-- separately deployed Server: primary execution for heavy reasoning, coding workers/reviewers and batch tasks when available.
+All three owner-selected autonomous language models for Stage 1 execute on the server alongside the authoritative Mother Core. The server-side model router selects among them according to explicit task policy, permissions and resource availability.
 
-Until Server is deployed and validated, Mother remains the available local execution point. Show route/fallback state and preserve autonomy during outages. Hardware claims (including multi-GPU memory pooling) require workload benchmarks; do not infer aggregate VRAM from NVLink presence alone.
+Android and Server Desktop are clients; neither hosts a replacement authoritative model runtime or silently routes owner data to an unrelated external provider. Client-side offline behavior may use cached information and queued work, but a local model fallback is not a Stage 1 dependency. Exact model identities, revisions, licenses, server hardware and runtime configuration must be taken from the owner's recorded selections and verified deployment manifests; this ADR does not rename or guess them.
 
 ### 24. Android model insufficiency
 
@@ -246,7 +240,7 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 
 1. Update the Owner Decision Queue so resolved items are not asked again; retain genuinely unresolved questions only.
 2. Reconcile ADR-0001/0002, ADR-0005, Mother Desktop specification, Core/Server topology, sync semantics, model routing, backup, security and distribution documents against this ADR. Where an older proposal conflicts, this ADR governs for the decisions above; preserve historical text only when clearly labelled superseded/proposal.
-3. Keep current Stage 1 topology unchanged: Android + Mother Desktop each have local Core/SQLite and communicate over Bridge. A separately deployed Server is a supported future deployment profile, not a third app required for the current two-app acceptance test.
+3. Stage 1 topology is GLAFIRA Android + GLAFIRA Server Desktop as the only two user-facing applications. The authoritative Mother Core, three selected models, persistent memory/storage, bot containers and isolated workspaces execute on the server. Both applications are clients. Server Desktop includes ordinary Desktop capabilities plus server administration; ordinary Desktop is a later build profile that excludes server-admin modules. Server infrastructure is not a third app. No local authoritative Core/sidecar is a Stage 1 dependency.
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
 
 
@@ -254,13 +248,13 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 
 These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They do not change the current two-app topology or RRS v1.0 freeze.
 
-### Mother Desktop ↔ local Core transport
+### Mother Desktop ↔ local Core transport — superseded for Stage 1
 
-Use loopback HTTP bound only to 127.0.0.1 for commands/resources and Server-Sent Events (SSE) for initial one-way chat/model/task streaming. Add WebSocket only for a demonstrated bidirectional requirement. Allocate a random high port per launch and expose connection details only through a controlled Tauri command/bridge. Generate a short-lived high-entropy per-run bearer secret and pass it to the sidecar through a protected launch channel; never place it in a public config file, URL, browser storage or logs. Validate Origin/Host, enforce request/body limits, bounded concurrency and rate limits, redact secrets in audit logs, and provide authenticated health/readiness/version/model-status endpoints. LAN/remote profiles require HTTPS/TLS. A shared secret alone does not protect against hostile malware running as the same OS user; evaluate Windows named pipes with restrictive ACLs or Unix-domain sockets with filesystem permissions if stronger same-user isolation is required.
+The loopback HTTP/SSE transport and per-launch sidecar secret described in the historical local profile do not define the Stage 1 client/server protocol. Stage 1 requires a separately specified authenticated remote API, encrypted transport, scoped authorization, replay protection, request limits, audit and lifecycle semantics. Do not expose the old loopback sidecar transport to Android or Server Desktop, and do not treat it as an implementation of the server API.
 
-### Windows process lifecycle
+### Windows process lifecycle — superseded for Stage 1
 
-Tauri supervises the interactive Mother Core as a user-session sidecar. Do not install a Windows Service for Mother MVP. Windows Job Object with JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE must own the process tree. Mother performs health checks, graceful shutdown, bounded restart and visible crash recovery. A future always-on Desktop Node is a separate role and requires explicit owner consent, schedule, resource limits/governor, visible status and kill switch.
+Tauri does not supervise or own the Stage 1 authoritative Mother Core. The server process lifecycle and recovery mechanism must be designed for the selected server deployment environment. Windows Job Object supervision applies only if a separately approved future Windows-local Core profile is introduced; it is not a Stage 1 requirement.
 
 ### Durable synchronization acknowledgement
 
