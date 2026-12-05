@@ -205,6 +205,20 @@ paths:
       responses:
         '200':
           description: Session is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [authenticated, expires_in]
+                properties:
+                  authenticated:
+                    type: boolean
+                    const: true
+                  expires_in:
+                    type: integer
+                    minimum: 1
+                    description: Remaining session lifetime in seconds.
         '401':
           description: Authentication required or session is invalid.
   /devices/pairing/start:
@@ -285,10 +299,18 @@ paths:
           description: Invalid request or key encoding.
         '401':
           description: Pairing code invalid, expired, or proof failed.
+        '409':
+          description: The public key is already registered to another device record.
         '413':
           description: Request body exceeds the 16 KiB Core limit.
         '429':
           description: Pairing claim rate limit exceeded; retry after the indicated interval.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying the pairing claim.
+              schema:
+                type: integer
+                minimum: 1
         '422':
           description: Request body failed schema validation.
   /devices:
