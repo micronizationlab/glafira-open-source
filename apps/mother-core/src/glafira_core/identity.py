@@ -180,13 +180,19 @@ class IdentityStore:
                 key.verify(signature_bytes, pairing["challenge"].encode("utf-8"))
             except InvalidSignature as error:
                 raise IdentityError("Device proof of possession failed") from error
-            device_id = secrets.token_urlsafe(18)
             fingerprint = hashlib.sha256(key_bytes).hexdigest()
-            connection.execute(
+            if connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE key_fingerprint=?", (fingerprint,)
+            ).fetchone() is not None:
+                raise IdentityError("This device key is already registered")
+            device_id = secrets.token_urlsafe(18)
+            consumed = connection.execute(
                 """UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?
                    AND consumed_at IS NULL""",
                 (_stamp(), _token_hash(pairing_code)),
             )
+            if consumed.rowcount != 1:
+                raise IdentityError("Pairing code is invalid or expired")
             connection.execute(
                 """INSERT INTO trusted_devices
                    (device_id, device_name, public_key, key_fingerprint, status, created_at)
