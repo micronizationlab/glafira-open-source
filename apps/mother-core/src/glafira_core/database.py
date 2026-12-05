@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -223,8 +223,7 @@ class Database:
                 challenge TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
-                consumed_at TEXT,
-                claimed_device_id TEXT
+                consumed_at TEXT
             )"""
         )
         connection.execute(
@@ -258,6 +257,17 @@ class Database:
             ("schema_version", "7"),
         )
         connection.execute("PRAGMA user_version = 7")
+
+    @staticmethod
+    def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
+        # Persist the device identity created by a consumed pairing code so
+        # an identical signed retry can recover the committed result.
+        connection.execute("ALTER TABLE pairing_codes ADD COLUMN claimed_device_id TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "8"),
+        )
+        connection.execute("PRAGMA user_version = 8")
 
     def _secure_storage_permissions(self) -> None:
         """Restrict the data directory before opening credential-bearing SQLite files."""
@@ -373,6 +383,9 @@ class Database:
                         current_version = 6
                     if current_version == 6:
                         self._migrate_v6_to_v7(connection)
+                        current_version = 7
+                    if current_version == 7:
+                        self._migrate_v7_to_v8(connection)
                 if os.name == "nt":
                     identity = subprocess.run(
                         ["whoami", "/user", "/fo", "csv", "/nh"],
