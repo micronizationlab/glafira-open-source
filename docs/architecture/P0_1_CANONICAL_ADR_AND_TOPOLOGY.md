@@ -197,3 +197,25 @@ P0.1 is complete only when:
 - No document describes unimplemented components as implemented.
 
 **P0.1 is a documentation consistency gate.** Implementation begins only after the topology-dependent contracts and deployment gaps needed for the first vertical slice have been specified and accepted.
+
+## 10. P0.1 correction PR tracking
+
+The following document corrections have been prepared as separate one-file draft pull requests. They are not merged and do not establish that the repository's default branch has been reconciled yet.
+
+| Work unit | Document | Draft PR | State |
+|---|---|---:|---|
+| P0.1-A | Canonical baseline | [#109](https://github.com/micronizationlab/glafira-open-source/pull/109) | Open draft |
+| P0.1-B | PRODUCT_TOPOLOGY.md | [#108](https://github.com/micronizationlab/glafira-open-source/pull/108) | Open draft |
+| P0.1-C | PRODUCT_SCOPE_FREEZE.md | [#107](https://github.com/micronizationlab/glafira-open-source/pull/107) | Open draft |
+| P0.1-D | GLAFIRA_MOTHER_DESKTOP.md | [#110](https://github.com/micronizationlab/glafira-open-source/pull/110) | Open draft |
+| P0.1-E | ANDROID_BACKEND_BOUNDARY.md | [#111](https://github.com/micronizationlab/glafira-open-source/pull/111) | Open draft |
+| P0.1-F | PHONE_SERVER_HYBRID_ARCHITECTURE.md | [#112](https://github.com/micronizationlab/glafira-open-source/pull/112) | Open draft |
+| P0.1-G | LOCAL_FIRST_SYNC_SEMANTICS.md | [#113](https://github.com/micronizationlab/glafira-open-source/pull/113) | Open draft |
+| P0.1-H | ADR-0008 hosting/runtime sections | [#114](https://github.com/micronizationlab/glafira-open-source/pull/114) | Open draft |
+| P0.1-I | ADR-0009 topology status | [#115](https://github.com/micronizationlab/glafira-open-source/pull/115) | Open draft |
+| P0.1-J | ADR-0003 platform/naming clarification | [#116](https://github.com/micronizationlab/glafira-open-source/pull/116) | Open draft |
+| P0.1-K | OWNER_DECISION_QUEUE.md | [#117](https://github.com/micronizationlab/glafira-open-source/pull/117) | Open draft |
+
+PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
+
+**Remaining P0.1 gate:** perform a repository-wide cross-document contradiction scan, verify all eleven PR diffs and CI/check results, reconcile any newly discovered active conflicts, then present the merge order. No PR is to be merged without owner authorization.
