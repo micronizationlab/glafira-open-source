@@ -33,8 +33,8 @@ For model-backed features, the runtime license and model-weight license are sepa
 |---|---|---|
 | [0003](0003-first-release-platform-and-core-bridge-boundaries.md) | Q85–Q86 first-release scope, minimum Android device, Core Foundation, Bridge and Desktop boundaries | Accepted |
 | [0004](0004-independent-owner-accounts-and-isolation.md) | Independent owners; private personal GLAFIRA environments; no base shared-team or cross-owner access | Accepted |
-| [0005](0005-android-mother-desktop-sync-policy.md) | Current Android + Mother Desktop two-app test topology, offline autonomy, sync authority, queue and retention policy | Accepted by owner |
+| [0005](0005-android-mother-desktop-sync-policy.md) | Historical Android + Mother Desktop local topology and synchronization decisions; superseded for Stage 1 by server-hosted Mother | Historical / superseded |
 | [0006](0006-consolidated-owner-decisions-and-v1-scope.md) | Consolidated owner decisions 1–54, RRS v1.0 freeze, Tauri 2, CRDT/domain authority, MVP boundaries | Accepted by owner |
 | [0007](0007-core-server-bridge-security-release-decisions.md) | 40 follow-up decisions: Core/Server profiles, sync, memory, encryption, backup, AI, agents, UI, release and license | Accepted by owner |
 | [0008](0008-privacy-backup-remote-access-and-contribution-governance.md) | Owner decisions 41–52: privacy retention, archive, backup operations, remote access, Core runtime, device revocation, assets and DCO | Accepted by owner |
-| [0009](0009-mother-desktop-sync-encryption-decisions.md) | Mother Desktop frontend, loopback HTTP/SSE, Tauri-supervised Windows Core, operation log + tombstones, durable ACK, SQLCipher acceptance gate and capability-based agent isolation | Accepted by owner; incorporated as a dated refinement in ADR-0007 |
+| [0009](0009-mother-desktop-sync-encryption-decisions.md) | Server Desktop frontend, retained sync/ACK/encryption/worker requirements; local loopback Core and Tauri-supervised Windows Core superseded | Accepted with Stage 1 topology supersession; incorporated as dated refinement in ADR-0007 |
