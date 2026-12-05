@@ -358,7 +358,8 @@ class IdentityApiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
                 profile="local", host="127.0.0.1", port=0,
-                data_dir=Path(directory), allowed_origins=(),
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
             )
             app = create_app(settings=settings)
             with TestClient(
@@ -366,9 +367,16 @@ class IdentityApiTests(unittest.TestCase):
             ) as client:
                 declared = client.post(
                     "/auth/login", content=b"x" * (16 * 1024 + 1),
-                    headers={"Content-Type": "application/json"},
+                    headers={
+                        "Content-Type": "application/json",
+                        "Origin": "http://tauri.localhost",
+                    },
                 )
                 self.assertEqual(declared.status_code, 413)
+                self.assertEqual(
+                    declared.headers.get("Access-Control-Allow-Origin"),
+                    "http://tauri.localhost",
+                )
 
             messages = [
                 {"type": "http.request", "body": b"x" * (16 * 1024), "more_body": True},
@@ -399,17 +407,33 @@ class IdentityApiTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
                 profile="local", host="127.0.0.1", port=0,
-                data_dir=Path(directory), allowed_origins=(),
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
             )
             app = create_app(settings=settings)
             with TestClient(
                 app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
             ) as client:
                 for _ in range(10):
-                    self.assertEqual(client.post("/devices/pairing/claim", json={}).status_code, 422)
-                limited = client.post("/devices/pairing/claim", json={})
+                    response = client.post(
+                        "/devices/pairing/claim", json={},
+                        headers={"Origin": "http://tauri.localhost"},
+                    )
+                    self.assertEqual(response.status_code, 422)
+                limited = client.post(
+                    "/devices/pairing/claim", json={},
+                    headers={"Origin": "http://tauri.localhost"},
+                )
                 self.assertEqual(limited.status_code, 429)
                 self.assertGreaterEqual(int(limited.headers["Retry-After"]), 1)
+                self.assertEqual(
+                    limited.headers.get("Access-Control-Allow-Origin"),
+                    "http://tauri.localhost",
+                )
+                self.assertIn(
+                    "retry-after",
+                    limited.headers.get("Access-Control-Expose-Headers", "").lower(),
+                )
 
     def test_device_pairing_endpoints_require_owner_approval(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
