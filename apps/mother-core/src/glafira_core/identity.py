@@ -263,8 +263,16 @@ class IdentityStore:
             )
             if cursor.rowcount != 1:
                 raise IdentityError("Device not found")
-            connection.execute("UPDATE device_sessions SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL", (_stamp(), device_id))
-            connection.execute("UPDATE device_auth_challenges SET consumed_at=? WHERE device_id=? AND consumed_at IS NULL", (_stamp(), device_id))
+            connection.execute(
+                "UPDATE device_sessions SET revoked_at=? "
+                "WHERE device_id=? AND revoked_at IS NULL",
+                (_stamp(), device_id),
+            )
+            connection.execute(
+                "UPDATE device_auth_challenges SET consumed_at=? "
+                "WHERE device_id=? AND consumed_at IS NULL",
+                (_stamp(), device_id),
+            )
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",
@@ -281,10 +289,12 @@ class IdentityStore:
                 (device_id,),
             ).fetchall()
         return [dict(row) for row in rows]
+
     @staticmethod
     def device_signing_payload(device_id: str, challenge_id: str, nonce: str) -> bytes:
         """Return the versioned, purpose-bound bytes a device must sign."""
-        return ("GLAFIRA-DEVICE-SESSION-V1\n" + f"{device_id}\n{challenge_id}\n{nonce}").encode("utf-8")
+        message = "GLAFIRA-DEVICE-SESSION-V1\n" + f"{device_id}\n{challenge_id}\n{nonce}"
+        return message.encode("utf-8")
 
     def start_device_auth(self, device_id: str) -> dict[str, str]:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
@@ -295,16 +305,34 @@ class IdentityStore:
         expires_at = _stamp(now + _DEVICE_AUTH_CHALLENGE_LIFETIME)
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            device = connection.execute("SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)).fetchone()
+            device = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()
             if device is None or device["status"] != "trusted":
                 raise IdentityError("Trusted device not found")
-            connection.execute("INSERT INTO device_auth_challenges(challenge_id, device_id, nonce, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", (challenge_id, device_id, nonce, _stamp(now), expires_at))
+            connection.execute(
+                """INSERT INTO device_auth_challenges
+                   (challenge_id, device_id, nonce, created_at, expires_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (challenge_id, device_id, nonce, _stamp(now), expires_at),
+            )
         payload = self.device_signing_payload(device_id, challenge_id, nonce)
-        return {"device_id": device_id, "challenge_id": challenge_id, "nonce": nonce, "signing_payload": base64.b64encode(payload).decode("ascii"), "expires_at": expires_at}
+        return {
+            "device_id": device_id,
+            "challenge_id": challenge_id,
+            "nonce": nonce,
+            "signing_payload": base64.b64encode(payload).decode("ascii"),
+            "expires_at": expires_at,
+        }
 
     def exchange_device_auth(self, *, device_id: str, challenge_id: str, signature: str) -> str:
-        if (not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id)
-                or not isinstance(challenge_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(challenge_id)):
+        if (
+            not isinstance(device_id, str)
+            or not _DEVICE_ID_RE.fullmatch(device_id)
+            or not isinstance(challenge_id, str)
+            or not _DEVICE_CHALLENGE_ID_RE.fullmatch(challenge_id)
+        ):
             raise IdentityError("Device authentication challenge is invalid or expired")
         try:
             signature_bytes = base64.b64decode(signature, validate=True)
@@ -315,10 +343,17 @@ class IdentityStore:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 """SELECT c.nonce, c.expires_at, c.consumed_at, d.public_key, d.status
-                   FROM device_auth_challenges AS c JOIN trusted_devices AS d ON d.device_id=c.device_id
-                   WHERE c.challenge_id=? AND c.device_id=?""", (challenge_id, device_id)
+                   FROM device_auth_challenges AS c
+                   JOIN trusted_devices AS d ON d.device_id=c.device_id
+                   WHERE c.challenge_id=? AND c.device_id=?""",
+                (challenge_id, device_id),
             ).fetchone()
-            if (row is None or row["status"] != "trusted" or row["consumed_at"] is not None or row["expires_at"] <= _stamp(now)):
+            if (
+                row is None
+                or row["status"] != "trusted"
+                or row["consumed_at"] is not None
+                or row["expires_at"] <= _stamp(now)
+            ):
                 raise IdentityError("Device authentication challenge is invalid or expired")
             try:
                 public_key_bytes = base64.b64decode(row["public_key"], validate=True)
@@ -327,12 +362,30 @@ class IdentityStore:
                 public_key.verify(signature_bytes, payload)
             except (ValueError, TypeError, InvalidSignature) as error:
                 raise IdentityError("Device authentication proof failed") from error
-            consumed = connection.execute("UPDATE device_auth_challenges SET consumed_at=? WHERE challenge_id=? AND consumed_at IS NULL", (_stamp(now), challenge_id))
+            consumed = connection.execute(
+                "UPDATE device_auth_challenges SET consumed_at=? "
+                "WHERE challenge_id=? AND consumed_at IS NULL",
+                (_stamp(now), challenge_id),
+            )
             if consumed.rowcount != 1:
                 raise IdentityError("Device authentication challenge is invalid or expired")
             token = secrets.token_urlsafe(32)
-            connection.execute("INSERT INTO device_sessions(session_id, device_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?, ?)", (secrets.token_urlsafe(18), device_id, _token_hash(token), _stamp(now), _stamp(now + _DEVICE_SESSION_LIFETIME)))
-            connection.execute("UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?", (_stamp(now), device_id))
+            connection.execute(
+                """INSERT INTO device_sessions
+                   (session_id, device_id, token_hash, created_at, expires_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                (
+                    secrets.token_urlsafe(18),
+                    device_id,
+                    _token_hash(token),
+                    _stamp(now),
+                    _stamp(now + _DEVICE_SESSION_LIFETIME),
+                ),
+            )
+            connection.execute(
+                "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
+                (_stamp(now), device_id),
+            )
         return token
 
     def device_session_is_valid(self, token: str) -> bool:
@@ -342,23 +395,40 @@ class IdentityStore:
             row = connection.execute("""SELECT s.expires_at, s.revoked_at, d.status
                 FROM device_sessions AS s JOIN trusted_devices AS d ON d.device_id=s.device_id
                 WHERE s.token_hash=?""", (_token_hash(token),)).fetchone()
-        return bool(row and row["revoked_at"] is None and row["status"] == "trusted" and row["expires_at"] > _stamp())
+        return bool(
+            row
+            and row["revoked_at"] is None
+            and row["status"] == "trusted"
+            and row["expires_at"] > _stamp()
+        )
 
     def device_session_info(self, token: str) -> dict[str, str] | None:
         if not self.device_session_is_valid(token):
             return None
         with self.database.connection() as connection:
-            row = connection.execute("""SELECT d.device_id, d.device_name, d.key_fingerprint, s.expires_at
-                FROM device_sessions AS s JOIN trusted_devices AS d ON d.device_id=s.device_id
-                WHERE s.token_hash=? AND s.revoked_at IS NULL AND d.status='trusted' AND s.expires_at>?""", (_token_hash(token), _stamp())).fetchone()
+            row = connection.execute(
+                """SELECT d.device_id, d.device_name, d.key_fingerprint, s.expires_at
+                   FROM device_sessions AS s
+                   JOIN trusted_devices AS d ON d.device_id=s.device_id
+                   WHERE s.token_hash=? AND s.revoked_at IS NULL
+                     AND d.status='trusted' AND s.expires_at>?""",
+                (_token_hash(token), _stamp()),
+            ).fetchone()
             if row is None:
                 return None
-            connection.execute("UPDATE device_sessions SET last_used_at=? WHERE token_hash=?", (_stamp(), _token_hash(token)))
+            connection.execute(
+                "UPDATE device_sessions SET last_used_at=? WHERE token_hash=?",
+                (_stamp(), _token_hash(token)),
+            )
         return dict(row)
 
     def revoke_device_session(self, token: str) -> None:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
             return
         with self.database.connection() as connection:
-            connection.execute("UPDATE device_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL", (_stamp(), _token_hash(token)))
+            connection.execute(
+                "UPDATE device_sessions SET revoked_at=? "
+                "WHERE token_hash=? AND revoked_at IS NULL",
+                (_stamp(), _token_hash(token)),
+            )
 

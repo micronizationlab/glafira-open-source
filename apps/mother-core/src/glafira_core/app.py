@@ -32,15 +32,18 @@ class PairingClaimBody(BaseModel):
     public_key: str = Field(min_length=40, max_length=128)
     signature: str = Field(min_length=80, max_length=128)
 
+
 class DeviceAuthChallengeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=16, max_length=80)
+
 
 class DeviceAuthExchangeBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     device_id: str = Field(min_length=16, max_length=80)
     challenge_id: str = Field(min_length=20, max_length=80)
     signature: str = Field(min_length=80, max_length=128)
+
 
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or value.endswith(":") or "," in value or "@" in value:
@@ -217,7 +220,11 @@ def create_app(
     @app.post("/devices/auth/exchange")
     def exchange_device_auth(body: DeviceAuthExchangeBody):
         try:
-            token = identity.exchange_device_auth(device_id=body.device_id, challenge_id=body.challenge_id, signature=body.signature)
+            token = identity.exchange_device_auth(
+                device_id=body.device_id,
+                challenge_id=body.challenge_id,
+                signature=body.signature,
+            )
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
         except IdentityError as error:
