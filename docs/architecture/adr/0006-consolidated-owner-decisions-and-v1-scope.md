@@ -120,7 +120,7 @@ A future AI Scout may recommend models but may not connect, download, enable or 
 
 ### 20. Quota and usage dispatcher
 
-MVP uses simple accounting: model tokens, errors, latency, fallback events and budget per task/user/device. Redis is transient/hot state; SQLite locally and PostgreSQL on server Core retain durable history. Do not build a complex multi-provider quota platform while the initial provider set is limited to local Ollama/models.
+MVP uses simple accounting: model tokens, errors, latency, fallback events and budget per task/user/device. PostgreSQL on server Mother retains authoritative durable history; Redis is transient/hot state only. Client SQLite, if used, may retain permitted local UI/cache/draft/outbox data but is not authoritative accounting history. Do not build a complex multi-provider quota platform while the initial approved provider/model set remains limited.
 
 ### 21. Fallback behavior
 
@@ -128,7 +128,7 @@ Automatic fallback is allowed only among pre-approved models/runtimes. Never dow
 
 ### 22. Durable task execution
 
-Every durable task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. Use SQLite for local Mother/client state and PostgreSQL for a separately deployed server Core. Redis alone is not durable task storage.
+Every durable server task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. PostgreSQL in server Mother is the authoritative task store; Redis alone is not durable task storage. Client-side pending submissions are not accepted durable tasks until the server commits them.
 
 ### 23. External providers
 
