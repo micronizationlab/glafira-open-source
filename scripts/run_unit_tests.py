@@ -17,9 +17,8 @@ TEST_GROUPS = (
     ("scripts/tests", "test_*.py"),
     ("scripts/bots/tests", "test_*.py"),
     ("tests", "test_design_token_validation.py"),
-    # This Core domain suite uses only the standard library, so its state-machine
-    # and SQLite migration tests run in the required Linux gate without the Windows lock.
-    ("apps/mother-core/tests", "test_tasks.py"),
+    # Include every Mother Core test module so new Core regressions cannot bypass PR Gate.
+    ("apps/mother-core/tests", "test_*.py"),
 )
 
 
