@@ -82,6 +82,12 @@ class IdentityStoreTests(unittest.TestCase):
             [event["event_type"] for event in self.store.device_events(claim["device_id"])],
             ["device_claimed", "device_approved", "device_revoked"],
         )
+        with self.assertRaises(Exception):
+            with self.database.connection() as connection:
+                connection.execute("UPDATE identity_events SET actor='device' WHERE device_id=?", (claim["device_id"],))
+        with self.assertRaises(Exception):
+            with self.database.connection() as connection:
+                connection.execute("DELETE FROM identity_events WHERE device_id=?", (claim["device_id"],))
 
     def test_invalid_device_signature_does_not_consume_pairing_code(self) -> None:
         pairing = self.store.start_pairing()
