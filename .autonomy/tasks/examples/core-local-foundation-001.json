@@ -41,9 +41,17 @@
     "A Windows 2025 / Python 3.12.10 CI job installs the exact pinned dependency lock, launches the real Core process on an ephemeral loopback port, verifies the actual socket-bound address, readiness and SQLite file creation, then compiles the package and tests."
   ],
   "allowed_paths": [
-    ".autonomy/tasks/examples/core-local-foundation-001.json",
-    "apps/mother-core/**",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/README.md",
+    "apps/mother-core/src/glafira_core/__init__.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_core.py",
     "docs/IMPLEMENTATION_REGISTER.md",
+    "apps/mother-core/tests/test_windows_process.py",
     ".github/workflows/mother-core-windows.yml"
   ],
   "forbidden_paths": [
@@ -52,6 +60,10 @@
     "infra/secrets/**",
     "production/**",
     "apps/android/**",
+    "apps/mother-core/src/glafira_core/auth*",
+    "apps/mother-core/src/glafira_core/task_queue*",
+    "apps/mother-core/src/glafira_core/bridge*",
+    "apps/mother-core/src/glafira_core/inference*",
     "main"
   ],
   "risk_level": "medium",
