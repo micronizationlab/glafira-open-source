@@ -450,14 +450,32 @@ class IdentityApiTests(unittest.TestCase):
                 )
                 self.assertEqual(claim.status_code, 202)
                 device_id = claim.json()["device_id"]
+                # A second valid claim with the same key is a conflict, not an
+                # authentication failure.
+                second_pairing = client.post("/devices/pairing/start", headers=headers).json()
+                duplicate = client.post(
+                    "/devices/pairing/claim",
+                    json={
+                        "pairing_code": second_pairing["pairing_code"],
+                        "device_name": "Android duplicate",
+                        "public_key": base64.b64encode(raw_key).decode("ascii"),
+                        "signature": base64.b64encode(
+                            key.sign(second_pairing["challenge"].encode("utf-8"))
+                        ).decode("ascii"),
+                    },
+                )
+                self.assertEqual(duplicate.status_code, 409)
                 self.assertEqual(client.get("/devices", headers=headers).json()["devices"][0]["status"], "pending")
                 approved = client.post(f"/devices/{device_id}/approve", headers=headers)
                 self.assertEqual(approved.status_code, 204)
+                self.assertEqual(client.post(f"/devices/{device_id}/approve", headers=headers).status_code, 204)
+                self.assertEqual(client.post(f"/devices/{device_id}/revoke", headers=headers).status_code, 204)
+                self.assertEqual(client.post(f"/devices/{device_id}/revoke", headers=headers).status_code, 204)
                 audit = client.get(f"/devices/{device_id}/events", headers=headers)
                 self.assertEqual(audit.status_code, 200)
                 self.assertEqual(
                     [event["event_type"] for event in audit.json()["events"]],
-                    ["device_claimed", "device_approved"],
+                    ["device_claimed", "device_approved", "device_revoked"],
                 )
 
 
