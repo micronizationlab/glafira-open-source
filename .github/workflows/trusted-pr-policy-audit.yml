@@ -205,7 +205,7 @@ jobs:
           POLICY_FILE: .github/ai-policy.json
         run: python scripts/bots/pr_audit.py
 
-      - name: Merge PR after trusted policy audit and branch protection pass
+      - name: Merge PR only after explicit owner exact-head authorization
         if: >-
           success() &&
           ((github.event_name == 'workflow_run' &&
@@ -234,6 +234,21 @@ jobs:
             echo "PR head or base changed after audit; refusing to merge."
             exit 1
           fi
+          # CI completion and a policy pass are not merge authorization. Require
+          # an immutable owner comment bound to this exact PR head for every merge.
+          comments="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments?per_page=100")"
+          expected_command="/merge ${EXPECTED_HEAD_SHA}"
+          if ! jq -e --arg expected "$expected_command" '
+            any(.[]; 
+              (.user.type == "User") and
+              (.author_association == "OWNER") and
+              (.created_at == .updated_at) and
+              (((.body // "") | gsub("\\s+$"; "")) == $expected)
+            )
+          ' <<<"$comments" >/dev/null; then
+            echo "Trusted policy audit passed, but no immutable owner /merge exact-head authorization exists; leaving PR open."
+            exit 0
+          fi
           result="$(gh api --method PUT "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/merge" \
             -f sha="$EXPECTED_HEAD_SHA" \
             -f merge_method=squash)"
@@ -241,7 +256,7 @@ jobs:
             echo "GitHub did not confirm the merge."
             exit 1
           fi
-          echo "Merged PR #${PR_NUMBER} at the audited head SHA."
+          echo "Merged PR #${PR_NUMBER} at the explicitly authorized head SHA."
 
       - name: Upload trusted audit report
         if: always()
