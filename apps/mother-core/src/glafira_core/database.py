@@ -278,7 +278,7 @@ class Database:
                 [
                     "icacls", str(self.path.parent), "/inheritance:r",
                     "/grant:r", f"{user_sid}:(OI)(CI)F",
-                    "*S-1-5-18:(OI)(CI)F",
+                    "/grant", "*S-1-5-18:(OI)(CI)F",
                 ],
                 check=True,
                 capture_output=True,
@@ -288,7 +288,7 @@ class Database:
                 subprocess.run(
                     [
                         "icacls", str(self.path), "/inheritance:r",
-                        "/grant:r", f"{user_sid}:F", "*S-1-5-18:F",
+                        "/grant:r", f"{user_sid}:F", "/grant", "*S-1-5-18:F",
                     ],
                     check=True,
                     capture_output=True,
