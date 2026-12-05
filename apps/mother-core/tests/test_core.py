@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
@@ -16,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings, _parse_origins, load_settings
-from glafira_core.database import Database, SCHEMA_VERSION
+from glafira_core.database import Database, INITIALIZATION_TIMEOUT_SECONDS, SCHEMA_VERSION
 
 
 class DatabaseTests(unittest.TestCase):
@@ -77,6 +78,23 @@ class DatabaseTests(unittest.TestCase):
 
             self.assertFalse(database.check_ready())
             self.assertFalse(path.exists())
+
+    def test_locked_database_respects_initialization_deadline(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mother.sqlite3"
+            with closing(sqlite3.connect(path, timeout=0.1)) as blocker:
+                blocker.execute("BEGIN EXCLUSIVE")
+                with patch(
+                    "glafira_core.database.INITIALIZATION_TIMEOUT_SECONDS",
+                    0.25,
+                ):
+                    started = time.monotonic()
+                    with self.assertRaises(TimeoutError):
+                        Database(path).initialize()
+                    elapsed = time.monotonic() - started
+                blocker.rollback()
+
+            self.assertLess(elapsed, 0.75)
 
     def test_concurrent_first_initialization_is_serialized(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
