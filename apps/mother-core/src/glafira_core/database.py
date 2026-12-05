@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -102,6 +102,17 @@ class Database:
         connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "3"))
         connection.execute("PRAGMA user_version = 3")
 
+
+    @staticmethod
+    def _migrate_v3_to_v4(connection: sqlite3.Connection) -> None:
+        connection.execute("ALTER TABLE tasks ADD COLUMN checkpoint_json TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN checkpoint_updated_at TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "4"),
+        )
+        connection.execute("PRAGMA user_version = 4")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -162,6 +173,9 @@ class Database:
                         current_version = 2
                     if current_version == 2:
                         self._migrate_v2_to_v3(connection)
+                        current_version = 3
+                    if current_version == 3:
+                        self._migrate_v3_to_v4(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
