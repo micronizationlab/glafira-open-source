@@ -620,6 +620,66 @@ class TaskRepository:
             raise TaskNotFound(task_id)
         return _to_record(row)
 
+
+    def _finish_with_lease(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        new_status: TaskStatus,
+        failure_code: str | None = None,
+    ) -> TaskRecord:
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
+            lease = self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            unresolved = connection.execute(
+                """SELECT 1 FROM task_effects WHERE task_id = ?
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                (task_id,),
+            ).fetchone()
+            if unresolved is not None:
+                raise TaskConflict("task has an external effect requiring reconciliation")
+            cursor = connection.execute(
+                """UPDATE tasks SET status=?, failure_code=?, lease_token_hash=NULL,
+                   lease_expires_at=NULL, worker_id=NULL, updated_at=?
+                   WHERE task_id=? AND status='running' AND lease_generation=?
+                     AND lease_token_hash=?""",
+                (new_status.value, failure_code, now, task_id,
+                 lease["lease_generation"], lease["lease_token_hash"]),
+            )
+            if cursor.rowcount != 1:
+                raise TaskLeaseLost("worker lease changed while finishing task")
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'running', ?, ?)""",
+                (task_id, new_status.value, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            assert row is not None
+            return _to_record(row)
+
+    def complete(self, *, task_id: str, lease_token: str) -> TaskRecord:
+        """Commit success exactly once for the current, reconciled worker lease."""
+        return self._finish_with_lease(
+            task_id=task_id, lease_token=lease_token, new_status=TaskStatus.COMPLETED
+        )
+
+    def fail(
+        self, *, task_id: str, lease_token: str, failure_code: str
+    ) -> TaskRecord:
+        """Commit a bounded failure code for the current worker lease."""
+        if not isinstance(failure_code, str) or not _FAILURE_CODE.fullmatch(failure_code):
+            raise ValueError("failed tasks require a bounded machine-readable failure_code")
+        return self._finish_with_lease(
+            task_id=task_id, lease_token=lease_token,
+            new_status=TaskStatus.FAILED, failure_code=failure_code,
+        )
+
     def transition(
         self,
         *,
@@ -630,6 +690,10 @@ class TaskRepository:
     ) -> TaskRecord:
         if not isinstance(expected_status, TaskStatus) or not isinstance(new_status, TaskStatus):
             raise ValueError("task statuses must use TaskStatus values")
+        if expected_status is TaskStatus.RUNNING or new_status is TaskStatus.RUNNING:
+            raise InvalidTaskTransition(
+                "running tasks must be claimed and finished with a valid worker lease"
+            )
         if new_status not in _ALLOWED_TRANSITIONS[expected_status]:
             raise InvalidTaskTransition(
                 f"transition from {expected_status.value} to {new_status.value} is not allowed"
