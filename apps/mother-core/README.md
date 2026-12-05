@@ -46,13 +46,13 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` — owner session lifecycle.
 - `POST /devices/pairing/start` — authenticated, short-lived pairing challenge.
 - `POST /devices/pairing/claim` — unauthenticated device proof-of-possession; creates a pending device only.
-- `GET /devices`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management.
+- `GET /devices`, `GET /devices/{id}/events`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management and immutable trust history.
 
 All endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
 
 ## Data
 
-SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities and hashed one-time pairing codes. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
+SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities, hashed one-time pairing codes and an append-only device trust audit log. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
 
 ## Bootstrap and security boundary
 
