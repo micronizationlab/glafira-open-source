@@ -142,8 +142,17 @@ Ledger operation types are purchase, task_reward, vpn_spend, ai_spend, osint_spe
 Generated Kotlin/Swift/C# SDKs remain deterministic outputs only after a generator ADR. Do not hand-edit generated DTOs or commit empty generated directories.
 
 
-## Current Android + Mother Desktop test-profile override
+## Stage 1 client/server topology and authority (2026-12-05)
 
-This cross-product contract describes broader product/service ownership. For the current integration-test deployment, apply [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md): only GLAFIRA Android and GLAFIRA Mother Desktop are running as the test pair; each has a local core/runtime and SQLite; Bridge connects them; no third GLAFIRA Server app is required. Mother Desktop is authoritative for conflicts only on records explicitly designated as shared/synchronized. Android-only local data remains local. The broader references to Mother-owned services, global tasks and server-side authority describe future/network domains and must not be interpreted as a requirement to deploy a separate server for this test.
+This cross-product contract applies to the owner-approved Stage 1 topology in the P0.1 canonical baseline and ADR-0005/0007:
 
-The ADR-0005 authority rule is a data-reconciliation policy, not a blanket permission to overwrite identity credentials, permission grants, financial ledger postings, VPN entitlements or task lifecycle transitions. Those domains still require their own authenticated, authorized state transitions. Bridge remains transport, not authority.
+- The two user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**.
+- The **Mother main Core** and its three owner-selected autonomous models, persistent memory/data storage, bot containers and isolated workspaces run on the server.
+- Server Desktop is an authenticated desktop client with approved server-administration interfaces; it does not host or supervise a local Mother Core.
+- Android and Server Desktop are authenticated clients. Neither is an independent authority for shared/server-owned state.
+- The server is runtime infrastructure, not a third user-facing application. Bridge is authenticated transport/synchronization, not an authority.
+- Client-local UI state, permitted read-only cache, drafts and contract-bounded pending operations do not become authoritative server state until accepted and durably committed by the server.
+
+The former Android + Mother Desktop two-local-Core test profile in ADR-0005 is historical and superseded for Stage 1. References in this document to server-side Mother-owned services, global tasks and server authority describe the current topology, not an optional future tier.
+
+The authority rule is domain-specific: identity credentials, permission grants, financial ledger postings, VPN entitlements, device trust and task lifecycle transitions require their own authenticated, authorized server-side state transitions. No generic merge or client-side reconciliation can override those domains.
