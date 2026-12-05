@@ -6,6 +6,8 @@ import hashlib
 import sqlite3
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from pathlib import Path
@@ -142,6 +144,56 @@ class IdentityStoreTests(unittest.TestCase):
         with self.assertRaises(Exception):
             with self.database.connection() as connection:
                 connection.execute("DELETE FROM identity_events WHERE device_id=?", (claim["device_id"],))
+
+    def test_concurrent_pairing_claims_only_register_one_device(self) -> None:
+        pairing = self.store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        public_key_encoded = base64.b64encode(public_key).decode("ascii")
+        signature_encoded = base64.b64encode(
+            private_key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        barrier = Barrier(2)
+        database_path = self.database.path
+
+        def claim_once(device_name: str) -> str:
+            independent_store = IdentityStore(Database(database_path))
+            barrier.wait(timeout=5)
+            try:
+                independent_store.claim_pairing(
+                    pairing_code=pairing["pairing_code"],
+                    device_name=device_name,
+                    public_key=public_key_encoded,
+                    signature=signature_encoded,
+                )
+                return "claimed"
+            except IdentityError:
+                return "rejected"
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            outcomes = list(executor.map(claim_once, ("Android A", "Android B")))
+
+        self.assertCountEqual(outcomes, ["claimed", "rejected"])
+        with self.database.connection() as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM trusted_devices").fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM identity_events WHERE event_type='device_claimed'"
+                ).fetchone()[0],
+                1,
+            )
+            self.assertEqual(
+                connection.execute(
+                    "SELECT COUNT(*) FROM pairing_codes WHERE consumed_at IS NOT NULL"
+                ).fetchone()[0],
+                1,
+            )
 
     def test_invalid_device_signature_does_not_consume_pairing_code(self) -> None:
         pairing = self.store.start_pairing()
