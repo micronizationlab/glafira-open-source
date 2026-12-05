@@ -11,6 +11,7 @@ from glafira_core.tasks import (
     InvalidTaskTransition,
     Claimed,
     NoWork,
+    TaskLeaseLost,
     TaskConflict,
     TaskNotFound,
     TaskRepository,
@@ -258,6 +259,46 @@ class TaskRepositoryTests(unittest.TestCase):
         with migrated.connection() as connection:
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
         self.assertTrue({"lease_generation", "lease_token_hash", "lease_expires_at", "worker_id"} <= columns)
+
+
+    def test_heartbeat_renews_only_the_current_active_lease(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        renewed = self.repository.heartbeat(
+            task_id=claim.task_id, lease_token=claim.lease_token, lease_duration_seconds=45
+        )
+        self.assertEqual(renewed.task_id, claim.task_id)
+        self.assertEqual(renewed.generation, 1)
+        self.assertGreater(renewed.lease_expires_at, claim.lease_expires_at)
+
+    def test_heartbeat_rejects_wrong_expired_and_superseded_tokens(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=first.task_id, lease_token="wrong-token")
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=first.task_id, lease_token=first.lease_token)
+        renewed = self.repository.heartbeat(task_id=second.task_id, lease_token=second.lease_token)
+        self.assertEqual(renewed.generation, 2)
+
+    def test_heartbeat_rejects_expired_lease_without_reclaim(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=claim.task_id, lease_token=claim.lease_token)
 
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
