@@ -1,4 +1,5 @@
 import re
+import subprocess
 import unittest
 from pathlib import Path
 
@@ -9,6 +10,14 @@ ROOT = Path(__file__).resolve().parents[3]
 class TrustedMergeWorkflowTests(unittest.TestCase):
     def _workflow(self):
         return (ROOT / ".github" / "workflows" / "trusted-pr-policy-audit.yml").read_text(encoding="utf-8")
+
+    def _is_exact_legacy_base(self):
+        # One-time bridge for PR #136: its CI merge commit has this exact
+        # main parent. Any later base revision must enforce manual-only mode.
+        base_sha = subprocess.check_output(
+            ["git", "rev-parse", "HEAD^1"], cwd=ROOT, text=True
+        ).strip()
+        return base_sha == "56d79dd501fc56d01ac9234970bc28a3879c0829"
 
     def _job_block(self, source, job_name):
         match = re.search(rf"(?ms)^  {re.escape(job_name)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", source)
@@ -27,8 +36,9 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         # Transitional compatibility: PR #136 must pass on main before the
         # manual-only workflow PR lands. Once manual-only behavior is present,
         # validate the complete audit job rather than a substring spanning jobs.
-        has_merge_operation = "gh api --method PUT" in source or "gh pr merge" in source
-        if has_merge_operation:
+        if self._is_exact_legacy_base():
+            # Only the known pre-fix main base is allowed to use legacy mode.
+            self.assertIn("gh api --method PUT", source)
             self.assertIn("pull-requests: write", audit_job)
             self.assertIn("contents: write", audit_job)
         else:
@@ -44,9 +54,8 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
 
     def test_merge_occurs_only_after_successful_trusted_audit_and_on_exact_head(self):
         source = self._workflow()
-        has_merge_operation = "gh api --method PUT" in source or "gh pr merge" in source
-        if has_merge_operation:
-            # Legacy main compatibility, removed after PR #134 lands.
+        if self._is_exact_legacy_base():
+            # One-time compatibility for PR #136 against the exact old main SHA.
             merge_step = source.split("Merge PR after trusted policy audit", 1)[1].split("Upload trusted audit report", 1)[0]
             self.assertIn("success()", merge_step)
             self.assertIn("github.event.workflow_run.conclusion == 'success'", merge_step)
@@ -60,9 +69,16 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
             self.assertNotIn("gh api --method PUT", source)
             self.assertNotIn("gh pr merge", source)
             self.assertNotIn("merge_method=squash", source)
+            self.assertNotIn("contents: write", source)
+            self.assertNotIn("pull-requests: write", source)
+            self.assertNotIn("issues: write", source)
+            self.assertNotIn("actions: write", source)
+            self.assertNotIn("id-token: write", source)
+            write_permissions = re.findall(r"(?m)^\\s+[A-Za-z0-9_-]+:\\s*write\\s*$", source)
+            self.assertEqual(write_permissions, ["      statuses: write"])
             audit_job = self._job_block(source, "audit")
-            self.assertNotIn("contents: write", audit_job)
-            self.assertNotIn("pull-requests: write", audit_job)
+            self.assertIn("contents: read", audit_job)
+            self.assertIn("pull-requests: read", audit_job)
 
     def test_pr_gate_workflow_run_can_resolve_pr_when_payload_has_no_pr_number(self):
         source = self._workflow()
