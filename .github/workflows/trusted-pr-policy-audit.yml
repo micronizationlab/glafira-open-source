@@ -210,7 +210,7 @@ jobs:
         shell: bash
         run: |
           echo "Trusted policy audit passed. This workflow does not merge PRs."
-          echo "GLAFIRA Mother may merge only after a direct command from the verified repository owner and a fresh pass of every required merge gate."
+          echo "A human owner must issue the direct command; GLAFIRA Mother may then merge only after verifying the owner identity and every required merge gate."
           echo "GitHub Auto-merge remains disabled; this workflow never calls the pull-request merge endpoint."
       - name: Upload trusted audit report
         if: always()
