@@ -205,13 +205,13 @@ jobs:
           POLICY_FILE: .github/ai-policy.json
         run: python scripts/bots/pr_audit.py
 
-      - name: Merge PR after trusted policy audit (manual merge required)
+      - name: Report trusted audit result (GLAFIRA merge is owner-commanded)
         if: success()
         shell: bash
         run: |
           echo "Trusted policy audit passed. This workflow does not merge PRs."
-          echo "A human owner must review the checks and perform the merge manually."
-          echo "No automated pull-request merge is attempted by this workflow."
+          echo "GLAFIRA Mother may merge only after a direct command from the verified repository owner and a fresh pass of every required merge gate."
+          echo "GitHub Auto-merge remains disabled; this workflow never calls the pull-request merge endpoint."
       - name: Upload trusted audit report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
