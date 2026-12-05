@@ -101,6 +101,19 @@ class IdentityStoreTests(unittest.TestCase):
         result = self.store.claim_pairing(**args)
         self.assertEqual(result["status"], "pending")
 
+
+    def test_malformed_unicode_and_token_values_fail_closed(self) -> None:
+        with self.assertRaises(ValueError):
+            self.store.setup_owner("valid prefix but invalid surrogate \ud800")
+        self.assertFalse(self.store.session_is_valid("x" * 42 + "\ud800"))
+        with self.assertRaises(IdentityError):
+            self.store.claim_pairing(
+                pairing_code="x" * 42 + "\ud800",
+                device_name="Invalid",
+                public_key="not-a-key",
+                signature="not-a-signature",
+            )
+
     def test_v6_database_migrates_to_identity_schema_v7(self) -> None:
         self.assertEqual(SCHEMA_VERSION, 7)
         with self.database.connection() as connection:
