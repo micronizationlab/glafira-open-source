@@ -78,6 +78,10 @@ class IdentityStoreTests(unittest.TestCase):
         self.assertEqual(self.store.list_devices()[0]["status"], "trusted")
         self.store.revoke_device(claim["device_id"])
         self.assertEqual(self.store.list_devices()[0]["status"], "revoked")
+        self.assertEqual(
+            [event["event_type"] for event in self.store.device_events(claim["device_id"])],
+            ["device_claimed", "device_approved", "device_revoked"],
+        )
 
     def test_invalid_device_signature_does_not_consume_pairing_code(self) -> None:
         pairing = self.store.start_pairing()
@@ -133,7 +137,7 @@ class IdentityStoreTests(unittest.TestCase):
                 )
             }
         self.assertTrue(
-            {"owner_credentials", "auth_sessions", "trusted_devices", "pairing_codes"}
+            {"owner_credentials", "auth_sessions", "trusted_devices", "pairing_codes", "identity_events"}
             <= tables
         )
 
