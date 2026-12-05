@@ -422,6 +422,48 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
 
 
+    def test_confirmed_non_commit_can_retry_same_idempotent_effect(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        effect = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-retry", idempotency_key="send-retry",
+            effect_type="message.send", request_fingerprint="b" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token, effect_id=effect.effect_id
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id=effect.effect_id, outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        resolved = self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id=effect.effect_id, outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.not-accepted:ref-77",
+        )
+        self.assertEqual(resolved.status, EffectState.NOT_COMMITTED)
+        with self.assertRaises(TaskConflict):
+            self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id=effect.effect_id, idempotency_key="send-retry",
+            effect_type="message.send", request_fingerprint="b" * 64,
+        )
+        self.assertEqual(replay.status, EffectState.NOT_COMMITTED)
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token, effect_id=effect.effect_id
+        )
+        committed = self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id=effect.effect_id, outcome=EffectState.COMMITTED,
+            provider_reference="provider-message-88",
+        )
+        self.assertEqual(committed.status, EffectState.COMMITTED)
+        self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
+
+
     def test_effect_journal_records_commit_and_prevents_duplicate_prepare(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -774,6 +816,67 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertIn("request_fingerprint", effect_columns)
 
 
+    def test_v6_database_migrates_effect_journal_to_allow_confirmed_non_commit(self) -> None:
+        path = Path(self.directory.name) / "legacy-v6.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute(
+                "CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES ('schema_version', '6')"
+            )
+            connection.execute("PRAGMA user_version = 6")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT, checkpoint_revision INTEGER NOT NULL DEFAULT 0)""")
+            connection.execute("""CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                idempotency_key TEXT NOT NULL, effect_type TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN
+                    ('PREPARED', 'IN_FLIGHT', 'COMMITTED', 'OUTCOME_UNKNOWN', 'COMPENSATED')),
+                provider_reference TEXT, reconciliation_evidence TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                request_fingerprint TEXT, UNIQUE(task_id, idempotency_key))""")
+            connection.execute(
+                """INSERT INTO tasks(task_id, idempotency_key, task_type, payload_json,
+                   status, created_at, updated_at) VALUES
+                   ('legacy-task', 'legacy-idem', 'mail.send', '{}', 'completed',
+                    '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')"""
+            )
+            connection.execute(
+                """INSERT INTO task_effects(effect_id, task_id, idempotency_key, effect_type,
+                   status, provider_reference, reconciliation_evidence, created_at, updated_at,
+                   request_fingerprint) VALUES
+                   ('legacy-effect', 'legacy-task', 'legacy-effect-key', 'mail.send',
+                    'COMMITTED', 'provider-123', NULL, '2026-01-01T00:00:00Z',
+                    '2026-01-01T00:00:00Z', ?)""",
+                ("c" * 64,),
+            )
+            connection.commit()
+
+        Database(path).initialize()
+        with Database(path).connection() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 7)
+            effect = connection.execute(
+                "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
+            ).fetchone()
+            self.assertEqual(effect["status"], "COMMITTED")
+            self.assertEqual(effect["provider_reference"], "provider-123")
+            self.assertEqual(effect["request_fingerprint"], "c" * 64)
+            table_sql = connection.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='task_effects'"
+            ).fetchone()["sql"]
+            self.assertIn("NOT_COMMITTED", table_sql)
+            self.assertEqual(
+                connection.execute("PRAGMA foreign_key_check").fetchall(), []
+            )
+
+
     def test_checkpoint_revision_prevents_out_of_order_overwrite(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -827,7 +930,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v6_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v7_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -843,17 +946,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 6)
+        self.assertEqual(SCHEMA_VERSION, 7)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 6
+                connection.execute("PRAGMA user_version").fetchone()[0], 7
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "6",
+                "7",
             )
             self.assertIsNotNone(
                 connection.execute(
