@@ -39,9 +39,9 @@ Server and client dependency manifests/lockfiles must be separate. Do not share 
 | Stage 1 Core deployment | One server-hosted Mother Core profile | PostgreSQL is authoritative for durable domain/task state; Redis is optional transient coordination only |
 | Deferred local-only profiles | Historical/future candidates only; not part of Stage 1 | Do not add local Core/LocalTaskQueue requirements to Android or Server Desktop; reopening requires a separate owner-approved ADR |
 | Bridge | Versioned authenticated contracts; REST + WebSocket for the current Android/Mother pair; SSE where one-way streaming is sufficient | Synchronization libraries must be proven compatible with Bridge authority, reconnect, idempotency and deletion semantics |
-| Memory | SQLite/local-first owner data; three memory levels; sensitive facts and secrets require explicit handling | Retrieval libraries may be replaceable adapters, never the source of truth |
+| Memory | PostgreSQL-backed server-authoritative owner data; three memory levels; sensitive facts and secrets require explicit handling | Client SQLite is limited to permitted cache/drafts/outbox; retrieval libraries are replaceable adapters, never the source of truth |
 | Sync | No bespoke CRDT for MVP; use a maintained implementation only after a proof of compatibility | Do not merge security/economic records through generic CRDT/LWW |
-| Backup | Local protected destination first; encrypted copies; Yandex Disk first and Google Drive next where cloud backup is explicitly enabled | Backup and synchronization remain separate systems |
+| Backup | Server-owned protected destination first for authoritative Mother/PostgreSQL state; encrypted copies; optional Yandex Disk first and Google Drive next only where cloud backup is explicitly enabled | Client export/restore is a separate bounded function; backup and synchronization remain separate systems |
 
 ## 3. Contracts and validation
 
@@ -70,7 +70,7 @@ The current contracts/v1/openapi.yaml is provisional and its README says a compl
 | `arq` | **Not selected** | Redis is already approved only for ephemeral cache/short-lived coordination. The arq upstream describes itself as maintenance-only; do not make it the new durable workflow engine |
 | `forktex-flow` | **Rejected for core** | AGPL-3.0 conflicts with the project's no-AGPL-in-core policy; a commercial license is not part of the free-first MVP |
 | `odysseys-py` | **Unverified candidate; defer** | Exact upstream, release history, license, recovery semantics and local SQLite support must be established before reconsideration |
-| PostgreSQL-only durable workflow engines | **Not MVP for local Mother** | A server-side workflow engine cannot replace the local persistent queue and task state machine |
+| PostgreSQL-only durable workflow engines | **Not MVP Stage 1 selection** | A workflow engine is not selected merely because PostgreSQL is authoritative; preserve the approved TaskQueue contract and evaluate a concrete engine only with evidence |
 
 Durable Stage 1 task state belongs in server PostgreSQL. Redis may accelerate transient coordination but cannot be the only copy of a task, checkpoint, attempt or result. Review the exact selected Redis/Valkey version's license and distribution model before use; Valkey is an alternative to evaluate, not an automatic selection. A separately deployed broker/service does not eliminate network, operational or license obligations. The Core exposes a vendor-neutral TaskQueue contract whose Stage 1 adapter must persist durable task state in PostgreSQL; any Redis adapter is transient dispatch/coordination only. LocalTaskQueue and SQLite-persisted Mother Local jobs are deferred with the unapproved local-only profile. See Task Queue Contract.
 
@@ -79,7 +79,7 @@ Durable Stage 1 task state belongs in server PostgreSQL. Redis may accelerate tr
 | Component | Disposition | Integration notes |
 |---|---|---|
 | `structlog` | **Python-sidecar candidate** | Structured logs only. Enforce allow-listed fields, redaction in the logging pipeline, retention classes and encrypted-at-rest storage |
-| Healthchecks | **MVP operational integration candidate; self-hosted/owner-controlled** | Backup/cron freshness notifications only; not a runtime dependency of Mother Local and never required for local health/watchdog behavior |
+| Healthchecks | **Optional server operational integration candidate; owner-controlled** | Backup/cron freshness notifications only; not a runtime dependency of server Mother and never required for native health/watchdog behavior |
 | `ntfy` | **MVP optional notification adapter; off by default** | Self-host or use an explicitly approved endpoint; minimal metadata only. Network delivery requires owner opt-in, authentication and exact server/client license review |
 | Alertmanager | **v0.2 candidate** | Consider only when Prometheus-style alert routing is needed; keep alert payloads metadata-only and profile-isolated |
 | OpenTelemetry SDK | **Optional instrumentation candidate** | SDK-only instrumentation may be evaluated without requiring a hosted backend; exporter endpoints and telemetry disclosure remain explicit opt-ins |
@@ -115,18 +115,18 @@ Client and server dependency graphs are separate. Android and Server Desktop may
 
 | Component | Disposition | Integration notes |
 |---|---|---|
-| SQLite | **Accepted local storage baseline** | Local Mother and Android retain separate databases and domain authority |
+| SQLite | **Accepted client-local storage baseline** | Android and Server Desktop may use separate client databases only for permitted cache, drafts and outbox; PostgreSQL on server owns shared domain authority and durable task/memory state |
 | Room | **Android MVP candidate** | Use ordinary Room for development/smoke builds until the exact SQLCipher pairing is proven. Migration and transaction tests required |
 | SQLCipher + Room | **Unverified; release-blocking security gate** | Verify exact Room version and SQLCipher Android artifact, native ABI, key lifecycle, existing-DB migration, WAL/backup coverage, startup and CRUD performance on Realme 8i. Until proven, ordinary Room plus field-level AES-GCM using Android Keystore is a development fallback only; it does not satisfy ADR-0007 full-database-encryption requirements and is not release-ready |
 | SQLite FTS5 | **Preferred first retrieval option** | Use full-text retrieval before adding vector search |
 | `sqlite-vec` | **Deferred pending benchmark** | Verify Kotlin/Rust/Python bindings, extension loading, Android ABIs, SQLCipher compatibility and memory/latency on Realme 8i |
 | `aiosqlite` | **Deferred local-only candidate** | Not required for Stage 1 server Mother; reconsider only if a separately approved local-only profile needs an async SQLite adapter |
-| `rusqlite` | **Conditional Rust adapter** | Only if Rust code owns a concrete database operation; do not create two competing owners for Mother SQLite |
+| `rusqlite` | **Conditional client-local Rust adapter** | Only if Rust code owns a concrete client-local database operation; do not create two competing owners for client cache storage or use it as Mother authority |
 | SQLAlchemy 2.x + Alembic + asyncpg | **Server runtime baseline candidates** | PostgreSQL ORM, migrations and async driver; server-only, not dependencies of Android or Server Desktop |
 | PostgreSQL + pgvector | **PostgreSQL server baseline / vector deferred** | PostgreSQL is the server-profile authoritative store. ADR-0001 explicitly starts with structured records/full text, not a separate vector database; defer pgvector until measured retrieval need |
 | Redis | **Server runtime only; optional infrastructure** | Cache, rate limiting, short-lived locks and transient coordination only; never sole durable task storage. Not a client dependency |
 
-Avoid adding both a vector database and a vector extension before the memory retrieval benchmark demonstrates a need. The first memory implementation should preserve the three approved memory classes and a replaceable retrieval interface.
+Avoid adding both a vector database and a vector extension before the memory retrieval benchmark demonstrates a need. The first memory implementation should preserve the three approved memory classes in server PostgreSQL and a replaceable retrieval interface; client SQLite is not the shared-memory authority.
 
 ## 8. Synchronization and CRDT candidates
 
@@ -149,13 +149,13 @@ Only suitable owner data (memory, settings and project context) may use CRDT sem
 | Healthchecks | **Optional, owner-controlled MVP integration** | Backup/cron freshness notifications only; local watchdog and freshness checks remain native and never depend on Healthchecks |
 | `age` | **Optional, not layered by default** | Do not double-encrypt restic repositories without a separate export requirement |
 
-Backup is not synchronization. Android local export/restore, Mother local backup and Server-profile backup have different data owners and must have explicit domain manifests. A successful upload is not a successful backup; integrity verification and a clean-environment restore drill are required.
+Backup is not synchronization. Android client export/restore and server-hosted Mother backup have different data owners and require explicit manifests. The authoritative server backup covers PostgreSQL and selected persistent server state; there is no Stage 1 local Mother backup profile. A successful upload is not a successful backup; integrity verification and a clean-environment restore drill are required.
 
 ## 10. AI runtime, retrieval and evaluation
 
 | Component | Disposition | Integration notes |
 |---|---|---|
-| Ollama | **Accepted baseline** | Initial local/self-hosted inference server for the Core/Mother profile |
+| Ollama | **Accepted server baseline** | Inference server for the server-hosted Mother Core; the physical host may be owner-operated/self-hosted, but inference is not a client-local runtime |
 | llama.cpp | **Accepted Android inference baseline** | Native local runtime; keep model loading off the UI startup path and enforce RAM/thermal/battery budgets |
 | Instructor | **Optional structured-output adapter** | First use Pydantic schemas and provider adapters. Add Instructor only if it materially reduces integration complexity without hiding provider-specific failure modes |
 | FastEmbed | **Deferred** | Embeddings are not required for the first memory/search path; measure FTS retrieval first and review model-weight licenses separately |
@@ -219,9 +219,9 @@ The first builds should add dependencies only along the working vertical slice:
 1. **Android shell:** restore reproducible Gradle Wrapper/build; implement Compose UI; add one network client and typed serialization; persist the real local conversation/outbox state; add encrypted storage only after a tested key lifecycle.
 2. **Server Desktop:** Tauri 2 + Rust client shell, authenticated remote API/Bridge and administration UI; no Python Core sidecar. The server-hosted Mother runtime is deployed and operated separately.
 3. **Bridge:** versioned OpenAPI/JSON Schema contracts, device authentication, idempotency, bounded retries and reconnect tests; then add contract fuzzing/diff checks.
-4. **AI:** connect Ollama in the Core profile and llama.cpp behind the Android native adapter; verify actual inference on the target hardware.
-5. **Memory:** implement SQLite-backed three-level memory and FTS retrieval first; benchmark before adding embeddings/vector search or third-party memory frameworks.
-6. **Backup:** implement local encrypted snapshot and clean restore; add rclone provider adapters only after local restore passes.
+4. **AI:** connect Ollama to the server-hosted Mother Core and llama.cpp behind the bounded Android native adapter; verify actual inference on the target hardware.
+5. **Memory:** implement PostgreSQL-backed server three-level memory and FTS retrieval first; keep SQLite client-local only for permitted cache/drafts/outbox, and benchmark before adding embeddings/vector search or third-party memory frameworks.
+6. **Backup:** implement the server-owned encrypted snapshot and clean restore of authoritative Mother/PostgreSQL state; add rclone provider adapters only after server restore passes.
 7. **Security/CI:** secret scanning, dependency scanning, license/provenance checks, redaction tests, signed updater and least-privilege Tauri capabilities.
 
 This ordering is a dependency plan, not a claim that the listed capabilities already exist.
@@ -265,7 +265,7 @@ At each stage transition, the project owner/GLAFIRA workflow reviews the matchin
 
 - [ADR-0001: MVP stack and model baseline](../architecture/adr/0001-mvp-stack-and-models.md)
 - [ADR-0002: Python backend and Kotlin Android boundary](../architecture/adr/0002-python-backend-kotlin-android-client.md)
-- [ADR-0005: Android/Mother Desktop synchronization policy](../architecture/adr/0005-android-mother-desktop-sync-policy.md)
+- [ADR-0005: Stage 1 client/server synchronization policy (former Mother Desktop endpoint is historical)](../architecture/adr/0005-android-mother-desktop-sync-policy.md)
 - [ADR-0006: Consolidated owner decisions and v1 scope](../architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)
 - [ADR-0007: Core, Server, Bridge, security and release](../architecture/adr/0007-core-server-bridge-security-release-decisions.md)
 - [ADR-0008: Privacy, backup, remote access and contribution governance](../architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md)
