@@ -33,7 +33,7 @@ class Database:
         try:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
-            connection.execute("PRAGMA busy_timeout = 1000 if readonly else 5000")
+            connection.execute(f"PRAGMA busy_timeout = {1000 if readonly else 5000}")
             return connection
         except BaseException:
             connection.close()
