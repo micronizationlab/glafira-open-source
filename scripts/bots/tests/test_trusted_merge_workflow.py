@@ -1,3 +1,5 @@
+import json
+import os
 import re
 import subprocess
 import unittest
@@ -14,9 +16,18 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
     def _is_exact_legacy_base(self):
         # One-time bridge for PR #136: its CI merge commit has this exact
         # main parent. Any later base revision must enforce manual-only mode.
-        base_sha = subprocess.check_output(
-            ["git", "rev-parse", "HEAD^1"], cwd=ROOT, text=True
-        ).strip()
+        event_path = os.environ.get("GITHUB_EVENT_PATH")
+        if event_path and Path(event_path).is_file():
+            event = json.loads(Path(event_path).read_text(encoding="utf-8"))
+            base_sha = event.get("pull_request", {}).get("base", {}).get("sha", "")
+        else:
+            try:
+                base_sha = subprocess.check_output(
+                    ["git", "rev-parse", "HEAD^1"], cwd=ROOT, text=True
+                ).strip()
+            except subprocess.CalledProcessError:
+                # Shallow/local environments without a PR event must be strict.
+                return False
         return base_sha == "56d79dd501fc56d01ac9234970bc28a3879c0829"
 
     def _job_block(self, source, job_name):
