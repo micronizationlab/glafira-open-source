@@ -3,7 +3,7 @@
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** @micronizationlab
-- **Scope:** v0.1 only; supersedes earlier candidate-only architecture statements. Deployment profiles, Mother sidecar lifecycle and the distinction between local SQLite and separately deployed Server storage are further refined by [ADR-0007](0007-core-server-bridge-security-release-decisions.md).
+- **Scope:** v0.1 stack baseline within the owner-approved Stage 1 server-hosted topology. The server Python/FastAPI Core, PostgreSQL authority, Redis transient coordination and Ollama inference run in server infrastructure. Android is a Kotlin client with an optional bounded llama.cpp local-inference adapter. Client-side SQLite, if used, is limited to permitted cache/drafts/outbox and is not a local Mother Core. Server deployment details are further specified by ADR-0007 and the P0.1 canonical baseline.
 
 ## Accepted stack
 
@@ -39,7 +39,7 @@
 | Model serving | Ollama; no vLLM/SGLang/Kubernetes serving stack |
 | Android inference | llama.cpp + one Qwen 1.5B GGUF; no ONNX Runtime/MLX or second model |
 | Retrieval | PostgreSQL structured records/full text first; no Chroma/Qdrant/Milvus/graph DB |
-| Clients | Android first; Desktop/iOS later |
+| Clients | Android + Server Desktop in Stage 1; iOS and ordinary Desktop profile later |
 | Voice/multimodal | Parked |
 | WS13–WS15 | Outside scope v0.x; research retained |
 | WS16 B2B | Outside scope v0.x; depends on WS13–WS15 |
