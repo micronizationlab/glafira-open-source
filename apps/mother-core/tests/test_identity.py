@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import sqlite3
 import tempfile
 import unittest
@@ -17,7 +18,7 @@ from fastapi.testclient import TestClient
 from glafira_core.app import RequestProtectionMiddleware, create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
-from glafira_core.identity import IdentityError, IdentityStore, _now
+from glafira_core.identity import IdentityError, IdentityStore
 
 
 class IdentityStoreTests(unittest.TestCase):
@@ -89,7 +90,7 @@ class IdentityStoreTests(unittest.TestCase):
         with self.database.connection() as connection:
             connection.execute(
                 "UPDATE auth_sessions SET expires_at=? WHERE token_hash=?",
-                ("2026-12-05T00:05:00.000Z", __import__("hashlib").sha256(token.encode()).hexdigest()),
+                ("2026-12-05T00:05:00.000Z", hashlib.sha256(token.encode()).hexdigest()),
             )
         with patch("glafira_core.identity._now", return_value=datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)):
             self.assertEqual(self.store.session_remaining_seconds(token), 300)
@@ -229,7 +230,8 @@ class IdentityApiTests(unittest.TestCase):
                 data_dir=Path(directory),
                 allowed_origins=("http://tauri.localhost",),
             )
-            with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": "s" * 48}):
+            setup_token = "+/=" * 16
+            with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": setup_token}):
                 app = create_app(settings=settings)
             with TestClient(
                 app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
@@ -240,7 +242,7 @@ class IdentityApiTests(unittest.TestCase):
                 extra = client.post(
                     "/auth/setup",
                     json={"password": password, "unexpected": "field"},
-                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                    headers={"X-GLAFIRA-Setup-Token": setup_token},
                 )
                 self.assertEqual(extra.status_code, 422)
 
