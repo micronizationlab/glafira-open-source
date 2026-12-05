@@ -208,6 +208,16 @@ def create_app(
     def list_trusted_devices(_: str = Depends(require_owner_session)):
         return {"devices": identity.list_devices()}
 
+    @app.get("/devices/{device_id}/events")
+    def list_device_events(
+        device_id: str,
+        _: str = Depends(require_owner_session),
+    ):
+        try:
+            return {"events": identity.device_events(device_id)}
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
     @app.post("/devices/{device_id}/approve", status_code=204)
     def approve_trusted_device(
         device_id: str,
