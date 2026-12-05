@@ -42,9 +42,7 @@ jobs:
       - name: Install fully pinned Mother Core dependencies
         working-directory: apps/mother-core
         run: |
-          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --report pip-install-report.json -r requirements.lock
-          $report = Get-Content pip-install-report.json -Raw | ConvertFrom-Json
-          $report.install | ForEach-Object { "{0}=={1} --hash=sha256:{2}" -f $_.metadata.name, $_.metadata.version, $_.download_info.archive_info.hashes.sha256 }
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r requirements.lock
 
       - name: Verify dependency consistency
         working-directory: apps/mother-core
