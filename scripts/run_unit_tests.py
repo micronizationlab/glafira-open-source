@@ -17,8 +17,8 @@ TEST_GROUPS = (
     ("scripts/tests", "test_*.py"),
     ("scripts/bots/tests", "test_*.py"),
     ("tests", "test_design_token_validation.py"),
-    # This domain suite uses only the standard library, so it can run in the
-    # repository-wide Linux gate without installing the Windows-targeted lock.
+    # This Core domain suite uses only the standard library, so its state-machine
+    # and SQLite migration tests run in the required Linux gate without the Windows lock.
     ("apps/mother-core/tests", "test_tasks.py"),
 )
 
