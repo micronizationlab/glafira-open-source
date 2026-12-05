@@ -1,5 +1,19 @@
 # ADR-0005: Android–Mother Desktop test topology and synchronization policy
 
+
+## Owner-approved topology supersession — 2026-12-05
+
+This section supersedes the conflicting application/runtime topology in this ADR and in any earlier description of the Stage 1 test pair:
+
+- Stage 1 has exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
+- **GLAFIRA Mother main Core is hosted on the server**, together with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
+- GLAFIRA Server Desktop is a full desktop client with all ordinary Desktop functionality plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase with server-administration modules excluded.
+- There is no Stage 1 local Mother Core sidecar inside the Desktop client and no separate third Server client application.
+
+The historical local-core topology, independent Android/Mother local-core authority, laptop-offline behavior and synchronization rules that depend on a local Mother Desktop endpoint are **not active implementation requirements** unless separately revalidated against the server-hosted Mother architecture. In particular, do not carry forward the old queue/journal/retention authority as a server contract by implication. A dedicated server-authoritative Bridge/synchronization design must define ownership, offline queueing, acknowledgements, conflict handling and retention before implementation.
+
+This supersession changes architecture direction only. It does not assert that server hosting, authentication, Bridge, models, storage or either application is implemented.
+
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner

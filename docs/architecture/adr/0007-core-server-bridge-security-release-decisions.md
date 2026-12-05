@@ -1,5 +1,22 @@
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
 
+
+## Owner-approved Stage 1 topology supersession — 2026-12-05
+
+This section is the current owner-approved topology and supersedes conflicting statements in this ADR and its incorporated ADR-0009 refinements:
+
+- **Two user-facing Stage 1 applications:** GLAFIRA Android and GLAFIRA Server Desktop.
+- **Server runtime:** GLAFIRA Mother main Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run on the server.
+- **Server Desktop:** a full desktop client with every ordinary GLAFIRA Desktop user-facing capability plus additional server-administration modules and interfaces.
+- **Future ordinary Desktop:** a build/profile from the same modular codebase with server-administration modules excluded. It is not a separate Stage 1 app.
+- **No local Mother sidecar:** the main Mother Core is not hosted inside the Server Desktop process or on the owner's desktop computer. The server is execution infrastructure, not a third client application.
+
+The following earlier details are therefore superseded unless a new owner-approved decision restores them: Mother Desktop supervising a local Python/FastAPI Core sidecar; Windows Job Object ownership of the main Mother process; the local Mother Core as the default execution point; two independent local authoritative cores; and model placement that treats a separately deployed Server as a future optional heavy-execution profile. Do not reinterpret these as implementation tasks for Stage 1.
+
+The server-hosted Mother must be the authoritative execution and policy boundary for server-side tasks. Android and Server Desktop are clients and must not make themselves authoritative by UI state. Authentication, device trust, scoped authorization, encrypted transport, audit, server process supervision, durable storage, model lifecycle, container/workspace isolation, Bridge contracts and offline behavior require explicit server-compatible implementation specifications and tests. In particular, do not infer that the old loopback-only sidecar transport is suitable for Android-to-server or Desktop-to-server connectivity.
+
+This topology decision does not select or rename the three models, specify server hardware/OS, or claim that any server runtime/API/model/container/storage feature is already implemented. Existing security, encryption, backup and agent-isolation requirements remain applicable only after their boundaries are mapped to the server-hosted architecture and validated; no secret, security or production implementation is authorized by this documentation change.
+
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner
