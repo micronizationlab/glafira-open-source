@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -113,6 +113,33 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 4")
 
+
+    @staticmethod
+    def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN
+                    ('PREPARED', 'IN_FLIGHT', 'COMMITTED', 'OUTCOME_UNKNOWN', 'COMPENSATED')),
+                provider_reference TEXT,
+                reconciliation_evidence TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(task_id, idempotency_key)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_task_effects_task_status ON task_effects(task_id, status)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "5"),
+        )
+        connection.execute("PRAGMA user_version = 5")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -176,6 +203,9 @@ class Database:
                         current_version = 3
                     if current_version == 3:
                         self._migrate_v3_to_v4(connection)
+                        current_version = 4
+                    if current_version == 4:
+                        self._migrate_v4_to_v5(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
