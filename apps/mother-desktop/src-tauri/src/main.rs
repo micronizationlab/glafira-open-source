@@ -1,11 +1,26 @@
 use tauri::{
     image::Image,
-    menu::{Menu, MenuItem, PredefinedMenuItem},
+    menu::{Menu, MenuItem},
     tray::TrayIconBuilder,
-    Emitter, Manager,
+    Manager,
 };
 
 const ICON_SIZE: u32 = 32;
+
+#[derive(Debug, PartialEq, Eq)]
+enum TrayAction {
+    Open,
+    Quit,
+    Ignore,
+}
+
+fn tray_action(id: &str) -> TrayAction {
+    match id {
+        "open" => TrayAction::Open,
+        "quit" => TrayAction::Quit,
+        _ => TrayAction::Ignore,
+    }
+}
 
 fn tray_icon() -> Image<'static> {
     let petals = [
@@ -50,45 +65,28 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-fn mode_for_menu_id(id: &str) -> Option<&'static str> {
-    match id {
-        "mode_desktop" => Some("desktop"),
-        "mode_server" => Some("server"),
-        _ => None,
-    }
-}
-
-fn select_mode(app: &tauri::AppHandle, mode: &'static str) {
-    show_window(app);
-    if let Some(window) = app.get_webview_window("main") {
-        let _ = window.emit("glafira://mode-change", mode);
-    }
-}
-
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
-            let desktop = MenuItem::with_id(app, "mode_desktop", "GLAFIRA Desktop", true, None::<&str>)?;
-            let server = MenuItem::with_id(app, "mode_server", "GLAFIRA Server", true, None::<&str>)?;
-            let separator = PredefinedMenuItem::separator(app)?;
-            let open = MenuItem::with_id(app, "open", "Открыть GLAFIRA", true, None::<&str>)?;
+            let open = MenuItem::with_id(
+                app,
+                "open",
+                "Открыть GLAFIRA Server Desktop",
+                true,
+                None::<&str>,
+            )?;
             let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&desktop, &server, &separator, &open, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
 
             TrayIconBuilder::new()
                 .menu(&menu)
-                .tooltip("GLAFIRA")
+                .tooltip("GLAFIRA Server Desktop")
                 .icon(tray_icon())
                 .show_menu_on_left_click(true)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "mode_desktop" | "mode_server" => {
-                        if let Some(mode) = mode_for_menu_id(event.id.as_ref()) {
-                            select_mode(app, mode);
-                        }
-                    }
-                    "open" => show_window(app),
-                    "quit" => app.exit(0),
-                    _ => {}
+                .on_menu_event(|app, event| match tray_action(event.id.as_ref()) {
+                    TrayAction::Open => show_window(app),
+                    TrayAction::Quit => app.exit(0),
+                    TrayAction::Ignore => {}
                 })
                 .build(app)?;
 
@@ -101,18 +99,19 @@ fn main() {
             }
         })
         .run(tauri::generate_context!())
-        .expect("failed to run GLAFIRA Mother Desktop");
+        .expect("failed to run GLAFIRA Server Desktop");
 }
+
 #[cfg(test)]
 mod tests {
-    use super::mode_for_menu_id;
+    use super::{tray_action, TrayAction};
 
     #[test]
-    fn tray_menu_selects_only_the_two_supported_modes() {
-        assert_eq!(mode_for_menu_id("mode_desktop"), Some("desktop"));
-        assert_eq!(mode_for_menu_id("mode_server"), Some("server"));
-        assert_eq!(mode_for_menu_id("open"), None);
-        assert_eq!(mode_for_menu_id("quit"), None);
-        assert_eq!(mode_for_menu_id("unknown"), None);
+    fn tray_exposes_only_open_and_exit_actions() {
+        assert_eq!(tray_action("open"), TrayAction::Open);
+        assert_eq!(tray_action("quit"), TrayAction::Quit);
+        assert_eq!(tray_action("mode_desktop"), TrayAction::Ignore);
+        assert_eq!(tray_action("mode_server"), TrayAction::Ignore);
+        assert_eq!(tray_action("unknown"), TrayAction::Ignore);
     }
 }
