@@ -259,6 +259,7 @@ class TaskRepository:
             return Claimed(
                 task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
                 attempt=int(row["attempt_count"]) + 1,
+                checkpoint=json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None,
             )
 
 
@@ -315,6 +316,44 @@ class TaskRepository:
                 lease_expires_at=expires,
                 generation=int(row["lease_generation"]),
             )
+
+
+    def save_checkpoint(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        checkpoint: Mapping[str, Any],
+    ) -> str:
+        """Persist a resumable JSON checkpoint under the current worker lease."""
+        if not isinstance(lease_token, str) or not lease_token:
+            raise TaskLeaseLost("worker lease is invalid")
+        checkpoint_json = _canonical_payload(checkpoint)
+        now = _utc_now()
+        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT lease_generation, lease_token_hash, lease_expires_at
+                   FROM tasks WHERE task_id = ? AND status = 'running'""",
+                (task_id,),
+            ).fetchone()
+            if row is None or row["lease_token_hash"] is None:
+                raise TaskLeaseLost("worker lease is no longer active")
+            if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
+                raise TaskLeaseLost("worker lease has expired")
+            if not secrets.compare_digest(row["lease_token_hash"], supplied_hash):
+                raise TaskLeaseLost("worker lease has been superseded")
+            cursor = connection.execute(
+                """UPDATE tasks SET checkpoint_json = ?, checkpoint_updated_at = ?, updated_at = ?
+                   WHERE task_id = ? AND status = 'running' AND lease_generation = ?
+                     AND lease_token_hash = ? AND lease_expires_at > ?""",
+                (checkpoint_json, now, now, task_id, row["lease_generation"],
+                 row["lease_token_hash"], now),
+            )
+            if cursor.rowcount != 1:
+                raise TaskLeaseLost("worker lease changed while saving checkpoint")
+        return now
 
     def get(self, task_id: str) -> TaskRecord:
         with self._database.connection() as connection:
