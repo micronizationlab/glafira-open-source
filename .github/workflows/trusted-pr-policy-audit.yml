@@ -211,6 +211,7 @@ jobs:
         run: |
           echo "Trusted policy audit passed. This workflow does not merge PRs."
           echo "A human owner must review the checks and perform the merge manually."
+          echo "This workflow never calls the GitHub pull-request merge endpoint."
       - name: Upload trusted audit report
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
