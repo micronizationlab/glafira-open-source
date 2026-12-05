@@ -56,7 +56,7 @@ class WindowsProcessSmokeTests(unittest.TestCase):
                     raise startup_line
                 self.assertTrue(startup_line, "Core exited before publishing its bound endpoint")
                 startup = json.loads(startup_line)
-                self.assertEqual(startup["event"], "mother_core_started")
+                self.assertEqual(startup["event"], "mother_core_socket_bound")
                 self.assertEqual(startup["host"], "127.0.0.1")
                 port = int(startup["port"])
                 self.assertGreater(port, 0)
