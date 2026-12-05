@@ -1,264 +1,179 @@
-# Hybrid Phone + Mother Desktop / Future Server Architecture
+# GLAFIRA Phone + Server Architecture
 
-**Status:** broader hybrid architecture proposal. The current two-app test profile is already decided by [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md); this document's separately deployed server tier is a possible future extension, not a required third application for current testing.
+**Status:** architecture specification aligned with the owner-approved Stage 1 topology (2026-12-05). This document supersedes its earlier local-first/two-Core and optional-server deployment descriptions wherever they conflict with the canonical topology.
 
-> **Current test profile:** GLAFIRA Android runs on the phone; GLAFIRA Mother Desktop runs on the Windows laptop and contains a small local Mother core. Each application has its own local core/runtime and SQLite. They communicate through Bridge using REST + WebSocket. There is no separately deployed GLAFIRA Server application in this current setup. Android remains operational when the laptop is off. Mother Desktop is authoritative only for data explicitly designated as shared/synchronized; Android-only local data remains under Android control. See ADR-0005 for the complete owner-approved sync policy.
+**Normative references:** P0_1_CANONICAL_ADR_AND_TOPOLOGY.md; PRODUCT_TOPOLOGY.md; ADR-0001 through ADR-0009, subject to the precedence and supersession rules in the canonical baseline.
 
-No runtime, provider, model size, hosting model, database, financial operation or future server deployment topology is approved merely by this proposal.
+> **STAGE 1 — OWNER-APPROVED.** Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. Both are authenticated clients of the server-hosted **GLAFIRA Mother main Core**. The server hosts the Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. The server is infrastructure, not a third user-facing application. There is no authoritative local Mother Core on Android or Windows, no local Mother sidecar in Server Desktop and no automatic authority failover to a client.
 
-## 1. Product principle
+## 1. Purpose and terminology
 
-GLAFIRA is a two-tier hybrid system:
+This document describes the relationship between mobile clients, desktop clients and the server execution environment. “Phone/server hybrid” describes client/server workload placement; it does not authorize two independent authoritative cores or a local-first authority model.
 
-- **Phone:** autonomous, local-first personal assistant and control surface. It remains useful when the server or network is unavailable.
-- **Mother Desktop (current test pair):** local Windows application with a small Mother core, paired directly with Android through Bridge.
-- **GLAFIRA Server (future option only):** optional user-controlled compute and coordination tier for workloads that exceed the devices' practical resource, data-access or collaboration limits. It is not part of the current test deployment.
+Product boundaries:
 
-The server supplements the phone; it must not be a mandatory dependency for ordinary personal assistance, local tasks or safe offline workflows. “Server” is a logical role, not a commitment to rented cloud infrastructure. It may be self-hosted, privately operated or hosted only after an explicit owner decision and cost/privacy review.
+- **GLAFIRA Android:** Stage 1 mobile user client.
+- **GLAFIRA Server Desktop:** Stage 1 Windows client, combining ordinary desktop user capabilities with approved server-administration modules.
+- **GLAFIRA Mother:** server-hosted Core and execution environment; not a separate Stage 1 user-facing application.
+- **GLAFIRA Desktop (ordinary profile):** later build/profile of the same modular desktop codebase, excluding server-administration modules.
+- **GLAFIRA Agent:** subordinate execution worker/runtime, not a Stage 1 user-facing application and never a second Mother.
+- **Bridge:** authenticated transport and synchronization boundary; not an independent source of authority.
 
-## 2. Responsibility split
+The broader product family and later profiles are governed by PRODUCT_TOPOLOGY.md and PRODUCT_SCOPE_FREEZE.md. RRS and WS13–WS16 remain frozen until the stated v1.0 reopening gate.
 
-### Phone tier
+## 2. Stage 1 topology and authority
 
-- Fast UI and immediate interaction.
-- Small, quantized on-device model where benchmarks justify it.
-- Intent classification, entity/parameter extraction and confidence estimation.
-- Short answers and local offline assistance.
-- Local task queue, task status and user-visible confirmations.
-- Local memory access subject to privacy policy.
-- VPN, balance and task control through typed application APIs, never direct model-generated shell commands.
-- Secure storage of device credentials and locally available data.
-- Explicit indication when a request is local, queued for server, or awaiting synchronization.
+The server-hosted Mother Core is the authority for server-owned state and operations, including identity, account/device registry, policy, permissions, task orchestration, model/provider routing, shared memory/data, audit records and domain-specific authoritative transitions.
 
-### Server tier
+Android and Server Desktop are authenticated clients. They may hold:
+- transient UI/navigation state;
+- device-bound credentials protected by the platform;
+- explicitly permitted, freshness-bounded read-only cache;
+- local drafts;
+- bounded pending/outbox operations only where the owning API contract permits safe queuing and replay.
 
-- Larger Qwen / DeepSeek model candidates and other replaceable inference providers.
-- Complex reasoning and multi-step planning.
-- Coding bots and repository automation in isolated workspaces.
-- Kadrovik OSINT workloads through separately approved source adapters and legal/privacy controls.
-- B2B workflows with tenant isolation and customer-facing data boundaries.
-- Analytics and anti-fraud signals, with human review for consequential decisions.
-- Shared coordination for distributed tasks, subject to quotas, audit and revocation.
+These client-side records do not constitute an independent Core or authoritative server state. A server outage never promotes a client to authority.
 
-These are workload categories, not approvals to deploy named models, collect particular OSINT sources, or automate consequential decisions.
+The Core may initially be a Python/FastAPI modular monolith with PostgreSQL authoritative persistence and Redis for transient cache/coordination, as specified by ADR-0001. The accepted local inference/runtime boundaries remain platform-specific as specified by ADR-0001 and ADR-0002. Logical planes do not require microservices.
 
-## 3. Request routing
+## 3. Workload placement
 
-Recommended request path:
+Workload placement is a server policy decision, not an independent authority split.
 
-1. Phone UI captures the user request.
-2. Local intent router classifies the request and extracts a typed payload.
-3. Deterministic schema validation checks required fields, types, ranges and allowed enum values.
-4. A local policy/routing layer decides whether the request can be handled locally, needs clarification, or may be escalated to the server.
-5. Before escalation, the client minimizes context and checks the task's data-sharing policy.
-6. Server authenticates the paired device, applies server-side authorization and quotas, and routes to an approved model/agent adapter.
-7. Tool execution is isolated and separately policy-checked; model output alone never authorizes a side effect.
-8. Results return with task ID, status, provenance and any required confirmation.
-9. Phone persists the user-visible result and reconciles queued state idempotently.
+- The Android client handles input capture, presentation, device integrations, user confirmation and permitted local UI/draft operations.
+- Server Mother performs authoritative policy evaluation, task planning/orchestration, approved model inference, agent coordination, shared memory/data access and server-side side effects.
+- Server Desktop provides the Windows user experience and approved administrative controls through authenticated server contracts.
+- Agent workers execute only scoped, expiring, policy-approved work in isolated workspaces. They do not own identity, policy, task truth or ledger state.
 
-Do not forward every chat message or the entire personal memory to the server. Escalation is selective and task-scoped. The user must be able to see when data leaves the device and disable remote processing.
+ADR-0001 defines the accepted server Ollama baseline and its current general/coding model profiles. The canonical baseline still tracks U-03 for final approval of the exact three autonomous model identities, production revisions, licenses, quantization, resource allocation and lifecycle. Until U-03 is explicitly closed, use only the accepted ADR-0001 baseline for controlled development; do not claim the final three-model production profile is approved, and do not select substitute identities ad hoc. No model output authorizes a side effect.
 
-## 4. Typed intent contract
+ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. This capability is part of the v0.1 Android client scope, but actual inference may be deferred by the resource governor under low memory, thermal pressure or low battery. It does not create a local Mother Core, grant server permissions or become an offline authority. There is no silent cloud fallback; remote inference remains explicit and task-scoped.
 
-Illustrative payloads:
+## 4. Request and execution flow
 
-```json
-{
-  "intent": "buy_tokens",
-  "amount": 1000,
-  "confidence": 0.92
-}
-```
+The following is the logical flow; exact endpoint paths, message schemas and transport selection belong to the API/Bridge contracts.
 
-```json
-{
-  "intent": "check_balance",
-  "confidence": 0.97
-}
-```
+1. A client captures the user's request and identifies the intended operation.
+2. The client sends a typed, versioned request through the authenticated service boundary.
+3. The server authenticates the account/device and checks tenant isolation, permissions, policy, data classification, quotas and request validity. Quota checks and reservations are atomic across concurrent requests at the account/device scope, so two clients cannot both consume the same remaining budget. Each reservation has a stable ID; unused reservations are released idempotently on rejection, expiry or cancellation.
+4. The server determines whether clarification, user confirmation or additional authorization is required.
+5. If model inference is appropriate, the server routes task-scoped context to an approved model/agent adapter.
+6. Before dispatching any external side effect, the server durably records the task, attempt, effect intent, authorization context and stable idempotency key. Tool execution is isolated and separately policy-checked. Model output alone never authorizes a side effect.
+7. The server records the effect outcome and authoritative task/audit state durably. If a crash or lost response leaves the outcome unknown, recovery queries/reconciles the external effect using its stable idempotency/effect identity before retrying or marking the task terminal; it must never blindly repeat an uncertain side effect. Follow the durable effect-journal states and fencing rules in [Task Queue Contract](TASK_QUEUE_CONTRACT.md).
+8. The client receives the result/status and renders it with provenance and any required confirmation.
+9. If delivery is interrupted, the client reconciles using stable operation identifiers, idempotency and durable acknowledgements.
 
-Recommended conceptual envelope (the exact wire format remains an ADR):
+Do not transmit the entire personal memory or every chat message by default. Apply data minimization and the approved consent/data-classification rules before any remote processing.
 
-```json
-{
-  "schema_version": 1,
-  "request_id": "opaque-id",
-  "intent": "check_balance",
-  "parameters": {},
-  "confidence": 0.97,
-  "origin": "on_device",
-  "requires_confirmation": false
-}
-```
+## 5. Typed operations and safety
 
-Contract rules:
+Requests must use stable, allow-listed operation identifiers and versioned schemas. Parameters require deterministic validation of types, ranges, units, target and expiry. Free-form model text is not an executable command.
 
-- `intent` is a stable allow-listed identifier, never free-form executable text.
-- `parameters` are validated against a versioned schema for that intent.
-- `amount` is an integer or decimal representation with explicit unit/currency and range; never infer units silently.
-- `confidence` is a model estimate, not authorization, proof of correctness or a permission grant.
 - Missing or ambiguous parameters trigger clarification, not execution.
-- Low confidence triggers clarification or a safe read-only fallback; thresholds must be calibrated on a representative test set, not guessed.
-- Unknown intent/schema versions are rejected safely.
-- Every side-effecting request carries an idempotency key and exact target/arguments.
-- Logs store minimal metadata and must not leak secrets or full private prompts by default.
+- Confidence scores are estimates only; they are not authorization or proof of correctness.
+- Unknown operation/schema versions are rejected safely.
+- Side-effecting operations require idempotency and server-side authorization.
+- High-impact, financial, legal, publishing, credential and irreversible operations require the approval flow specified by the relevant policy/ADR.
+- Read-only responses must identify stale/cache status where relevant.
+- Logs retain minimal metadata and must not expose secrets, full private prompts or sensitive personal memory by default.
 
-### Example behavior
+## 6. Offline, outage and reconnect semantics
 
-**buy_tokens:** classification only prepares a proposed purchase request. A deterministic financial policy validates amount, unit, account, available balance, price/fees and limits. The user confirms the exact quote and action. A trusted ledger/payment component executes once using idempotency protection. Model confidence cannot authorize purchase or mutate a balance.
+When the server is unavailable:
+- clients may render the app and retain permitted UI state;
+- clients may read only explicitly permitted, freshness-bounded cache;
+- users may create/edit local drafts;
+- operations may be queued only if their owning contract defines bounded durable storage, replay safety, expiry and authorization revalidation.
 
-**check_balance:** read-only request. The phone may display a locally cached balance only with a visible freshness timestamp, or fetch the authoritative balance from the ledger service. It must not present stale cached data as current. Read access still follows account/device authorization.
+Server-owned tasks, model orchestration, policy decisions, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. The client must not claim they completed.
 
-## 5. Authority and data ownership
+On reconnect:
+- authenticate and revalidate the session/device;
+- reconcile pending operations using stable IDs and idempotency keys;
+- keep pending state until durable server acknowledgement;
+- query uncertain outcomes before retrying side effects;
+- apply server responses under domain-specific version/conflict rules;
+- label cached content and stale data accurately.
 
-- Identity, device pairing and revocation have one authoritative owner.
-- Permissions are enforced by deterministic policy at execution time, not by a model or UI label.
-- Task lifecycle has one authoritative durable state owner; local offline queue entries are pending commands, not competing completed tasks.
-- Token/economic balances remain exclusively owned by the WS15 double-entry ledger; no model, UI, WS14 worker or analytics job writes balances directly.
-- Server model gateway routes inference but does not own user identity, permissions, balances or task truth.
-- Analytics and anti-fraud produce evidence/signals, not silent irreversible decisions.
-- B2B tenant data is isolated from personal user memory and from other tenants.
+There is no generic last-write-wins or client-wins policy. Conflict resolution belongs to each authoritative data/API contract. A timeout is not proof of success. A client must not silently switch to local authority.
 
-## 6. Offline, synchronization and failure semantics
+## 7. Identity, security and privacy
 
-Define explicit states such as local, queued, submitted, running, awaiting_confirmation, completed, failed, cancelled and needs_reconciliation.
-
-- Offline-safe local actions continue locally.
-- Server-only tasks are clearly queued or unavailable; never imply they ran.
-- Retry is bounded and idempotent. Duplicate delivery must not duplicate purchases, postings, worker assignments or external side effects.
-- Cancellation and permission revocation must be checked before execution and at appropriate long-running checkpoints.
-- In the current two-app profile, reconnection reconciles by stable IDs and the Mother Desktop authority rules in ADR-0005. If a separately deployed server is approved in the future, its authority must be specified in a new ADR rather than inferred from this proposal.
-- For current shared synchronized records, Mother Desktop wins conflicts regardless of timestamp; Android-only local records remain local. Do not use generic last-write-wins for financial, permission, identity or task-completion facts.
-- Mother Desktop/laptop outage must not corrupt Android local data or block unrelated local features. A future server outage must have equivalent local-first failure behavior.
-- Timeouts distinguish “not accepted”, “accepted but status unknown”, and “completed”; unknown outcome requires status reconciliation, not blind replay.
-
-## 7. Security and privacy requirements
-
-- Device pairing with mutual authentication and encrypted transport.
-- Device-scoped credentials, rotation and revocation.
-- Request signatures or authenticated sessions, replay protection, idempotency and bounded quotas.
-- Least-privilege server agents, isolated workspaces and constrained network/file access.
+- Device pairing and authentication are enforced by the server; device identifiers do not replace credentials.
+- Use platform-protected device credential storage (Android Keystore and Windows-protected credential storage).
+- Enforce account/tenant isolation server-side, not through UI filtering.
+- Server Desktop administrative controls require a distinct privileged administrator session; an ordinary authenticated user session is insufficient. Critical administrative operations require fresh server-enforced step-up authentication and are audited.
+- Use authenticated encrypted transport, scoped permissions, replay protection, bounded quotas, credential rotation and revocation. Quota reservations/consumption must be atomic under concurrent requests and safely releasable when unused.
+- Server agents use least privilege, isolated workspaces and constrained network/file access.
 - Secrets, API keys, private memory and authentication tokens are excluded from model context and ordinary logs.
-- Explicit consent and data minimization for remote inference; disclose which fields/context are transmitted.
-- Tenant isolation for B2B and separate trust boundaries for OSINT and code execution.
-- Anti-fraud decisions require explainable evidence, appeal/human-review paths and false-positive monitoring.
-- Financial and other high-impact actions require deterministic validation and exact-action user approval.
+- Remote processing is task-scoped, minimized and visible to the user under the approved consent policy.
+- Financial and other high-impact actions require deterministic validation and exact-action approval.
+- Analytics and anti-fraud signals are evidence for policy/review, not silent irreversible decisions.
 - MCP or any transport protocol is interoperability only, never an authorization boundary.
 
-## 8. Block-by-block development options
+## 8. Technology boundaries
 
-| Block | Phone-first baseline | Server/hybrid extension | Alternatives / decision gate |
-|---|---|---|---|
-| WS01 AI Core | Small intent router and typed task planner | Complex planner/agent coordinator | Hand-built finite state machine first; Koog or LangGraph only after a working vertical slice and measured need |
-| WS02 AI Engines | Quantized small local model; deterministic fallback | Larger Qwen/DeepSeek candidates behind provider-neutral gateway | llama.cpp / platform-native runtime on device; Ollama for managed desktop/server local inference; vLLM for capable GPU server; LiteLLM as optional gateway |
-| WS03 Memory | Encrypted local store, SQLite + FTS5 baseline | Shared/server knowledge stores with explicit access scope | sqlite-vec or LanceDB only when semantic retrieval is measured to improve outcomes; personal memory is not automatically uploaded |
-| WS04 Workflow | Durable local queue and state machine | Durable distributed execution and worker coordination | In-process executor first; Temporal only for proven long-running distributed workflows |
-| WS05 Integration | Typed local capability adapters | Authenticated server connectors and agent tools | Direct REST/WebSocket adapters; MCP for interoperability, not security |
-| WS06 Identity/Security | OS-backed device keys, local permissions, exact-action confirmation | Device registry, policy enforcement, quotas, audit and revocation | Native keystores/libsodium; OPA/Casbin only if policy complexity warrants |
-| WS07 Bridge | LAN pairing and encrypted device channel | Remote access, relay and multi-device synchronization | WebRTC/libp2p/Headscale only after NAT/remote-access requirements are demonstrated |
-| WS08 Backup | Local encrypted export and tested restore | Optional remote encrypted backup target | Restic/Kopia adapters for desktop/server; sync is not backup |
-| WS09 UI | Fast Android-first UI and explicit connectivity/task state | Desktop operations console and B2B interfaces | Native Android + SwiftUI vs Compose Multiplatform vs Flutter; choose from vertical-slice benchmarks and accessibility evidence |
-| WS10 Voice | Push-to-talk, local STT/TTS where feasible | Server transcription/synthesis for heavier workloads | whisper.cpp, sherpa-onnx, Vosk candidates; always-on voice is not a v1 assumption |
-| WS11 Observability | Local privacy-safe event log and counters | Server metrics, traces and anti-fraud evidence | OpenTelemetry opt-in; no default prompt/private-memory telemetry |
-| WS12 Lifecycle | Signed app updates, rollback, constrained model downloads | Reproducible server/agent deployment and isolated worker images | Native packaging; containers for server workloads only where useful |
-| WS13 Kadrovik OSINT | Phone as secure client/approval surface only | Isolated OSINT service/adapters with source provenance | Manual research workflow first; source-by-source legal/privacy review before automation |
-| WS14 Network Workforce | Phone can inspect/approve tasks; no always-on worker assumption | Opt-in workers with quotas, revocation, verification and consensus | Central controlled workers first; personal devices never become free always-on compute by default |
-| WS15 Token Economy | Read-only balance view and exact confirmation UX | Authoritative double-entry ledger, reservations and reconciliation | Internal non-transferable accounting only if needed; no token/fiat peg, custody, issuance or pricing assumption |
-| WS16 B2B Campaigns | No B2B execution burden on phone | Tenant-isolated campaign API, reporting and signed webhooks | Thin layer over WS14/WS15 contracts; no duplicate execution or ledger |
+The accepted technology baseline is defined by ADR-0001 and ADR-0002, not by the historical candidate matrix below:
 
-## 9. Delivery sequence
+- Server Core: Python 3.12 / FastAPI modular monolith.
+- Server authoritative persistence: PostgreSQL.
+- Redis: transient cache/coordination only, not authoritative persistence.
+- Server inference: Ollama, with exact model identities and routing controlled by the approved model selection.
+- Android client: Kotlin; local inference boundary uses llama.cpp where specified by ADR-0002.
+- Server Desktop: Tauri 2 + Rust with React, TypeScript and Vite, as specified by ADR-0006/ADR-0009 where compatible.
 
-1. Freeze typed domain contracts for identity, intent, task, permissions and balance reads.
-2. Build the Android local-first shell with offline status and a deterministic intent router.
-3. Add the two example intents as contract tests: `buy_tokens` and `check_balance`; test invalid amount, missing unit, unknown intent, low confidence and duplicate request.
-4. Implement one local model adapter and benchmark it against deterministic/rule-based classification on the minimum phone.
-5. Prove one safe read-only flow end to end, including stale-balance behavior.
-6. Prove one side-effecting sandbox flow with exact quote, explicit confirmation, idempotency and audit; do not connect real money until separate legal/economic approval.
-7. Validate the current Android ↔ Mother Desktop Bridge pairing and synchronization behavior. Only after the current pair is stable may a separately approved future server tier be evaluated, with data-minimization and offline/reconnect tests.
-8. Add coding agents, OSINT, workforce and B2B only as independently gated server modules.
-9. Benchmark phone/server latency, RAM, storage, battery, bandwidth, failure rate and operating cost before selecting model sizes or splitting services.
+Do not add a vector database, message broker, workflow engine, cloud provider, paid hosting dependency or additional runtime without a separate evidence-based decision and ADR update. Do not package Python in Android.
 
-## 10. Acceptance tests
+## 9. Product profiles and module separation
 
-- Phone remains usable with airplane mode enabled.
-- A local intent is parsed and validated without server connectivity.
-- Unknown intents, invalid types/ranges and ambiguous requests are rejected or clarified.
-- Confidence never bypasses authorization or confirmation.
-- A duplicate `buy_tokens` request cannot create duplicate ledger postings.
-- `check_balance` clearly distinguishes current authoritative balance from stale cached data.
-- Remote escalation transmits only allow-listed task context and is visible/controllable by the user.
-- Server outage, timeout, restart and reconnect do not lose or duplicate tasks.
-- Device revocation blocks future requests and long-running privileged execution.
-- Personal memory and B2B tenant data do not cross boundaries.
-- Restore from backup preserves task/ledger consistency and audit provenance.
+Stage 1 Server Desktop contains ordinary desktop capabilities plus approved server-administration modules. The later ordinary Desktop profile is built from the same modular codebase while excluding server-administration modules. These profiles must have separate capability/build boundaries and least-privilege authorization.
 
-## 11. Open owner decisions
+The Mother server runtime is not a Windows GUI. Server Desktop is a client of Mother, not its host. The ordinary Desktop profile is not a Stage 1 application. Agent is subordinate execution infrastructure, not a peer user-facing product.
 
-- Is the GLAFIRA Server exclusively self-hosted/user-controlled, optionally hosted, or both?
-- What is the minimum supported phone hardware and acceptable RAM/battery/latency envelope?
-- Which tasks are permitted to leave the phone, and what context categories are prohibited?
-- Which model/runtime is selected after device/server benchmarks and license review?
-- What exact units, quote semantics, legal model and confirmation UX apply to token purchase? No financial implementation is authorized by the sample intent alone.
-- What offline actions are allowed, and which require online authoritative state?
-- What retention, encryption, backup and deletion rules apply to personal memory and server-side task data?
+## 10. Delivery and verification gates
 
-Until these decisions are recorded, the architecture remains a proposal and the first implementation should stay local-first, modular and reversible.
+1. Freeze the canonical topology and ADR precedence in P0.1.
+2. Align Android, Server Desktop, Bridge, sync, privacy and operational documents to that topology.
+3. Define versioned API/Bridge contracts, authentication, authorization, error semantics and idempotency.
+4. Define authoritative data ownership and domain-specific conflict/reconciliation rules.
+5. Define deployment, model selection/routing, worker isolation, encryption/key lifecycle and backup/restore in their owning specifications.
+6. Implement and test one vertical slice at a time; documentation alone is not completion evidence.
 
-## 12. Product family and application topology (owner clarification)
+Minimum acceptance evidence:
+- Android and Server Desktop authenticate to the same server-hosted Mother authority.
+- No client-local authoritative Mother Core or silent authority failover exists.
+- Server outage leaves authoritative operations pending/unavailable, not falsely completed.
+- Reconnect is idempotent and preserves pending state until durable acknowledgement.
+- Tenant/device authorization is enforced server-side.
+- Model output cannot bypass policy or authorize side effects.
+- Server tasks and worker operations have durable status, audit evidence and revocation behavior.
+- Backup/restore preserves authoritative data integrity and has tested recovery behavior.
+- CI verifies the documented client/server boundaries.
 
-The product family explicitly includes four distinct roles. These names are architectural product boundaries, not optional future labels:
+## 11. Superseded legacy material
 
-1. **GLAFIRA Android / GLAFIRA iOS** — mobile user applications. They provide personal assistance, fast local interaction, offline capabilities and access to authorized GLAFIRA services.
-2. **GLAFIRA Desktop** — the Windows desktop application for end users. It is a first-class user client, not merely a server administration tool and not a renamed Mother console. It provides the desktop user experience and connects to GLAFIRA Mother when available while retaining appropriate local capabilities.
-3. **GLAFIRA Mother** — the server platform and central coordination/compute environment. It hosts server-side model routing, complex reasoning, agent execution, shared task coordination and approved server modules. It is the server product/role, not the Windows GUI.
-4. **GLAFIRA Mother Console** — the Windows desktop application used to configure, operate, monitor and administer a GLAFIRA Mother server. It is an administrative client/control plane, distinct from GLAFIRA Desktop. Administrative operations require a separate privileged identity, explicit authorization, audit trail and secure pairing; an ordinary user session must not implicitly gain Mother administrator rights.
+The following statements in earlier revisions of this file are superseded for Stage 1 and must not be used as implementation requirements:
 
-The server may run on owner-controlled hardware or another explicitly approved hosting arrangement. The Windows Mother Console connects to and manages the server; it does not mean that the server itself must be a Windows desktop application. The deployment OS/runtime remains an owner decision based on portability, security, cost and operational benchmarks.
+- Android and Mother Desktop each having an independent local authoritative Core/SQLite database.
+- Mother Desktop hosting the main Mother Core as a local sidecar.
+- The phone being the autonomous local-first source of authority when the server is offline.
+- A separately deployed server being merely an optional future tier for Stage 1.
+- The legacy four-product topology that treated Mother Console as a separate Stage 1 application.
+- The historical product matrix and candidate technology selections where they conflict with ADR-0001/0002, PRODUCT_TOPOLOGY.md or the canonical P0.1 baseline.
+- Historical sample token-purchase and balance flows as authorization to implement financial functionality.
 
-### Product interaction model
+Retain no legacy requirement solely because it appeared in an earlier draft. If a requirement is still needed, map it to the current server/client boundary and its owning ADR.
 
-- Mobile and GLAFIRA Desktop are peer user-facing clients with platform-appropriate local capability.
-- GLAFIRA Mother is the optional server-side source of truth for shared identity/device registry, server task execution and authoritative shared services as assigned by domain contracts.
-- GLAFIRA Mother Console is the privileged operator interface for Mother lifecycle, configuration, health, logs, backups, model/agent deployment and access control.
-- The user-facing GLAFIRA Desktop must not be merged conceptually or in code with Mother Console. They may share UI libraries and secure transport components, but must have separate app identities, permission scopes, navigation and release/installer boundaries.
-- Mobile/desktop users may work locally while Mother is unreachable; server-only work must show queued/unavailable/unknown status accurately.
-- Mother Console must expose server health and operational state without leaking private user content by default.
+## 12. Open implementation details
 
-### Revised implementation and audit scope
+This document intentionally does not decide:
+- physical server placement, provider, hardware, OS or process supervisor;
+- exact three model identities/revisions and inference routing;
+- API/Bridge endpoint paths, wire schemas and event protocol;
+- task scheduler and worker deployment details;
+- data-classification matrix, cache TTLs and outbox limits;
+- encryption/key custody/rotation details;
+- backup destination, retention and disaster-recovery objectives;
+- CI architecture checks and Server Desktop privilege matrix.
 
-The next architecture audit must assess all four products independently and as one system: Android, iOS, GLAFIRA Desktop (Windows user client), GLAFIRA Mother (server), and GLAFIRA Mother Console (Windows server-management client). It must map each WS00–WS16 responsibility to one or more of these products, identify shared libraries/contracts, avoid duplicate sources of truth, and compare Windows packaging/update/security options for both desktop applications. Do not treat Desktop and Mother Console as one application.
-
-
-## Canonical five-product topology (normative cross-reference)
-
-This document's earlier phone/server split is a logical execution-tier view, not a complete product catalogue. The complete product family is five groups: **GLAFIRA Mobile (Android/iOS), GLAFIRA Desktop, GLAFIRA Mother, GLAFIRA Mother Console, and GLAFIRA Agent**. See [Product Topology](PRODUCT_TOPOLOGY.md) for canonical boundaries and interactions.
-
-- Desktop is the Windows end-user application.
-- Mother Console is a separate Windows administration application with a privileged identity, API, installer and update channel. It is not a Desktop admin mode.
-- Mother is the server platform, not a Windows GUI.
-- Agent is a separately installed node runtime for approved server/computer targets; it receives signed, scoped, expiring work from Mother and enforces local limits.
-- Mobile and Desktop remain useful for supported local work when Mother is offline.
-
-All product-to-product communication follows [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md). Agent enrollment, sandbox, revocation and update gates are defined in [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md). Backup/restore and performance evidence are governed by [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md).
-
-
-
-## Owner-confirmed workload placement policy
-
-- **Small tasks:** prefer local Android execution.
-- **Medium tasks:** server quantized model.
-- **Heavy tasks:** server full model or evaluated fine-tuned LoRA.
-- **External Premium / special tasks:** optional external API only where allowed by data classification, consent, provider policy and cost controls.
-
-Android model candidates are Qwen2.5-1.5B-Instruct GGUF Q4_K_M (Primary), Qwen2.5-0.5B-Instruct GGUF Q4_K_M (Low-end) and Qwen2.5-3B-Instruct GGUF Q4_K_M (High-end), using llama.cpp, 1024–2048 context and structured JSON plus short text. Server coding candidates are Qwen2.5-Coder 32B or DeepSeek-Coder-V2 33B; general analysis uses evaluated Qwen2.5/DeepSeek models; complex reasoning uses DeepSeek-R1 or another evaluated reasoning model. Exact revisions, licenses, hardware and benchmarks remain open.
-
-A local Qwen/DeepSeek path is preferred; the specific mobile baseline is Qwen2.5 profile above. DeepSeek local deployment requires an exact model artifact and device evidence. External API is never a silent fallback. The user must be able to disable remote processing and see when task-scoped context leaves the device.
-
-## Core agent permission examples
-
-VPN Agent can read its own entitlement/profile status but cannot spend tokens or mutate entitlement. OSINT Bot can read public/authorized sources but cannot access private personal data. Procurement Bot can read scoped sales and inventory but cannot change prices without exact approval. Code Bot can write within its assigned sandbox but cannot execute arbitrary commands. Core checks each resource/action scope at execution time; prompt instructions are not a security boundary.
-
-
-## Owner-approved deployment/model baseline — 2026-12-04
-
-The prior proposal language saying runtime/database/model size were unapproved is superseded for v0.1. Server Core: Python/FastAPI modular monolith; PostgreSQL source of truth; Redis transient cache/coordination; Ollama serves Qwen2.5-14B-Instruct Q4_K_M. Coding profiles: Qwen2.5-Coder-14B/7B-Instruct Q4_K_M. Android: Kotlin, llama.cpp, Qwen2.5-1.5B-Instruct GGUF Q4_K_M, initial 1,024-token context. Qwen2.5-32B is a later server upgrade after measured gates. No mandatory cloud provider, vector DB, broker, workflow engine or paid hosting in v0.1. See ADR-0001.
+These details must be resolved in their owning specifications before implementation depends on them.
