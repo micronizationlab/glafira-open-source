@@ -432,7 +432,7 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-1", idempotency_key="provider-charge-1",
             effect_type="provider.charge",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.assertEqual(effect.status, EffectState.PREPARED)
         replay = self.repository.prepare_effect(
@@ -458,7 +458,7 @@ class TaskRepositoryTests(unittest.TestCase):
         self.repository.prepare_effect(
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-unknown", idempotency_key="send-1", effect_type="message.send",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-unknown")
         unknown = self.repository.record_effect_outcome(
@@ -486,13 +486,13 @@ class TaskRepositoryTests(unittest.TestCase):
         self.repository.prepare_effect(
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-1", idempotency_key="same-key", effect_type="mail.send",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         with self.assertRaises(TaskConflict):
             self.repository.prepare_effect(
                 task_id=claim.task_id, lease_token=claim.lease_token,
                 effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
             )
         with self.assertRaises(TaskConflict):
             self.repository.reconcile_effect(
@@ -508,7 +508,7 @@ class TaskRepositoryTests(unittest.TestCase):
         self.repository.prepare_effect(
             task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-stale", idempotency_key="effect-key", effect_type="tool.invoke",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         with self.database.connection() as connection:
             connection.execute("UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'")
@@ -575,7 +575,7 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-block", idempotency_key="effect-block-key",
             effect_type="external.write",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.repository.start_effect(
             task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-block"
@@ -591,7 +591,7 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-recovery", idempotency_key="effect-recovery-key",
             effect_type="provider.write",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.repository.start_effect(
             task_id=first.task_id, lease_token=first.lease_token, effect_id="effect-recovery"
@@ -624,7 +624,7 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=first.task_id, lease_token=first.lease_token,
             effect_id="globally-unique-effect", idempotency_key="key-1",
             effect_type="provider.write",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.repository.create(
             task_id="task-002", idempotency_key="idem-002",
@@ -637,7 +637,7 @@ class TaskRepositoryTests(unittest.TestCase):
                 task_id=second.task_id, lease_token=second.lease_token,
                 effect_id="globally-unique-effect", idempotency_key="key-2",
                 effect_type="provider.write",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
             )
 
     def test_json_payload_rejects_non_string_nested_object_keys(self) -> None:
@@ -671,7 +671,7 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-evidence", idempotency_key="evidence-key",
             effect_type="provider.write",
-            request_fingerprint="a".repeat(64),
+            request_fingerprint="a" * 64,
         )
         self.repository.start_effect(
             task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-evidence"
