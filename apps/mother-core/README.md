@@ -48,7 +48,7 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `POST /devices/pairing/claim` — unauthenticated device proof-of-possession; creates a pending device only.
 - `GET /devices`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management.
 
-Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
+All endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
 
 ## Data
 
