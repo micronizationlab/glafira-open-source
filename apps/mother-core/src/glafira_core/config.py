@@ -30,15 +30,20 @@ class Settings:
 
 
 def _parse_origins(raw: str | None) -> tuple[str, ...]:
-    if raw is None or not raw.strip():
+    if raw is None:
         return DEFAULT_ALLOWED_ORIGINS
-
-    entries = [item.strip() for item in raw.split(",") if item.strip()]
-    if not entries:
+    if not raw.strip():
         raise ValueError("GLAFIRA_ALLOWED_ORIGINS must contain at least one origin")
 
+    raw_entries = raw.split(",")
+    if any(not item.strip() for item in raw_entries):
+        raise ValueError("GLAFIRA_ALLOWED_ORIGINS must not contain empty entries")
+
     canonical: list[str] = []
-    for origin in entries:
+    for item in raw_entries:
+        origin = item.strip()
+        if "?" in origin or "#" in origin:
+            raise ValueError("GLAFIRA_ALLOWED_ORIGINS contains an invalid origin")
         try:
             parsed = urlsplit(origin)
             if (
@@ -53,7 +58,7 @@ def _parse_origins(raw: str | None) -> tuple[str, ...]:
                 or parsed.netloc.endswith(":")
             ):
                 raise ValueError
-            port = parsed.port  # Access validates malformed and out-of-range ports.
+            port = parsed.port
         except ValueError as exc:
             raise ValueError("GLAFIRA_ALLOWED_ORIGINS contains an invalid origin") from exc
 
