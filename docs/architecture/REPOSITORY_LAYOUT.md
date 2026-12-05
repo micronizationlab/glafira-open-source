@@ -210,13 +210,15 @@ The exact directory names and languages remain subject to ADRs. Do not retain a 
 The initial Android slice uses the existing WS02, WS03, WS06, WS09, WS11 and WS12 boundaries. Model Runtime Abstraction and Local Resource Governor are contracts inside WS02; KeyVault is inside WS06; Android lifecycle adapters live in WS09; telemetry evidence is owned by WS11. Do not create empty packages or separate services until implementation and an ADR justify them. See LOCAL_AI_RUNTIME_V0_1_PLAN.md.
 
 
-## Current two-app integration-test profile (owner decision, 2026-12-04)
+## Stage 1 application and runtime profile (owner-approved, 2026-12-05)
 
-The proposed directory tree above describes possible longer-term product boundaries. It is not the deployment plan for the current integration test. The current test pair is:
-- `apps/android/`: GLAFIRA Android on the phone, with its own local core/runtime and SQLite.
-- GLAFIRA Mother Desktop on the Windows laptop, with a small local Mother core/runtime and its own SQLite. Do not assume it is the separately described Mother Console or a thin client for a third server process.
-- Bridge connects these two applications using REST + WebSocket.
+The proposed directory tree above describes package boundaries; it must be interpreted using the canonical P0.1 topology and ADR-0005/0007.
 
-There is no third, separately deployed GLAFIRA Server application in this current test profile. A future server package or additional client may remain in the target architecture, but it is not required to run this pair and must not be introduced as an implementation prerequisite without a new owner-approved deployment decision. The exact sync behavior is defined by [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md).
+- `apps/android/`: GLAFIRA Android, a Kotlin client. It contains presentation, Android platform adapters, permitted device-local state/cache/drafts and contract-bounded pending submissions. It does not contain an authoritative Mother Core or server task scheduler.
+- `apps/server-desktop/` (or the exact path selected by the implementation layout): GLAFIRA Server Desktop, a Tauri 2 + Rust client with React/TypeScript/Vite frontend and approved server-administration modules. It does not host or supervise Mother Core.
+- Server runtime packages: Python 3.12/FastAPI Mother Core, PostgreSQL authoritative persistence, Redis transient coordination, approved model runtime, bot containers and isolated workspaces. Exact package paths and deployment manifests must be confirmed before creating directories; this document does not claim they already exist.
+- Bridge/API packages define authenticated client/server transport and synchronization. Bridge is not an authority.
 
-This is an architecture/documentation decision, not evidence that the Windows Mother Desktop app, Bridge pairing, synchronization protocol or local cores have already been implemented.
+Stage 1 has two user-facing applications: Android and Server Desktop. The server is runtime infrastructure, not a third user-facing application. Ordinary GLAFIRA Desktop is a later profile/build of the shared modular desktop codebase with server-administration modules excluded. No local authoritative Mother Core sidecar or two-local-Core topology is part of Stage 1.
+
+The earlier 2026-12-04 two-local-Core integration-test description is retained only as historical decision context and is superseded for Stage 1. This is an architecture/documentation decision, not evidence that any client, server runtime, Bridge or synchronization protocol has been implemented.
