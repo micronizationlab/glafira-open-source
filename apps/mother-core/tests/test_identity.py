@@ -291,8 +291,8 @@ class IdentityStoreTests(unittest.TestCase):
                 signature="not-a-signature",
             )
 
-    def test_v6_database_migrates_to_identity_schema_v7(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 7)
+    def test_v6_database_migrates_to_identity_schema_v8(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, 8)
         with self.database.connection() as connection:
             for table in ("identity_events", "pairing_codes", "trusted_devices", "auth_sessions", "owner_credentials"):
                 connection.execute(f"DROP TABLE {table}")
@@ -302,7 +302,7 @@ class IdentityStoreTests(unittest.TestCase):
             connection.execute("PRAGMA user_version = 6")
         self.database.initialize()
         with self.database.connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 7)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 8)
             tables = {
                 row["name"]
                 for row in connection.execute(
@@ -314,6 +314,23 @@ class IdentityStoreTests(unittest.TestCase):
             <= tables
         )
         with self.database.connection() as connection:
+            pairing_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(pairing_codes)")
+            }
+        self.assertIn("claimed_device_id", pairing_columns)
+
+    def test_v7_database_migrates_pairing_claim_result_column(self) -> None:
+        # Emulate a database produced by the first v7 candidate before the
+        # idempotent-claim column existed.
+        with self.database.connection() as connection:
+            connection.execute("ALTER TABLE pairing_codes DROP COLUMN claimed_device_id")
+            connection.execute(
+                "UPDATE core_metadata SET value='7' WHERE key='schema_version'"
+            )
+            connection.execute("PRAGMA user_version = 7")
+        self.database.initialize()
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 8)
             pairing_columns = {
                 row["name"] for row in connection.execute("PRAGMA table_info(pairing_codes)")
             }
