@@ -137,13 +137,15 @@ class IdentityStore:
                      _stamp(now + _SESSION_LIFETIME)),
                 )
             else:
-                failures = min(int(current["failed_attempts"]) + 1, 5)
-                # The account receives one finite lockout until a successful login.
-                # Further unauthenticated attempts cannot renew it indefinitely.
+                # Start a fresh five-attempt window after each expired cooldown.
+                # This preserves a finite retry rate without permanently locking out
+                # the owner or allowing unlimited guesses after the first cooldown.
+                previous_failures = int(current["failed_attempts"])
+                if current["locked_until"] and current["locked_until"] <= now_stamp:
+                    previous_failures = 0
+                failures = min(previous_failures + 1, 5)
                 lock_until = (
-                    _stamp(now + timedelta(minutes=5))
-                    if failures >= 5 and int(current["failed_attempts"]) < 5
-                    else None
+                    _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
                 )
                 connection.execute(
                     """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
@@ -255,8 +257,8 @@ class IdentityStore:
             device_id = secrets.token_urlsafe(18)
             consumed = connection.execute(
                 """UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?
-                   AND consumed_at IS NULL""",
-                (_stamp(), _token_hash(pairing_code)),
+                   AND consumed_at IS NULL AND expires_at > ?""",
+                (_stamp(), _token_hash(pairing_code), _stamp()),
             )
             if consumed.rowcount != 1:
                 raise IdentityError("Pairing code is invalid or expired")
