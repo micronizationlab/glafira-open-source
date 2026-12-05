@@ -57,6 +57,7 @@
       ".github/ai-policy.json",
       ".github/workflows/**",
       "docs/governance/AUTOMATED_PR_MERGE_POLICY.md",
+      "docs/bots/**",
       "scripts/bots/**",
       "src/security/**",
       "src/core/wallet/**",
