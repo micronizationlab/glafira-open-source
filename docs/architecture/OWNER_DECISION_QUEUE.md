@@ -1,6 +1,6 @@
 # Owner Decision Queue
 
-**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers 1–54 are accepted in [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md); the 40 follow-up decisions are accepted in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). Do not ask these decisions again. WS13–WS16 backlog questions below are frozen until v1.0 and must not be treated as active questions, planning or assignments. The v0.1 Core/Android baseline remains governed by ADR-0001/0002; current Android + Mother Desktop test topology by ADR-0005. Owner decisions 41–52 are accepted in [ADR-0008](adr/0008-privacy-backup-remote-access-and-contribution-governance.md).
+**Status:** active queue for genuinely unresolved decisions only. Consolidated owner answers are recorded in ADR-0006 and ADR-0007; privacy/backup/remote-access decisions are in ADR-0008; desktop and synchronization refinements are in ADR-0009. Do not ask accepted decisions again. The owner-approved Stage 1 topology dated 2026-12-05 is normative: GLAFIRA Android and GLAFIRA Server Desktop are the two user-facing applications; Mother Core and its model/storage/worker runtime are server-hosted. The server is infrastructure, not a third application. The former two-local-Core/Mother Desktop sidecar topology in ADR-0005 and related historical queue entries is superseded wherever conflicting. WS13–WS16 backlog questions remain frozen until v1.0 and are not active tasks. See P0.1_CANONICAL_ADR_AND_TOPOLOGY.md.
 
 > **RRS scope freeze:** RRS is out of scope until v1.0. WS13–WS16 research has moved to [experimental RRS archive](../experimental/rrs/README.md). Historical queue entries are retained for traceability only.
 **Rule:** present one decision block at a time. Record the owner's exact choice and constraints in an ADR before changing a candidate to Accepted.
@@ -8,15 +8,15 @@
 ## Order of discussion
 
 ### Gate 1 — Product/platform scope
-1. **Resolved by owner decision Q85:** Windows Desktop + Android for the first release; Android connects over home Wi-Fi / local LAN; no mandatory cloud. iOS and Windows Agent are later; Web is excluded. See ADR-0003.
+1. **Resolved, topology clarified 2026-12-05:** Stage 1 user-facing applications are GLAFIRA Android and GLAFIRA Server Desktop (Windows). The server-hosted Mother runtime is required infrastructure, but no paid provider/public-cloud product is selected. iOS, ordinary GLAFIRA Desktop as a separate app, Windows Agent as a user-facing app and Web are not Stage 1 deliverables. See ADR-0003 and P0.1 canonical baseline.
 2. **Deferred — iOS is frozen for the current stage.** When iOS is explicitly reopened after Android/Core stabilization, decide accessibility parity (VoiceOver, Dynamic Type, native navigation) as part of the iOS release gate.
 3. **Minimum reference profile resolved by owner decision Q86:** the owner's weakest Android device, Realme 8i (RMX3151), 4 GB RAM, 128 GB storage, Android 13 / realme UI. CPU/SoC-specific limits and thermal/battery benchmark thresholds still require measurement. See ADR-0003.
 
 ### Gate 2 — Core architecture
-4. **Resolved by owner decision 84:** first full Mother release is local-only on one computer. No mandatory remote server or cloud. Local Mother is the control center; core functions and data remain available offline. Network, external models and multi-device sync are optional extensions. Architecture must allow later expansion without rewriting Core.
+4. **Historical decision superseded for Stage 1 by owner-approved topology 2026-12-05:** Mother main Core is server-hosted. Android and Server Desktop are authenticated clients. The physical server placement/provider and paid-hosting choice remain open; do not interpret “no mandatory paid cloud provider” as “no server runtime.”
 5. **Resolved by ADR-0006 decision 23:** each external-provider action requires separate explicit owner approval in MVP; persistent standing provider policies are deferred.
-6. **Resolved by ADR-0006 decision 4 and ADR-0005:** Android + Mother Desktop synchronization is in the current acceptance scope, with entity-specific CRDT/authority rules.
-7. **Resolved by ADR-0006 decisions 4 and 15:** user data/memory/settings/project context use approved CRDT sync; Android transfers dialogue text and minimal client metrics in MVP; other personal data requires separate consent.
+6. **Topology superseded:** the former Android ↔ local Mother Desktop Core replication design is not the Stage 1 topology. Client/server synchronization is required under server authority; exact API/Bridge and per-entity rules remain to be specified.
+7. **Refined by ADR-0009 and P0.1-G:** use versioned operation log + tombstones for applicable user-owned data with domain-specific merge rules; CRDT is deferred. Data sharing remains task-scoped and subject to privacy/consent policy.
 
 ### Gate 3 — Data, security and recovery
 8. **Resolved by ADR-0006 decision 17:** recovery key/owner backup only; no support bypass or service-side encryption reset; loss of all recovery material means loss of encrypted data.
@@ -25,14 +25,14 @@
 
 ### Gate 4 — Framework and implementation choices
 11. **Deferred/resolved by ADR-0006 decision 46:** if iOS is reopened after Android/Core stabilization, use KMP domain logic + native SwiftUI. iOS is frozen for the current stage.
-12. **Resolved by ADR-0006 decision 2:** Tauri 2 + Rust is accepted for GLAFIRA Mother Desktop and future Desktop Node. Exact frontend libraries/dependency versions remain subject to review.
-13. **Resolved by ADR-0006 decision 6:** three memory levels; SQLite locally, PostgreSQL for a separately deployed server Core; prefer maintained sqlite-vec if vector retrieval is justified; no separate vector DB in v0.1.
-14. **Resolved by ADR-0007 decisions 23–26:** lightweight Android local capability, Mother local fallback/control, Server primary for heavy tasks when deployed; no silent external-provider fallback; verified manual model downloads and sandbox evaluation.
+12. **Resolved:** Tauri 2 + Rust is accepted for GLAFIRA Server Desktop; React + TypeScript + Vite is the accepted frontend direction. Exact dependency versions remain subject to review. See ADR-0006/0009 and GLAFIRA Server Desktop specification.
+13. **Refined by ADR-0001 and canonical topology:** PostgreSQL is authoritative server persistence; Redis is transient only. Client-side SQLite, if used for permitted cache/drafts/outbox, is not an authoritative Core. No separate vector database in v0.1; vector retrieval requires measured justification.
+14. **Refined by canonical topology:** Android is a client, not a local Mother authority. Server Mother hosts the three owner-selected autonomous models and orchestrates approved workloads. Exact model identities/routing and provider fallback remain governed by their owner-approved model decision and API/policy contracts; no silent external-provider fallback.
 15. **Resolved by ADR-0006 decisions 24–28:** voice is out of MVP; later begin with local push-to-talk, not wake word/background listening.
 16. **Resolved by ADR-0007 decision 27:** typed internal tool contract first; MCP may be added later as an adapter.
 
 ### Gate 5 — Distribution and governance
-17. **Resolved by ADR-0007 decisions 2, 3, 36–38:** Android signed direct APK for MVP; Mother signed updater with owner-confirmed install; Linux primary for separately deployed Server; exact Windows build support only after tests.
+17. **Partially resolved / deployment details open:** Android distribution and Server Desktop signed update requirements remain governed by ADR-0007/0008/0009. Server OS, hardware and process supervisor are not selected by the canonical topology and must not be assumed Linux or Windows without a deployment decision.
 18. **Resolved by ADR-0007 decision 39:** Apache-2.0 selected as project-level license direction, subject to dependency compatibility and notices audit before publishing the LICENSE file.
 19. **Resolved by ADR-0008 decision 51:** system/project-owned assets preferred; third-party assets require provenance and license records in ASSETS_LEDGER.md and the machine-readable asset ledger. Model weights remain separately governed by MODEL_LICENSE_LEDGER.md.
 
@@ -144,9 +144,9 @@ These answers apply only to **GLAFIRA Open Source** and do not import the separa
 Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundaries.md). These decisions do not certify that the corresponding components are implemented.
 
 
-## Additional owner decisions — Android + Mother Desktop synchronization (2026-12-04)
+## Historical owner decisions — former Android + Mother Desktop local synchronization (2026-12-04; superseded for Stage 1)
 
-The following choices apply to the current two-application integration-test configuration. They do not create a third GLAFIRA Server application.
+The following entries are retained for audit traceability only. They describe the former two-local-Core test configuration and are not current implementation requirements where they conflict with the server-hosted topology.
 
 - **20 — Android autonomy:** Android continues operating with its own mobile core and local SQLite while the laptop/Mother Desktop is unavailable; synchronization resumes automatically after reconnection. Offline AI is limited to locally available models/services.
 - **21 — conflict authority:** historical answer refined by ADR-0007 decisions 4 and 7. Apply CRDT merge first for compatible user-owned data; use domain-specific authority for unresolved conflicts; never silently overwrite Android concurrent changes.
