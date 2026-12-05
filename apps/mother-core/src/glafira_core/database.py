@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 6
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -91,6 +91,91 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 2")
 
+
+    @staticmethod
+    def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_generation INTEGER NOT NULL DEFAULT 0 CHECK (lease_generation >= 0)")
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_token_hash TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_expires_at TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN worker_id TEXT")
+        # A schema-v2 running task has no lease identity. Requeue it rather
+        # than leaving work permanently unclaimable after the lease migration.
+        legacy_running = connection.execute(
+            "SELECT task_id FROM tasks WHERE status = 'running'"
+        ).fetchall()
+        migration_time = connection.execute(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+        ).fetchone()[0]
+        for legacy in legacy_running:
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'running', 'pending', ?)""",
+                (legacy["task_id"], migration_time),
+            )
+        connection.execute(
+            """UPDATE tasks SET status='pending', worker_id=NULL,
+               lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
+               WHERE status='running'""",
+            (migration_time,),
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_lease_expiry ON tasks(status, lease_expires_at)")
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "3"))
+        connection.execute("PRAGMA user_version = 3")
+
+
+    @staticmethod
+    def _migrate_v3_to_v4(connection: sqlite3.Connection) -> None:
+        connection.execute("ALTER TABLE tasks ADD COLUMN checkpoint_json TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN checkpoint_updated_at TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "4"),
+        )
+        connection.execute("PRAGMA user_version = 4")
+
+
+    @staticmethod
+    def _migrate_v4_to_v5(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN
+                    ('PREPARED', 'IN_FLIGHT', 'COMMITTED', 'OUTCOME_UNKNOWN', 'COMPENSATED')),
+                provider_reference TEXT,
+                reconciliation_evidence TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE(task_id, idempotency_key)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_task_effects_task_status ON task_effects(task_id, status)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "5"),
+        )
+        connection.execute("PRAGMA user_version = 5")
+
+
+    @staticmethod
+    def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "ALTER TABLE tasks ADD COLUMN checkpoint_revision INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (checkpoint_revision >= 0)"
+        )
+        # Existing effects predate request fingerprints. Keep them visible,
+        # but never accept an unverified replay as an identical external action.
+        connection.execute("ALTER TABLE task_effects ADD COLUMN request_fingerprint TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "6"),
+        )
+        connection.execute("PRAGMA user_version = 6")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -148,6 +233,18 @@ class Database:
 
                     if current_version == 1:
                         self._migrate_v1_to_v2(connection)
+                        current_version = 2
+                    if current_version == 2:
+                        self._migrate_v2_to_v3(connection)
+                        current_version = 3
+                    if current_version == 3:
+                        self._migrate_v3_to_v4(connection)
+                        current_version = 4
+                    if current_version == 4:
+                        self._migrate_v4_to_v5(connection)
+                        current_version = 5
+                    if current_version == 5:
+                        self._migrate_v5_to_v6(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
