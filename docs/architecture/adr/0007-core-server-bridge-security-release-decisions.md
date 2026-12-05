@@ -1,27 +1,18 @@
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
 
 
-## Owner-approved Stage 1 topology supersession — 2026-12-05
+## Owner-approved Stage 1 application and LAN-first topology — 2026-12-05
 
-This section is the current owner-approved topology and supersedes conflicting statements in this ADR and its incorporated ADR-0009 refinements:
+This is the current owner-approved delivery topology and supersedes conflicting statements in this ADR and incorporated refinements:
 
-- **Two user-facing Stage 1 applications:** GLAFIRA Android and GLAFIRA Server Desktop.
-- **Server runtime:** GLAFIRA Mother main Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run on the server.
-- **Server Desktop:** a full desktop client with every ordinary GLAFIRA Desktop user-facing capability plus additional server-administration modules and interfaces.
-- **Future ordinary Desktop:** a build/profile from the same modular codebase with server-administration modules excluded. It is not a separate Stage 1 app.
-- **No local Mother sidecar:** the main Mother Core is not hosted inside the Server Desktop process or on the owner's desktop computer. The server is execution infrastructure, not a third client application.
+- **Two user-facing Stage 1 applications:** GLAFIRA Android and **GLAFIRA Windows Server**.
+- **Windows Server application:** the selected Windows application for Stage 1. It is installed on the Windows computer chosen as the server node and hosts/operates the single authoritative GLAFIRA Mother Core. As implementation proceeds, the same host runs the three owner-selected models, persistent storage, bot containers and isolated workspaces.
+- **First integration mode:** the installed Android application connects to the Windows Server host over the owner's local network while Internet access is disabled. This is the first real-device integration and acceptance environment; it does not require a separate cloud/server host.
+- **Later network mode:** Internet connectivity is implemented and tested only after the LAN flow is working. It connects to the same authoritative Core and does not create another execution authority.
+- **Future Windows Desktop:** ordinary GLAFIRA Windows Desktop is derived from the shared Windows Server codebase by excluding server-hosting and server-administration modules. It is not a separate Stage 1 deliverable.
+- The Windows Server application is a user-facing application and the host/manager for server runtime infrastructure. There is no third user-facing server application.
 
-The following earlier details are therefore superseded unless a new owner-approved decision restores them: Mother Desktop supervising a local Python/FastAPI Core sidecar; Windows Job Object ownership of the main Mother process; the local Mother Core as the default execution point; two independent local authoritative cores; and model placement that treats a separately deployed Server as a future optional heavy-execution profile. Do not reinterpret these as implementation tasks for Stage 1.
-
-The server-hosted Mother must be the authoritative execution and policy boundary for server-side tasks. Android and Server Desktop are clients and must not make themselves authoritative by UI state. Authentication, device trust, scoped authorization, encrypted transport, audit, server process supervision, durable storage, model lifecycle, container/workspace isolation, Bridge contracts and offline behavior require explicit server-compatible implementation specifications and tests. In particular, do not infer that the old loopback-only sidecar transport is suitable for Android-to-server or Desktop-to-server connectivity.
-
-This topology decision does not select or rename the three models, specify server hardware/OS, or claim that any server runtime/API/model/container/storage feature is already implemented. Existing security, encryption, backup and agent-isolation requirements remain applicable only after their boundaries are mapped to the server-hosted architecture and validated; no secret, security or production implementation is authorized by this documentation change.
-
-- **Status:** Accepted by project owner
-- **Date:** 2026-12-05
-- **Decision owner:** Repository owner
-- **Scope:** GLAFIRA Open Source
-- **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54; ADR-0005 remains normative for the current Android + Mother Desktop test topology except where this ADR refines synchronization semantics.
+The final architecture and planned functionality are unchanged; the staged plan controls implementation, installation and real-device verification order. This decision does not claim that any runtime/API/model/container/storage feature is already implemented, and it does not select server hardware or the precise process supervisor.
 
 ## Purpose and implementation boundary
 
@@ -32,37 +23,33 @@ The three apparent answer differences are resolved as follows:
 - Accessibility: baseline accessibility is required in MVP; a full WCAG 2.2 AA audit is a later v0.2 gate.
 - Windows: Windows 10 is the MVP minimum only at a specifically tested build; Windows 11 is supported only after the relevant test matrix passes.
 
-## I. Core, Mother Desktop and Server
+## I. Core, Windows Server application and Android
 
-### 1. Server-hosted Mother Core (Stage 1)
+### 1. Authoritative Mother Core (Stage 1)
 
-The authoritative GLAFIRA Mother main Core runs on the server. It is not launched, supervised or hosted as a sidecar by GLAFIRA Server Desktop, and it is not an authoritative process on the owner's Windows computer.
+The one authoritative GLAFIRA Mother Core is hosted and operated by the **GLAFIRA Windows Server application** on the Windows computer selected as the server node. The Server installation owns the server runtime lifecycle, policy boundary, durable task state and service availability. The Core may run as a supervised service process managed by the Server installation; it is not a second user-facing application or an independently authoritative client-side Core.
 
-The server owns the execution lifecycle, policy boundary, durable task state and server-side service availability. Server process supervision, deployment topology, operating system, packaging and recovery procedure require their own implementation specification and reproducible operational tests. Tauri does not supervise the Stage 1 Mother Core.
+### 2. Stage 1 deployment and connection boundary
 
-The earlier local user-session sidecar design below is retained only as historical design context and is superseded for Stage 1. It must not be implemented as a Stage 1 dependency.
+Stage 1 has one authoritative Mother Core hosted by the Windows Server installation. Android connects to that Core through an authenticated service boundary over the owner's local network. The first integration test must run with Internet access disabled and must use the installed Windows and Android builds on real devices.
 
-### 2. Core deployment boundary
+Do not create independent authoritative Core instances in Android and Windows Server. A later Internet connection mode extends access to the same authoritative Core; it does not change the authority boundary or replace LAN acceptance.
 
-Stage 1 has one authoritative server-hosted Mother Core. Android and GLAFIRA Server Desktop connect to it as authenticated clients through an explicitly specified remote service boundary.
+### 3. Windows Server host
 
-Do not treat `local`, `lan` and `server` as interchangeable Stage 1 execution profiles. A later local-only Core profile may be evaluated as a separate future decision, but it is deferred and is not required for either Stage 1 client. Do not create independent authoritative Core instances in Android or Server Desktop.
-
-### 3. Server platform
-
-The server is execution infrastructure for Stage 1, not a third user-facing application. The production operating system, hardware, process supervisor, container runtime and deployment topology are not selected by this ADR's topology clarification; they require a separately reviewed deployment decision and reproducible validation.
+The Windows Server application is both the selected Stage 1 Windows product and the host/manager for Mother runtime infrastructure. The exact Windows version/build support matrix, server hardware, process supervisor, container runtime, packaging and recovery procedure require implementation specifications and reproducible tests. The initial LAN test must not depend on a rented server, cloud service or Internet access.
 
 ### 4. Data authority
 
-The server-hosted Mother Core is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, memory and project data, agent execution, audit and other domain state assigned to the server. Security- and economic-critical records use authorized append-only/idempotent domain transitions and explicit compensating events where correction is required; they are never generic client-side CRDT/LWW data.
+The Mother Core hosted by Windows Server is authoritative for identity, device trust, credentials, permissions, task lifecycle, memory and project data, agent execution, audit and other server-owned domain state. Security- and economic-critical records use authorized append-only/idempotent domain transitions and explicit compensating events where correction is required; they are never generic client-side CRDT/LWW data.
 
-Android and Server Desktop own only client-local presentation state and explicitly designated offline drafts/cache/outbox records. Such local state does not become authoritative merely because the server is unavailable. Every synchronized domain must declare its server authority, client write permissions, conflict policy and offline behavior.
+Android owns only client-local presentation state and explicitly designated offline drafts/cache/outbox records. Such local state does not become authoritative merely because the Windows Server host is unavailable. Every synchronized domain must declare server authority, client write permissions, conflict policy and offline behavior.
 
-### 5. Client behavior during Server outage
+### 5. Client behavior during Windows Server outage
 
-If the server is unavailable, Android and Server Desktop may preserve local UI state, cached read-only data and permitted unsent drafts/operations. They must not start a local authoritative Mother Core, silently switch authority to a client, or claim that server-side tasks have executed.
+If the Windows Server host is unavailable, Android may preserve local UI state, cached read-only data and permitted unsent drafts/operations. It must not start a local authoritative Mother Core, silently switch authority to a client, or claim that server-side tasks have executed.
 
-Operations requiring the server remain visibly pending or unavailable until the authoritative Core is reachable. Reconnection must be authenticated, idempotent and must not duplicate side effects.
+Operations requiring Mother remain visibly pending or unavailable until the Windows Server host is reachable. Reconnection must be authenticated, idempotent and must not duplicate side effects.
 
 ## II. Bridge and synchronization
 
@@ -160,7 +147,7 @@ Instrument backup size, creation duration, restore duration, failure rate, integ
 
 All three owner-selected autonomous language models for Stage 1 execute on the server alongside the authoritative Mother Core. The server-side model router selects among them according to explicit task policy, permissions and resource availability.
 
-Android and Server Desktop are clients; neither hosts a replacement authoritative model runtime or silently routes owner data to an unrelated external provider. Client-side offline behavior may use cached information and queued work, but a local model fallback is not a Stage 1 dependency. Exact model identities, revisions, licenses, server hardware and runtime configuration must be taken from the owner's recorded selections and verified deployment manifests; this ADR does not rename or guess them.
+Android is a client of the authoritative runtime hosted by Windows Server. The Windows Server installation hosts the three approved model runtimes and their router; neither Android nor the later ordinary Windows Desktop hosts a replacement authoritative model runtime or silently routes owner data to an unrelated external provider. During LAN/offline periods, Android may use cached information and queued work, but a client-side model fallback is not a Stage 1 dependency. Exact model identities, revisions, licenses, server hardware and runtime configuration must be taken from the owner's recorded selections and verified deployment manifests; this ADR does not rename or guess them.
 
 ### 24. Android model insufficiency
 
