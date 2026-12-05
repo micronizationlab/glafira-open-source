@@ -3,6 +3,10 @@
 **Baseline:** v0.1 MVP, owner-approved 2026-12-04.
 **Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
+## Architecture consistency status
+
+**P0.1 Stage 1 topology documentation-consistency scan completed 2026-12-05.** The targeted cross-document scan covered all 112 Markdown files; contradictions C-01–C-17 were corrected in merged PRs. This closes documentation reconciliation only. It does not mean the server runtime, Android/Server Desktop clients, Bridge, backup/restore or other product capabilities are implemented or accepted. First-vertical-slice contracts and server deployment evidence remain open gates.
+
 ## Implementation register
 
 See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the audited distinction between implemented code, specifications, scaffolds and missing product functions. Android emulator instrumentation remains blocked until real product features and owner-attested evidence exist.
