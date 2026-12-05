@@ -76,15 +76,21 @@ Show a clear warning and checklist before activation, including: “You are expo
 
 ### 47. Server deployment path
 
-The primary user path is owner-operated hardware running Mother Desktop and local Core, with trusted LAN access as an optional extension. A rented VPS/GPU server is an advanced deployment for 24/7 availability, larger model memory, B2B workloads or distributed tasks. Documentation and onboarding must not imply that a paid server is required for GLAFIRA to function.
+Stage 1 uses the owner-approved server-hosted Mother topology. The Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run in the server environment. GLAFIRA Android and GLAFIRA Server Desktop are authenticated clients; neither hosts an authoritative local Mother Core.
+
+The server's physical placement, ownership model, operating system, hardware, hosting provider and process supervisor remain deployment decisions to be recorded in the deployment specification. Do not treat Windows Server Desktop as the server runtime: Server Desktop is a client/administration interface, while Mother is server-side runtime infrastructure.
+
+A paid VPS/GPU service is not a mandatory product dependency. Any rented or third-party hosting requires a separate owner decision covering cost, privacy, security, data location and operational control. Documentation and onboarding must not imply that a paid provider is required or already selected.
 
 ## IV. Mother Core runtime and owner security
 
-### 48. Python Core packaging
+### 48. Server-side Python Core runtime
 
-Package a separate, isolated Python runtime for Mother Desktop. Do not depend on the user's system Python and do not install a system service in MVP.
+The server-hosted Mother Core uses the Python 3.12 baseline accepted by ADR-0001, with FastAPI and the modular-monolith boundary defined there. Python is a server runtime; it is not packaged into Android and is not installed or supervised as a local Mother Core sidecar by GLAFIRA Server Desktop. Before deployment, pin one exact Python 3.12 patch release in the server runtime manifest and use that exact interpreter version across build, test and production environments; do not float patch releases. Changing the exact interpreter pin requires a compatibility study and an owner-approved ADR.
 
-Pin the exact Python version and lock dependencies with hashes. The current Core baseline already accepts Python 3.12 in ADR-0001, so Mother Runtime must use the same Python 3.12 baseline unless a separate compatibility study and owner-approved ADR justify changing it. Produce an SBOM for distributable runtime packages. Run Core as the supervised sidecar/service defined in ADR-0007, with health checks, watchdog, graceful shutdown and separate logs. Runtime updates must be signed and must not silently change dependency versions. Keep CUDA and model weights separately managed rather than embedding them in one opaque installer.
+Pin server runtime dependencies and lock them with hashes. Produce an SBOM for distributable runtime packages and deployment images. The server process supervisor, service lifecycle, operating-system integration, health checks, restart/watchdog behavior, graceful shutdown and log destinations must be specified in the server deployment design; this ADR does not select a particular supervisor or hosting OS.
+
+Every server runtime update must be signed by the project's release-signing key, whose private component is kept separately from the distribution channel. The server must verify the artifact signature against a trusted public key provisioned through a separate trust path before installation; a checksum or authenticated download from the same update endpoint is not sufficient. Invalid, missing or unverifiable signatures block installation. Updates must not silently change dependency versions and must support a documented recovery/rollback path. Keep accelerator drivers, model weights and model-serving resources separately managed rather than embedding them in one opaque client installer. The three server model identities and their deployment profiles remain governed by the owner-approved model selection record.
 
 ### 49. Session lock and step-up authentication
 
