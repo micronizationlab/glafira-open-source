@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import sqlite3
 import tempfile
@@ -13,7 +14,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
 from glafira_core.app import RequestProtectionMiddleware, create_app
-import asyncio
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import IdentityError, IdentityStore
