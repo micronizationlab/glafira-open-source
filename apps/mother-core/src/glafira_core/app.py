@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from .config import Settings, load_settings
 from .database import Database
@@ -131,9 +131,11 @@ def create_app(
 
 
     class PasswordBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
         password: str = Field(min_length=12, max_length=1024)
 
     class PairingClaimBody(BaseModel):
+        model_config = ConfigDict(extra="forbid")
         pairing_code: str = Field(min_length=20, max_length=256)
         device_name: str = Field(min_length=1, max_length=80)
         public_key: str = Field(min_length=40, max_length=128)
