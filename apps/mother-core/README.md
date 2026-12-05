@@ -67,4 +67,4 @@ python -m unittest discover -s tests -v
 python -m compileall -q src tests
 ```
 
-A green unit suite is not evidence of Windows packaging, sidecar supervision, task execution, authentication or production security acceptance.
+A green unit suite is not evidence of Windows packaging, sidecar supervision, device-issued sessions, real client pairing, LAN transport or production security acceptance.
