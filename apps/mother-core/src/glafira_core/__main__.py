@@ -36,9 +36,11 @@ def main() -> None:
         )
         server = uvicorn.Server(config)
 
+        # This record confirms only that the socket is bound. Database startup
+        # happens later in ASGI lifespan; readiness is reported by /health/ready.
         print(
             json.dumps(
-                {"event": "mother_core_started", "host": bound_host, "port": int(bound_port)},
+                {"event": "mother_core_socket_bound", "host": bound_host, "port": int(bound_port)},
                 ensure_ascii=False,
             ),
             flush=True,
