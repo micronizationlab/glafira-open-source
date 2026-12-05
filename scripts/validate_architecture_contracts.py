@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Validate canonical GLAFIRA product and workstream architecture documentation."""
+import json
 from pathlib import Path
 import re
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_FILES = [
@@ -46,23 +48,73 @@ REQUIRED_BOUNDARIES = {
 CLIENT_DEPENDENCY_MANIFESTS = {
     "apps/android/app/build.gradle": [
         ("PostgreSQL JDBC driver", r"org\.postgresql\s*:\s*postgresql"),
+        ("pgvector extension/client", r"(?i)\bpgvector\b"),
         ("PostgreSQL connection pool/ORM", r"(?:org\.hibernate|com\.zaxxer\.hikari)"),
         ("Redis client", r"(?:redis\.clients|io\.lettuce)"),
         ("server task worker", r"(?i)\b(?:arq|celery|dramatiq)\b"),
     ],
     "apps/mother-desktop/package.json": [
         ("PostgreSQL client", r'"(?:pg|postgres|postgresql|postgresql-client|sequelize|typeorm|@prisma/client)"\s*:'),
-        ("Redis client/queue", r'"(?:redis|ioredis|@redis/client|bullmq|bee-queue)"\s*:'),
+        ("pgvector extension/client", r'"pgvector"\s*:'),
+        ("Redis client/queue", r'"(?:redis|ioredis|@redis/client|@upstash/redis|bullmq|bee-queue)"\s*:'),
         ("server task worker", r'"(?:arq|celery|dramatiq)"\s*:'),
     ],
     "apps/mother-desktop/src-tauri/Cargo.toml": [
-        ("PostgreSQL client/ORM", r"(?m)^\s*(?:sqlx|tokio-postgres|postgres|diesel)\s*="),
+        ("PostgreSQL client/ORM", r"(?m)^\s*(?:sqlx|tokio-postgres|postgres|diesel|pgvector)\s*="),
         ("Redis client", r"(?m)^\s*(?:redis|deadpool-redis)\s*="),
     ],
 }
 
+
+NPM_FORBIDDEN_DEPENDENCIES = {
+    "pg": "PostgreSQL client", "postgres": "PostgreSQL client",
+    "postgresql": "PostgreSQL client", "postgresql-client": "PostgreSQL client",
+    "sequelize": "PostgreSQL client", "typeorm": "PostgreSQL client",
+    "@prisma/client": "PostgreSQL client",
+    "pgvector": "pgvector extension/client",
+    "redis": "Redis client/queue", "ioredis": "Redis client/queue",
+    "@redis/client": "Redis client/queue", "@upstash/redis": "Redis client/queue",
+    "bullmq": "Redis client/queue", "bee-queue": "Redis client/queue",
+    "arq": "server task worker", "celery": "server task worker",
+    "dramatiq": "server task worker",
+}
+CARGO_FORBIDDEN_DEPENDENCIES = {
+    "sqlx": "PostgreSQL client/ORM", "tokio-postgres": "PostgreSQL client/ORM",
+    "postgres": "PostgreSQL client/ORM", "diesel": "PostgreSQL client/ORM",
+    "pgvector": "pgvector extension/client",
+    "redis": "Redis client", "deadpool-redis": "Redis client",
+}
+
+
+def _npm_alias_target(specification: object) -> str | None:
+    if not isinstance(specification, str) or not specification.startswith("npm:"):
+        return None
+    target = specification[4:]
+    return target.rsplit("@", 1)[0] if "@" in target else target
+
+
+def _cargo_dependency_names(document: dict) -> set[str]:
+    names = set()
+
+    def visit(value: object, path: tuple[str, ...] = ()) -> None:
+        if not isinstance(value, dict):
+            return
+        if path and path[-1] in {"dependencies", "dev-dependencies", "build-dependencies"}:
+            for dependency_name, specification in value.items():
+                names.add(dependency_name)
+                if isinstance(specification, dict):
+                    package_name = specification.get("package")
+                    if isinstance(package_name, str):
+                        names.add(package_name)
+        for key, child in value.items():
+            visit(child, path + (key,))
+
+    visit(document)
+    return names
+
+
 def find_forbidden_client_dependencies(root: Path = ROOT) -> list[str]:
-    """Fail closed if Android or Server Desktop packages server-only adapters."""
+    """Check selected server-only dependency patterns in Android and Server Desktop manifests."""
     errors = []
     for relative_path, forbidden in CLIENT_DEPENDENCY_MANIFESTS.items():
         manifest = root / relative_path
@@ -75,6 +127,42 @@ def find_forbidden_client_dependencies(root: Path = ROOT) -> list[str]:
         for label, pattern in forbidden:
             if re.search(pattern, content, flags=re.IGNORECASE):
                 errors.append(f"{relative_path} contains forbidden server-only dependency: {label}")
+
+    package_path = root / "apps/mother-desktop/package.json"
+    if package_path.is_file():
+        try:
+            package = json.loads(package_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            errors.append(f"cannot parse client dependency manifest apps/mother-desktop/package.json: {exc}")
+        else:
+            for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies"):
+                dependencies = package.get(section, {})
+                if not isinstance(dependencies, dict):
+                    errors.append(f"invalid {section} in apps/mother-desktop/package.json")
+                    continue
+                for dependency_name, specification in dependencies.items():
+                    candidates = {dependency_name}
+                    alias_target = _npm_alias_target(specification)
+                    if alias_target:
+                        candidates.add(alias_target)
+                    for candidate in candidates:
+                        label = NPM_FORBIDDEN_DEPENDENCIES.get(candidate)
+                        if label:
+                            errors.append(f"apps/mother-desktop/package.json contains forbidden server-only dependency: {label}")
+                            break
+
+    cargo_path = root / "apps/mother-desktop/src-tauri/Cargo.toml"
+    if cargo_path.is_file():
+        try:
+            cargo = tomllib.loads(cargo_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+            errors.append(f"cannot parse client dependency manifest apps/mother-desktop/src-tauri/Cargo.toml: {exc}")
+        else:
+            for dependency_name in _cargo_dependency_names(cargo):
+                label = CARGO_FORBIDDEN_DEPENDENCIES.get(dependency_name)
+                if label:
+                    errors.append(f"apps/mother-desktop/src-tauri/Cargo.toml contains forbidden server-only dependency: {label}")
+
     return errors
 
 def read(path: str) -> str:

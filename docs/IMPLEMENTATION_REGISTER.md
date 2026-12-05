@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA / РРС
 
-**Срез аудита:** база `main` at `e9050675ccafa34354a20a2b3e20d0caaa3750bb`; кандидат Core находится в `feat/core-local-foundation` и ещё не слит, 2026-12-04. Это зафиксированный снимок, а не динамическое указание на текущий HEAD.
+**Срез аудита:** база `main` at `338304f776f5e035dc27d95bb709de45ab193946`, 2026-12-05. Это проверенный снимок текущего main на указанную дату; при последующих изменениях SHA и статусы необходимо обновлять.
 **Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
 
 ## 1. Реализовано (инструменты разработки и контроля)
@@ -9,7 +9,8 @@
 |---|---|---|
 | Проверка PR-политик | `scripts/bots/pr_audit.py`, `scripts/bots/common/policy.py` | Исполняемый read-only аудит; не является GLAFIRA Core |
 | Проверка лицензий и происхождения | `scripts/check_licenses.py` | Исполняемая проверка манифестов и источников; не runtime продукта |
-| Проверка архитектурных контрактов | `scripts/validate_architecture_contracts.py` | Статический валидатор |
+| Проверка архитектурных контрактов и изоляции зависимостей | `scripts/validate_architecture_contracts.py`, `scripts/tests/test_validate_architecture_contracts.py` | Статический валидатор; проверяет выбранные шаблоны PostgreSQL/pgvector/Redis/worker-зависимостей в перечисленных Android/Server Desktop манифестах; запускается обязательным required-ci, который включён в активный Ruleset |
+| Обязательный PR Gate для Mother Core | `.github/workflows/pr-gate.yml`, `scripts/run_unit_tests.py`, `apps/mother-core/tests` | Исполняемый Python test gate включает тесты Mother Core; не является реализацией самого серверного Core |
 | Проверка дизайн-токенов и контраста | `scripts/validate_design_tokens.py`, `scripts/verify_wcag_contrast.py` | Статические проверки |
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
@@ -39,7 +40,7 @@
 - Рабочая память владельца и синхронизация состояния.
 - Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
 - Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
-- Запуск и управление тремя выбранными моделями на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства.
+- Финальный запуск трёх автономных моделей на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства. ADR-0001 фиксирует текущий Ollama baseline и general/coding профили; идентичности трёх серверных моделей утверждены по U-03; маршрутизация задач, неизменяемые pins манифестов, ёмкость и подтверждение жизненного цикла остаются открытыми.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -53,17 +54,19 @@
 - **PR исполняемого кода:** Python/Kotlin/Gradle/workflow/schema-validator и тесты. Для них запускаются соответствующие статические, unit, contract и build-проверки.
 - **PR приложения:** instrumentation разрешается только после реализации продуктовых функций и заполнения `apps/android/instrumentation-readiness.json` доказательствами по каждой обязательной функции и owner attestation.
 
-## 5. Ближайший фактический порядок разработки
+## 5. Stage 1 delivery order and implementation prerequisites
 
-1. Реализовать серверный GLAFIRA Mother Core и его защищённый remote API: health/readiness, owner/device auth, сессии и typed task lifecycle.
-2. Реализовать серверное хранилище и память с миграциями, резервным копированием и восстановлением.
-3. Подключить три выбранные модели через серверный runtime/router и проверить реальный inference flow.
-4. Реализовать policy-gated task dispatcher и изолированное исполнение агентных задач в контейнерах/рабочих пространствах.
-5. Подключить Server Desktop как полноценный клиент и административный интерфейс сервера.
-6. Подключить GLAFIRA Android к тому же API: авторизация, чат, история и состояние задач.
-7. Проверить сквозной сценарий от сообщения клиента до ответа Mother и результата агентной задачи; затем обновить readiness-манифесты и включить проверки реальных пользовательских сценариев.
+The delivery order follows ADR-0006: the first usable product slice is a server-hosted Mother Core vertical slice with authenticated Android and Server Desktop clients and one shared Bridge/API contract. Server foundations are prerequisites to the clients, not a separate product phase that postpones both clients until models and agent orchestration are complete.
 
-**Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
+1. **Server Core vertical-slice prerequisite:** establish the server-hosted Mother API, PostgreSQL authority, owner/device authentication, sessions, typed task lifecycle and durable per-operation acknowledgement. Keep the API contract shared by both clients.
+2. **Android first client delivery:** connect pairing/device trust, authentication, chat/request submission, task status and result reconciliation to the same server Core. Preserve only the approved Android-local cache, drafts, 1 MiB configurable outbox and bounded llama.cpp inference capability.
+3. **Server Desktop second client delivery:** connect the same authenticated Bridge/API, complete ordinary Desktop user workflows, and add separately authorized administration modules with fresh server-enforced step-up authentication. Server Desktop never hosts the authoritative Core.
+4. **Complete shared server foundations:** expand PostgreSQL schemas/migrations, durable memory, backup/recovery and synchronization journal semantics without changing the authority boundary.
+5. **Add server model routing:** use the accepted ADR-0001 Ollama baseline for controlled development; the three server model identities are settled by canonical U-03; task-to-model routing, immutable manifest pins, capacity and lifecycle evidence remain open.
+6. **Add isolated agent execution:** policy-gated dispatcher, durable task/effect journal, isolated worker containers and scoped workspaces. Do not put arbitrary code or tool execution in the client.
+7. **Run Stage 1 acceptance across both clients:** verify Android and Server Desktop end-to-end user workflows against the same server Core, including restart/reconnect, durable ACK, authorization, administration and recovery; update readiness manifests only from executable evidence.
+
+**Current Android instrumentation readiness: BLOCKED.** A demonstration counter is not an emulator CI test. The active Ruleset requires the stable required-ci status; the PR Gate includes Mother Core tests, but it does not yet run Android build/instrumentation. A green required check therefore does not prove APK buildability or device behavior.
 
 ## Historical local Android + Mother Desktop topology — superseded for Stage 1
 
@@ -75,11 +78,13 @@ The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority
 
 ## Consolidated owner decisions 1–54 (2026-12-04)
 
+> **Historical decision snapshot.** This section records the original 2026-12-04 owner-answer set. Its earlier Mother Desktop/local-Core host, product sequence and deployment descriptions are superseded for Stage 1 by the 2026-12-05 topology supersession in ADR-0005/0006/0007 and the current Stage 1 section below. Preserve only compatible technical decisions; do not use the historical host/platform wording as implementation authorization.
+
 [ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) is the normative record for the consolidated owner answers. Key scope changes:
 
-- Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
+- Stage 1 delivery: GLAFIRA Android + GLAFIRA Server Desktop as authenticated clients of the server-hosted Mother Core; RRS remains frozen until v1.0 scope reopening.
 - RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
-- Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
+- Tauri 2 + Rust is accepted for the Server Desktop client shell, with signed Ed25519 updater and least-privilege capabilities; the shell does not host or supervise Mother Core.
 - Stage 1/MVP synchronization uses the versioned Operation Log + tombstones with durable per-event ACK (owner-approved refinement in ADR-0007/0009). CRDT is deferred for later domain-specific evaluation. Ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
 - MVP memory has three levels; memory contradiction audits, AI Scout, voice, general password manager and dynamic agent creation are deferred.
 
@@ -88,7 +93,7 @@ The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority
 ## Owner-approved implementation refinements — compatible requirements only (2026-12-04)
 
 [ADR-0007](architecture/adr/0007-core-server-bridge-security-release-decisions.md) records the implementation refinements. The following remain requirements where compatible with the server-authoritative Stage 1 topology:
-- Mother Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline.
+- Server Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline. It is a client/admin interface; server Core and process lifecycle remain server-side.
 - MVP synchronization: versioned Operation Log + tombstones; CRDT deferred for later domain-specific evaluation.
 - Outbox delivery: at-least-once, idempotent processing; remove an event only after per-event durable-commit ACK; retry/reconcile/dead-letter and user-visible states.
 - SQLite: SQLCipher + Room remains a client-local database encryption target only where local client storage is actually required, behind the minimum-device acceptance gate.
@@ -114,7 +119,7 @@ This foundation is not a complete Core or a production-ready service. It remains
 
 ## Owner-approved Stage 1 topology clarification — 2026-12-05
 
-The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
+The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, server-side model runtime; the three accepted server model identities are defined by canonical U-03; routing, immutable pins, capacity and lifecycle evidence remain open, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
 
 GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
 
@@ -122,7 +127,7 @@ GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing f
 
 ## Stage 1 topology — implementation boundary (2026-12-05)
 
-The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, all three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
+The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, server-side model runtime; the three accepted server model identities are defined by canonical U-03; routing, immutable pins, capacity and lifecycle evidence remain open, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
 
 **Local Core scaffold / PR #89:** the repository's local FastAPI/SQLite scaffold and the owner-authentication/device-enrollment candidate in PR #89 are explicitly classified as local-profile groundwork. PR #89 is currently an open draft based on `hold/pr-89-no-merge`; it is not merged and must not be represented as the Stage 1 server runtime. It may be retained as reusable code only after its future product role is separately reconciled; it does not authorize a local sidecar in either Stage 1 client.
 
