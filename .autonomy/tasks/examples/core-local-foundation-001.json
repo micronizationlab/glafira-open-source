@@ -13,7 +13,8 @@
     "docs/architecture/adr/0002-python-backend-kotlin-android-client.md",
     "docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md",
     "docs/architecture/TASK_QUEUE_CONTRACT.md",
-    "docs/IMPLEMENTATION_REGISTER.md"
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "contracts/v1/openapi.yaml"
   ],
   "outputs": [
     "apps/mother-core/pyproject.toml",
@@ -27,7 +28,8 @@
     "apps/mother-core/tests/test_core.py",
     "docs/IMPLEMENTATION_REGISTER.md",
     "apps/mother-core/tests/test_windows_process.py",
-    ".github/workflows/mother-core-windows.yml"
+    ".github/workflows/mother-core-windows.yml",
+    "contracts/v1/openapi.yaml"
   ],
   "acceptance_criteria": [
     "The Core runs on Python 3.12 using the accepted FastAPI modular-monolith baseline.",
@@ -38,7 +40,8 @@
     "The readiness endpoint reports not-ready until SQLite initialization and a database health query succeed.",
     "Tests cover database initialization, schema version, liveness, readiness and rejection of invalid Host and Origin headers.",
     "No task execution, AI inference, Bridge, sync, Desktop UI or production security feature is claimed implemented by this foundation.",
-    "A Windows 2025 / Python 3.12.10 CI job installs the exact pinned dependency lock, launches the real Core process on an ephemeral loopback port, verifies the actual socket-bound address, readiness and SQLite file creation, then compiles the package and tests."
+    "A Windows 2025 / Python 3.12.10 CI job installs the exact pinned dependency lock, launches the real Core process on an ephemeral loopback port, verifies the actual socket-bound address, readiness and SQLite file creation, then compiles the package and tests.",
+    "The canonical OpenAPI contract documents the local liveness and readiness endpoints, their response shapes, and their local unauthenticated scope."
   ],
   "allowed_paths": [
     "apps/mother-core/pyproject.toml",
@@ -52,7 +55,8 @@
     "apps/mother-core/tests/test_core.py",
     "docs/IMPLEMENTATION_REGISTER.md",
     "apps/mother-core/tests/test_windows_process.py",
-    ".github/workflows/mother-core-windows.yml"
+    ".github/workflows/mother-core-windows.yml",
+    "contracts/v1/openapi.yaml"
   ],
   "forbidden_paths": [
     "AGENTS.md",
@@ -82,7 +86,8 @@
     "docs/architecture/adr/0001-mvp-stack-and-models.md",
     "docs/architecture/adr/0002-python-backend-kotlin-android-client.md",
     "docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md",
-    "docs/architecture/TASK_QUEUE_CONTRACT.md"
+    "docs/architecture/TASK_QUEUE_CONTRACT.md",
+    "contracts/v1/openapi.yaml"
   ],
   "required_checks": [
     "windows-python-312"
