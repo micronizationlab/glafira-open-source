@@ -151,6 +151,25 @@ class IdentityStoreTests(unittest.TestCase):
 
 
 class IdentityApiTests(unittest.TestCase):
+    def test_owner_setup_is_disabled_without_supervisor_secret(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local", host="127.0.0.1", port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            with patch.dict("os.environ", {}, clear=True):
+                app = create_app(settings=settings)
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+            ) as client:
+                response = client.post(
+                    "/auth/setup",
+                    json={"password": "a sufficiently long owner password"},
+                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                )
+            self.assertEqual(response.status_code, 503)
+
     def test_setup_requires_bootstrap_secret_and_sessions_are_revocable(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
