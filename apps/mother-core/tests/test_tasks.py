@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import json
+import json
 import sqlite3
+import threading
+from types import MappingProxyType
+import time
 import tempfile
 import unittest
 from contextlib import closing
@@ -9,6 +14,10 @@ from pathlib import Path
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
+    Claimed,
+    EffectState,
+    NoWork,
+    TaskLeaseLost,
     TaskConflict,
     TaskNotFound,
     TaskRepository,
@@ -50,6 +59,17 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(self.repository.events(first.task_id)), 1)
 
+    def test_same_idempotency_key_returns_original_task_even_with_new_candidate_id(self) -> None:
+        first = self._create()
+        replay = self.repository.create(
+            task_id="newly-generated-id",
+            idempotency_key="idem-001",
+            task_type="chat.reply",
+            payload={"message": "hello", "metadata": {"source": "android"}},
+        )
+        self.assertEqual(replay.task_id, first.task_id)
+        self.assertEqual(len(self.repository.events(first.task_id)), 1)
+
     def test_reusing_idempotency_key_with_different_content_conflicts(self) -> None:
         self._create()
         with self.assertRaises(TaskConflict):
@@ -88,17 +108,13 @@ class TaskRepositoryTests(unittest.TestCase):
 
     def test_full_lifecycle_retry_and_attempt_count(self) -> None:
         task = self._create()
-        task = self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.PENDING,
-            new_status=TaskStatus.RUNNING,
-        )
-        self.assertEqual(task.attempt_count, 1)
+        first_claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first_claim, Claimed)
+        self.assertEqual(first_claim.attempt, 1)
 
-        task = self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.RUNNING,
-            new_status=TaskStatus.FAILED,
+        task = self.repository.fail(
+            task_id=first_claim.task_id,
+            lease_token=first_claim.lease_token,
             failure_code="provider.timeout",
         )
         self.assertEqual(task.failure_code, "provider.timeout")
@@ -110,28 +126,20 @@ class TaskRepositoryTests(unittest.TestCase):
         )
         self.assertIsNone(task.failure_code)
 
-        task = self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.PENDING,
-            new_status=TaskStatus.RUNNING,
-        )
-        self.assertEqual(task.attempt_count, 2)
+        second_claim = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second_claim, Claimed)
+        self.assertEqual(second_claim.attempt, 2)
 
-        task = self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.RUNNING,
-            new_status=TaskStatus.COMPLETED,
+        task = self.repository.complete(
+            task_id=second_claim.task_id, lease_token=second_claim.lease_token
         )
         self.assertEqual(task.status, TaskStatus.COMPLETED)
         self.assertEqual(len(self.repository.events(task.task_id)), 6)
 
     def test_stale_expected_status_is_rejected_without_event(self) -> None:
         task = self._create()
-        self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.PENDING,
-            new_status=TaskStatus.RUNNING,
-        )
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
         with self.assertRaises(TaskConflict):
             self.repository.transition(
                 task_id=task.task_id,
@@ -166,31 +174,685 @@ class TaskRepositoryTests(unittest.TestCase):
 
     def test_failure_code_is_bounded_and_only_used_for_failure(self) -> None:
         task = self._create()
-        with self.assertRaises(ValueError):
-            self.repository.transition(
-                task_id=task.task_id,
-                expected_status=TaskStatus.PENDING,
-                new_status=TaskStatus.RUNNING,
-                failure_code="should-not-be-here",
-            )
-        with self.assertRaises(ValueError):
+        with self.assertRaises(InvalidTaskTransition):
             self.repository.transition(
                 task_id=task.task_id,
                 expected_status=TaskStatus.PENDING,
                 new_status=TaskStatus.RUNNING,
             )
-        running = self.repository.transition(
-            task_id=task.task_id,
-            expected_status=TaskStatus.PENDING,
-            new_status=TaskStatus.RUNNING,
-        )
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
         with self.assertRaises(ValueError):
-            self.repository.transition(
-                task_id=running.task_id,
-                expected_status=TaskStatus.RUNNING,
-                new_status=TaskStatus.FAILED,
+            self.repository.fail(
+                task_id=claim.task_id, lease_token=claim.lease_token,
                 failure_code="Contains spaces or details",
             )
+        failed = self.repository.fail(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            failure_code="provider.timeout",
+        )
+        self.assertEqual(failed.status, TaskStatus.FAILED)
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT lease_token_hash, lease_expires_at, worker_id FROM tasks WHERE task_id='task-001'"
+            ).fetchone()
+        self.assertIsNone(row["lease_token_hash"])
+        self.assertIsNone(row["lease_expires_at"])
+        self.assertIsNone(row["worker_id"])
+
+
+    def test_claim_returns_opaque_lease_and_increments_attempt(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertIsInstance(claim, Claimed)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.task_id, "task-001")
+        self.assertEqual(claim.attempt, 1)
+        self.assertTrue(claim.lease_token)
+        with self.database.connection() as connection:
+            stored = connection.execute("SELECT lease_token_hash FROM tasks WHERE task_id='task-001'").fetchone()["lease_token_hash"]
+        self.assertNotEqual(stored, claim.lease_token)
+        self.assertEqual(len(stored), 64)
+
+    def test_claim_returns_no_work_for_empty_or_unexpired_queue(self) -> None:
+        self.assertIsInstance(self.repository.claim(worker_id="worker-a"), NoWork)
+        self._create()
+        self.assertIsInstance(self.repository.claim(worker_id="worker-a"), Claimed)
+        self.assertIsInstance(self.repository.claim(worker_id="worker-b"), NoWork)
+
+    def test_claim_rejects_invalid_worker_and_lease_duration(self) -> None:
+        for worker_id, duration in [("", 60), ("worker-a", 0), ("worker-a", 3601), ("worker-a", True)]:
+            with self.subTest(worker_id=worker_id, duration=duration):
+                with self.assertRaises(ValueError):
+                    self.repository.claim(worker_id=worker_id, lease_duration_seconds=duration)
+
+    def test_expired_lease_is_reissued_with_new_fencing_generation(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        with self.database.connection() as connection:
+            connection.execute("UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'")
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        self.assertIsInstance(second, Claimed)
+        assert isinstance(second, Claimed)
+        self.assertNotEqual(first.lease_token, second.lease_token)
+        self.assertEqual(second.attempt, 2)
+        with self.database.connection() as connection:
+            row = connection.execute("SELECT lease_generation, worker_id FROM tasks WHERE task_id='task-001'").fetchone()
+        self.assertEqual(row["lease_generation"], 2)
+        self.assertEqual(row["worker_id"], "worker-b")
+
+    def test_v2_database_migrates_lease_columns_to_v3(self) -> None:
+        path = Path(self.directory.name) / "legacy-v2.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '2')")
+            connection.execute("PRAGMA user_version = 2")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+            connection.execute("""CREATE TABLE task_state_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL,
+                from_status TEXT, to_status TEXT NOT NULL, occurred_at TEXT NOT NULL)""")
+            connection.execute(
+                """INSERT INTO tasks(task_id, idempotency_key, task_type, payload_json,
+                   status, attempt_count, created_at, updated_at)
+                   VALUES ('legacy-running', 'legacy-key', 'chat.reply', '{}',
+                   'running', 1, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"""
+            )
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES ('legacy-running', NULL, 'pending', '2026-01-01T00:00:00.000Z')"""
+            )
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES ('legacy-running', 'pending', 'running', '2026-01-01T00:00:01.000Z')"""
+            )
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 2)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            migrated_task = connection.execute(
+                "SELECT status, lease_token_hash FROM tasks WHERE task_id='legacy-running'"
+            ).fetchone()
+            event_count = connection.execute(
+                "SELECT COUNT(*) FROM task_state_events WHERE task_id='legacy-running'"
+            ).fetchone()[0]
+        self.assertTrue({"lease_generation", "lease_token_hash", "lease_expires_at", "worker_id"} <= columns)
+        self.assertEqual(migrated_task["status"], "pending")
+        self.assertIsNone(migrated_task["lease_token_hash"])
+        self.assertEqual(event_count, 3)
+
+
+    def test_heartbeat_renews_only_the_current_active_lease(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        renewed = self.repository.heartbeat(
+            task_id=claim.task_id, lease_token=claim.lease_token, lease_duration_seconds=45
+        )
+        self.assertEqual(renewed.task_id, claim.task_id)
+        self.assertEqual(renewed.generation, 1)
+        self.assertGreater(renewed.lease_expires_at, claim.lease_expires_at)
+        with self.database.connection() as connection:
+            stored_expiry = connection.execute(
+                "SELECT lease_expires_at FROM tasks WHERE task_id=?",
+                (claim.task_id,),
+            ).fetchone()["lease_expires_at"]
+        self.assertEqual(stored_expiry, renewed.lease_expires_at)
+
+    def test_heartbeat_rejects_wrong_expired_and_superseded_tokens(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=first.task_id, lease_token="wrong-token")
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=first.task_id, lease_token=first.lease_token)
+        renewed = self.repository.heartbeat(task_id=second.task_id, lease_token=second.lease_token)
+        self.assertEqual(renewed.generation, 2)
+
+    def test_heartbeat_rejects_expired_lease_without_reclaim(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=claim.task_id, lease_token=claim.lease_token)
+
+
+    def test_checkpoint_is_persisted_and_returned_after_worker_reclaim(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        saved_at = self.repository.save_checkpoint(
+            task_id=first.task_id,
+            lease_token=first.lease_token,
+            checkpoint={"phase": "download", "offset": 128},
+            revision=1,
+        )
+        self.assertTrue(saved_at.endswith("Z"))
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        self.assertIsInstance(second, Claimed)
+        assert isinstance(second, Claimed)
+        self.assertEqual(second.checkpoint, {"phase": "download", "offset": 128})
+
+    def test_stale_worker_cannot_overwrite_checkpoint(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.save_checkpoint(
+            task_id=first.task_id, lease_token=first.lease_token,
+            checkpoint={"phase": "original"}, revision=1,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        self.assertEqual(second.checkpoint, {"phase": "original"})
+        self.assertEqual(second.checkpoint_revision, 1)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.save_checkpoint(
+                task_id=first.task_id, lease_token=first.lease_token, checkpoint={"phase": "stale"}, revision=2
+            )
+        with self.database.connection() as connection:
+            persisted = connection.execute(
+                "SELECT checkpoint_json FROM tasks WHERE task_id='task-001'"
+            ).fetchone()["checkpoint_json"]
+        self.assertEqual(json.loads(persisted), {"phase": "original"})
+        self.repository.save_checkpoint(
+            task_id=second.task_id, lease_token=second.lease_token,
+            checkpoint={"phase": "current"}, revision=2,
+        )
+
+    def test_checkpoint_rejects_non_object_and_non_finite_values(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(ValueError):
+            self.repository.save_checkpoint(
+                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint=["not-object"], revision=1  # type: ignore[arg-type]
+            )
+        with self.assertRaises(ValueError):
+            self.repository.save_checkpoint(
+                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"bad": float("inf")}, revision=1
+            )
+
+    def test_v3_database_migrates_checkpoint_columns_to_v4(self) -> None:
+        path = Path(self.directory.name) / "legacy-v3.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '3')")
+            connection.execute("PRAGMA user_version = 3")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT)""")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 3)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+        self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
+
+
+    def test_effect_journal_records_commit_and_prevents_duplicate_prepare(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        effect = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="provider-charge-1",
+            effect_type="provider.charge",
+            request_fingerprint="a" * 64,
+        )
+        self.assertEqual(effect.status, EffectState.PREPARED)
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="provider-charge-1",
+            effect_type="provider.charge",
+            request_fingerprint="a" * 64,
+        )
+        self.assertEqual(replay.effect_id, effect.effect_id)
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-1")
+        committed = self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", outcome=EffectState.COMMITTED,
+            provider_reference="provider-ref-123",
+        )
+        self.assertEqual(committed.status, EffectState.COMMITTED)
+        self.assertEqual(committed.provider_reference, "provider-ref-123")
+
+    def test_unknown_effect_outcome_requires_reconciliation_before_retry(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", idempotency_key="send-1", effect_type="message.send",
+            request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-unknown")
+        unknown = self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.assertEqual(unknown.status, EffectState.OUTCOME_UNKNOWN)
+        with self.assertRaises(TaskConflict):
+            self.repository.start_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-unknown"
+            )
+        resolved = self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", outcome=EffectState.COMMITTED,
+            evidence="provider.lookup.confirmed:ref-77", provider_reference="provider-msg-77",
+        )
+        self.assertEqual(resolved.status, EffectState.COMMITTED)
+        self.assertEqual(resolved.provider_reference, "provider-msg-77")
+        self.assertEqual(resolved.reconciliation_evidence, "provider.lookup.confirmed:ref-77")
+
+    def test_effect_idempotency_conflict_and_illegal_transitions_are_rejected(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="same-key", effect_type="mail.send",
+            request_fingerprint="a" * 64,
+        )
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
+            request_fingerprint="a" * 64,
+            )
+        with self.assertRaises(TaskConflict):
+            self.repository.reconcile_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-1", outcome=EffectState.COMPENSATED,
+                evidence="provider.lookup.not-started",
+            )
+
+    def test_stale_worker_cannot_change_effect_journal(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.prepare_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-stale", idempotency_key="effect-key", effect_type="tool.invoke",
+            request_fingerprint="a" * 64,
+        )
+        with self.database.connection() as connection:
+            connection.execute("UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'")
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.start_effect(
+                task_id=first.task_id, lease_token=first.lease_token, effect_id="effect-stale"
+            )
+
+    def test_v4_database_migrates_effect_journal_to_v5(self) -> None:
+        path = Path(self.directory.name) / "legacy-v4.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '4')")
+            connection.execute("PRAGMA user_version = 4")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT)""")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 4)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            table = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='task_effects'"
+            ).fetchone()
+        self.assertIsNotNone(table)
+        with migrated.connection() as connection:
+            effect_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(task_effects)")
+            }
+        self.assertTrue({
+            "effect_id", "task_id", "idempotency_key", "effect_type", "status",
+            "provider_reference", "reconciliation_evidence", "created_at", "updated_at",
+            "request_fingerprint",
+        } <= effect_columns)
+
+
+    def test_transition_cannot_bypass_worker_lease_for_running_tasks(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(InvalidTaskTransition):
+            self.repository.transition(
+                task_id=claim.task_id, expected_status=TaskStatus.RUNNING,
+                new_status=TaskStatus.COMPLETED,
+            )
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.complete(task_id=claim.task_id, lease_token="wrong-token")
+
+    def test_unresolved_effect_blocks_task_completion(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-block", idempotency_key="effect-block-key",
+            effect_type="external.write",
+            request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-block"
+        )
+        with self.assertRaises(TaskConflict):
+            self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
+
+    def test_expired_lease_reclaim_marks_in_flight_effect_unknown_and_lists_it(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.prepare_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-recovery", idempotency_key="effect-recovery-key",
+            effect_type="provider.write",
+            request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(
+            task_id=first.task_id, lease_token=first.lease_token, effect_id="effect-recovery"
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        effects = self.repository.effects(second.task_id)
+        self.assertEqual(len(effects), 1)
+        self.assertEqual(effects[0].status, EffectState.OUTCOME_UNKNOWN)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.start_effect(
+                task_id=first.task_id, lease_token=first.lease_token, effect_id="effect-recovery"
+            )
+        resolved = self.repository.reconcile_effect(
+            task_id=second.task_id, lease_token=second.lease_token,
+            effect_id="effect-recovery", outcome=EffectState.COMPENSATED,
+            evidence="provider.lookup.absent:ref-88",
+        )
+        self.assertEqual(resolved.status, EffectState.COMPENSATED)
+
+    def test_effect_id_collision_across_tasks_is_a_domain_conflict(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.prepare_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="globally-unique-effect", idempotency_key="key-1",
+            effect_type="provider.write",
+            request_fingerprint="a" * 64,
+        )
+        self.repository.create(
+            task_id="task-002", idempotency_key="idem-002",
+            task_type="chat.reply", payload={"message": "second"},
+        )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=second.task_id, lease_token=second.lease_token,
+                effect_id="globally-unique-effect", idempotency_key="key-2",
+                effect_type="provider.write",
+            request_fingerprint="a" * 64,
+            )
+
+    def test_json_payload_rejects_non_string_nested_object_keys(self) -> None:
+        with self.assertRaises(ValueError):
+            self.repository.create(
+                task_id="task-002", idempotency_key="idem-002",
+                task_type="chat.reply", payload={1: "not-json-key"},
+            )
+        with self.assertRaises(ValueError):
+            self.repository.create(
+                task_id="task-003", idempotency_key="idem-003",
+                task_type="chat.reply", payload={"nested": {2: "not-json-key"}},
+            )
+
+    def test_checkpoint_size_is_bounded(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(ValueError):
+            self.repository.save_checkpoint(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                checkpoint={"data": "x" * (64 * 1024)}, revision=1,
+            )
+
+    def test_reconciliation_evidence_rejects_free_text(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-evidence", idempotency_key="evidence-key",
+            effect_type="provider.write",
+            request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-evidence"
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-evidence", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        with self.assertRaises(ValueError):
+            self.repository.reconcile_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-evidence", outcome=EffectState.COMPENSATED,
+                evidence="provider says it never happened",
+            )
+
+    def test_heartbeat_checks_expiry_after_waiting_for_sqlite_write_lock(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=1)
+        assert isinstance(claim, Claimed)
+        lock_connection = sqlite3.connect(self.database.path, timeout=5)
+        lock_connection.execute("BEGIN IMMEDIATE")
+        outcome: list[BaseException | None] = []
+
+        def heartbeat() -> None:
+            try:
+                self.repository.heartbeat(
+                    task_id=claim.task_id, lease_token=claim.lease_token,
+                    lease_duration_seconds=30,
+                )
+                outcome.append(None)
+            except BaseException as error:
+                outcome.append(error)
+
+        worker = threading.Thread(target=heartbeat)
+        worker.start()
+        time.sleep(1.2)
+        lock_connection.rollback()
+        lock_connection.close()
+        worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(outcome), 1)
+        self.assertIsInstance(outcome[0], TaskLeaseLost)
+
+
+    def test_checkpoint_rejects_lease_expired_while_waiting_for_sqlite_lock(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=1)
+        assert isinstance(claim, Claimed)
+        lock_connection = sqlite3.connect(self.database.path, timeout=5)
+        lock_connection.execute("BEGIN IMMEDIATE")
+        outcome: list[BaseException | None] = []
+
+        def save() -> None:
+            try:
+                self.repository.save_checkpoint(
+                    task_id=claim.task_id, lease_token=claim.lease_token,
+                    checkpoint={"phase": "must-not-save"}, revision=1,
+                )
+                outcome.append(None)
+            except BaseException as error:
+                outcome.append(error)
+
+        worker = threading.Thread(target=save)
+        worker.start()
+        time.sleep(1.2)
+        lock_connection.rollback()
+        lock_connection.close()
+        worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(outcome), 1)
+        self.assertIsInstance(outcome[0], TaskLeaseLost)
+
+
+    def test_v5_database_migrates_checkpoint_revision_and_effect_fingerprint_to_v6(self) -> None:
+        path = Path(self.directory.name) / "legacy-v5.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '5')")
+            connection.execute("PRAGMA user_version = 5")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT)""")
+            connection.execute("""CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL, status TEXT NOT NULL, provider_reference TEXT,
+                reconciliation_evidence TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(task_id, idempotency_key))""")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 5)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            effect_columns = {row["name"] for row in connection.execute("PRAGMA table_info(task_effects)")}
+        self.assertIn("checkpoint_revision", task_columns)
+        self.assertIn("request_fingerprint", effect_columns)
+
+
+    def test_v5_database_migrates_checkpoint_revision_and_effect_fingerprint_to_v6(self) -> None:
+        path = Path(self.directory.name) / "legacy-v5.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '5')")
+            connection.execute("PRAGMA user_version = 5")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT)""")
+            connection.execute("""CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL, status TEXT NOT NULL, provider_reference TEXT,
+                reconciliation_evidence TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(task_id, idempotency_key))""")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 5)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            effect_columns = {row["name"] for row in connection.execute("PRAGMA table_info(task_effects)")}
+        self.assertIn("checkpoint_revision", task_columns)
+        self.assertIn("request_fingerprint", effect_columns)
+
+
+    def test_checkpoint_revision_prevents_out_of_order_overwrite(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 2}, revision=2)
+        with self.assertRaises(TaskConflict):
+            self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 1}, revision=1)
+        with self.assertRaises(TaskConflict):
+            self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": "different"}, revision=2)
+        saved_at = self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 2}, revision=2)
+        self.assertTrue(saved_at.endswith("Z"))
+
+    def test_checkpoint_round_trips_mapping_proxy_and_unpaired_surrogate(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        checkpoint = MappingProxyType({"message": "bad-surrogate-\ud800"})
+        self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint=checkpoint, revision=1)
+        with self.database.connection() as connection:
+            raw = connection.execute("SELECT checkpoint_json FROM tasks WHERE task_id='task-001'").fetchone()["checkpoint_json"]
+        self.assertIn("\\ud800", raw)
+        self.assertEqual(json.loads(raw), {"message": "bad-surrogate-\ud800"})
+
+    def test_malformed_unicode_lease_token_maps_to_task_lease_lost(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=claim.task_id, lease_token="bad-\ud800-token")
+
+    def test_effect_replay_requires_matching_request_fingerprint(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-fingerprint", idempotency_key="fingerprint-key", effect_type="provider.write", request_fingerprint="a" * 64)
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-fingerprint", idempotency_key="fingerprint-key", effect_type="provider.write", request_fingerprint="b" * 64)
+
+    def test_effect_outcome_requires_enum_value_not_plain_string(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type", idempotency_key="outcome-type-key", effect_type="provider.write", request_fingerprint="c" * 64)
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type")
+        with self.assertRaises(ValueError):
+            self.repository.record_effect_outcome(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type", outcome="COMMITTED", provider_reference="provider-ref")  # type: ignore[arg-type]
 
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
@@ -198,7 +860,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v2_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v6_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -208,20 +870,23 @@ class TaskRepositoryTests(unittest.TestCase):
                 "INSERT INTO core_metadata(key, value) VALUES ('schema_version', '1')"
             )
             connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 1)
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 2)
+        self.assertEqual(SCHEMA_VERSION, 6)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 2
+                connection.execute("PRAGMA user_version").fetchone()[0], 6
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "2",
+                "6",
             )
             self.assertIsNotNone(
                 connection.execute(
