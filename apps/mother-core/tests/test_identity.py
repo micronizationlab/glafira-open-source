@@ -203,6 +203,37 @@ class IdentityStoreTests(unittest.TestCase):
                 1,
             )
 
+    def test_pairing_code_expiry_is_rechecked_at_consumption(self) -> None:
+        pairing = self.store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        signature = private_key.sign(pairing["challenge"].encode("utf-8"))
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE pairing_codes SET expires_at=? WHERE code_hash=?",
+                ("2026-12-05T00:00:01.000Z", hashlib.sha256(
+                    pairing["pairing_code"].encode("utf-8")
+                ).hexdigest()),
+            )
+        with patch(
+            "glafira_core.identity._stamp",
+            side_effect=[
+                "2026-12-05T00:00:00.000Z",
+                "2026-12-05T00:00:02.000Z",
+                "2026-12-05T00:00:02.000Z",
+            ],
+        ):
+            with self.assertRaises(IdentityError):
+                self.store.claim_pairing(
+                    pairing_code=pairing["pairing_code"],
+                    device_name="Late device",
+                    public_key=base64.b64encode(public_key).decode("ascii"),
+                    signature=base64.b64encode(signature).decode("ascii"),
+                )
+
     def test_invalid_device_signature_does_not_consume_pairing_code(self) -> None:
         pairing = self.store.start_pairing()
         private_key = Ed25519PrivateKey.generate()
@@ -349,10 +380,7 @@ class IdentityApiTests(unittest.TestCase):
                 return messages.pop(0)
 
             async def downstream(scope, receive, send):
-                while True:
-                    message = await receive()
-                    if not message.get("more_body", False):
-                        break
+                # A route that never reads its request body must still be protected.
                 await send({"type": "http.response.start", "status": 200, "headers": []})
                 await send({"type": "http.response.body", "body": b""})
 
@@ -360,7 +388,7 @@ class IdentityApiTests(unittest.TestCase):
                 sent.append(message)
 
             scope = {
-                "type": "http", "method": "POST", "path": "/auth/login",
+                "type": "http", "method": "POST", "path": "/health/live",
                 "headers": [],
             }
             asyncio.run(RequestProtectionMiddleware(downstream)(scope, receive, send))
