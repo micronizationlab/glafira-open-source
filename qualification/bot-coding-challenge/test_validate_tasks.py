@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,9 +109,32 @@ class ValidateTasksTests(unittest.TestCase):
         self._assert_cli_error("[" * 1500 + "0" + "]" * 1500)
 
     def test_oversized_integer_has_clear_error_without_traceback(self) -> None:
-        self._assert_cli_error(
-            '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]"
-        )
+        setter = getattr(sys, "set_int_max_str_digits", None)
+        if setter is None:
+            self.skipTest("interpreter does not support configuring the integer digit limit")
+
+        minimum_limit = getattr(sys.int_info, "str_digits_check_threshold", 640)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oversized-integer.json"
+            path.write_text(
+                '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]",
+                encoding="utf-8",
+            )
+            script = (
+                f"import sys; sys.set_int_max_str_digits({minimum_limit}); "
+                "from validate_tasks import main; raise SystemExit(main())"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script, str(path)],
+                cwd=Path(__file__).resolve().parent,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("error:", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
 
     def test_valid_cli_prints_compact_deterministic_counts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
