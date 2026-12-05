@@ -217,35 +217,35 @@ P0.1 is complete only when:
 
 ## 10. P0.1 correction PR tracking
 
-The following 24 document corrections have been prepared as separate one-file draft pull requests. All 23 PR heads in the original audit batch have been checked individually: `required-ci`, `architecture-contracts`, `DCO Sign-off` and `relay` each completed successfully. All PRs remain open Drafts and none is merged. Passing CI validates the changed documentation/build gates; it does not by itself approve the architecture or authorize merging.
+The following 24 document corrections have been prepared as separate one-file draft pull requests. CI checks were inspected for every PR head in the audit batch. GitHub check results are time-sensitive and must be rechecked on the exact current head SHA immediately before merge; a successful run validates the automated gates but does not approve the architecture or authorize merging. All PRs remain open Drafts and none is merged.
 
 | Work unit | Document | Draft PR | State |
 |---|---|---:|---|
-| P0.1-A | Canonical baseline | [#109](https://github.com/micronizationlab/glafira-open-source/pull/109) | Open draft; CI passed |
-| P0.1-B | PRODUCT_TOPOLOGY.md | [#108](https://github.com/micronizationlab/glafira-open-source/pull/108) | Open draft; CI passed |
-| P0.1-C | PRODUCT_SCOPE_FREEZE.md | [#107](https://github.com/micronizationlab/glafira-open-source/pull/107) | Open draft; CI passed |
-| P0.1-D | GLAFIRA_MOTHER_DESKTOP.md | [#110](https://github.com/micronizationlab/glafira-open-source/pull/110) | Open draft; CI passed |
-| P0.1-E | ANDROID_BACKEND_BOUNDARY.md | [#111](https://github.com/micronizationlab/glafira-open-source/pull/111) | Open draft; CI passed |
-| P0.1-F | PHONE_SERVER_HYBRID_ARCHITECTURE.md | [#112](https://github.com/micronizationlab/glafira-open-source/pull/112) | Open draft; CI passed |
-| P0.1-G | LOCAL_FIRST_SYNC_SEMANTICS.md | [#113](https://github.com/micronizationlab/glafira-open-source/pull/113) | Open draft; CI passed |
-| P0.1-H | ADR-0008 hosting/runtime sections | [#114](https://github.com/micronizationlab/glafira-open-source/pull/114) | Open draft; CI passed |
-| P0.1-I | ADR-0009 topology status | [#115](https://github.com/micronizationlab/glafira-open-source/pull/115) | Open draft; CI passed |
-| P0.1-J | ADR-0003 platform/naming clarification | [#116](https://github.com/micronizationlab/glafira-open-source/pull/116) | Open draft; CI passed |
-| P0.1-K | OWNER_DECISION_QUEUE.md | [#117](https://github.com/micronizationlab/glafira-open-source/pull/117) | Open draft; CI passed |
+| P0.1-A | Canonical baseline | [#109](https://github.com/micronizationlab/glafira-open-source/pull/109) | Open draft |
+| P0.1-B | PRODUCT_TOPOLOGY.md | [#108](https://github.com/micronizationlab/glafira-open-source/pull/108) | Open draft |
+| P0.1-C | PRODUCT_SCOPE_FREEZE.md | [#107](https://github.com/micronizationlab/glafira-open-source/pull/107) | Open draft |
+| P0.1-D | GLAFIRA_MOTHER_DESKTOP.md | [#110](https://github.com/micronizationlab/glafira-open-source/pull/110) | Open draft |
+| P0.1-E | ANDROID_BACKEND_BOUNDARY.md | [#111](https://github.com/micronizationlab/glafira-open-source/pull/111) | Open draft |
+| P0.1-F | PHONE_SERVER_HYBRID_ARCHITECTURE.md | [#112](https://github.com/micronizationlab/glafira-open-source/pull/112) | Open draft |
+| P0.1-G | LOCAL_FIRST_SYNC_SEMANTICS.md | [#113](https://github.com/micronizationlab/glafira-open-source/pull/113) | Open draft |
+| P0.1-H | ADR-0008 hosting/runtime sections | [#114](https://github.com/micronizationlab/glafira-open-source/pull/114) | Open draft |
+| P0.1-I | ADR-0009 topology status | [#115](https://github.com/micronizationlab/glafira-open-source/pull/115) | Open draft |
+| P0.1-J | ADR-0003 platform/naming clarification | [#116](https://github.com/micronizationlab/glafira-open-source/pull/116) | Open draft |
+| P0.1-K | OWNER_DECISION_QUEUE.md | [#117](https://github.com/micronizationlab/glafira-open-source/pull/117) | Open draft |
 
-| P0.1-L | CROSS_PRODUCT_CONTRACTS.md | [#118](https://github.com/micronizationlab/glafira-open-source/pull/118) | Open draft; CI passed |
-| P0.1-M | TASK_QUEUE_CONTRACT.md | [#119](https://github.com/micronizationlab/glafira-open-source/pull/119) | Open draft; CI passed |
-| P0.1-N | REPOSITORY_LAYOUT.md | [#120](https://github.com/micronizationlab/glafira-open-source/pull/120) | Open draft; CI passed |
-| P0.1-O | ADR-0005 historical status | [#121](https://github.com/micronizationlab/glafira-open-source/pull/121) | Open draft; CI passed |
-| P0.1-P | LOCAL_AI_RUNTIME_V0_1_PLAN.md | [#122](https://github.com/micronizationlab/glafira-open-source/pull/122) | Open draft; CI passed |
-| P0.1-Q | DEPENDENCY_MANAGEMENT.md | [#123](https://github.com/micronizationlab/glafira-open-source/pull/123) | Open draft; CI passed |
-| P0.1-R | ADR-0006 Stage 1 clarification | [#124](https://github.com/micronizationlab/glafira-open-source/pull/124) | Open draft; CI passed |
-| P0.1-S | ADR-0001 stack/topology | [#125](https://github.com/micronizationlab/glafira-open-source/pull/125) | Open draft; CI passed |
-| P0.1-T | ADR-0002 client boundary | [#126](https://github.com/micronizationlab/glafira-open-source/pull/126) | Open draft; CI passed |
-| P0.1-U | ADR index | [#127](https://github.com/micronizationlab/glafira-open-source/pull/127) | Open draft; CI passed |
-| P0.1-V | ADR-0004 owner isolation | [#128](https://github.com/micronizationlab/glafira-open-source/pull/128) | Open draft; CI passed |
-| P0.1-W | ADR-0007 client/runtime wording | [#129](https://github.com/micronizationlab/glafira-open-source/pull/129) | Open draft; CI passed |
-| P0.1-X | FRAMEWORK_EVALUATION_PLAN.md memory boundary | [#130](https://github.com/micronizationlab/glafira-open-source/pull/130) | Open draft; CI pending |
+| P0.1-L | CROSS_PRODUCT_CONTRACTS.md | [#118](https://github.com/micronizationlab/glafira-open-source/pull/118) | Open draft |
+| P0.1-M | TASK_QUEUE_CONTRACT.md | [#119](https://github.com/micronizationlab/glafira-open-source/pull/119) | Open draft |
+| P0.1-N | REPOSITORY_LAYOUT.md | [#120](https://github.com/micronizationlab/glafira-open-source/pull/120) | Open draft |
+| P0.1-O | ADR-0005 historical status | [#121](https://github.com/micronizationlab/glafira-open-source/pull/121) | Open draft |
+| P0.1-P | LOCAL_AI_RUNTIME_V0_1_PLAN.md | [#122](https://github.com/micronizationlab/glafira-open-source/pull/122) | Open draft |
+| P0.1-Q | DEPENDENCY_MANAGEMENT.md | [#123](https://github.com/micronizationlab/glafira-open-source/pull/123) | Open draft |
+| P0.1-R | ADR-0006 Stage 1 clarification | [#124](https://github.com/micronizationlab/glafira-open-source/pull/124) | Open draft |
+| P0.1-S | ADR-0001 stack/topology | [#125](https://github.com/micronizationlab/glafira-open-source/pull/125) | Open draft |
+| P0.1-T | ADR-0002 client boundary | [#126](https://github.com/micronizationlab/glafira-open-source/pull/126) | Open draft |
+| P0.1-U | ADR index | [#127](https://github.com/micronizationlab/glafira-open-source/pull/127) | Open draft |
+| P0.1-V | ADR-0004 owner isolation | [#128](https://github.com/micronizationlab/glafira-open-source/pull/128) | Open draft |
+| P0.1-W | ADR-0007 client/runtime wording | [#129](https://github.com/micronizationlab/glafira-open-source/pull/129) | Open draft |
+| P0.1-X | FRAMEWORK_EVALUATION_PLAN.md memory boundary | [#130](https://github.com/micronizationlab/glafira-open-source/pull/130) | Open draft |
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
 
