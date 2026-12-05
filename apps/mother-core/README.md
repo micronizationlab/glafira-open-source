@@ -48,7 +48,7 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `POST /devices/pairing/claim` — unauthenticated device proof-of-possession; creates a pending device only.
 - `GET /devices`, `GET /devices/{id}/events`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management and append-only trust history.
 
-All endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
+All endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers. The ASGI boundary rejects request bodies larger than 16 KiB with HTTP 413, counting streamed chunks even when Content-Length is absent. Unauthenticated pairing claims are limited to 10 attempts per 60-second process-local window; excess attempts receive HTTP 429 with Retry-After.
 
 ## Data
 

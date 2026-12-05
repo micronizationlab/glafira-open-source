@@ -144,6 +144,8 @@ paths:
           description: Owner credential already exists.
         '503':
           description: Trusted setup channel is not configured.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
   /auth/login:
     post:
       operationId: loginOwner
@@ -181,6 +183,8 @@ paths:
                     const: 43200
         '401':
           description: Credentials are invalid or login is temporarily unavailable.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
   /auth/logout:
     post:
       operationId: logoutOwner
@@ -261,6 +265,10 @@ paths:
           description: Invalid request or key encoding.
         '401':
           description: Pairing code invalid, expired, or proof failed.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
+        '429':
+          description: Pairing claim rate limit exceeded; retry after the indicated interval.
   /devices:
     get:
       operationId: listDevices
