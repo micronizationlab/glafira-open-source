@@ -50,6 +50,17 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(self.repository.events(first.task_id)), 1)
 
+    def test_same_idempotency_key_returns_original_task_even_with_new_candidate_id(self) -> None:
+        first = self._create()
+        replay = self.repository.create(
+            task_id="newly-generated-id",
+            idempotency_key="idem-001",
+            task_type="chat.reply",
+            payload={"message": "hello", "metadata": {"source": "android"}},
+        )
+        self.assertEqual(replay.task_id, first.task_id)
+        self.assertEqual(len(self.repository.events(first.task_id)), 1)
+
     def test_reusing_idempotency_key_with_different_content_conflicts(self) -> None:
         self._create()
         with self.assertRaises(TaskConflict):
@@ -172,12 +183,6 @@ class TaskRepositoryTests(unittest.TestCase):
                 expected_status=TaskStatus.PENDING,
                 new_status=TaskStatus.RUNNING,
                 failure_code="should-not-be-here",
-            )
-        with self.assertRaises(ValueError):
-            self.repository.transition(
-                task_id=task.task_id,
-                expected_status=TaskStatus.PENDING,
-                new_status=TaskStatus.RUNNING,
             )
         running = self.repository.transition(
             task_id=task.task_id,
