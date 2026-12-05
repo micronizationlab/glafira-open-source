@@ -1,112 +1,186 @@
-# Local-First Synchronization Semantics
+# Client ↔ Server Synchronization Semantics
 
-**Status:** contract proposal with owner-approved current two-app synchronization policy. The current Android + Mother Desktop topology, queue and retention rules in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) remain normative; conflict and domain-authority semantics are refined by [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md). This document supplies protocol details consistent with both.
-> **Current test topology:** GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Each has its own local core and SQLite. Bridge connects the two over the selected REST + WebSocket mechanisms. No third GLAFIRA Server application is part of this test setup. Server-side variants below are future/optional architecture only.
+**Status:** synchronization contract proposal aligned with the owner-approved Stage 1 server-hosted topology (2026-12-05).
 
-## 1. Separate three concerns
+**Normative references:** P0.1_CANONICAL_ADR_AND_TOPOLOGY.md; ADR-0001 through ADR-0009 where applicable; the API/Bridge and domain contracts that own each replicated entity.
 
-- WS03 defines what a memory/knowledge record means, its ownership, classification, provenance, retention and deletion.
-- WS07 defines replication identity, change delivery, cursors, ordering metadata, reconnect and conflict exchange.
-- WS08 persists authoritative local state, migrations, backup/restore and integrity. Backup is not synchronization.
+> **STAGE 1 TOPOLOGY.** GLAFIRA Android and GLAFIRA Server Desktop are authenticated clients of the server-hosted Mother Core. The server is the authority for server-owned/shared state. Neither client contains an independent authoritative Mother Core. Client cache, drafts and outbox entries are not competing sources of truth. There is no automatic authority failover while the server is unavailable.
 
-## 2. Minimum change envelope
+## 1. Separate synchronization concerns
 
-Each replicated change needs a stable change ID, entity/type ID, logical owner/scope, schema version, origin device ID, per-origin sequence or equivalent causal metadata, creation time (informational, not sole ordering authority), operation type, payload/reference, tombstone marker where applicable, and integrity/authentication metadata. Receivers must be idempotent and reject unauthorized scope or incompatible schema.
+- **Domain/data contracts** define entity meaning, ownership, classification, provenance, retention, deletion and authority.
+- **API/Bridge contracts** define authenticated delivery, operation identity, schema versions, cursors, acknowledgements, retry and reconciliation.
+- **Persistence/backup contracts** define authoritative storage, migrations, backup/restore and integrity. Backup is not synchronization.
 
-Wall-clock timestamps alone are insufficient to establish causal order. Device clocks may drift or be incorrect.
+Do not infer authority or merge semantics from a transport, database or cache implementation.
 
-## 3. Conflict classes
+## 2. Authority and ownership
 
-The rules below are the generic design taxonomy for future/multi-domain profiles. For the current Android + Mother Desktop test pair, ADR-0005 remains normative for topology, queue, journal, retention and reconnect behavior. ADR-0007 refines conflict semantics: approved user-owned data classes use the versioned Operation Log + tombstones for MVP; CRDT is deferred pending a domain-specific review; Mother Desktop coordinates the current exchange but must not discard valid concurrent operations through whole-record last-write-wins. Android-only local data remains local. Security/economic domains remain outside generic client conflict resolution.
+The server-hosted Mother Core is authoritative for server-owned identity, account/device registry, policy, permissions, tasks, shared memory/data, audit records, model/agent orchestration and domain-specific transitions.
 
-Classify conflicts by domain before selecting an algorithm:
-- immutable append-only events: preserve both; deduplicate by stable event ID;
-- independent fields with explicit merge semantics: field-level merge may be safe;
-- user-authored text/content: preserve competing versions and request user resolution unless a domain-specific merge is proven safe;
-- settings/preferences: last-write-wins may be acceptable only for explicitly designated scalar fields with deterministic tie-breaking and visible provenance;
-- owner-controlled user data, personal memory, settings and project context: use the versioned Operation Log + tombstones for MVP, with domain-specific merge rules; evaluate CRDT later only for a proven collaborative-editing need;
-- security, identity, credentials, permissions, key state, token ledger, VPN entitlement, device trust, audit events and task lifecycle: do not use CRDT or generic last-write-wins; enforce authoritative domain transitions and append-only audit/event history where applicable;
-- deletion/tombstones: propagate deletion intent and retention metadata; define resurrection prevention and legal/owner-approved retention behavior.
+Clients may maintain:
+- transient UI/navigation state;
+- explicitly permitted, freshness-bounded read-only cache;
+- local drafts;
+- bounded pending/outbox operations only where the owning contract explicitly permits them;
+- device-bound credentials protected by the operating system.
 
-No single conflict algorithm is appropriate for all entities. The owner-selected MVP protocol is a versioned Operation Log + tombstones; CRDT is deferred for later domain-specific evaluation and is never authority for security/economic state. Last-write-wins is not a universal fallback.
+These local records do not become authoritative server state until accepted and durably committed by the server. Android and Server Desktop do not resolve conflicts by independently declaring themselves the winner.
 
-## 4. Offline and reconnect
+Domain-specific authority remains mandatory. Financial ledger postings, identity, credentials, permissions, device trust, entitlements and privileged task lifecycle must use their owning server-side state machines and audit rules, not generic merge algorithms.
 
-A disconnected device may create local pending changes within its authority. On reconnect:
-1. authenticate device and verify current authorization/revocation state;
-2. exchange cursors and supported schema versions;
-3. transfer changes idempotently with bounded batches;
-4. detect gaps, duplicates, stale epochs and incompatible versions;
-5. classify conflicts by domain policy;
-6. apply safe deterministic merges or surface unresolved conflicts;
-7. persist an auditable reconciliation result and advance cursor only after durable commit.
+## 3. Change/operation envelope
 
-A retry after timeout must query the change/task idempotency key before reapplying a side effect. Revoked devices cannot submit new privileged changes. iOS background execution is opportunistic; sync must resume safely when the app next runs.
+Each operation submitted for server processing should carry, as defined by the API contract:
 
-## Durable ACK and outbox commit contract
+- stable operation/event ID;
+- entity/type ID and schema version;
+- authenticated account and device/session context (credentials are not embedded in the payload);
+- operation type and typed payload/reference;
+- creation time as informational metadata, not sole ordering authority;
+- idempotency key for side effects;
+- expiry/validity information where applicable;
+- integrity/authentication metadata required by the transport.
 
-Delivery is at-least-once; processing is idempotent. The sender retains an operation in its durable outbox until the receiver returns an ACK for that specific event (or lists its event ID in a batch ACK) **after durable commit**. A transport receipt is not sufficient.
+Receivers validate schema, account/device scope, authorization, domain invariants and payload bounds. Wall-clock timestamps alone are insufficient to establish causal order. Do not invent exact wire fields or cryptographic envelope details here; those belong in the API/Bridge contract.
 
-Before ACK, the receiver authenticates and authorizes the sender, validates schema/signature/integrity and domain invariants, deduplicates by event_id, transactionally commits the event and required state, then returns the committed event ID and optional cursor/resolved state. If ACK is lost or the outcome is unknown, the sender retries the same event ID; the receiver deduplicates it. The sender must not silently discard an event already transmitted but not acknowledged. Cancellation after transmission requires an authorized cancel/tombstone operation; cancellation before first transmission may remove the local pending operation when domain rules permit.
+## 4. Conflict classes and merge policy
 
-The outbox uses bounded exponential backoff with jitter, retry budget/attempt cap, dead-letter/quarantine state, visible pending/retrying/failed/synced status and reconciliation by cursor/watermark/event hashes. Batch acknowledgements identify each committed event. Preserve ADR-0005 queue capacity and retention behavior; no unrelated local functionality is blocked by sync queue pressure.
+Classify each entity by domain before selecting a conflict strategy:
 
-## 5. Acceptance tests
+- **Immutable append-only events:** preserve valid events and deduplicate by stable event ID.
+- **User-authored content:** preserve competing versions and request resolution unless a domain-specific merge is proven safe.
+- **Independent fields:** field-level merge only where the entity contract explicitly defines compatible fields and invariants.
+- **Scalar preferences:** last-write-wins only for explicitly designated low-risk fields with deterministic tie-breaking and visible provenance.
+- **Personal memory, project context and shared user data:** apply the versioned operation/change protocol and entity-specific merge rules; do not overwrite a whole record merely because one client has a later timestamp.
+- **Identity, credentials, permissions, device trust, entitlements, token ledger, audit events and task lifecycle:** no generic CRDT or last-write-wins. Use authoritative domain transitions and append-only audit/event history where applicable.
+- **Deletion:** define tombstones, authorization, retention and resurrection prevention in the owning entity contract.
 
-- duplicate, reordered, delayed and missing change delivery;
-- concurrent edits on two offline devices;
-- clock skew and device restart/sequence reset;
-- tombstone propagation and stale-device resurrection attempt;
+No universal conflict algorithm is approved. CRDT is deferred unless a later domain-specific review demonstrates a collaborative-editing need. Last-write-wins is never a universal fallback.
+
+## 5. Offline and reconnect behavior
+
+When the server is unavailable, a client may continue only work that does not require server authority:
+
+1. retain permitted UI/navigation state;
+2. read explicitly permitted, freshness-bounded cache;
+3. create/edit local drafts;
+4. queue only operations whose contracts define bounded durable storage, expiry, replay safety and revalidation.
+
+Server-owned tasks, policy decisions, model orchestration, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. The client must not report them as completed.
+
+On reconnect:
+
+1. authenticate and revalidate account, device and session;
+2. exchange supported schema versions and cursors where defined;
+3. submit pending operations with stable IDs and idempotency keys;
+4. validate authorization and current domain policy at execution time;
+5. deduplicate repeated delivery and detect gaps/incompatible versions;
+6. commit accepted operations transactionally in the owning server service;
+7. return durable acknowledgement and authoritative status;
+8. advance client outbox/cursor state only after acknowledgement is verified.
+
+A revoked device cannot submit new privileged changes. Unknown outcomes must be queried before retrying side effects. Do not use a client timestamp as proof that a change is newer or more authoritative.
+
+## 6. Durable acknowledgement and outbox contract
+
+Delivery may be at-least-once; processing of side effects must be idempotent.
+
+- The sender retains an operation in its durable outbox until the server acknowledges that specific operation after durable commit.
+- A transport receipt or HTTP response before durable commit is not a commit acknowledgement.
+- The server authenticates and authorizes the sender, validates schema/integrity/domain invariants, deduplicates by operation ID, commits the operation and required state, then returns the committed operation ID and authoritative result/status.
+- If an acknowledgement is lost or the outcome is unknown, the sender retries the same idempotency key or queries status; the server must not duplicate the side effect.
+- The sender must not silently discard an operation already transmitted but not acknowledged.
+- Cancellation after submission is a new authorized cancellation request; it is not local deletion of the submitted operation.
+- Batch acknowledgements must identify each committed operation.
+- Retry policy must be bounded, observable and safe; dead-letter/quarantine and reconciliation behavior must be defined in the API contract.
+
+Exact retry intervals, outbox size, batch limits, cursor format and retention are open contract details. Historical values in the former two-local-Core design (including the 1 MiB queue cap and 90-day local journal) are not automatically carried into the server-hosted topology.
+
+## 7. Client behavior and user-visible status
+
+Clients must distinguish at least:
+- local draft;
+- queued for server;
+- submitted / outcome pending;
+- accepted or running;
+- awaiting user confirmation;
+- completed (server-confirmed);
+- failed;
+- cancelled;
+- needs reconciliation;
+- cached/stale data.
+
+Use the exact state machine defined by the owning task/API contract; this list is a conceptual minimum, not a wire enum. Never display a server operation as completed based only on local model output, a send attempt or a transport receipt.
+
+Successful synchronization may be shown as ordinary status. Errors, conflicts, expired credentials and unknown outcomes must be visible and actionable. Do not expose sensitive queue payloads in notifications or logs.
+
+## 8. Security invariants
+
+1. Server Mother Core owns authoritative server/shared state.
+2. Client cache, drafts and outbox are not independent authorities.
+3. Offline mode does not grant permissions or enable local authority failover.
+4. Authentication and authorization are checked by the server at execution time, not inferred from device IDs or UI state.
+5. Side effects are typed, scoped, idempotent and auditable.
+6. Model output never bypasses authorization or confirmation.
+7. Device revocation and credential expiry block future privileged submissions.
+8. Keys and secrets are not included in synchronization payloads or ordinary logs.
+9. Remote context is minimized and task-scoped under the approved data-sharing policy.
+10. Backup/restore has separate integrity, authorization and recovery semantics.
+
+## 9. Verification matrix
+
+- duplicate, reordered, delayed and missing operation delivery;
+- lost acknowledgement followed by retry with the same idempotency key;
+- unknown outcome reconciliation without duplicate side effects;
+- concurrent edits to each entity class under its declared merge policy;
+- clock skew and device restart;
+- deletion/tombstone behavior and stale-client resurrection attempt;
 - schema-version mismatch and migration;
-- device revocation during offline period;
-- partial batch failure and retry after unknown outcome;
-- permission changes while disconnected;
-- conflict cases for every replicated entity class;
-- backup restore followed by sync without duplicate or lost changes.
+- device/session revocation while offline;
+- permission changes between queueing and server execution;
+- partial batch failure and durable per-operation acknowledgement;
+- interrupted client/server process and reconnect;
+- backup restore followed by operation reconciliation without duplicate or lost authoritative state;
+- offline Android cannot mutate server-owned state or report server tasks as completed.
 
-## 6. Decision gate
+## 10. Decision gate
 
-Before implementing each replicated entity, inventory its invariants, select and document the operation envelope, authority, idempotency and domain-specific merge/append rules, then create executable protocol/test vectors. A CRDT requires a separate later decision. For security/economic domains, specify authoritative state transitions and append-only event handling instead. Do not select a database or transport as a substitute for defining semantics.
+Before implementing synchronization for an entity, record:
+- authoritative owner and permitted client operations;
+- data classification, retention and deletion rules;
+- schema/version and stable operation identity;
+- idempotency and durable acknowledgement semantics;
+- conflict/merge or append-only transition rules;
+- offline queue eligibility, expiry and capacity;
+- executable protocol vectors and failure tests.
 
-## 7. Owner-approved Android + Mother Desktop synchronization boundary
+A CRDT requires a separate domain-specific decision. Security/economic domains require explicit authoritative state transitions. Do not select a database or transport as a substitute for defining semantics.
 
-For the current test pair, **GLAFIRA Mother Desktop is the coordination and authoritative local endpoint** for the shared-data profile, subject to the versioned operation-log protocol and entity-specific rules in ADR-0007/0009. This does not make it a third server or authorize it to overwrite Android-only data or security/economic domains.
+## 11. Superseded legacy assumptions
 
-- Android and Mother Desktop each retain their own local SQLite database and local runtime/core.
-- Android remains locally usable while the laptop is off. It persists eligible outbound changes in its local Bridge Outbox.
-- On reconnection, Bridge automatically resumes delivery and reconciliation.
-- Approved user-owned data/memory/settings/project-context records replicate through the versioned operation log; only explicitly tested domain merge rules may combine them; a concurrent Android operation must not be discarded solely because Mother Desktop also changed the record.
-- Security/economic and other authoritative shared records use their explicit domain authority and transition rules; they must not inherit a generic whole-record last-write-wins rule.
-- Android-only records outside the shared-data catalogue remain local.
-- The initial Android outbound queue limit is 1 MiB and is owner-adjustable. Warn as the limit approaches. At capacity, block only new changes that require synchronization; preserve queued changes and unrelated local work.
-- Full synchronization history is stored only on Mother Desktop for 90 days, then deleted without archive. Android keeps only the operational queue/retry/acknowledgement state.
-- Notify only on synchronization errors and conflicts. Successful sync is shown as ordinary UI status. Queue size/capacity is shown only on Mother Desktop.
-- Synchronization is automatic; there is no manual “Synchronize now” command.
+The following statements from the earlier local-first/two-Core design are superseded for Stage 1:
 
-The exact shared-data catalogue, per-entity authorization, event envelope, idempotency keys, acknowledgement protocol, schema compatibility, tombstones and atomic reconciliation algorithm still require implementation specifications and executable tests. The owner's authority decision does not justify applying Mother Desktop overwrite semantics to Android-only data, financial ledger, security credentials, identity or permissions without their own domain authorization rules.
+- Android and Mother Desktop each having independent local authoritative Core/SQLite state;
+- Mother Desktop being the authoritative local coordinator for shared data;
+- Mother Desktop's 1 MiB Android outbox cap and 90-day local synchronization journal as binding Stage 1 server-client requirements;
+- Mother Desktop winning shared-data conflicts regardless of timestamps;
+- automatic Bridge synchronization between two local cores as the current system topology;
+- a future server being an optional extension rather than the Stage 1 authority.
 
-### Future server and additional-device profiles
+ADR-0005's earlier two-local-Core synchronization details must be retained only where explicitly compatible with the server-authoritative model and confirmed in the canonical baseline. No legacy rule may override the server authority or domain-specific contracts.
 
-A separately deployed Mother server may be considered in a future architecture decision. If introduced, its authority, data ownership and deployment topology must be explicitly approved; it must not be silently substituted for Mother Desktop in the current test profile. Additional devices/platforms likewise require an explicit extension of the shared-data catalogue and authority model.
+## 12. Open contract details
 
-### File transfer boundary
+The following remain to be specified before implementation relies on them:
+- exact API/Bridge operation envelope and event protocol;
+- endpoint paths, authentication and authorization scopes;
+- per-entity authority catalogue and conflict rules;
+- cursor, ordering, idempotency and durable acknowledgement format;
+- client outbox limits, retry/backoff, expiry and retention;
+- cache freshness/retention and local draft policy;
+- schema compatibility and migration;
+- tombstone retention and deletion/resurrection policy;
+- backup/restore interaction and disaster recovery.
 
-Cross-device file transfer is separate from memory synchronization. Do not infer automatic bidirectional file-byte replication from the memory change feed. A file may be referenced by a memory record without making its bytes part of automatic memory replication. Transfer behavior must be specified separately.
-
-Offline operation does not grant new network permissions, agent capabilities, high-impact approvals or assignments.
-
-
-## 8. Owner-approved entity conflict policy (ADR-0006)
-
-| Data class | Synchronization/conflict model | Authority boundary |
-|---|---|---|
-| Owner data, personal memory, settings, project context | Versioned operation log + tombstones; domain-specific merge rules; CRDT deferred pending review | Mother Desktop coordinates current two-app exchange; Android-only data remains local |
-| Token ledger and economic postings | No CRDT/LWW; append-only idempotent postings and compensating events | Authoritative Core/domain service when deployed; not writable by clients |
-| VPN entitlements, device trust, identity, credentials, permissions | No CRDT/LWW; explicit authorized state transitions with audit | Authoritative Core/domain service when deployed |
-| Audit events | Append-only, idempotent event history; no overwrite merge | Owning security/domain service |
-| Task lifecycle and privileged assignments | Durable state machine and authorized transitions; no generic LWW | Task/Core authority |
-
-The current Android + Mother Desktop test pair has no third separately deployed server. Where a security/economic domain is not deployed, do not simulate server authority by allowing Android to mutate it; expose the capability as unavailable or use only the explicitly assigned local Mother core boundary. A future server Core requires a separate deployment decision.
-
-
-
+This document records synchronization semantics and does not claim that the protocol or implementation exists.
