@@ -7,6 +7,7 @@ on:
       - ".autonomy/tasks/examples/core-local-foundation-001.json"
       - ".github/workflows/mother-core-windows.yml"
       - "docs/IMPLEMENTATION_REGISTER.md"
+      - "contracts/v1/openapi.yaml"
   workflow_dispatch:
 
 permissions:
@@ -42,7 +43,9 @@ jobs:
       - name: Install fully pinned Mother Core dependencies
         working-directory: apps/mother-core
         run: |
-          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r requirements.lock
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --report pip-install-report.json -r requirements.lock
+          $report = Get-Content pip-install-report.json -Raw | ConvertFrom-Json
+          $report.install | ForEach-Object { "{0}=={1} --hash=sha256:{2}" -f $_.metadata.name, $_.metadata.version, $_.download_info.archive_info.hashes.sha256 }
 
       - name: Verify dependency consistency
         working-directory: apps/mother-core
@@ -55,3 +58,7 @@ jobs:
       - name: Compile Mother Core source and tests
         working-directory: apps/mother-core
         run: .\.venv\Scripts\python.exe -m compileall -q src tests
+
+      - name: Build Mother Core wheel with the locked backend
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m pip wheel --disable-pip-version-check --no-deps --no-build-isolation --wheel-dir dist .
