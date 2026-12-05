@@ -50,6 +50,14 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
+fn mode_for_menu_id(id: &str) -> Option<&'static str> {
+    match id {
+        "mode_desktop" => Some("desktop"),
+        "mode_server" => Some("server"),
+        _ => None,
+    }
+}
+
 fn select_mode(app: &tauri::AppHandle, mode: &'static str) {
     show_window(app);
     if let Some(window) = app.get_webview_window("main") {
@@ -73,8 +81,11 @@ fn main() {
                 .icon(tray_icon())
                 .show_menu_on_left_click(true)
                 .on_menu_event(|app, event| match event.id.as_ref() {
-                    "mode_desktop" => select_mode(app, "desktop"),
-                    "mode_server" => select_mode(app, "server"),
+                    "mode_desktop" | "mode_server" => {
+                        if let Some(mode) = mode_for_menu_id(event.id.as_ref()) {
+                            select_mode(app, mode);
+                        }
+                    }
                     "open" => show_window(app),
                     "quit" => app.exit(0),
                     _ => {}
@@ -91,4 +102,17 @@ fn main() {
         })
         .run(tauri::generate_context!())
         .expect("failed to run GLAFIRA Mother Desktop");
+}
+#[cfg(test)]
+mod tests {
+    use super::mode_for_menu_id;
+
+    #[test]
+    fn tray_menu_selects_only_the_two_supported_modes() {
+        assert_eq!(mode_for_menu_id("mode_desktop"), Some("desktop"));
+        assert_eq!(mode_for_menu_id("mode_server"), Some("server"));
+        assert_eq!(mode_for_menu_id("open"), None);
+        assert_eq!(mode_for_menu_id("quit"), None);
+        assert_eq!(mode_for_menu_id("unknown"), None);
+    }
 }
