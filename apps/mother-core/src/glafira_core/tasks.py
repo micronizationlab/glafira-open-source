@@ -146,8 +146,7 @@ class TaskRepository:
                 ).fetchone()
                 if existing is not None:
                     if (
-                        existing["task_id"] == task_id
-                        and existing["task_type"] == task_type
+                        existing["task_type"] == task_type
                         and existing["payload_json"] == payload_json
                     ):
                         return _to_record(existing)
