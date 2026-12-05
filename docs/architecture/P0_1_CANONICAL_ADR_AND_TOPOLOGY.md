@@ -215,7 +215,7 @@ P0.1 is complete only when:
 
 ## 10. P0.1 correction PR tracking
 
-The following document corrections have been prepared as separate one-file draft pull requests. They are not merged and do not establish that the repository's default branch has been reconciled yet.
+The following 23 document corrections have been prepared as separate one-file draft pull requests. They are not merged and do not establish that the repository's default branch has been reconciled yet. The initial P0.1-A baseline PR (#109) currently has successful `required-ci`, `architecture-contracts`, `DCO Sign-off` and `relay` checks; check results for the other PRs must be verified individually before merge readiness is claimed.
 
 | Work unit | Document | Draft PR | State |
 |---|---|---:|---|
@@ -246,4 +246,4 @@ The following document corrections have been prepared as separate one-file draft
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
 
-**Remaining P0.1 gate:** perform a repository-wide cross-document contradiction scan, verify all eleven PR diffs and CI/check results, reconcile any newly discovered active conflicts, then present the merge order. No PR is to be merged without owner authorization.
+**Remaining P0.1 gate:** perform a repository-wide cross-document contradiction scan, verify all 23 PR diffs and CI/check results, reconcile any newly discovered active conflicts, then present the merge order. No PR is to be merged without owner authorization.
