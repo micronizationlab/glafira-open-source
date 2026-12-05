@@ -4,7 +4,7 @@
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner (explicit direction)
 - **Related workstreams:** WS01 Core; WS06 Identity/Security; WS07 Bridge; WS08 Backup/Restore; WS09 Client Applications & UI; WS11 Observability; WS12 Lifecycle
-- **Refinement:** [ADR-0007](0007-core-server-bridge-security-release-decisions.md) specifies Mother Desktop's supervised Python Core sidecar and local/LAN/server deployment profiles. Python remains excluded from the Android production runtime.
+- **Refinement:** ADR-0007 and the P0.1 canonical baseline place the Python/FastAPI Mother main Core in server infrastructure. GLAFIRA Server Desktop is a Tauri 2 + Rust client and does not supervise a local Mother Core sidecar. Python remains excluded from Android and desktop client packages.
 
 ## Context
 
@@ -17,8 +17,8 @@ GLAFIRA Android is a native device client, not merely a chat window. It must int
 3. **Runtime separation:** Python is not embedded, interpreted or packaged inside the Android application. No Python runtime is required on the device.
 4. **Communication:** authenticated HTTPS APIs for request/response; Server-Sent Events (SSE) for server-to-client event streams; WebSocket for genuinely bidirectional low-latency sessions. All use TLS, versioned contracts, bounded reconnect behavior and authorization. Transport is not an authorization boundary.
 5. **Authority:** Core/backend remains authoritative for identity, permissions, task ownership, VPN entitlements, payment confirmation and shared state. Android requests actions and presents state; it cannot mint entitlements or assert payment settlement.
-6. **Offline behavior:** Android keeps a bounded local queue with explicit local, queued, submitted, running, awaiting-confirmation, completed, failed and reconciliation states. Reconnect uses stable request IDs and idempotency. Offline state is not permission.
-7. **Local inference:** any on-device inference is a separate native runtime adapter (for example, the llama.cpp candidate already documented in the MVP baseline), not Python. Runtime selection remains subject to license and benchmark gates.
+6. **Offline behavior:** Android may keep permitted UI state, freshness-bounded read-only cache, local drafts and a bounded pending/outbox queue only where the API contract permits safe replay. Server-owned tasks remain pending/unavailable during outage; reconnect uses stable operation IDs, idempotency and durable server acknowledgements. Offline state is not permission and does not transfer authority to Android.
+7. **Local inference:** any on-device inference is a separate native runtime adapter (llama.cpp under ADR-0001), not Python. It is limited to approved device-local functions and does not create a local Mother Core or replace server orchestration, policy or shared-memory authority. Runtime selection remains subject to license and benchmark gates.
 
 ## Alternatives considered
 
@@ -66,7 +66,7 @@ GLAFIRA Android is a native device client, not merely a chat window. It must int
 - Heartbeat and synchronization are bounded and adaptive. Use platform scheduling/push mechanisms where suitable; do not keep a permanent foreground service solely for heartbeat.
 - Battery and thermal governance defer optional work without silently bypassing security controls.
 - VPN, backup, inference and long-running user-requested work have separate resource policies.
-- No paid hosting or external service is implied.
+- No paid hosting provider or public-cloud product is selected by this ADR; this does not remove the Stage 1 server-hosted Mother runtime requirement.
 
 ## Validation and acceptance criteria
 
