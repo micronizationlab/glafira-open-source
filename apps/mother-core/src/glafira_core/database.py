@@ -226,6 +226,19 @@ class Database:
             "CREATE INDEX idx_pairing_codes_expiry ON pairing_codes(expires_at, consumed_at)"
         )
         connection.execute(
+            """CREATE TABLE identity_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL CHECK (event_type IN
+                    ('device_claimed', 'device_approved', 'device_revoked')),
+                actor TEXT NOT NULL CHECK (actor IN ('device', 'owner')),
+                device_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_identity_events_device ON identity_events(device_id, event_id)"
+        )
+        connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
             ("schema_version", "7"),
         )
