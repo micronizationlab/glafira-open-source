@@ -131,15 +131,15 @@ These WS14/WS15 questions remain historical and frozen until v1.0. PostgreSQL se
 69. Which report statements may be called a certificate or guarantee, and what independent audit/certification regime supports them?
 
 
-## Additional owner decisions — platform and component boundaries (2026-12-04)
+## Historical owner decisions — platform and component boundaries (2026-12-04; topology clarification 2026-12-05)
 
-These answers apply only to **GLAFIRA Open Source** and do not import the separate legacy `glafira-ai-hub` project's architecture.
+These answers apply only to **GLAFIRA Open Source** and do not import the separate legacy `glafira-ai-hub` project's architecture. Q85's Windows + Android platform choice remains accepted, but its earlier wording about no mandatory remote server/cloud is superseded insofar as it conflicts with the server-hosted Mother runtime.
 
-- **Q85 — option 2:** Windows Desktop + Android first; Android over home Wi-Fi / local LAN; cloud is not mandatory; iOS and Windows Agent later; Web excluded.
-- **Q86 — weakest-device option:** Realme 8i (RMX3151), 4 GB RAM, 128 GB, Android 13 / realme UI.
+- **Q85 — option 2, clarified:** Stage 1 user-facing applications are GLAFIRA Android and GLAFIRA Server Desktop (Windows). The server-hosted Mother Core is required runtime infrastructure; no paid hosting provider or public-cloud service is selected. iOS, a separate ordinary GLAFIRA Desktop app, Windows Agent as a user-facing app and Web are outside Stage 1.
+- **Q86 — weakest-device option:** Realme 8i (RMX3151), 4 GB RAM, 128 GB, Android 13 / realme UI. This remains the minimum Android reference profile.
 - **Core Foundation — option 2:** internal submodule of GLAFIRA Core.
-- **Bridge — option 3:** separate transport layer used by Core, Android, Windows Desktop and Windows Agent.
-- **GLAFIRA Desktop:** standalone application with its own UI, using Core through Bridge.
+- **Bridge — option 3:** separate authenticated transport layer; exact API/Bridge contract and deployment details remain to be specified.
+- **GLAFIRA Desktop:** standalone ordinary user-facing desktop profile for a later stage, derived from the shared modular desktop codebase; Server Desktop additionally includes approved server-administration modules.
 
 Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundaries.md). These decisions do not certify that the corresponding components are implemented.
 
