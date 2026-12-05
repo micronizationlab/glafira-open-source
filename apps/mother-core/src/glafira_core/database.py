@@ -98,6 +98,26 @@ class Database:
         connection.execute("ALTER TABLE tasks ADD COLUMN lease_token_hash TEXT")
         connection.execute("ALTER TABLE tasks ADD COLUMN lease_expires_at TEXT")
         connection.execute("ALTER TABLE tasks ADD COLUMN worker_id TEXT")
+        # A schema-v2 running task has no lease identity. Requeue it rather
+        # than leaving work permanently unclaimable after the lease migration.
+        legacy_running = connection.execute(
+            "SELECT task_id FROM tasks WHERE status = 'running'"
+        ).fetchall()
+        migration_time = connection.execute(
+            "SELECT strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+        ).fetchone()[0]
+        for legacy in legacy_running:
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'running', 'pending', ?)""",
+                (legacy["task_id"], migration_time),
+            )
+        connection.execute(
+            """UPDATE tasks SET status='pending', worker_id=NULL,
+               lease_token_hash=NULL, lease_expires_at=NULL, updated_at=?
+               WHERE status='running'""",
+            (migration_time,),
+        )
         connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_lease_expiry ON tasks(status, lease_expires_at)")
         connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "3"))
         connection.execute("PRAGMA user_version = 3")
