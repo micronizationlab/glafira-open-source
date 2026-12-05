@@ -4,7 +4,9 @@ import asyncio
 import os
 import sqlite3
 import tempfile
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
@@ -66,6 +68,32 @@ class DatabaseTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "schema version is invalid"):
                 Database(path).initialize()
 
+    def test_readiness_does_not_recreate_missing_database(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mother.sqlite3"
+            database = Database(path)
+            database.initialize()
+            path.unlink()
+
+            self.assertFalse(database.check_ready())
+            self.assertFalse(path.exists())
+
+    def test_concurrent_first_initialization_is_serialized(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Database(Path(directory) / "mother.sqlite3")
+            barrier = threading.Barrier(2)
+
+            def initialize() -> None:
+                barrier.wait(timeout=5)
+                database.initialize()
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                futures = [executor.submit(initialize) for _ in range(2)]
+                for future in futures:
+                    future.result(timeout=15)
+
+            self.assertTrue(database.check_ready())
+
 
 class SettingsTests(unittest.TestCase):
     def test_origins_are_canonicalized(self) -> None:
@@ -82,7 +110,15 @@ class SettingsTests(unittest.TestCase):
             "http://tauri.localhost:99999",
             "http://tauri.localhost:",
             ", ,",
+            "http://tauri.localhost?",
+            "http://tauri.localhost#",
         ):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    _parse_origins(value)
+
+    def test_explicit_blank_origin_configuration_is_rejected(self) -> None:
+        for value in ("", "   ", ","):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     _parse_origins(value)
@@ -166,6 +202,25 @@ class ApiTests(unittest.TestCase):
                 response = client.get("/health/live", headers={"host": "127.0.0.1:"})
             self.assertEqual(response.status_code, 403)
 
+    def test_rejects_host_with_empty_query_or_fragment_delimiter(self) -> None:
+        for host in ("127.0.0.1?", "127.0.0.1#"):
+            with self.subTest(host=host), tempfile.TemporaryDirectory() as directory:
+                with self._client(directory) as client:
+                    response = client.get("/health/live", headers={"host": host})
+                self.assertEqual(response.status_code, 403)
+
+    def test_rejects_multiple_origin_headers(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self._client(directory) as client:
+                response = client.get(
+                    "/health/live",
+                    headers=[
+                        ("origin", "http://tauri.localhost"),
+                        ("origin", "https://attacker.example"),
+                    ],
+                )
+            self.assertEqual(response.status_code, 403)
+
     def test_rejects_unapproved_origin(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             with self._client(directory) as client:
@@ -190,6 +245,36 @@ class ApiTests(unittest.TestCase):
                 response.headers.get("access-control-allow-origin"),
                 "http://tauri.localhost",
             )
+
+    def test_preflight_rejects_non_loopback_host_before_cors(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self._client(directory) as client:
+                response = client.options(
+                    "/health/live",
+                    headers={
+                        "host": "example.com",
+                        "origin": "http://tauri.localhost",
+                        "access-control-request-method": "GET",
+                    },
+                )
+            self.assertEqual(response.status_code, 403)
+
+    def test_readiness_is_503_before_lifespan_startup(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            client = self._client(directory)
+            response = client.get("/health/ready")
+            self.assertEqual(response.status_code, 503)
+            self.assertFalse((Path(directory) / "mother-core.sqlite3").exists())
+
+    def test_readiness_is_503_and_does_not_recreate_removed_database(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with self._client(directory) as client:
+                database_path = Path(directory) / "mother-core.sqlite3"
+                self.assertTrue(database_path.exists())
+                database_path.unlink()
+                response = client.get("/health/ready")
+            self.assertEqual(response.status_code, 503)
+            self.assertFalse(database_path.exists())
 
     def test_rejects_non_loopback_client(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
