@@ -19,7 +19,7 @@ This slice does **not** implement device-issued sessions, full mutual TLS, LAN p
 
 ## Database migration and process ownership
 
-Only one Mother Core process may use a given data directory. Before replacing or upgrading the Core runtime, the supervisor/updater must stop the existing process and wait for it to exit before the new version initializes SQLite migrations. Do not run two Core versions against the same database concurrently. Schema migrations are transactional, but this does not make mixed-version concurrent writers a supported deployment mode.
+Only one Mother Core process may use a given data directory. Before replacing or upgrading the Core runtime, the supervisor/updater must stop the existing process and wait for it to exit before the new version initializes SQLite migrations. Do not run two Core versions against the same database concurrently. Schema migrations are transactional, but this does not make mixed-version concurrent writers a supported deployment mode. The v6-to-v7 migration is forward-only: after a successful upgrade, the v6 binary cannot safely reopen that database. Before any release/update that performs this migration, the trusted updater must create and verify a consistent database backup while the Core is stopped. A binary rollback must restore the matching pre-upgrade database snapshot as a pair with the old binary; never point an older binary at a newer schema. This PR does not implement that updater/backup workflow, so it is a release blocker until a separately tested recovery path exists.
 
 ## Development
 
