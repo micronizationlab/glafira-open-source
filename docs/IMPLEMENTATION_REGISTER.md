@@ -14,14 +14,14 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness; health paths отражены в `contracts/v1/openapi.yaml`. Windows 2025 / Python 3.12.10 CI на SHA `2e835ba5d7420403d05fb0322d83c79dfb8cad29` прошёл: 24 теста, hash-locked `pip --require-hashes`, `pip check`, `compileall` и сборка wheel — PASS. Это только foundation, не полноценный Core. |
+| Local Core scaffold (не Stage 1 runtime) | `apps/mother-core` | Имеется минимальная локальная FastAPI/SQLite-заготовка с loopback health/readiness и bootstrap схемы. PR #89 добавляет owner authentication и регистрацию доверенных устройств для локального профиля; на срезе 2026-12-05 он открыт как draft на базе `hold/pr-89-no-merge`, поэтому не слит в `main`. Эта заготовка и PR #89 не являются серверным Mother Core, удалённым API или реализацией Stage 1. Исторические CI-результаты относятся только к указанным старым SHA и не подтверждают текущую голову PR #89. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 
 | Область | Где описано | Чего это пока не доказывает |
 |---|---|---|
-| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Реализован только минимальный локальный FastAPI scaffold на отдельной ветке: health/readiness и SQLite bootstrap. Нет аутентификации, TaskQueue, task runtime, Bridge или production API |
+| GLAFIRA Mother server Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Серверный authoritative runtime Stage 1 не реализован. Локальный scaffold и PR #89 относятся к локальному профилю и не закрывают серверное развёртывание, remote API, server-side persistence, model routing или task execution. |
 | AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
 | Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
 | Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
@@ -37,7 +37,9 @@
 - Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
-- Аутентификация владельца/устройства, защищённые сессии, TaskQueue и выполнение задач; локальный Core scaffold пока предоставляет только health/readiness и SQLite metadata.
+- Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
+- Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
+- Запуск и управление тремя выбранными моделями на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -53,12 +55,13 @@
 
 ## 5. Ближайший фактический порядок разработки
 
-1. Реализовать минимальный Core: health endpoint, owner/device auth, typed task lifecycle.
-2. Подключить Android-клиент к Core и реализовать реальный чат.
-3. Добавить провайдерный runtime и проверяемый inference flow.
-4. Реализовать память и персистентность.
-5. Реализовать агентный task execution с permission gates.
-6. После этого обновить readiness-манифест доказательствами и включить instrumentation для реальных пользовательских сценариев.
+1. Реализовать серверный GLAFIRA Mother Core и его защищённый remote API: health/readiness, owner/device auth, сессии и typed task lifecycle.
+2. Реализовать серверное хранилище и память с миграциями, резервным копированием и восстановлением.
+3. Подключить три выбранные модели через серверный runtime/router и проверить реальный inference flow.
+4. Реализовать policy-gated task dispatcher и изолированное исполнение агентных задач в контейнерах/рабочих пространствах.
+5. Подключить Server Desktop как полноценный клиент и административный интерфейс сервера.
+6. Подключить GLAFIRA Android к тому же API: авторизация, чат, история и состояние задач.
+7. Проверить сквозной сценарий от сообщения клиента до ответа Mother и результата агентной задачи; затем обновить readiness-манифесты и включить проверки реальных пользовательских сценариев.
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
 
@@ -121,3 +124,11 @@ The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. Th
 GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
 
 **Implementation status:** this is an owner-approved architecture decision, not evidence of implementation. The existing desktop shell PR #97 supplies only a Tauri/React presentation-shell foundation; it does not implement server-hosted Mother connectivity, server administration, the three model runtimes, persistent server storage, bot containers, workspaces, authentication or the complete user-facing Desktop functions. The current Android scaffold and other register entries must not be reclassified as complete applications because of this decision. Earlier register statements describing two independent local cores or a local Mother Desktop sidecar are superseded for Stage 1 and must not guide new implementation.
+
+## Stage 1 topology — implementation boundary (2026-12-05)
+
+The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, all three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
+
+**Local Core scaffold / PR #89:** the repository's local FastAPI/SQLite scaffold and the owner-authentication/device-enrollment candidate in PR #89 are explicitly classified as local-profile groundwork. PR #89 is currently an open draft based on `hold/pr-89-no-merge`; it is not merged and must not be represented as the Stage 1 server runtime. It may be retained as reusable code only after its future product role is separately reconciled; it does not authorize a local sidecar in either Stage 1 client.
+
+**Not implemented as Stage 1 runtime:** server-hosted Mother Core and remote API; server-side authentication/session boundary for Android and Server Desktop; three-model runtime/router; persistent server memory/storage; bot container orchestration and isolated workspaces; end-to-end client chat/task flow. Documentation and API schemas alone do not count as executable implementation.
