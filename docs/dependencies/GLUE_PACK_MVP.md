@@ -1,10 +1,12 @@
 # GLAFIRA MVP Glue Pack and Deferred Component Register
 
 **Status:** architecture-aligned candidate register; not a dependency approval or implementation claim.  
-**Reviewed against:** ADR-0001–0008 and `main` at `b7f1a63b9f7b2f84c356d9011d193e171bb347fa` (2026-12-04); refined by the local/server profile and TaskQueue clarification.  
+**Reviewed against:** ADR-0001–0008 and the Stage 1 topology supersession sections in ADR-0005/0006/0007 (2026-12-05). This register is a candidate inventory, not a claim that any profile or dependency is implemented.  
 **Purpose:** consolidate the supplied `GLUE_PACK_MVP.md` and the earlier specialized-library shortlist into one maintained register.
 
 > A component appearing here does not mean it is installed, selected, shipped, or implemented. Normative stack decisions remain in ADRs. The Implementation Register remains the authority for executable product status. Exact versions and resolved licenses belong in `dependency-ledger.csv` only after a component is actually selected and added.
+>
+> **Stage 1 topology:** Android and Server Desktop are authenticated clients. The server-hosted Mother Core is the sole authoritative runtime. The local Mother and Mother LAN profiles described in older sections below are historical/future candidates only; they are not Stage 1 deployment profiles, required deliverables or authority fallbacks. No local Core sidecar is bundled or supervised by Server Desktop.
 
 ## 1. Non-negotiable integration rules
 
@@ -14,28 +16,28 @@
 4. Model weights, native binaries, fonts, icons and other assets have separate provenance and licensing records.
 5. A library is not a product feature. Status progresses through: `tracked` → `evaluated` → `selected` → `integrated` → `verified`. Only the final state may support an implementation claim.
 6. Revisit deferred items automatically at the relevant stage gate. Re-evaluation does not auto-install or waive license, security, compatibility, performance or owner-approval requirements.
-7. The local Mother profile must remain functional without a separately deployed Server, PostgreSQL, Redis, cloud account or paid service. Server-only capabilities may use their own profile.
+7. Stage 1 does not require a local Mother or Mother LAN runtime. The server-hosted Mother profile is authoritative; local client storage is limited to explicitly permitted cache, drafts and outbox. A future local-only profile requires a new owner-approved architecture decision and must not alter Stage 1 authority.
 8. Never let model output authorize actions, construct arbitrary shell commands, or bypass typed permissions and confirmation gates.
 
 ## 2. Architecture boundaries that control this register
 
 ### Explicit dependency profiles
 
-| Profile | Required local data/task components | Server-only components forbidden in this profile |
+| Profile | Stage 1 disposition | Components / boundary |
 |---|---|---|
-| Android Client | Kotlin/Compose, one HTTP/WebSocket client, kotlinx.serialization, Room/SQLite, Android Keystore; WorkManager only for deferrable platform work | Python packages, PostgreSQL drivers/ORM, Redis/arq, Docker, server credentials |
-| Mother Local Profile | Tauri/Rust shell, supervised Python 3.12 Core, SQLite, LocalTaskQueue (SQLite durable state + asyncio dispatcher), local model adapters and local health/watchdog | PostgreSQL, Redis, arq, mandatory cloud access, remote monitoring, paid services |
-| Mother LAN Profile | Mother Local baseline plus authenticated LAN Bridge | Still no mandatory PostgreSQL/Redis; LAN does not silently switch the local task backend |
-| Server Profile | FastAPI/Pydantic, PostgreSQL + SQLAlchemy/Alembic/asyncpg, optional Redis/Valkey + server task adapter, server observability | Server dependencies must not enter Android APK or Mother Local runtime |
+| Android Client | **Stage 1 client** | Kotlin/Compose, one HTTP/WebSocket client, kotlinx.serialization, Room/SQLite only for permitted client-local cache/drafts/outbox, Android Keystore; WorkManager only for deferrable platform work. No Python, PostgreSQL, Redis/arq, Docker or server credentials. |
+| Server Desktop Client | **Stage 1 client** | Tauri 2 + Rust shell and approved UI stack; authenticated remote API/Bridge client and server-administration UI. No bundled or supervised Mother Core sidecar and no authoritative local task database. |
+| Server-hosted Mother Runtime | **Stage 1 authoritative runtime** | FastAPI/Pydantic, PostgreSQL + SQLAlchemy/Alembic/asyncpg, Ollama model runtime, isolated bot/workspace execution; Redis/Valkey only if selected for transient coordination. |
+| Mother Local / Mother LAN | **Historical / deferred future candidates; not Stage 1** | Older local Core, SQLite task authority and LAN profiles are not required or enabled by the current topology. Reconsider only through a new owner-approved ADR. |
 
-Server and client dependency manifests/lockfiles must be separate. Do not share one requirements.txt, Python environment, container image or dependency graph between Android, Mother Local and Server. Maintain separate SBOM and license-scan outputs for Server image, Mother Local bundle, Android APK, Desktop bundle/Node and Bots; one aggregate SBOM is not a substitute for profile-level review. CI architecture checks must reject PostgreSQL/Redis/arq packages in Mother Local manifests and reject server Python packages in Android/client packaging. These checks become enforceable per profile as its actual manifest is introduced; an absent runtime profile is reported as not yet present, never as validated.
+Server and client dependency manifests/lockfiles must be separate. Do not share one requirements.txt, Python environment, container image or dependency graph between server runtime, Android and Server Desktop. Maintain separate SBOM and license-scan outputs for the server image, Android APK, Server Desktop bundle/Node and bot images; one aggregate SBOM is not a substitute for profile-level review. CI must reject server Python packages in Android/client packaging and reject client-only dependencies in the server image. Deferred local-only profiles are excluded from Stage 1 gates until separately approved; an absent runtime profile is reported as not yet present, never as validated.
 
 | Boundary | Normative baseline | Consequence for dependencies |
 |---|---|---|
 | Android | Native Kotlin; Compose presentation; Python is not packaged on Android; llama.cpp is the selected local inference runtime | Python/Flutter Android wrappers are excluded. Android libraries must support the actual Android ABI/API range and device budget |
-| Mother Desktop | Tauri 2 + Rust shell; supervised Python 3.12 Core sidecar; local SQLite | Tauri capabilities are least-privilege. Python packages belong to the sidecar, not the WebView or Android APK |
-| Core deployment profiles | One Core codebase with local, LAN and server profiles | PostgreSQL/Redis are server-profile infrastructure, not prerequisites for local Mother |
-| Server profile | FastAPI/Python 3.12, PostgreSQL authoritative domain data; Redis ephemeral cache/coordination only | Durable task state and business authority cannot live only in Redis |
+| Server Desktop | Tauri 2 + Rust client shell; authenticated remote API/Bridge; no Python Core sidecar or authoritative local Mother database | Tauri capabilities are least-privilege; server-side Python packages and process supervision belong only to the server runtime |
+| Stage 1 Core deployment | One server-hosted Mother Core profile | PostgreSQL is authoritative for durable domain/task state; Redis is optional transient coordination only |
+| Deferred local-only profiles | Historical/future candidates only; not part of Stage 1 | Do not add local Core/LocalTaskQueue requirements to Android or Server Desktop; reopening requires a separate owner-approved ADR |
 | Bridge | Versioned authenticated contracts; REST + WebSocket for the current Android/Mother pair; SSE where one-way streaming is sufficient | Synchronization libraries must be proven compatible with Bridge authority, reconnect, idempotency and deletion semantics |
 | Memory | SQLite/local-first owner data; three memory levels; sensitive facts and secrets require explicit handling | Retrieval libraries may be replaceable adapters, never the source of truth |
 | Sync | No bespoke CRDT for MVP; use a maintained implementation only after a proof of compatibility | Do not merge security/economic records through generic CRDT/LWW |
@@ -70,7 +72,7 @@ The current contracts/v1/openapi.yaml is provisional and its README says a compl
 | `odysseys-py` | **Unverified candidate; defer** | Exact upstream, release history, license, recovery semantics and local SQLite support must be established before reconsideration |
 | PostgreSQL-only durable workflow engines | **Not MVP for local Mother** | A server-side workflow engine cannot replace the local persistent queue and task state machine |
 
-Durable task state belongs in the authoritative database for the active profile: local SQLite for local Mother work; PostgreSQL for the deployed Server profile. Redis may accelerate coordination but cannot be the only copy of a task, checkpoint, attempt or result. Redis is not presumed to be a permissive dependency: review the exact selected version's license and distribution model before use. Valkey (BSD-3-Clause upstream) is a server-profile alternative to evaluate, not an automatic selection. A separately deployed broker/service may reduce bundled-code exposure but does not eliminate network, operational or license obligations. The Core exposes a vendor-neutral TaskQueue contract. LocalTaskQueue is the required Mother Local implementation: SQLite-persisted jobs/checkpoints plus an in-process asyncio dispatcher (an optional scheduler may trigger periodic work). RedisTaskQueue is a Server Profile adapter only; PostgreSQL remains authoritative for durable state and Redis is coordination/dispatch infrastructure, not the task database. No Redis connection string or Redis package may be required to start Mother Local. See Task Queue Contract.
+Durable Stage 1 task state belongs in server PostgreSQL. Redis may accelerate transient coordination but cannot be the only copy of a task, checkpoint, attempt or result. Review the exact selected Redis/Valkey version's license and distribution model before use; Valkey is an alternative to evaluate, not an automatic selection. A separately deployed broker/service does not eliminate network, operational or license obligations. The Core exposes a vendor-neutral TaskQueue contract whose Stage 1 adapter must persist durable task state in PostgreSQL; any Redis adapter is transient dispatch/coordination only. LocalTaskQueue and SQLite-persisted Mother Local jobs are deferred with the unapproved local-only profile. See Task Queue Contract.
 
 ## 5. Observability and notifications
 
@@ -109,7 +111,7 @@ The SQLCipher for Android upstream documents Room integration and Android ABI su
 
 ## 7. Data stores and local search
 
-Client and server dependency graphs are separate. Android/Mother Local use SQLite-family storage and local adapters. PostgreSQL drivers, SQLAlchemy, Alembic, pgvector, Redis and arq are Server Profile only and must not be imported or installed by Android/Mother Local.
+Client and server dependency graphs are separate. Android and Server Desktop may use SQLite-family storage only for explicitly permitted client-local data. PostgreSQL drivers, SQLAlchemy, Alembic, Redis and server task adapters belong only to the server-hosted Mother runtime and must not be packaged in Android or the Server Desktop client.
 
 | Component | Disposition | Integration notes |
 |---|---|---|
@@ -118,11 +120,11 @@ Client and server dependency graphs are separate. Android/Mother Local use SQLit
 | SQLCipher + Room | **Unverified; release-blocking security gate** | Verify exact Room version and SQLCipher Android artifact, native ABI, key lifecycle, existing-DB migration, WAL/backup coverage, startup and CRUD performance on Realme 8i. Until proven, ordinary Room plus field-level AES-GCM using Android Keystore is a development fallback only; it does not satisfy ADR-0007 full-database-encryption requirements and is not release-ready |
 | SQLite FTS5 | **Preferred first retrieval option** | Use full-text retrieval before adding vector search |
 | `sqlite-vec` | **Deferred pending benchmark** | Verify Kotlin/Rust/Python bindings, extension loading, Android ABIs, SQLCipher compatibility and memory/latency on Realme 8i |
-| `aiosqlite` | **Optional Python-sidecar adapter** | Add only if async SQLite access is actually needed; standard-library sqlite3 may be sufficient for the initial local Core |
+| `aiosqlite` | **Deferred local-only candidate** | Not required for Stage 1 server Mother; reconsider only if a separately approved local-only profile needs an async SQLite adapter |
 | `rusqlite` | **Conditional Rust adapter** | Only if Rust code owns a concrete database operation; do not create two competing owners for Mother SQLite |
-| SQLAlchemy 2.x + Alembic + asyncpg | **Server-profile candidates** | PostgreSQL ORM, migrations and async driver; not dependencies of Android or the local-only Mother profile |
+| SQLAlchemy 2.x + Alembic + asyncpg | **Server runtime baseline candidates** | PostgreSQL ORM, migrations and async driver; server-only, not dependencies of Android or Server Desktop |
 | PostgreSQL + pgvector | **PostgreSQL server baseline / vector deferred** | PostgreSQL is the server-profile authoritative store. ADR-0001 explicitly starts with structured records/full text, not a separate vector database; defer pgvector until measured retrieval need |
-| Redis | **Server Profile only; optional infrastructure** | Cache, rate limiting, short-lived locks and transient coordination only; never sole durable task storage. Forbidden as a startup/runtime prerequisite for Mother Local |
+| Redis | **Server runtime only; optional infrastructure** | Cache, rate limiting, short-lived locks and transient coordination only; never sole durable task storage. Not a client dependency |
 
 Avoid adding both a vector database and a vector extension before the memory retrieval benchmark demonstrates a need. The first memory implementation should preserve the three approved memory classes and a replaceable retrieval interface.
 
@@ -167,9 +169,9 @@ Backup is not synchronization. Android local export/restore, Mother local backup
 
 The Android model is approximately 1.12 GB and the minimum device has 4 GB RAM. Any additional model, embedding runtime or speech model must pass measured peak RAM, startup, thermal, battery and storage gates before it can enter a release.
 
-## 11. Mother Desktop UI and Android client libraries
+## 11. Server Desktop UI and Android client libraries
 
-### Mother Desktop / Tauri
+### Server Desktop / Tauri
 
 | Component | Disposition | Integration notes |
 |---|---|---|
@@ -200,7 +202,7 @@ The Android model is approximately 1.12 GB and the minimum device has 4 GB RAM. 
 
 | Component | Disposition | Integration notes |
 |---|---|---|
-| Docker / Compose | **Server-profile and development only** | Not required to install/run local Mother Desktop |
+| Docker / Compose | **Server runtime and development only** | Not a dependency of the Server Desktop client; used only if selected for server deployment/isolation |
 | uv | **Python 3.12 packaging candidate** | Isolated, hash-locked environment; system Python is not a runtime dependency |
 | GitHub Actions | **Already used** | CI/CD platform, not a distributable dependency |
 | pre-commit | **MVP developer-tool candidate** | Pin hooks and versions |
@@ -215,7 +217,7 @@ The Android model is approximately 1.12 GB and the minimum device has 4 GB RAM. 
 The first builds should add dependencies only along the working vertical slice:
 
 1. **Android shell:** restore reproducible Gradle Wrapper/build; implement Compose UI; add one network client and typed serialization; persist the real local conversation/outbox state; add encrypted storage only after a tested key lifecycle.
-2. **Mother Desktop:** Tauri 2 + Rust shell; supervised Python 3.12 sidecar; local SQLite; health/watchdog/logging; no mandatory PostgreSQL or Redis in local profile.
+2. **Server Desktop:** Tauri 2 + Rust client shell, authenticated remote API/Bridge and administration UI; no Python Core sidecar. The server-hosted Mother runtime is deployed and operated separately.
 3. **Bridge:** versioned OpenAPI/JSON Schema contracts, device authentication, idempotency, bounded retries and reconnect tests; then add contract fuzzing/diff checks.
 4. **AI:** connect Ollama in the Core profile and llama.cpp behind the Android native adapter; verify actual inference on the target hardware.
 5. **Memory:** implement SQLite-backed three-level memory and FTS retrieval first; benchmark before adding embeddings/vector search or third-party memory frameworks.
@@ -248,10 +250,10 @@ At each stage transition, the project owner/GLAFIRA workflow reviews the matchin
 - No Grafana OSS in the default stack.
 - No forktex-flow in core.
 - No new broker or durable workflow service just because it appears in a candidate list.
-- No Redis, PostgreSQL, arq or cloud dependency in Mother Local; local and LAN profiles use LocalTaskQueue, Server may select RedisTaskQueue or a separately evaluated Valkey adapter.
+- No Stage 1 Mother Local or Mother LAN profile. PostgreSQL remains authoritative for server task state; Redis/Valkey is optional transient coordination only.
 - No single shared SBOM/license scan for all products: generate separate reports for each actual distributable profile.
 - No shell capability for Desktop Node; Mother frontend shell access remains restricted to approved sidecars through Rust.
-- No PostgreSQL/Redis/server packages in Android or Mother Local dependency manifests.
+- No server Python/PostgreSQL/Redis packages in Android or Server Desktop client dependency manifests.
 - No production release using plain Room plus field-level encryption as a substitute for ADR-0007 full local database encryption.
 - No separate vector database or graph database for MVP.
 - No second memory system that owns or duplicates the canonical owner memory.
