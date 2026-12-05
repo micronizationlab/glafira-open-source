@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA / РРС
 
-**Срез аудита:** база `main` at `e9050675ccafa34354a20a2b3e20d0caaa3750bb`; кандидат Core находится в `feat/core-local-foundation` и ещё не слит, 2026-12-04. Это зафиксированный снимок, а не динамическое указание на текущий HEAD.
+**Срез аудита:** база `main` at `0517f6febf4631be9d0fcf32fbc046ec8df81a53`, 2026-12-05. Это проверенный снимок текущего main на указанную дату; при последующих изменениях SHA и статусы необходимо обновлять.
 **Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
 
 ## 1. Реализовано (инструменты разработки и контроля)
@@ -9,7 +9,8 @@
 |---|---|---|
 | Проверка PR-политик | `scripts/bots/pr_audit.py`, `scripts/bots/common/policy.py` | Исполняемый read-only аудит; не является GLAFIRA Core |
 | Проверка лицензий и происхождения | `scripts/check_licenses.py` | Исполняемая проверка манифестов и источников; не runtime продукта |
-| Проверка архитектурных контрактов | `scripts/validate_architecture_contracts.py` | Статический валидатор |
+| Проверка архитектурных контрактов и изоляции зависимостей | `scripts/validate_architecture_contracts.py`, `scripts/tests/test_validate_architecture_contracts.py` | Статический валидатор; проверяет Android/Server Desktop манифесты и запрещает серверные PostgreSQL/Redis/worker-зависимости в клиентах |
+| Обязательный PR Gate для Mother Core | `.github/workflows/pr-gate.yml`, `scripts/run_unit_tests.py`, `apps/mother-core/tests` | Исполняемый Python test gate включает тесты Mother Core; не является реализацией самого серверного Core |
 | Проверка дизайн-токенов и контраста | `scripts/validate_design_tokens.py`, `scripts/verify_wcag_contrast.py` | Статические проверки |
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
@@ -39,7 +40,7 @@
 - Рабочая память владельца и синхронизация состояния.
 - Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
 - Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
-- Запуск и управление тремя выбранными моделями на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства.
+- Финальный запуск трёх автономных моделей на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства. ADR-0001 фиксирует текущий Ollama baseline и general/coding профили; окончательная фиксация трёх автономных model identities и production pins остаётся открытой по U-03 канонического baseline.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -75,11 +76,13 @@ The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority
 
 ## Consolidated owner decisions 1–54 (2026-12-04)
 
+> **Historical decision snapshot.** This section records the original 2026-12-04 owner-answer set. Its earlier Mother Desktop/local-Core host, product sequence and deployment descriptions are superseded for Stage 1 by the 2026-12-05 topology supersession in ADR-0005/0006/0007 and the current Stage 1 section below. Preserve only compatible technical decisions; do not use the historical host/platform wording as implementation authorization.
+
 [ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) is the normative record for the consolidated owner answers. Key scope changes:
 
-- Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
+- Stage 1 delivery: GLAFIRA Android + GLAFIRA Server Desktop as authenticated clients of the server-hosted Mother Core; RRS remains frozen until v1.0 scope reopening.
 - RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
-- Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
+- Tauri 2 + Rust is accepted for the Server Desktop client shell, with signed Ed25519 updater and least-privilege capabilities; the shell does not host or supervise Mother Core.
 - Stage 1/MVP synchronization uses the versioned Operation Log + tombstones with durable per-event ACK (owner-approved refinement in ADR-0007/0009). CRDT is deferred for later domain-specific evaluation. Ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
 - MVP memory has three levels; memory contradiction audits, AI Scout, voice, general password manager and dynamic agent creation are deferred.
 
@@ -88,7 +91,7 @@ The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority
 ## Owner-approved implementation refinements — compatible requirements only (2026-12-04)
 
 [ADR-0007](architecture/adr/0007-core-server-bridge-security-release-decisions.md) records the implementation refinements. The following remain requirements where compatible with the server-authoritative Stage 1 topology:
-- Mother Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline.
+- Server Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline. It is a client/admin interface; server Core and process lifecycle remain server-side.
 - MVP synchronization: versioned Operation Log + tombstones; CRDT deferred for later domain-specific evaluation.
 - Outbox delivery: at-least-once, idempotent processing; remove an event only after per-event durable-commit ACK; retry/reconcile/dead-letter and user-visible states.
 - SQLite: SQLCipher + Room remains a client-local database encryption target only where local client storage is actually required, behind the minimum-device acceptance gate.
