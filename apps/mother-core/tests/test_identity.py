@@ -410,6 +410,44 @@ class IdentityApiTests(unittest.TestCase):
             response_start = next(message for message in sent if message["type"] == "http.response.start")
             self.assertEqual(response_start["status"], 413)
 
+    def test_login_rate_limit_applies_before_password_verification(self) -> None:
+        middleware = RequestProtectionMiddleware(
+            lambda scope, receive, send: None,
+            login_attempt_limit=2,
+        )
+
+        async def request_once():
+            messages = [{"type": "http.request", "body": b"", "more_body": False}]
+            sent = []
+
+            async def receive():
+                return messages.pop(0)
+
+            async def downstream(scope, receive, send):
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                await send({"type": "http.response.body", "body": b""})
+
+            middleware.app = downstream
+
+            async def send(message):
+                sent.append(message)
+
+            await middleware(
+                {"type": "http", "method": "POST", "path": "/auth/login", "headers": []},
+                receive,
+                send,
+            )
+            start = next(message for message in sent if message["type"] == "http.response.start")
+            return start["status"], dict(start["headers"])
+
+        first = asyncio.run(request_once())
+        second = asyncio.run(request_once())
+        limited = asyncio.run(request_once())
+        self.assertEqual(first[0], 200)
+        self.assertEqual(second[0], 200)
+        self.assertEqual(limited[0], 429)
+        self.assertIn((b"retry-after", b"60"), limited[1].items())
+
     def test_pairing_claim_rate_limit_is_bounded(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
