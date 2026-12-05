@@ -41,7 +41,7 @@ Forbidden paths remain non-mergeable; an owner attestation cannot override them.
 - Any failed or missing required check blocks a merge.
 - A stale base, head or merge SHA blocks a merge.
 - An unresolved blocking review thread blocks a merge.
-- An unavailable GitHub API or failed audit blocks a new merge attempt. After an ambiguous merge response, GLAFIRA queries the actual PR state before reporting the outcome; it never blindly retries.
+- An unavailable GitHub API or failed audit blocks a new merge attempt. After an ambiguous merge response, GLAFIRA queries the actual PR state before reporting the outcome. A read-back that shows `merged` confirms success. A read-back that shows `open` does not prove the merge request was never accepted or is no longer processing: GLAFIRA must keep that merge attempt in an unresolved/unknown state, must not retry, must not accept a new merge command as reconciliation, and must hold merge-order-dependent work. It may clear the state only after authoritative GitHub evidence establishes either that the prior attempt completed or that it definitively failed and cannot still complete. If GitHub read-back itself fails or remains inconclusive, the state stays unknown and all retries remain blocked.
 - Re-running the PR Gate or receiving a new review/owner-attestation event causes the trusted policy workflow to re-evaluate the latest PR state.
 - No workflow disables branch protection or writes directly to `main`.
 
