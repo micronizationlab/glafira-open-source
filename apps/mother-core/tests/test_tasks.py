@@ -9,6 +9,8 @@ from pathlib import Path
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
+    Claimed,
+    NoWork,
     TaskConflict,
     TaskNotFound,
     TaskRepository,
@@ -196,6 +198,66 @@ class TaskRepositoryTests(unittest.TestCase):
                 new_status=TaskStatus.FAILED,
                 failure_code="Contains spaces or details",
             )
+
+
+    def test_claim_returns_opaque_lease_and_increments_attempt(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertIsInstance(claim, Claimed)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.task_id, "task-001")
+        self.assertEqual(claim.attempt, 1)
+        self.assertTrue(claim.lease_token)
+        with self.database.connection() as connection:
+            stored = connection.execute("SELECT lease_token_hash FROM tasks WHERE task_id='task-001'").fetchone()["lease_token_hash"]
+        self.assertNotEqual(stored, claim.lease_token)
+        self.assertEqual(len(stored), 64)
+
+    def test_claim_returns_no_work_for_empty_or_unexpired_queue(self) -> None:
+        self.assertIsInstance(self.repository.claim(worker_id="worker-a"), NoWork)
+        self._create()
+        self.assertIsInstance(self.repository.claim(worker_id="worker-a"), Claimed)
+        self.assertIsInstance(self.repository.claim(worker_id="worker-b"), NoWork)
+
+    def test_claim_rejects_invalid_worker_and_lease_duration(self) -> None:
+        for worker_id, duration in [("", 60), ("worker-a", 0), ("worker-a", 3601), ("worker-a", True)]:
+            with self.subTest(worker_id=worker_id, duration=duration):
+                with self.assertRaises(ValueError):
+                    self.repository.claim(worker_id=worker_id, lease_duration_seconds=duration)
+
+    def test_expired_lease_is_reissued_with_new_fencing_generation(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        with self.database.connection() as connection:
+            connection.execute("UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'")
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        self.assertIsInstance(second, Claimed)
+        assert isinstance(second, Claimed)
+        self.assertNotEqual(first.lease_token, second.lease_token)
+        self.assertEqual(second.attempt, 2)
+        with self.database.connection() as connection:
+            row = connection.execute("SELECT lease_generation, worker_id FROM tasks WHERE task_id='task-001'").fetchone()
+        self.assertEqual(row["lease_generation"], 2)
+        self.assertEqual(row["worker_id"], "worker-b")
+
+    def test_v2_database_migrates_lease_columns_to_v3(self) -> None:
+        path = Path(self.directory.name) / "legacy-v2.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '2')")
+            connection.execute("PRAGMA user_version = 2")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL)""")
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+        self.assertTrue({"lease_generation", "lease_token_hash", "lease_expires_at", "worker_id"} <= columns)
 
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
