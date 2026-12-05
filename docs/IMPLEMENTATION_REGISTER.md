@@ -14,7 +14,7 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; исправления по последнему ревью проходят повторную проверку на Windows/Python 3.12. До завершения CI для текущего SHA статус остаётся кандидатом, не частью `main`. Это только foundation, не полноценный Core. |
+| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; Windows 2025 / Python 3.12.10 CI на кодовом SHA `3a76c2109ab6c531cf5c8296a45e54b84d64730f` прошёл: 23 теста, `pip check` без ошибок, `compileall` PASS. Последующие изменения реестра требуют повторного PR Gate/contract/CI перед слиянием. Это только foundation, не полноценный Core. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
@@ -107,7 +107,7 @@
 - Runtime: Python 3.12 / FastAPI local profile; SQLite schema bootstrap v1; loopback-only health endpoints and Host/Origin checks.
 - The review-hardening pass additionally covers preflight boundary ordering, duplicate Origin headers, malformed Host/Origin delimiters, read-only readiness checks, concurrent first-start serialization, atomic initial schema migration, and truthful socket-bound startup signaling.
 - The Windows workflow uses Windows 2025 / Python 3.12.10, creates an isolated virtual environment, installs the fully pinned runtime/test dependency set, runs `pip check`, the complete unittest suite, and `compileall`.
-- The current candidate's exact test count and SHA must be recorded only after the latest Windows workflow completes. Previous results on `aa14f69c7849b793469af2e9baec20143cb0ec8c` and `85e8c380f0710e04a352c5b8ad32e52c78dfddab` are historical and do not verify subsequent changes.
+- Windows 2025 / Python 3.12.10 run on code SHA `3a76c2109ab6c531cf5c8296a45e54b84d64730f`: 23 tests passed, including the real Windows process smoke test; clean-venv `pip check` reported no broken requirements; `compileall` passed. This evidence covers the code candidate before the following register-only documentation commit; the final PR head must pass required checks again. Previous results on `aa14f69c7849b793469af2e9baec20143cb0ec8c` and `85e8c380f0710e04a352c5b8ad32e52c78dfddab` are historical and do not verify subsequent changes.
 - Dependencies PostgreSQL, Redis, Docker and an AI model are not required or connected.
 - Not implemented: Mother owner/session authentication, task queue/dispatcher, agents, memory, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
 
