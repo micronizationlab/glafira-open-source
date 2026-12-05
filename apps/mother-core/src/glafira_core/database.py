@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -91,6 +91,17 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 2")
 
+
+    @staticmethod
+    def _migrate_v2_to_v3(connection: sqlite3.Connection) -> None:
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_generation INTEGER NOT NULL DEFAULT 0 CHECK (lease_generation >= 0)")
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_token_hash TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN lease_expires_at TEXT")
+        connection.execute("ALTER TABLE tasks ADD COLUMN worker_id TEXT")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_tasks_lease_expiry ON tasks(status, lease_expires_at)")
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "3"))
+        connection.execute("PRAGMA user_version = 3")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -148,6 +159,9 @@ class Database:
 
                     if current_version == 1:
                         self._migrate_v1_to_v2(connection)
+                        current_version = 2
+                    if current_version == 2:
+                        self._migrate_v2_to_v3(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
