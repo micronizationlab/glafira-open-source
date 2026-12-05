@@ -13,9 +13,10 @@
 - Revocable 12-hour bearer sessions, with failed-login throttling.
 - Five-minute one-use device pairing challenges and Ed25519 proof of possession.
 - Explicit owner approval and revocation for registered devices.
+- One-hour device bearer sessions issued only after a fresh Ed25519 challenge proof from an approved device.
 - No PostgreSQL, Redis, Docker, cloud dependency or model required.
 
-This slice does **not** implement device-issued sessions, full mutual TLS, LAN pairing transport, QR rendering, secure key storage in the platform keystore, durable task execution, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Device enrollment is not the same as device authentication: pending devices cannot call owner-protected endpoints.
+This slice does **not** implement full mutual TLS, LAN pairing transport, QR rendering, secure key storage in the platform keystore, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Device sessions authenticate approved devices to the loopback API; they do not enable remote/LAN access or claim request-by-request signing.
 
 ## Database migration and process ownership
 
@@ -46,19 +47,21 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` — owner session lifecycle.
 - `POST /devices/pairing/start` — authenticated, short-lived pairing challenge.
 - `POST /devices/pairing/claim` — unauthenticated device proof-of-possession; creates a pending device only.
+- `POST /devices/auth/challenge`, `POST /devices/auth/exchange` — issue and exchange a fresh, one-use Ed25519 challenge for an approved device session.
+- `GET /devices/me`, `POST /devices/auth/logout` — inspect and revoke the current device session.
 - `GET /devices`, `GET /devices/{id}/events`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management and append-only trust history.
 
 All endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
 
 ## Data
 
-SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities, hashed one-time pairing codes and an append-only device trust audit log. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
+SQLite schema version 8 includes the existing durable task/effect tables plus owner credentials, hashed owner and device bearer-session records, pending/trusted/revoked device identities, hashed one-time pairing codes, one-use device-auth challenges and an append-only device trust audit log. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
 
 ## Bootstrap and security boundary
 
 The owner setup endpoint is fail-closed unless the trusted parent process supplies a random `GLAFIRA_OWNER_SETUP_TOKEN` of at least 32 characters. The value must be passed through the supervisor's protected process-launch channel, never committed, written to a public config file, included in a URL or logged. Until the Tauri supervisor implements that channel, owner setup intentionally remains unavailable; do not weaken this gate to make manual curl setup possible.
 
-The local profile remains loopback-only. This API does not yet authorize trusted devices as API clients; pairing only registers their public key and requires a separate explicit approval step. Revocation changes the device registry state, but device bearer/session issuance and LAN transport are deferred. Do not advertise remote or multi-device access as implemented.
+The local profile remains loopback-only. Device sessions are issued only to explicitly approved devices after a fresh, signed, one-use challenge. Device revocation invalidates every outstanding device session and pending auth challenge. This does not enable LAN transport, mutual TLS or remote access; do not advertise those capabilities as implemented.
 
 ## Tests
 

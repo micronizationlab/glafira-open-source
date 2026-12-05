@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -326,6 +326,9 @@ class Database:
                         current_version = 6
                     if current_version == 6:
                         self._migrate_v6_to_v7(connection)
+                        current_version = 7
+                    if current_version == 7:
+                        self._migrate_v7_to_v8(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
@@ -336,6 +339,34 @@ class Database:
                         "SQLite initialization remained busy past its startup deadline"
                     ) from error
                 time.sleep(0.1)
+
+    @staticmethod
+    def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE device_auth_challenges (
+                challenge_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                nonce TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT
+            )"""
+        )
+        connection.execute("CREATE INDEX idx_device_auth_challenges_expiry ON device_auth_challenges(expires_at, consumed_at)")
+        connection.execute(
+            """CREATE TABLE device_sessions (
+                session_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                last_used_at TEXT
+            )"""
+        )
+        connection.execute("CREATE INDEX idx_device_sessions_device ON device_sessions(device_id, expires_at, revoked_at)")
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "8"))
+        connection.execute("PRAGMA user_version = 8")
 
     def check_ready(self) -> bool:
         try:

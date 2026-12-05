@@ -32,6 +32,15 @@ class PairingClaimBody(BaseModel):
     public_key: str = Field(min_length=40, max_length=128)
     signature: str = Field(min_length=80, max_length=128)
 
+class DeviceAuthChallengeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=16, max_length=80)
+
+class DeviceAuthExchangeBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    device_id: str = Field(min_length=16, max_length=80)
+    challenge_id: str = Field(min_length=20, max_length=80)
+    signature: str = Field(min_length=80, max_length=128)
 
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or value.endswith(":") or "," in value or "@" in value:
@@ -189,6 +198,43 @@ def create_app(
     @app.get("/auth/session")
     def owner_session_status(token: str = Depends(require_owner_session)):
         return {"authenticated": True, "expires_in": 43200}
+
+    def require_device_session(authorization: str | None = Header(default=None)) -> str:
+        if not authorization or not authorization.startswith("Bearer "):
+            raise HTTPException(status_code=401, detail="Device authentication required")
+        token = authorization[7:].strip()
+        if not token or not identity.device_session_is_valid(token):
+            raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        return token
+
+    @app.post("/devices/auth/challenge")
+    def start_device_auth(body: DeviceAuthChallengeBody):
+        try:
+            return identity.start_device_auth(body.device_id)
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail=str(error)) from error
+
+    @app.post("/devices/auth/exchange")
+    def exchange_device_auth(body: DeviceAuthExchangeBody):
+        try:
+            token = identity.exchange_device_auth(device_id=body.device_id, challenge_id=body.challenge_id, signature=body.signature)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail=str(error)) from error
+        except IdentityError as error:
+            raise HTTPException(status_code=401, detail=str(error)) from error
+        return {"access_token": token, "token_type": "Bearer", "expires_in": 3600}
+
+    @app.get("/devices/me")
+    def current_device(token: str = Depends(require_device_session)):
+        details = identity.device_session_info(token)
+        if details is None:
+            raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        return {"authenticated": True, "device": details}
+
+    @app.post("/devices/auth/logout", status_code=204, response_class=Response)
+    def logout_device(token: str = Depends(require_device_session)) -> Response:
+        identity.revoke_device_session(token)
+        return Response(status_code=204)
 
     @app.post("/devices/pairing/start")
     def start_device_pairing(_: str = Depends(require_owner_session)):

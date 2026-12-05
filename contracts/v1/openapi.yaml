@@ -321,6 +321,81 @@ paths:
           description: Owner authentication required.
         '404':
           description: Device not found.
+  /devices/auth/challenge:
+    post:
+      operationId: startDeviceAuthentication
+      summary: Issue a short-lived, one-use challenge to an approved device
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [device_id]
+              properties:
+                device_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 80
+      responses:
+        '200':
+          description: Two-minute challenge and versioned signing payload.
+        '404':
+          description: Device is not approved or does not exist.
+  /devices/auth/exchange:
+    post:
+      operationId: exchangeDeviceAuthentication
+      summary: Verify the approved device signature and issue a one-hour session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [device_id, challenge_id, signature]
+              properties:
+                device_id:
+                  type: string
+                  minLength: 16
+                  maxLength: 80
+                challenge_id:
+                  type: string
+                  minLength: 20
+                  maxLength: 80
+                signature:
+                  type: string
+                  minLength: 80
+                  maxLength: 128
+                  description: Base64 Ed25519 signature over the returned signing_payload bytes.
+      responses:
+        '200':
+          description: Opaque bearer session; only its SHA-256 digest is stored.
+        '400':
+          description: Malformed signature encoding.
+        '401':
+          description: Device proof invalid, challenge expired or already consumed.
+  /devices/me:
+    get:
+      operationId: getCurrentDevice
+      summary: Read the identity bound to the current device session
+      responses:
+        '200':
+          description: Authenticated device identity and session expiry.
+        '401':
+          description: Device session invalid, expired or revoked.
+  /devices/auth/logout:
+    post:
+      operationId: logoutDevice
+      summary: Revoke the current device session
+      responses:
+        '204':
+          description: Device session revoked.
+        '401':
+          description: Device session invalid or expired.
   /health/live:
     get:
       operationId: motherCoreLiveness
