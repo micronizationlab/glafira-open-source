@@ -1,9 +1,9 @@
 # GLAFIRA Open Source
 
-**Status: owner-approved v0.1 architecture baseline; product implementation remains incomplete.** The repository contains accepted Core/Android decisions (see ADR-0001 and ADR-0002), architecture specifications, validation tooling and an Android demonstration shell. It does not yet contain a working GLAFIRA Core or a production user journey. Other candidates remain unapproved until separately accepted.
+**Status: owner-approved Stage 1 / v0.1 architecture baseline; product implementation remains incomplete.** The repository contains accepted server Core, Android and Server Desktop decisions (see ADR-0001 through ADR-0009 and the P0.1 canonical baseline), architecture specifications, validation tooling and an Android demonstration shell. It does not yet contain a working server-hosted GLAFIRA Mother Core or a production user journey. Other candidates remain unapproved until separately accepted.
 
 ## Purpose
-A modular, owner-controlled AI environment coordinating models, agents, tools, workflows, memory and devices across Android, Windows, iOS and self-hosted environments.
+A modular, owner-controlled AI environment coordinating models, agents, tools, workflows, memory and devices. Long-term platform scope may extend across Android, Windows, iOS and owner-operated hosting; Stage 1 is limited to GLAFIRA Android and GLAFIRA Server Desktop as authenticated clients of the server-hosted Mother Core.
 
 ## Project boundary
 GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit that project's architecture, implementation, dependencies, repository history or technical debt by default. Ideas may be evaluated independently; code or architecture may be reused only after explicit technical, provenance, security and license review. Other ecosystem projects are out of scope unless separately approved.
@@ -13,13 +13,13 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - Prefer mature, maintained and secure components with transparent provenance.
 - Review each exact license and version; do not assume all candidates are permissively licensed.
 - Isolate replaceable components behind documented interfaces where practical.
-- Prioritize local-first, offline-capable and resource-conscious operation where feasible.
+- Keep permitted client-local cache, drafts, outbox and bounded device-local inference resource-conscious. Offline client state never becomes an authoritative Mother Core or a silent authority failover.
 - Minimize mandatory paid services and disclose recurring costs.
 - Treat security, privacy, testing, accessibility and recovery as core requirements.
 - Record evidence and rationale for every decision.
 
 ## Documents
-- [GLAFIRA Mother Desktop — product and engineering specification](docs/architecture/GLAFIRA_MOTHER_DESKTOP.md)
+- [GLAFIRA Server Desktop — product and engineering specification](docs/architecture/GLAFIRA_MOTHER_DESKTOP.md)
 - [Owner Architecture Blocks — Integration Register](docs/governance/OWNER_ARCHITECTURE_BLOCKS_INTEGRATION.md)
 - [Automated PR Review and Merge Policy](docs/governance/AUTOMATED_PR_MERGE_POLICY.md)
 - [Architecture Audit 02 — owner requirements integration](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md)
@@ -38,6 +38,9 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Framework and platform evaluation plan](docs/architecture/FRAMEWORK_EVALUATION_PLAN.md)
 - [CI automation plan](docs/architecture/CI_AUTOMATION.md)
 - [Owner decision queue (unresolved decisions only)](docs/architecture/OWNER_DECISION_QUEUE.md)
+- [Canonical P0.1 architecture baseline and ADR precedence](docs/architecture/P0_1_CANONICAL_ADR_AND_TOPOLOGY.md)
+- [Implementation register — verified code vs. specifications](docs/IMPLEMENTATION_REGISTER.md)
+- [Project status and workstream register](STATUS.md)
 - [Accepted owner decisions 1–54 (ADR-0006)](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md)
 - [Core, Server, Bridge, Security and Release Decisions (ADR-0007)](docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md)
 - [Privacy, Backup, Remote Access and Contribution Governance (ADR-0008)](docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md)
@@ -47,7 +50,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Local AI Runtime v0.1 — scope, architecture and estimate](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md)
 - [Privacy-graded telemetry specification](docs/architecture/PRIVACY_TELEMETRY_SPEC.md)
 - [Model weights and runtime license ledger](docs/architecture/MODEL_LICENSE_LEDGER.md)
-- [Local-first synchronization semantics](docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md)
+- [Client ↔ Server synchronization semantics](docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md)
 - [Architecture proposals — research update (2026-12-04)](ARCHITECTURE_PROPOSALS_RESEARCH_2026-12-04.md)
 - [Visual design system & UI architecture proposal (research only)](docs/design/DESIGN_SYSTEM_PROPOSAL.md)
 - [Design token scaffold](docs/design/tokens.json)
@@ -61,7 +64,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
-Stage 1: GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, offline operation and acceptance → Stage 2: expand/stabilize Mother Desktop/Core → Stage 3: RRS only after Stage 1 acceptance and explicit v1.0 scope reopening.
+Stage 1: GLAFIRA Android + GLAFIRA Server Desktop as authenticated clients of the server-hosted Mother Core, with server-authoritative Bridge/API and acceptance → later ordinary GLAFIRA Desktop build profile and platform expansion → RRS only after Stage 1 acceptance and explicit v1.0 scope reopening.
 
 **RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
@@ -69,7 +72,7 @@ Entries in the OSS catalogue remain research candidates and are not approved by 
 
 ## Help design the architecture
 
-**Everyone is invited to contribute.** The architecture is at an open research stage. We want practical proposals, not just endorsements of the technologies already listed here.
+**Everyone is invited to contribute.** The Stage 1 product topology and accepted v0.1 technology baseline are recorded in the controlling ADRs. Implementation is still incomplete, and several implementation details remain open; we want practical, evidence-based proposals rather than unverified endorsements of listed technologies.
 
 Please help us:
 - Find mature open-source projects that could replace a candidate currently listed here.
@@ -99,6 +102,6 @@ Respectful, evidence-based criticism is welcome. The goal is to design the stron
 
 ## Hybrid Phone + Server architecture
 
-The proposed two-tier operating model, local intent contracts, offline behavior, security boundaries, acceptance tests and development alternatives for WS01–WS16 are documented in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md). The phone remains local-first and useful offline; server processing is optional, selective and context-minimized. This remains a proposal pending owner decisions and benchmarks.
+The earlier phone-first/local-authority proposal for WS01–WS16 is retained as historical research in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md). Its assumption that server processing is optional and that the phone remains an independent local authority is superseded for Stage 1 by the server-hosted Mother topology. Only compatible privacy, resource and client-cache ideas may be reused after explicit mapping.
 
 - [Architecture Audit 01 — platform boundaries and MVP reconciliation](docs/architecture/ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md)
