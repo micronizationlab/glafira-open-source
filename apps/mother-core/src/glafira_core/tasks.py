@@ -399,7 +399,7 @@ class TaskRepository:
         checkpoint_json = _canonical_payload(checkpoint)
         if len(checkpoint_json.encode("utf-8")) > _MAX_CHECKPOINT_BYTES:
             raise ValueError("checkpoint exceeds the 65536-byte limit")
-        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+        supplied_hash = _lease_token_digest(lease_token)
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
