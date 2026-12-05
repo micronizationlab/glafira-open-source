@@ -46,17 +46,18 @@ REQUIRED_BOUNDARIES = {
 CLIENT_DEPENDENCY_MANIFESTS = {
     "apps/android/app/build.gradle": [
         ("PostgreSQL JDBC driver", r"org\.postgresql\s*:\s*postgresql"),
+        ("pgvector extension/client", r"(?i)\bpgvector\b"),
         ("PostgreSQL connection pool/ORM", r"(?:org\.hibernate|com\.zaxxer\.hikari)"),
         ("Redis client", r"(?:redis\.clients|io\.lettuce)"),
         ("server task worker", r"(?i)\b(?:arq|celery|dramatiq)\b"),
     ],
     "apps/mother-desktop/package.json": [
-        ("PostgreSQL client", r'"(?:pg|postgres|postgresql|postgresql-client|sequelize|typeorm|@prisma/client)"\s*:'),
-        ("Redis client/queue", r'"(?:redis|ioredis|@redis/client|bullmq|bee-queue)"\s*:'),
+        ("PostgreSQL client", r'"(?:pg|postgres|postgresql|postgresql-client|pgvector|sequelize|typeorm|@prisma/client)"\s*:'),
+        ("Redis client/queue", r'"(?:redis|ioredis|@redis/client|@upstash/redis|bullmq|bee-queue)"\s*:'),
         ("server task worker", r'"(?:arq|celery|dramatiq)"\s*:'),
     ],
     "apps/mother-desktop/src-tauri/Cargo.toml": [
-        ("PostgreSQL client/ORM", r"(?m)^\s*(?:sqlx|tokio-postgres|postgres|diesel)\s*="),
+        ("PostgreSQL client/ORM", r"(?m)^\s*(?:sqlx|tokio-postgres|postgres|diesel|pgvector)\s*="),
         ("Redis client", r"(?m)^\s*(?:redis|deadpool-redis)\s*="),
     ],
 }
