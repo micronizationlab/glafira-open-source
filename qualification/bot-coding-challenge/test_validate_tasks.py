@@ -77,16 +77,39 @@ class ValidateTasksTests(unittest.TestCase):
                 ]
             )
 
-    def test_malformed_json_has_clear_error_without_traceback(self) -> None:
+    def _assert_cli_error(self, raw: str) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / "broken.json"
-            path.write_text('{"tasks": [', encoding="utf-8")
+            path = Path(directory) / "invalid.json"
+            path.write_text(raw, encoding="utf-8")
             stderr = io.StringIO()
             with contextlib.redirect_stderr(stderr):
                 exit_code = main([str(path)])
         self.assertEqual(exit_code, 2)
         self.assertIn("error:", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
+
+    def test_malformed_json_has_clear_error_without_traceback(self) -> None:
+        self._assert_cli_error('{"tasks": [')
+
+    def test_rejects_non_standard_json_constants(self) -> None:
+        for constant in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(constant=constant):
+                self._assert_cli_error(
+                    f'[{{"id":"a","status":"pending","ignored":{constant}}}]'
+                )
+
+    def test_rejects_duplicate_json_object_keys(self) -> None:
+        self._assert_cli_error(
+            '[{"id":"first","id":"second","status":"pending"}]'
+        )
+
+    def test_deeply_nested_json_has_clear_error_without_traceback(self) -> None:
+        self._assert_cli_error("[" * 1500 + "0" + "]" * 1500)
+
+    def test_oversized_integer_has_clear_error_without_traceback(self) -> None:
+        self._assert_cli_error(
+            '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]"
+        )
 
     def test_valid_cli_prints_compact_deterministic_counts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -102,9 +125,11 @@ class ValidateTasksTests(unittest.TestCase):
         )
 
     def test_missing_file_has_clear_error_without_traceback(self) -> None:
-        stderr = io.StringIO()
-        with contextlib.redirect_stderr(stderr):
-            exit_code = main(["/path/that/does/not/exist.json"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "missing.json"
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                exit_code = main([str(path)])
         self.assertEqual(exit_code, 2)
         self.assertIn("error:", stderr.getvalue())
         self.assertNotIn("Traceback", stderr.getvalue())
