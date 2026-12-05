@@ -43,7 +43,8 @@ class RequestProtectionMiddleware:
     """Bound request memory and unauthenticated pairing-claim attempts."""
 
     def __init__(self, app, *, max_body_bytes=16 * 1024, pairing_claim_limit=10,
-                 pairing_claim_window_seconds=60) -> None:
+                 pairing_claim_window_seconds=60, login_attempt_limit=10,
+                 login_attempt_window_seconds=60) -> None:
         import threading
         import time
 
@@ -51,10 +52,14 @@ class RequestProtectionMiddleware:
         self.max_body_bytes = max_body_bytes
         self.pairing_claim_limit = pairing_claim_limit
         self.pairing_claim_window_seconds = pairing_claim_window_seconds
+        self.login_attempt_limit = login_attempt_limit
+        self.login_attempt_window_seconds = login_attempt_window_seconds
         self._lock = threading.Lock()
         self._clock = time.monotonic
         self._window_started = self._clock()
         self._pairing_claim_attempts = 0
+        self._login_window_started = self._window_started
+        self._login_attempts = 0
 
     async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
@@ -77,6 +82,27 @@ class RequestProtectionMiddleware:
                 return
             if declared_length > self.max_body_bytes:
                 await JSONResponse(status_code=413, content={"detail": "Request body too large"})(scope, receive, send)
+                return
+
+        if scope.get("method") == "POST" and scope.get("path") == "/auth/login":
+            now = self._clock()
+            retry_after = None
+            with self._lock:
+                elapsed = now - self._login_window_started
+                if elapsed >= self.login_attempt_window_seconds:
+                    self._login_window_started = now
+                    self._login_attempts = 0
+                    elapsed = 0.0
+                if self._login_attempts >= self.login_attempt_limit:
+                    retry_after = max(1, int(self.login_attempt_window_seconds - elapsed + 0.999))
+                else:
+                    self._login_attempts += 1
+            if retry_after is not None:
+                await JSONResponse(
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                    content={"detail": "Login attempt rate limit exceeded"},
+                )(scope, receive, send)
                 return
 
         if scope.get("method") == "POST" and scope.get("path") == "/devices/pairing/claim":
