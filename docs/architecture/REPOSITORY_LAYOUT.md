@@ -43,10 +43,15 @@ glafira-open-source/
 │   └── mcp/
 │       └── mcp-client-adapter/
 ├── apps/
-│   ├── android/
-│   ├── ios/                            # Native SwiftUI remains an option
-│   ├── desktop-tauri/                  # Optional; only if selected
-│   └── windows-agent/
+│   ├── android/                        # Required Stage 1 mobile client
+│   ├── server-desktop/                 # Required Stage 1 Windows client (Tauri 2)
+│   ├── ios/                            # Later platform; outside Stage 1
+│   └── windows-agent/                  # Later platform; outside Stage 1
+├── server/
+│   ├── mother-core/                    # Python 3.12 / FastAPI authority
+│   ├── persistence/                    # PostgreSQL schema/migrations
+│   ├── model-runtime/                  # Approved server inference adapters
+│   └── workers/                        # Isolated bot/agent execution
 ├── build-logic/
 ├── tests/
 │   ├── integration/
@@ -96,8 +101,8 @@ The MCP client adapter implements protocol interoperability only. MCP is not an 
 
 - `android/`: Android app and APK/AAB packaging.
 - `ios/`: iOS app; implementation may be shared UI or native SwiftUI depending on evidence and owner decision.
-- `desktop-tauri/`: optional Windows desktop/admin surface, only if Tauri is selected after comparison with alternatives.
-- `windows-agent/`: native Windows agent and OS-specific capabilities; keep privileged operations behind explicit Core policy and auditable interfaces.
+- `server-desktop/`: required Stage 1 Windows client using the accepted Tauri 2 + Rust shell and React/TypeScript/Vite frontend. It combines ordinary desktop capabilities with approved server-administration modules but does not host or supervise Mother Core.
+- `ios/` and `windows-agent/`: later platforms outside Stage 1; do not treat them as current release requirements.
 
 ## Build, tests, and scripts
 
@@ -167,7 +172,7 @@ These are logical boundaries, not permission to create empty directories. Create
 
 ### WS14–WS15 data model
 
-The provisional relational data model, PostgreSQL DDL sketch, event-history requirements and ledger invariants are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). This is architecture documentation only: do not create database packages, migrations or runtime dependencies until the database/deployment ADR, ownership, access policies, migrations and acceptance tests are approved.
+The provisional relational data model, PostgreSQL DDL sketch, event-history requirements and ledger invariants for frozen WS14–WS15 are documented in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](WORKFORCE_DATABASE_SCHEMA.md). This is architecture documentation only: do not create WS14–WS15 workforce/ledger packages, migrations or runtime dependencies before their v1.0 scope gate and owner approvals. This restriction does not defer the already accepted Stage 1 Mother Core PostgreSQL authority and persistence baseline in ADR-0001.
 
 
 ### WS16 B2B Campaign Platform
