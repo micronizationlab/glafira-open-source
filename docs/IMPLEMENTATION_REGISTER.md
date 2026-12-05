@@ -55,23 +55,19 @@
 
 ## 5. Ближайший фактический порядок разработки
 
-1. Реализовать серверный GLAFIRA Mother Core и его защищённый remote API: health/readiness, owner/device auth, сессии и typed task lifecycle.
-2. Реализовать серверное хранилище и память с миграциями, резервным копированием и восстановлением.
-3. Подключить три выбранные модели через серверный runtime/router и проверить реальный inference flow.
-4. Реализовать policy-gated task dispatcher и изолированное исполнение агентных задач в контейнерах/рабочих пространствах.
-5. Подключить Server Desktop как полноценный клиент и административный интерфейс сервера.
-6. Подключить GLAFIRA Android к тому же API: авторизация, чат, история и состояние задач.
-7. Проверить сквозной сценарий от сообщения клиента до ответа Mother и результата агентной задачи; затем обновить readiness-манифесты и включить проверки реальных пользовательских сценариев.
+1. Довести GLAFIRA Windows Server до устанавливаемой Windows-сборки, которая запускает и управляет единственным Mother Core на выбранном Windows-компьютере.
+2. Довести GLAFIRA Android до устанавливаемой сборки с подключением к Windows Server.
+3. Реализовать минимальный защищённый API, health/readiness и регистрацию доверенных устройств, необходимые для первого LAN-сценария.
+4. Установить обе сборки на реальные устройства и проверить подключение и основные пользовательские сценарии в локальной сети с полностью отключённым Интернетом.
+5. По результатам реальных испытаний последовательно добавить серверное хранилище/память, три выбранные модели, маршрутизацию, задачи и изолированное исполнение агентов.
+6. После успешной LAN-проверки реализовать и проверить подключение через Интернет к тому же authoritative Core.
+7. На основе общей кодовой базы Windows Server сформировать обычную Windows Desktop-сборку, исключив серверные модули, без изменения конечной архитектуры и функциональности GLAFIRA.
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
 
-## Historical local Android + Mother Desktop topology — superseded for Stage 1
+## Historical local Android + Mother Desktop topology — superseded
 
-The earlier 2026-12-04 test-topology text below described two local cores, local SQLite authority and Mother Desktop as the local coordination endpoint. The owner-approved 2026-12-05 Stage 1 clarification in [ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) and [ADR-0007](architecture/adr/0007-core-server-bridge-security-release-decisions.md) supersedes those deployment assumptions.
-
-The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority details must not be used to implement Stage 1 as two independent local Core instances. Only compatible domain-level requirements (for example, durable operation delivery and explicit merge/authority rules) remain candidates after they are mapped to the server-authoritative topology and specified in the actual client/server contracts.
-
-**Current Stage 1:** GLAFIRA Android and GLAFIRA Server Desktop are clients of one server-hosted authoritative Mother Core. Server Desktop includes user-facing Desktop functionality and server administration; it does not host the Core. Server infrastructure is not a third app.
+The earlier proposal described two local Core instances and Mother Desktop as the local coordination endpoint. It is historical and is not the current Stage 1 delivery sequence. The current owner-approved sequence is Windows Server + Android, first connected over a LAN with Internet access disabled, followed by a later Internet connectivity stage. The Windows Server installation hosts the one authoritative Mother Core; Android remains its client.
 
 ## Consolidated owner decisions 1–54 (2026-12-04)
 
@@ -112,18 +108,9 @@ The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority
 This foundation is not a complete Core or a production-ready service. It remains a candidate until the latest branch head passes the required checks and all review conversations are resolved.
 
 
-## Owner-approved Stage 1 topology clarification — 2026-12-05
+## Owner-approved Stage 1 topology and delivery sequence — 2026-12-05
 
-The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
+The two Stage 1 user-facing applications are **GLAFIRA Windows Server** and **GLAFIRA Android**. The Windows Server application is the selected Windows build and hosts/operates the one authoritative Mother Core on the Windows computer selected as the server node. The first integration test installs both applications on real devices and connects Android to Windows Server over the local network with Internet access disabled. Internet connectivity is a later implementation and test stage that connects to the same Core. Ordinary Windows Desktop is derived later from the shared Windows Server codebase by excluding server-hosting and administration modules. The final architecture and planned functionality are unchanged.
 
-GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
+**This is an architecture decision, not implementation evidence.** The current FastAPI/SQLite scaffold is loopback-only and does not yet provide the LAN server runtime, authenticated Android API, PostgreSQL persistence, model runtime, agent containers or end-to-end app flow. PR #89 remains a held local-profile candidate and is not proof of these Stage 1 capabilities. The Android scaffold remains a demo shell until a real installed-device scenario passes.
 
-**Implementation status:** this is an owner-approved architecture decision, not evidence of implementation. The existing desktop shell PR #97 supplies only a Tauri/React presentation-shell foundation; it does not implement server-hosted Mother connectivity, server administration, the three model runtimes, persistent server storage, bot containers, workspaces, authentication or the complete user-facing Desktop functions. The current Android scaffold and other register entries must not be reclassified as complete applications because of this decision. Earlier register statements describing two independent local cores or a local Mother Desktop sidecar are superseded for Stage 1 and must not guide new implementation.
-
-## Stage 1 topology — implementation boundary (2026-12-05)
-
-The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, all three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
-
-**Local Core scaffold / PR #89:** the repository's local FastAPI/SQLite scaffold and the owner-authentication/device-enrollment candidate in PR #89 are explicitly classified as local-profile groundwork. PR #89 is currently an open draft based on `hold/pr-89-no-merge`; it is not merged and must not be represented as the Stage 1 server runtime. It may be retained as reusable code only after its future product role is separately reconciled; it does not authorize a local sidecar in either Stage 1 client.
-
-**Not implemented as Stage 1 runtime:** server-hosted Mother Core and remote API; server-side authentication/session boundary for Android and Server Desktop; three-model runtime/router; persistent server memory/storage; bot container orchestration and isolated workspaces; end-to-end client chat/task flow. Documentation and API schemas alone do not count as executable implementation.
