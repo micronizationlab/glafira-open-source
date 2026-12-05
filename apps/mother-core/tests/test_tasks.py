@@ -294,6 +294,12 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(renewed.task_id, claim.task_id)
         self.assertEqual(renewed.generation, 1)
         self.assertGreater(renewed.lease_expires_at, claim.lease_expires_at)
+        with self.database.connection() as connection:
+            stored_expiry = connection.execute(
+                "SELECT lease_expires_at FROM tasks WHERE task_id=?",
+                (claim.task_id,),
+            ).fetchone()["lease_expires_at"]
+        self.assertEqual(stored_expiry, renewed.lease_expires_at)
 
     def test_heartbeat_rejects_wrong_expired_and_superseded_tokens(self) -> None:
         self._create()
@@ -462,7 +468,7 @@ class TaskRepositoryTests(unittest.TestCase):
             self.repository.reconcile_effect(
                 task_id=claim.task_id, lease_token=claim.lease_token,
                 effect_id="effect-1", outcome=EffectState.COMPENSATED,
-                evidence="not started",
+                evidence="provider.lookup.not-started",
             )
 
     def test_stale_worker_cannot_change_effect_journal(self) -> None:
@@ -651,6 +657,35 @@ class TaskRepositoryTests(unittest.TestCase):
                 outcome.append(error)
 
         worker = threading.Thread(target=heartbeat)
+        worker.start()
+        time.sleep(1.2)
+        lock_connection.rollback()
+        lock_connection.close()
+        worker.join(timeout=5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(len(outcome), 1)
+        self.assertIsInstance(outcome[0], TaskLeaseLost)
+
+
+    def test_checkpoint_rejects_lease_expired_while_waiting_for_sqlite_lock(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=1)
+        assert isinstance(claim, Claimed)
+        lock_connection = sqlite3.connect(self.database.path, timeout=5)
+        lock_connection.execute("BEGIN IMMEDIATE")
+        outcome: list[BaseException | None] = []
+
+        def save() -> None:
+            try:
+                self.repository.save_checkpoint(
+                    task_id=claim.task_id, lease_token=claim.lease_token,
+                    checkpoint={"phase": "must-not-save"},
+                )
+                outcome.append(None)
+            except BaseException as error:
+                outcome.append(error)
+
+        worker = threading.Thread(target=save)
         worker.start()
         time.sleep(1.2)
         lock_connection.rollback()
