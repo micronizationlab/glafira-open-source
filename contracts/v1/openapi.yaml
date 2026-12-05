@@ -103,6 +103,59 @@ paths:
           description: Scoped capability manifest.
         '403':
           description: Agent capability access denied.
+  /health/live:
+    get:
+      operationId: motherCoreLiveness
+      summary: Read local Mother Core process liveness
+      description: Local loopback-only health endpoint; it does not establish database readiness.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: local
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read local Mother Core database readiness
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
+      security: []
+      responses:
+        '200':
+          description: SQLite storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: sqlite
+        '503':
+          description: SQLite storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
 components:
   securitySchemes:
     bearerAuth:
