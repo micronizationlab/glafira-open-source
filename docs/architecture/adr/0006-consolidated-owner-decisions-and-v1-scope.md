@@ -1,25 +1,25 @@
 # ADR-0006 — Consolidated owner decisions 1–54 and v1.0 scope boundary
 
 
-## Owner-approved Stage 1 topology supersession — 2026-12-05
+## Owner-approved Stage 1 delivery and test sequence — 2026-12-05
 
-This owner clarification supersedes conflicting topology and deployment statements in this ADR, including the earlier two-local-core test configuration and the assumption that Server is merely a future deployment profile:
+This clarification supersedes conflicting topology and delivery statements in this ADR:
 
-1. Stage 1 contains exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
-2. The **GLAFIRA Mother main Core runs on the server**, alongside the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
-3. **GLAFIRA Server Desktop** includes all ordinary GLAFIRA Desktop user functionality plus expanded server-administration interfaces and modules. It is not merely a mode switch or a server-only dashboard.
-4. Ordinary **GLAFIRA Desktop** is a later product/build profile derived from the same modular codebase by excluding server-administration modules. It is not a separate Stage 1 deliverable.
-5. Android and Server Desktop are clients of the server-hosted Mother and must use explicit authenticated service boundaries. Do not assume a local Mother Core sidecar or independent local authoritative Core in either client.
-6. Server infrastructure is not a third user-facing application. It is the execution environment for Mother, models, storage, containers and workspaces.
+1. Stage 1 delivers exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Windows Server**.
+2. The Windows Server application is the selected Windows build for the first stage. Its installation hosts and operates the authoritative GLAFIRA Mother Core and, as implementation proceeds, the three owner-selected models, persistent storage, bot containers and isolated workspaces on the Windows computer selected as the server node.
+3. The first installed-device integration mode connects Android to the Windows Server application over the owner's **local network without Internet access**. The Windows Server computer is the authoritative endpoint; Android does not run a second authoritative Core.
+4. Internet connectivity is a later implementation and test stage. It extends the connection mode without changing the final product architecture or replacing the local-network acceptance stage.
+5. Ordinary **GLAFIRA Windows Desktop** is derived later from the shared Windows Server codebase by excluding server-hosting and administration modules. It is not a separate Stage 1 deliverable.
+6. The final architecture and planned functionality are unchanged. The stages define implementation, installation and real-device verification order, not a reduced product scope.
 
-All earlier statements in this ADR that describe Mother Desktop as hosting the main Core, local and server profiles as equivalent Stage 1 execution topologies, or a separately deployed Server as merely future optional infrastructure are historical and superseded where they conflict. Other decisions remain applicable only where compatible with this topology and the later server-authoritative security and synchronization design. This ADR update does not claim any runtime component is implemented.
+The Windows Server application is both a user-facing application and the Windows host/manager for the authoritative server runtime. This does not require a separate third user-facing application or a separate cloud host for the initial LAN test. This decision does not claim that the runtime, API, models, storage, containers or network modes are already implemented.
 
 - **Status:** Accepted by project owner
-- **Date:** 2026-12-04
+- **Date:** 2026-12-05
 - **Decision owner:** Repository owner
-- **Scope:** GLAFIRA Open Source only
-- **Supersedes/refines:** conflicting candidate-only scope, synchronization, platform and workstream statements in earlier proposals; ADR-0005 remains normative for the current two-app test topology except where this ADR explicitly refines conflict semantics.
-
+- **Scope:** GLAFIRA Open Source
+- **Supersedes/refines:** conflicting local-core, separate-server-host and client-only Server Desktop statements in earlier proposals.
+ 
 ## Purpose and authority
 
 This ADR consolidates the owner's answers to the 54-question architecture review. The selected option is normative; compatible details from the second answer are included. Decision 7 is the owner's direct clarification, not either proposed option.
@@ -30,7 +30,7 @@ These decisions define scope and expected behavior. They do **not** prove that a
 
 ### 1. Delivery sequence and RRS freeze
 
-The delivery order is: (1) GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, local operation and acceptance; (2) expand and stabilize Mother Desktop/Core after the first stage passes acceptance; (3) RRS/federation and distributed compute only after Android + Mother acceptance and explicit v1.0 scope reopening. Later platform and commercial expansions require their own gates.
+The delivery order is: (1) implement and package GLAFIRA Windows Server and GLAFIRA Android; (2) install both on real Windows/Android devices and verify the complete connection and user flows over a local network with Internet access disabled; (3) stabilize the applications and server runtime against real-device results; (4) add and verify Internet connectivity as a later network stage; (5) derive ordinary GLAFIRA Windows Desktop from the shared Server codebase; (6) proceed to later architecture stages under their existing scope gates. RRS/federation remains frozen until v1.0 and explicit scope reopening.
 
 **RRS is out of active scope until v1.0.** WS13–WS16 and supporting research/specifications are moved to `docs/experimental/rrs/` or retained there as frozen reference material, with status **Frozen until v1.0**. They are not active roadmap items, implementation assignments or acceptance criteria. The README and scope-freeze register state: **“RRS is out of scope until v1.0.”** No RRS planning or implementation is scheduled before the first-stage acceptance gate.
 
@@ -40,7 +40,7 @@ Tauri 2 + Rust is accepted for **GLAFIRA Mother Desktop** and future **GLAFIRA D
 
 ### 3. Mother network modes
 
-MVP supports exactly two explicit profiles: fully local; and local network among the owner's trusted devices. Each profile exposes status and enforces distinct network boundaries/firewall rules. Public-internet remote access and distributed/federated networking are later work. No hidden or silently enabled distributed mode.
+Stage 1 connection rollout is staged: first, Android connects to the Windows Server host over the owner's trusted local network with Internet access disabled; later, an explicitly enabled Internet connection mode is implemented and tested. Both modes connect to the same authoritative Mother Core and enforce distinct network boundaries, authentication and firewall rules. Distributed/federated networking remains out of scope until v1.0. No hidden or silently enabled remote mode.
 
 ### 4. Multi-computer synchronization and data authority
 
@@ -50,7 +50,7 @@ Use entity-specific synchronization:
 - Economic/security event histories use append-only records, idempotent event IDs and auditable compensating events where correction is required. Balances/views are projections, not mutable source-of-truth records.
 - CRDT does not bypass authorization or domain invariants; last-write-wins is not a universal fallback.
 
-For the current Android + Mother Desktop test pair, preserve ADR-0005 topology, offline autonomy, queue, journal, retention and reconnect rules. Mother Desktop remains the local coordination endpoint for the current shared-data profile, but the MVP operation log must preserve valid concurrent operations rather than replace Android's concurrent state wholesale. A sender removes an outbox event only after durable per-event ACK; see ADR-0007. Security/economic domains remain outside generic client-side CRDT reconciliation. A separately deployed Core/server requires a separate deployment/domain-authority decision; it is not present in the current test topology.
+For the Stage 1 Android + Windows Server test pair, the Windows Server host runs the one authoritative Mother Core and Android connects to it over the LAN. The LAN test must work with Internet access disabled. Offline Android behavior may preserve permitted local drafts/cache/outbox records but must not create a second authoritative Core. The operation log must preserve valid concurrent operations; a sender removes an outbox event only after durable per-event ACK; see ADR-0007. Security/economic domains remain outside generic client-side CRDT reconciliation. Internet transport is added in a later implementation stage.
 
 ### 5. Mother as a future RRS node
 
@@ -60,7 +60,7 @@ Mother may become an RRS node later, but not in v1.0 active scope. First it must
 
 ### 6. MVP memory structure and storage
 
-For v0.1 use three memory levels only: short-term dialogue history; long-term owner facts; project memory for the current task/context. Knowledge base, archive and separate agent memory are post-MVP. Use SQLite for local Mother/client persistence and PostgreSQL for a separately deployed server Core. Prefer a maintained option such as `sqlite-vec` where vector retrieval is justified. Do not introduce a separate vector DB for v0.1. Do not select `sqlite-vss` as the new default; if already used, record a migration plan.
+For v0.1 use three memory levels only: short-term dialogue history; long-term owner facts; project memory for the current task/context. Knowledge base, archive and separate agent memory are post-MVP. Use SQLite for explicitly client-local persistence and PostgreSQL for the authoritative Mother Core hosted by the Stage 1 Windows Server application. Prefer a maintained option such as `sqlite-vec` where vector retrieval is justified. Do not introduce a separate vector DB for v0.1. Do not select `sqlite-vss` as the new default; if already used, record a migration plan.
 
 ### 7. Long-term memory capture
 
@@ -128,7 +128,7 @@ Automatic fallback is allowed only among pre-approved models/runtimes. Never dow
 
 ### 22. Durable task execution
 
-Every durable task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. Use SQLite for local Mother/client state and PostgreSQL for a separately deployed server Core. Redis alone is not durable task storage.
+Every durable task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. Use SQLite for explicitly client-local state and PostgreSQL for the authoritative Mother Core hosted by the Stage 1 Windows Server application. Redis alone is not durable task storage.
 
 ### 23. External providers
 
