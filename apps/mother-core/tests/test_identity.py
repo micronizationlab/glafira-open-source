@@ -33,6 +33,12 @@ class IdentityStoreTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
+    def test_database_storage_permissions_are_owner_only_on_posix(self) -> None:
+        if os.name == "nt":
+            self.skipTest("Windows ACLs are enforced with icacls")
+        self.assertEqual(self.database.path.parent.stat().st_mode & 0o777, 0o700)
+        self.assertEqual(self.database.path.stat().st_mode & 0o777, 0o600)
+
     def test_owner_setup_login_session_and_logout(self) -> None:
         self.store.setup_owner("correct horse battery staple")
         with self.assertRaises(IdentityError):
