@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -82,7 +83,7 @@ class IdentityStoreTests(unittest.TestCase):
             [event["event_type"] for event in self.store.device_events(claim["device_id"])],
             ["device_claimed", "device_approved", "device_revoked"],
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(sqlite3.IntegrityError):
             with self.database.connection() as connection:
                 connection.execute("UPDATE identity_events SET actor='device' WHERE device_id=?", (claim["device_id"],))
         with self.assertRaises(Exception):
