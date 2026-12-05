@@ -14,6 +14,7 @@ TEST_GROUPS = (
     ("scripts/tests", "test_*.py"),
     ("scripts/bots/tests", "test_*.py"),
     ("tests", "test_design_token_validation.py"),
+    ("apps/mother-core/tests", "test_*.py"),
 )
 
 
