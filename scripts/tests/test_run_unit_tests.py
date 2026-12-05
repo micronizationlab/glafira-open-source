@@ -9,6 +9,7 @@ from scripts import run_unit_tests
 class UnitTestRunnerTests(unittest.TestCase):
     def test_design_token_compatibility_suite_is_explicitly_required(self):
         self.assertIn(("tests", "test_design_token_validation.py"), run_unit_tests.TEST_GROUPS)
+        self.assertIn(("apps/mother-core/tests", "test_*.py"), run_unit_tests.TEST_GROUPS)
 
     def test_empty_test_directory_fails_closed(self):
         with tempfile.TemporaryDirectory() as directory:
