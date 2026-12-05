@@ -137,12 +137,29 @@ class IdentityStoreTests(unittest.TestCase):
         self.assertEqual(claim["status"], "pending")
         self.assertEqual(self.store.list_devices()[0]["status"], "pending")
 
+        # If the response was lost after commit, the same signed claim returns
+        # the original device instead of reporting a false failure.
+        replay = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="GLAFIRA Android retry",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(signature).decode("ascii"),
+        )
+        self.assertEqual(replay["device_id"], claim["device_id"])
+        self.assertEqual(replay["key_fingerprint"], claim["key_fingerprint"])
+
+        other_key = Ed25519PrivateKey.generate()
+        other_public = other_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        other_signature = other_key.sign(pairing["challenge"].encode("utf-8"))
         with self.assertRaises(IdentityError):
             self.store.claim_pairing(
                 pairing_code=pairing["pairing_code"],
-                device_name="replay",
-                public_key=base64.b64encode(public_key).decode("ascii"),
-                signature=base64.b64encode(signature).decode("ascii"),
+                device_name="Different device",
+                public_key=base64.b64encode(other_public).decode("ascii"),
+                signature=base64.b64encode(other_signature).decode("ascii"),
             )
 
         self.store.approve_device(claim["device_id"])
@@ -177,21 +194,19 @@ class IdentityStoreTests(unittest.TestCase):
         def claim_once(device_name: str) -> str:
             independent_store = IdentityStore(Database(database_path))
             barrier.wait(timeout=5)
-            try:
-                independent_store.claim_pairing(
-                    pairing_code=pairing["pairing_code"],
-                    device_name=device_name,
-                    public_key=public_key_encoded,
-                    signature=signature_encoded,
-                )
-                return "claimed"
-            except IdentityError:
-                return "rejected"
+            result = independent_store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name=device_name,
+                public_key=public_key_encoded,
+                signature=signature_encoded,
+            )
+            return result["device_id"]
 
         with ThreadPoolExecutor(max_workers=2) as executor:
             outcomes = list(executor.map(claim_once, ("Android A", "Android B")))
 
-        self.assertCountEqual(outcomes, ["claimed", "rejected"])
+        # Both callers observe the same committed result; only one device exists.
+        self.assertEqual(outcomes[0], outcomes[1])
         with self.database.connection() as connection:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM trusted_devices").fetchone()[0],
@@ -298,6 +313,11 @@ class IdentityStoreTests(unittest.TestCase):
             {"owner_credentials", "auth_sessions", "trusted_devices", "pairing_codes", "identity_events"}
             <= tables
         )
+        with self.database.connection() as connection:
+            pairing_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(pairing_codes)")
+            }
+        self.assertIn("claimed_device_id", pairing_columns)
 
 
 
