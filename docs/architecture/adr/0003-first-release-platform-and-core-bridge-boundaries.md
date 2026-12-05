@@ -16,14 +16,14 @@ The first release must work without mandatory cloud infrastructure. Its supporte
 
 ### 1. First-release platforms — owner decision Q85
 
-The owner selected **option 2**:
-- First-release user platforms: **Windows Desktop and Android**.
-- Android reaches the local environment over the home Wi-Fi / local LAN.
-- Mandatory cloud infrastructure is not required.
-- **iOS and Windows Agent** are later-stage deliverables, not first-release requirements.
-- A **Web client is excluded** from the first-release platform scope.
+The owner selected **option 2** for the first-release platform set:
+- Stage 1 user-facing applications: **GLAFIRA Android and GLAFIRA Server Desktop (Windows)**.
+- Android and Server Desktop are authenticated clients of the server-hosted GLAFIRA Mother main Core under the owner-approved 2026-12-05 topology.
+- The server is runtime infrastructure, not a third user-facing application. Server physical placement, ownership, operating system, hardware and provider remain deployment decisions; no paid hosting provider or public-cloud service is selected by this ADR.
+- **iOS, ordinary GLAFIRA Desktop as a separate Stage 1 application, Windows Agent and Web** are not Stage 1 user-facing application deliverables. Ordinary GLAFIRA Desktop is a later profile of the shared modular desktop codebase; Agent is subordinate execution infrastructure.
+- The Stage 1 topology does not authorize local authoritative Mother cores on Android or Windows, a local Mother sidecar in Server Desktop, or automatic client authority failover.
 
-This decision refines the previously accepted Q84 local-first deployment decision recorded in PR #52: Q84 establishes that a mandatory remote server/cloud is not required; Q85 establishes Windows Desktop and Android as first-release clients and permits their local-LAN connection over home Wi-Fi. This does not require public-internet access or a cloud service. Cross-device data synchronization beyond the client/server interaction, process topology, server packaging, network protocol and hosting product remain separately specified.
+The earlier Q84 wording that a mandatory remote server/cloud is not required is superseded insofar as it could be read to remove the server-hosted Mother runtime from Stage 1. The accepted topology requires server-hosted Mother infrastructure, but it does not select a paid provider, public-cloud product or rented server. Do not equate “no mandatory paid cloud provider” with “no server runtime.”
 
 ### 2. Minimum Android device — owner decision Q86
 
@@ -119,8 +119,12 @@ No implementation or test is declared complete by recording these requirements.
 - **Conditions:** implementation remains subject to existing security, compatibility, resource, validation and release gates.
 
 
-## Follow-up clarification: current two-application test deployment (2026-12-04)
+## Follow-up clarification: Stage 1 application naming and server topology (2026-12-05)
 
-The first-release platform decision remains Windows + Android and the Bridge boundary remains a logical transport layer, not a mandatory separate server executable. The owner has since specified the concrete current integration-test pair: GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop. Mother Desktop contains a small local Mother core; Android contains its own mobile core; each has local SQLite; Bridge connects them using REST + WebSocket. No third separately deployed GLAFIRA Server application is required in this test configuration. The detailed offline and synchronization policy is accepted in [ADR-0005](0005-android-mother-desktop-sync-policy.md).
+The Windows first-release client is **GLAFIRA Server Desktop**. It is a full desktop client containing ordinary desktop user-facing capabilities plus approved server-administration modules. The later ordinary **GLAFIRA Desktop** is a profile/build of the same modular codebase that excludes server-administration modules. It is not a separate Stage 1 application.
 
-This clarification does not automatically equate Mother Desktop with the separate GLAFIRA Desktop or Mother Console product definitions elsewhere in the repository.
+The **GLAFIRA Mother main Core** runs on the server together with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. Android and Server Desktop connect to this server-hosted authority through authenticated service boundaries. The server is infrastructure, not a third user-facing application.
+
+The earlier 2026-12-04 test-topology clarification describing a local Mother Core sidecar in Windows Mother Desktop, a separate Android local Core, two independent SQLite authorities and REST + WebSocket synchronization between those local cores is superseded for Stage 1. No local authoritative Mother Core or silent authority failover is permitted on either client.
+
+Bridge remains a logical authenticated transport/synchronization boundary; its exact protocol and deployment details belong in the owning API/Bridge contracts. The canonical P0.1 ADR/topology baseline governs conflicts between this ADR and later owner-approved topology decisions.
