@@ -6,8 +6,9 @@ authentication and authorization are implemented.
 
 from __future__ import annotations
 
-import json
 import hashlib
+import json
+import math
 import re
 import secrets
 import sqlite3
@@ -19,6 +20,8 @@ from typing import Any, Mapping
 from .database import Database
 
 
+_SAFE_EVIDENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+_MAX_CHECKPOINT_BYTES = 64 * 1024
 _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 _ALLOWED_TRANSITIONS: dict["TaskStatus", frozenset["TaskStatus"]] = {}
 
@@ -97,12 +100,34 @@ def _required_text(value: str, field: str, maximum: int) -> str:
     return value
 
 
+def _validate_json_value(value: Any) -> None:
+    if value is None or isinstance(value, (str, bool, int)):
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ValueError("JSON numbers must be finite")
+        return
+    if isinstance(value, list):
+        for item in value:
+            _validate_json_value(item)
+        return
+    if isinstance(value, dict):
+        if any(not isinstance(key, str) for key in value):
+            raise ValueError("JSON object keys must be strings")
+        for item in value.values():
+            _validate_json_value(item)
+        return
+    raise ValueError("value is not representable as JSON")
+
+
 def _canonical_payload(payload: Mapping[str, Any]) -> str:
     if not isinstance(payload, Mapping):
         raise ValueError("task payload must be a JSON object")
+    normalized = dict(payload)
+    _validate_json_value(normalized)
     try:
         encoded = json.dumps(
-            payload,
+            normalized,
             ensure_ascii=False,
             allow_nan=False,
             sort_keys=True,
@@ -243,15 +268,15 @@ class TaskRepository:
             or not isinstance(lease_duration_seconds, (int, float))
             or not 1.0 <= float(lease_duration_seconds) <= 3600.0):
             raise ValueError("lease_duration_seconds must be between 1 and 3600")
-        now_dt = datetime.now(timezone.utc)
-        now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
-            timespec="milliseconds"
-        ).replace("+00:00", "Z")
         token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now_dt = datetime.now(timezone.utc)
+            now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
+                timespec="milliseconds"
+            ).replace("+00:00", "Z")
             row = connection.execute(
                 """SELECT * FROM tasks
                    WHERE status='pending'
@@ -261,6 +286,12 @@ class TaskRepository:
             if row is None:
                 return NoWork()
             previous_status = TaskStatus(row["status"])
+            if previous_status is TaskStatus.RUNNING:
+                connection.execute(
+                    """UPDATE task_effects SET status='OUTCOME_UNKNOWN', updated_at=?
+                       WHERE task_id=? AND status='IN_FLIGHT'""",
+                    (now, row["task_id"]),
+                )
             generation = int(row["lease_generation"]) + 1
             cursor = connection.execute(
                 """UPDATE tasks SET status='running', attempt_count=attempt_count+1,
@@ -302,15 +333,15 @@ class TaskRepository:
         ):
             raise ValueError("lease_duration_seconds must be between 1 and 3600")
 
-        now_dt = datetime.now(timezone.utc)
-        now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-        expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
-            timespec="milliseconds"
-        ).replace("+00:00", "Z")
         supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
 
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now_dt = datetime.now(timezone.utc)
+            now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+            expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
+                timespec="milliseconds"
+            ).replace("+00:00", "Z")
             row = connection.execute(
                 "SELECT lease_generation, lease_token_hash, lease_expires_at "
                 "FROM tasks WHERE task_id = ? AND status = 'running'",
@@ -351,10 +382,12 @@ class TaskRepository:
         if not isinstance(lease_token, str) or not lease_token:
             raise TaskLeaseLost("worker lease is invalid")
         checkpoint_json = _canonical_payload(checkpoint)
-        now = _utc_now()
+        if len(checkpoint_json.encode("utf-8")) > _MAX_CHECKPOINT_BYTES:
+            raise ValueError("checkpoint exceeds the 65536-byte limit")
         supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
             row = connection.execute(
                 """SELECT lease_generation, lease_token_hash, lease_expires_at
                    FROM tasks WHERE task_id = ? AND status = 'running'""",
@@ -428,9 +461,9 @@ class TaskRepository:
         effect_id = _required_text(effect_id, "effect_id", 128)
         idempotency_key = _required_text(idempotency_key, "idempotency_key", 128)
         effect_type = _required_text(effect_type, "effect_type", 96)
-        now = _utc_now()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
@@ -442,6 +475,11 @@ class TaskRepository:
                 if existing["effect_id"] == effect_id and existing["effect_type"] == effect_type:
                     return self._effect_from_row(existing)
                 raise TaskConflict("effect idempotency key was reused with different effect content")
+            duplicate_id = connection.execute(
+                "SELECT 1 FROM task_effects WHERE effect_id = ?", (effect_id,)
+            ).fetchone()
+            if duplicate_id is not None:
+                raise TaskConflict("effect_id already exists")
             connection.execute(
                 """INSERT INTO task_effects(
                     effect_id, task_id, idempotency_key, effect_type, status,
@@ -458,9 +496,9 @@ class TaskRepository:
     def start_effect(
         self, *, task_id: str, lease_token: str, effect_id: str
     ) -> TaskEffect:
-        now = _utc_now()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
@@ -486,7 +524,9 @@ class TaskRepository:
         outcome: EffectState,
         provider_reference: str | None = None,
     ) -> TaskEffect:
-        if outcome not in {EffectState.COMMITTED, EffectState.OUTCOME_UNKNOWN}:
+        if not isinstance(outcome, EffectState) or outcome not in {
+            EffectState.COMMITTED, EffectState.OUTCOME_UNKNOWN
+        }:
             raise ValueError("effect outcome must be COMMITTED or OUTCOME_UNKNOWN")
         if outcome is EffectState.COMMITTED:
             provider_reference = _required_text(
@@ -494,9 +534,9 @@ class TaskRepository:
             )
         elif provider_reference is not None:
             raise ValueError("unknown effect outcome cannot include a provider reference")
-        now = _utc_now()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
@@ -523,18 +563,22 @@ class TaskRepository:
         evidence: str,
         provider_reference: str | None = None,
     ) -> TaskEffect:
-        if outcome not in {EffectState.COMMITTED, EffectState.COMPENSATED}:
+        if not isinstance(outcome, EffectState) or outcome not in {
+            EffectState.COMMITTED, EffectState.COMPENSATED
+        }:
             raise ValueError("reconciled outcome must be COMMITTED or COMPENSATED")
-        evidence = _required_text(evidence, "evidence", 512)
+        evidence = _required_text(evidence, "evidence", 128)
+        if not _SAFE_EVIDENCE.fullmatch(evidence):
+            raise ValueError("evidence must be a safe opaque reference, not free text")
         if outcome is EffectState.COMMITTED:
             provider_reference = _required_text(
                 provider_reference, "provider_reference", 256
             )
         elif provider_reference is not None:
             raise ValueError("compensated effect cannot include a committed provider reference")
-        now = _utc_now()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
@@ -551,6 +595,21 @@ class TaskRepository:
             ).fetchone()
             assert row is not None
             return self._effect_from_row(row)
+
+
+    def effects(self, task_id: str) -> tuple[TaskEffect, ...]:
+        """Return effect metadata so a reclaimed worker can reconcile uncertainty."""
+        with self._database.connection() as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if exists is None:
+                raise TaskNotFound(task_id)
+            rows = connection.execute(
+                "SELECT * FROM task_effects WHERE task_id = ? ORDER BY created_at, effect_id",
+                (task_id,),
+            ).fetchall()
+        return tuple(self._effect_from_row(row) for row in rows)
 
     def get(self, task_id: str) -> TaskRecord:
         with self._database.connection() as connection:
