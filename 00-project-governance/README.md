@@ -1,6 +1,6 @@
 # 00. Project Governance
 
-**Status:** draft; audit required. Owns project-wide rules, architecture decisions, OSS inventory, independent review, development governance and publication policy.
+**Status: draft; audit required.** Owns project-wide rules, architecture decisions, OSS inventory, independent review, development governance and publication policy.
 
 ## Packages
 - 00.01 Architecture governance: master architecture, module boundaries, ADRs.
