@@ -20,6 +20,19 @@ from .database import Database
 from .identity import IdentityError, IdentityStore
 
 
+class PasswordBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class PairingClaimBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pairing_code: str = Field(min_length=20, max_length=256)
+    device_name: str = Field(min_length=1, max_length=80)
+    public_key: str = Field(min_length=40, max_length=128)
+    signature: str = Field(min_length=80, max_length=128)
+
+
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or value.endswith(":") or "," in value or "@" in value:
         return False
@@ -129,17 +142,6 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-
-    class PasswordBody(BaseModel):
-        model_config = ConfigDict(extra="forbid")
-        password: str = Field(min_length=12, max_length=1024)
-
-    class PairingClaimBody(BaseModel):
-        model_config = ConfigDict(extra="forbid")
-        pairing_code: str = Field(min_length=20, max_length=256)
-        device_name: str = Field(min_length=1, max_length=80)
-        public_key: str = Field(min_length=40, max_length=128)
-        signature: str = Field(min_length=80, max_length=128)
 
     def require_owner_session(authorization: str | None = Header(default=None)) -> str:
         if not authorization or not authorization.startswith("Bearer "):
