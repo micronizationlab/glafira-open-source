@@ -270,6 +270,23 @@ paths:
           description: Registered devices and trust states.
         '401':
           description: Owner authentication required.
+  /devices/{deviceId}/events:
+    get:
+      operationId: listDeviceTrustEvents
+      summary: Read append-only device claim, approval and revocation events
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Device trust audit history.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found.
   /devices/{deviceId}/approve:
     post:
       operationId: approveDevice
