@@ -28,7 +28,7 @@ The server may initially be implemented as a modular monolith. Logical planes an
 
 The accepted desktop shell is **Tauri 2 + Rust**. The accepted frontend direction is **React + TypeScript + Vite**. Preserve these decisions unless a later owner-approved ADR explicitly supersedes them.
 
-Supporting libraries remain subject to exact version, license, maintenance and security review; unapproved candidates are not binding dependency decisions.
+The frontend contract requires Zod runtime validation for every server request and response before data enters application state, and TanStack Query for server-state lifecycle, cache, invalidation and reconciliation. Zustand or component state is limited to transient UI state; it is not a second source of truth. Exact versions and licenses remain subject to review.
 
 Responsibilities:
 
@@ -53,13 +53,14 @@ The server-hosted Mother Core is the single Stage 1 authority for server-owned s
 - Server API, Bridge protocol, endpoint paths, schemas and transport details must be specified in their owning contracts/ADRs. This document does not invent endpoints or message formats.
 - The client must display selected server identity/environment, authenticated owner identity, permission scope, connection health and last successful synchronization when those values are available from the approved contract.
 - Administrative operations must be authorized by the server and recorded in its audit trail. Hiding a UI control is not authorization.
-- The client must fail closed when server identity, authentication, authorization or operation outcome is uncertain. A timeout is not proof of success. Writes require idempotency and/or explicit status reconciliation as defined by the API contract.
+- The client must fail closed when server identity, authentication, authorization or operation outcome is uncertain. A timeout is not proof of success. Every side-effecting write must carry a stable idempotency key; status reconciliation is an additional safeguard for uncertain outcomes, not a substitute for idempotency.
 
 ### 3.2 Outage and offline behavior
 
 When the server is unavailable:
 
 - The client may retain UI/navigation state, explicitly permitted read-only cache, local drafts and a bounded outbound queue only where the owning synchronization contract permits it.
+- Any retained client-side SQLite database containing permitted cache, drafts or queued operations must use the accepted SQLCipher full-database encryption target, subject to the minimum-device acceptance gate. AES-GCM field-level encryption is only a partial interim fallback where full-database encryption cannot yet be delivered; it is not equivalent to full-database encryption.
 - Server-owned tasks and administrative operations remain pending or unavailable; the client must not claim they completed.
 - No client-side local Core takes over identity, policy, task or ledger authority.
 - No silent local/server authority failover is allowed.
@@ -110,6 +111,8 @@ Do not infer or hardcode these details from the legacy local-sidecar design.
 - Use Tauri 2 least-privilege capabilities and narrowly scoped Rust commands. Review permission/capability changes with each feature.
 - Restrict privileged local operations to fixed allowlists and validated arguments. Do not enable unrestricted shell execution or arbitrary filesystem access.
 - Remote connections require TLS/HTTPS, authentication, scoped authorization, replay protection, credential rotation and audit of sensitive Mother actions, as defined by the accepted server security contract.
+- Server remote access is disabled by default. Enabling access beyond the owner's trusted local network requires explicit owner opt-in after a clear exposure warning and checklist covering reachable interfaces, authentication, firewall/router rules, data exposure, revocation and how to disable access again. No workflow may silently expose the server to the internet.
+- Ordinary user sessions and privileged administration sessions are distinct. Privileged controls require a separate administrator session; lock the session after the approved idle timeout and require fresh server-enforced step-up authentication for critical administrative actions. UI visibility is not an authorization boundary.
 - Validate schemes, hosts and ports for privileged URL handling; prevent arbitrary URL/SSRF-style access through privileged commands.
 - Do not enable silent startup persistence, microphone capture or screen capture.
 - Financial, legal, publishing, credential, account, token-ledger and network-policy operations must follow existing Mother/Core approval and audit requirements.
@@ -121,13 +124,13 @@ Do not infer or hardcode these details from the legacy local-sidecar design.
 A production Server Desktop build must use the official Tauri 2 updater plugin (tauri-plugin-updater) with GitHub Releases as the initial release channel, preserving these guarantees:
 
 1. Establish an offline root signing key whose public key is embedded in installed clients as the trust anchor. Keep the root private key encrypted offline under owner control; it is never available to CI.
-2. Create a separate release-signing key pair. Store the active release private key only in protected GitHub Actions Secrets (for example, TAURI_SIGNING_PRIVATE_KEY and its required password secret, if configured). Never commit it, include it in build artifacts or place it in the installed client. An encrypted offline recovery copy may be held under owner control.
+2. Create a separate release-signing key pair. Store the active release private key only in protected GitHub Actions Secrets (for example, TAURI_SIGNING_PRIVATE_KEY and its required password secret, if configured). Never commit it, include it in build artifacts or place it in the installed client. An encrypted offline recovery copy must be access-controlled under owner custody, unavailable to CI and routine operators, and periodically tested through a documented isolated recovery exercise; record the test result without exposing key material.
 3. Publish versioned updater keyset metadata signed by the offline root key. Clients trust only valid keyset metadata whose version is newer than the locally accepted version. The keyset identifies the active release public key.
 4. Put the root public verification key and initial signed keyset in Tauri updater bootstrap trust data. Generate updater artifacts and detached signatures with the active release key.
-5. If a release key is compromised, publish a higher-version keyset signed by the uncompromised offline root that revokes the compromised key and selects a replacement.
+5. If a release key is compromised, the installed client verifies a higher-version keyset directly with the offline root public key already embedded as its trust anchor, rejects rollback, persists the accepted keyset version and activates the replacement release public key before verifying any artifact signed by that replacement key. The keyset signature must not depend on the compromised release key. The new artifact is installed only after its signature validates under the newly trusted release key.
 6. If the root key is compromised or unavailable, do not self-update through the compromised trust chain. Use a clean reinstall from an independently trusted channel and verify the replacement root out of band.
 7. Generate and sign all artifacts in CI. Upload them as an unpublished/draft release, verify every artifact's existence, digest and signature, then publish the updater manifest (commonly latest.json) last. On failure, keep the release unpublished and do not expose a partial manifest.
-8. Clients must verify keyset, manifest and artifact signatures before installation, enforce monotonic keyset/version state and present update state clearly.
+8. Clients must verify keyset, manifest and artifact signatures before installation, enforce monotonic keyset/version state and present update state clearly. Downloads may be automatic if the owner enables them, but installation and any restart require explicit owner confirmation; never silently install an update or interrupt owner work.
 9. Test clean install, supported upgrade, release-key rollover, root-key recovery, invalid signature rejection, missing-artifact failure, interrupted installation and recovery before production rollout.
 
 Exact configuration keys, CLI flags, action inputs and manifest behavior must be checked against pinned versions during implementation. These requirements are architectural guidance, not a tested workflow. Any alternative distribution channel must preserve signature verification and a trustworthy update origin.
