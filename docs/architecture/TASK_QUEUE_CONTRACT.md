@@ -4,17 +4,16 @@
 
 ## Purpose
 
-Provide durable task scheduling and recovery without making Mother Local depend on a separately deployed Server, PostgreSQL, Redis or a broker. The Core depends only on the GLAFIRA-owned TaskQueue contract.
+Provide durable server-authoritative task scheduling, execution, cancellation and recovery for the Stage 1 server-hosted Mother Core. The Core depends only on the GLAFIRA-owned TaskQueue contract. Client-local queues, if present, hold pending submissions only and are not task authorities.
 
 ## Deployment profile selection
 
 | Profile | Adapter | Durable source of truth | Dispatch |
 |---|---|---|---|
-| Mother Local | LocalTaskQueue | Local SQLite | In-process asyncio dispatcher |
-| Mother LAN | LocalTaskQueue | Same local SQLite on Mother | In-process asyncio dispatcher; LAN clients submit through authenticated Bridge |
-| Server | RedisTaskQueue (optional) | PostgreSQL | Redis wakeups/leases/dispatch signals; PostgreSQL remains authoritative |
+| Stage 1 Server Mother | ServerTaskQueue | PostgreSQL | Server-side dispatcher; Redis may provide transient wakeups/leases/coordination only |
+| Android / Server Desktop clients | No authoritative task queue | Server-owned task state; bounded client outbox only for contract-approved submissions | Submit/query through authenticated API/Bridge |
 
-Profile selection is explicit at Core startup. No implicit fallback from local to remote execution is allowed. Mother Local must start with external networking disabled and PostgreSQL/Redis absent. A local Desktop UI may communicate with its supervised Core sidecar over loopback only (127.0.0.1 / ::1) or an explicitly defined local IPC transport. Loopback is not external network access. The local listener must reject non-loopback interfaces; LAN access is available only through the authenticated Mother LAN Bridge profile.
+Stage 1 uses the server profile. PostgreSQL is authoritative for accepted tasks, attempts, checkpoints and effect journals. Redis is transient and must never be the only record of accepted work. Clients cannot run a local task queue as a fallback authority. The server deployment/process supervisor is defined separately; Server Desktop does not start or supervise Mother Core. Any future standalone local-node queue profile requires a new owner-approved topology decision and is not a Stage 1 implementation target.
 
 ## Interface responsibilities
 
@@ -46,29 +45,30 @@ The interface returns typed outcomes, not Redis keys, asyncio objects, SQLAlchem
 8. Cancellation fencing: cancellation atomically records `CANCEL_REQUESTED`, increments/fences the lease generation and prevents the worker from publishing a normal completion using the old lease. An already in-flight external call may still finish; its outcome must be reconciled. The task becomes `CANCELLED` only when no effect remains in flight/unknown and required compensation is complete. If an effect succeeded and cannot be reversed, report the actual outcome (or `CANCELLED_WITH_EFFECT` where appropriate), never a false cancellation.
 9. Bounded retries: attempts, timeout, backoff and terminal failure are persisted and capped by task class. Retries are permitted only for known-safe/idempotent effects or after unknown outcomes are reconciled.
 10. No Redis authority: loss/flush/unavailability of Redis cannot delete accepted task records, checkpoints or results.
-11. Profile isolation: Mother Local code does not import, initialize or probe Redis/PostgreSQL adapters.
+11. Client/server isolation: Android and Server Desktop do not embed or initialize the server task queue, PostgreSQL/Redis adapters or authoritative task scheduler.
 12. Explicit server authority: tasks requiring server-authoritative trust, entitlement or ledger decisions remain pending/blocked while Server is unavailable; local queueing does not fabricate approval.
 13. Observability: state changes carry task ID, attempt, timestamps and safe error class; sensitive prompts/payloads are excluded from ordinary logs.
 
 ## Storage guidance
 
-The local implementation stores task envelope, state, idempotency key, attempts, lease metadata/generation, cancellation state, effect journal, checkpoints, timestamps and safe error metadata in SQLite transactions. Large payloads/results are stored separately by existing data/backup contracts and referenced by opaque IDs. WAL and backup behavior must be covered by restore tests.
+The server implementation stores task envelope, state, idempotency key, attempts, lease metadata/generation, cancellation state, effect journal, checkpoints, timestamps and safe error metadata in PostgreSQL transactions. Large payloads/results are stored separately by existing data/backup contracts and referenced by opaque IDs. Backup/restore behavior must be covered by restore tests.
 
 The effect journal records at least: task ID, stable effect ID, idempotency key, effect type, start time, outcome state (`PREPARED`, `IN_FLIGHT`, `COMMITTED`, `OUTCOME_UNKNOWN`, `COMPENSATED`), provider reference and reconciliation evidence. A crash between external success and local checkpoint commit must leave enough information to reconcile without blindly repeating the action.
 
-For Server Profile, PostgreSQL stores the same durable task envelope/state/checkpoints/effect journal. Redis may accelerate dispatch and transient coordination. A reconciler must rebuild dispatch signals from PostgreSQL after Redis loss.
+Redis may accelerate dispatch and transient coordination. A reconciler must rebuild dispatch signals from PostgreSQL after Redis loss. Redis loss must not lose accepted tasks or their authoritative state.
 
 ## Verification gates
 
-- Start Mother Local with no external network, PostgreSQL or Redis available; verify its Desktop UI can still reach the Core over loopback/IPC while non-loopback listeners are absent.
+- Verify Android and Server Desktop submit/query tasks only through the authenticated server API/Bridge and cannot create authoritative task state offline.
+- Verify Server Desktop does not launch or supervise the Mother Core.
 - Enqueue a task, terminate Core, restart, and verify pending work is recovered without duplicate logical effects.
 - Submit the same idempotency key concurrently and verify one logical task.
 - Claim work and verify the returned typed result contains a usable lease token and expiry.
 - Expire a lease and prove the stale worker cannot checkpoint or complete.
 - Crash after an external effect succeeds but before checkpoint commit; verify the effect journal enters `OUTCOME_UNKNOWN` and reconciliation prevents a duplicate side effect.
 - Cancel during an in-flight effect; verify lease fencing, outcome reconciliation and truthful terminal state.
-- Simulate Redis loss/flush in Server Profile and prove PostgreSQL task state is intact and dispatch is rebuilt.
-- Verify server-only task classes remain pending/blocked during Server outage.
-- Verify dependency graphs for Android and Mother Local contain no PostgreSQL/Redis/arq packages.
+- Simulate Redis loss/flush in Stage 1 Server Mother and prove PostgreSQL task state is intact and dispatch is rebuilt.
+- Verify server-authoritative task classes remain pending/blocked during server outage.
+- Verify Android packages no PostgreSQL/Redis/arq server adapters and Server Desktop contains no local Mother Core runtime.
 
 No implementation claim is made until these tests run against actual adapters.
