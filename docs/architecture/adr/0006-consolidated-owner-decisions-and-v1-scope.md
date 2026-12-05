@@ -12,13 +12,13 @@ This owner clarification supersedes conflicting topology and deployment statemen
 5. Android and Server Desktop are clients of the server-hosted Mother and must use explicit authenticated service boundaries. Do not assume a local Mother Core sidecar or independent local authoritative Core in either client.
 6. Server infrastructure is not a third user-facing application. It is the execution environment for Mother, models, storage, containers and workspaces.
 
-All earlier statements in this ADR that describe Mother Desktop as hosting the main Core, local and server profiles as equivalent Stage 1 execution topologies, or a separately deployed Server as merely future optional infrastructure are historical and superseded where they conflict. Other decisions remain applicable only where compatible with this topology and the later server-authoritative security and synchronization design. This ADR update does not claim any runtime component is implemented.
+All earlier statements in this ADR that describe Mother Desktop as hosting the main Core, local and server profiles as equivalent Stage 1 execution topologies, or a separately deployed Server as merely future optional infrastructure are historical and superseded where they conflict. This supersession also governs conflicting local-Core, local-authority and Mother-Desktop-journal statements elsewhere in the repository, including the README, scope freeze, implementation register, product topology, ADR-0005/0008 and legacy Android/Bridge synchronization specifications. Separate one-file correction units are tracked in the P0.1 reconciliation sequence; until each correction merges, its conflicting legacy wording is historical and is not implementation authority. The accepted Stage 1 topology is this section together with ADR-0007; the detailed synchronization rules are being reconciled in P0.1-G (#113). Other decisions remain applicable only where compatible with this topology and the later server-authoritative security and synchronization design. This ADR update does not claim any runtime component is implemented.
 
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner
 - **Scope:** GLAFIRA Open Source only
-- **Supersedes/refines:** conflicting candidate-only scope, synchronization, platform and workstream statements in earlier proposals; ADR-0005 remains normative for the current two-app test topology except where this ADR explicitly refines conflict semantics.
+- **Supersedes/refines:** conflicting candidate-only scope, synchronization, platform and workstream statements in earlier proposals; the 2026-12-05 server-hosted topology in this ADR/ADR-0007 and the P0.1 canonical baseline supersede ADR-0005's historical two-local-Core test profile.
 
 ## Purpose and authority
 
@@ -30,17 +30,17 @@ These decisions define scope and expected behavior. They do **not** prove that a
 
 ### 1. Delivery sequence and RRS freeze
 
-The delivery order is: (1) GLAFIRA Android + GLAFIRA Mother Desktop, Bridge, local operation and acceptance; (2) expand and stabilize Mother Desktop/Core after the first stage passes acceptance; (3) RRS/federation and distributed compute only after Android + Mother acceptance and explicit v1.0 scope reopening. Later platform and commercial expansions require their own gates.
+The delivery order is: (1) GLAFIRA Android and GLAFIRA Server Desktop clients, authenticated Bridge/API contracts, and server-hosted Mother Core vertical slice; (2) stabilize server Core, model runtime, storage, worker isolation, backup and administration after first-stage acceptance; (3) RRS/federation and distributed compute only after Stage 1 acceptance and explicit v1.0 scope reopening. Later platform and commercial expansions require their own gates.
 
 **RRS is out of active scope until v1.0.** WS13–WS16 and supporting research/specifications are moved to `docs/experimental/rrs/` or retained there as frozen reference material, with status **Frozen until v1.0**. They are not active roadmap items, implementation assignments or acceptance criteria. The README and scope-freeze register state: **“RRS is out of scope until v1.0.”** No RRS planning or implementation is scheduled before the first-stage acceptance gate.
 
 ### 2. Desktop technology and update security
 
-Tauri 2 + Rust is accepted for **GLAFIRA Mother Desktop** and future **GLAFIRA Desktop Node**. Use the official Tauri updater plugin and signed artifacts: Ed25519 signatures; private signing key only in protected GitHub Actions Secrets (for example `TAURI_SIGNING_PRIVATE_KEY`); public verification key in trusted updater bootstrap configuration, including `tauri.conf.json`; GitHub Releases as initial channel; publish the signed manifest only after every referenced artifact is uploaded and verified. Define signed rollback/recovery; unsigned downgrade is prohibited. Use capability-based permissions and narrowly scoped Rust commands; no broad shell/arbitrary host commands for Desktop Node. Remote connections require HTTPS/TLS, authentication, scoped authorization, replay protection and credential rotation. Dangerous Mother actions require policy checks and audit. Individual frontend libraries/plugins/versions still need review.
+Tauri 2 + Rust is accepted for **GLAFIRA Server Desktop**; ordinary GLAFIRA Desktop is a later profile/build of the shared modular desktop codebase. Any future Desktop Node requires a separate reopening decision. Use the official Tauri updater plugin and signed artifacts: Ed25519 signatures; private signing key only in protected GitHub Actions Secrets (for example `TAURI_SIGNING_PRIVATE_KEY`); public verification key in trusted updater bootstrap configuration, including `tauri.conf.json`; GitHub Releases as initial channel; publish the signed manifest only after every referenced artifact is uploaded and verified. Define signed rollback/recovery; unsigned downgrade is prohibited. Use capability-based permissions and narrowly scoped Rust commands; no broad shell/arbitrary host commands for Desktop Node. Remote connections require HTTPS/TLS, authentication, scoped authorization, replay protection and credential rotation. Dangerous Mother actions require policy checks and audit. Individual frontend libraries/plugins/versions still need review.
 
-### 3. Mother network modes
+### 3. Mother server and client connectivity
 
-MVP supports exactly two explicit profiles: fully local; and local network among the owner's trusted devices. Each profile exposes status and enforces distinct network boundaries/firewall rules. Public-internet remote access and distributed/federated networking are later work. No hidden or silently enabled distributed mode.
+Stage 1 Mother Core is server-hosted. Android and Server Desktop are authenticated clients using explicit service boundaries. Local-only and local-LAN two-Core profiles are not Stage 1 deployment modes. Server physical placement, OS, hardware, hosting provider and process supervisor remain open deployment decisions; no paid provider or public-cloud service is selected by this ADR. Public-internet remote access beyond the approved authenticated service boundary and distributed/federated networking require separate security and owner gates.
 
 ### 4. Multi-computer synchronization and data authority
 
@@ -50,17 +50,17 @@ Use entity-specific synchronization:
 - Economic/security event histories use append-only records, idempotent event IDs and auditable compensating events where correction is required. Balances/views are projections, not mutable source-of-truth records.
 - CRDT does not bypass authorization or domain invariants; last-write-wins is not a universal fallback.
 
-For the current Android + Mother Desktop test pair, preserve ADR-0005 topology, offline autonomy, queue, journal, retention and reconnect rules. Mother Desktop remains the local coordination endpoint for the current shared-data profile, but the MVP operation log must preserve valid concurrent operations rather than replace Android's concurrent state wholesale. A sender removes an outbox event only after durable per-event ACK; see ADR-0007. Security/economic domains remain outside generic client-side CRDT reconciliation. A separately deployed Core/server requires a separate deployment/domain-authority decision; it is not present in the current test topology.
+For Stage 1, Android and Server Desktop are authenticated clients of server Mother. Client outboxes/drafts/cache are non-authoritative; the server validates and commits accepted operations. The former Mother Desktop journal location, local-Core authority and laptop-offline rules in ADR-0005 are superseded. Preserve the owner-approved 1 MiB configurable outbox limit and queue-full behavior for the Android client only; no equivalent Server Desktop limit is approved. Map the 90-day full synchronization-journal retention (without archive) to server-owned journal storage unless separately revised. Operation Log + tombstones and durable per-event ACK after receiver commit remain the protocol direction for applicable data, subject to server-authoritative entity-specific merge rules. Tombstones or equivalent anti-resurrection state must remain until all relevant client cursors have advanced; clients older than the retained cursor floor must be rejected from incremental replay and required to perform a full resynchronization. Security/economic domains remain outside generic client-side CRDT reconciliation.
 
 ### 5. Mother as a future RRS node
 
-Mother may become an RRS node later, but not in v1.0 active scope. First it must pass acceptance as the stable local owner control center for devices, models, tasks, backup and privacy. Any later node role requires a separate experimental feature flag and explicit owner enablement.
+Mother may become an RRS node later, but not in v1.0 active scope. First the Stage 1 system must pass acceptance with the server-hosted Mother Core, authenticated Android and Server Desktop clients, server-side policy/task authority, backup and privacy controls. Any later node role requires a separate experimental feature flag and explicit owner enablement.
 
 ## II. Core, memory and task management
 
 ### 6. MVP memory structure and storage
 
-For v0.1 use three memory levels only: short-term dialogue history; long-term owner facts; project memory for the current task/context. Knowledge base, archive and separate agent memory are post-MVP. Use SQLite for local Mother/client persistence and PostgreSQL for a separately deployed server Core. Prefer a maintained option such as `sqlite-vec` where vector retrieval is justified. Do not introduce a separate vector DB for v0.1. Do not select `sqlite-vss` as the new default; if already used, record a migration plan.
+For v0.1 use three memory levels only: short-term dialogue history; long-term owner facts; project memory for the current task/context. Knowledge base, archive and separate agent memory are post-MVP. PostgreSQL is authoritative server persistence. Client-side SQLite, if used, is limited to permitted cache, drafts and bounded outbox state; it is not a local Mother Core or authoritative shared-memory store. Prefer a maintained option such as `sqlite-vec` only for an explicitly approved client-local retrieval need after evidence review. Do not introduce a separate vector DB for v0.1. Do not select `sqlite-vss` as the new default; if already used, record a migration plan.
 
 ### 7. Long-term memory capture
 
@@ -120,7 +120,7 @@ A future AI Scout may recommend models but may not connect, download, enable or 
 
 ### 20. Quota and usage dispatcher
 
-MVP uses simple accounting: model tokens, errors, latency, fallback events and budget per task/user/device. Redis is transient/hot state; SQLite locally and PostgreSQL on server Core retain durable history. Do not build a complex multi-provider quota platform while the initial provider set is limited to local Ollama/models.
+MVP uses simple accounting: model tokens, errors, latency, fallback events and budget per task/user/device. PostgreSQL on server Mother retains authoritative durable history; Redis is transient/hot state only. Client SQLite, if used, may retain permitted local UI/cache/draft/outbox data but is not authoritative accounting history. Do not build a complex multi-provider quota platform while the initial approved provider/model set remains limited.
 
 ### 21. Fallback behavior
 
@@ -128,7 +128,7 @@ Automatic fallback is allowed only among pre-approved models/runtimes. Never dow
 
 ### 22. Durable task execution
 
-Every durable task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. Use SQLite for local Mother/client state and PostgreSQL for a separately deployed server Core. Redis alone is not durable task storage.
+Every durable server task needs a state machine, checkpoint, idempotency key, timeout, retry count and safe resume after process restart. PostgreSQL in server Mother is the authoritative task store; Redis alone is not durable task storage. Client-side pending submissions are not accepted durable tasks until the server commits them.
 
 ### 23. External providers
 
@@ -160,7 +160,7 @@ Background voice is prohibited in MVP. A later opt-in mode requires persistent v
 
 ### 29. RRS boundary
 
-RRS is a separate future layer, not part of GLAFIRA v1.0 active scope. It remains frozen until Android + Mother first-stage acceptance and explicit v1.0 scope reopening.
+RRS is a separate future layer, not part of GLAFIRA v1.0 active scope. It remains frozen until Stage 1 acceptance of the server-hosted Mother Core and both authenticated clients (Android and Server Desktop), followed by explicit v1.0 scope reopening.
 
 ### 30. Eligible nodes
 
@@ -238,11 +238,11 @@ If/when iOS is reopened, use Kotlin Multiplatform for shared domain logic with n
 
 ### 47. Platform feature parity
 
-Android and Mother do not have identical feature sets. Android is a lightweight user-facing client for chat, supported account/service views, heartbeat and bounded light tasks. Mother is the owner control center for models, devices, tasks, backup, metrics, bots, logs and authorized administration. Contracts must be consistent, features platform-appropriate. Android still keeps its own local core and SQLite for the current test topology; it is not a zero-logic thin terminal.
+Android and Server Desktop do not have identical feature sets. Android is a lightweight user-facing client for chat, supported account/service views, device integrations and bounded device-local inference/tasks. Server Desktop is a full desktop client with ordinary desktop functionality plus approved server-administration modules for models, devices, tasks, backup, metrics, bots, logs and authorized administration. Server-hosted Mother Core owns authoritative policy, shared state and orchestration. Android may keep permitted local UI/cache/draft state but does not contain an authoritative local Core or task scheduler.
 
-### 48. Android + Mother acceptance suite
+### 48. Stage 1 client/server acceptance suite
 
-Acceptance covers installation/registration, offline operation, local queue, laptop/Mother shutdown, reconnect, idempotent synchronization and no data loss. Where corresponding services are actually enabled, verify authoritative balance and VPN entitlement behavior. Include battery/thermal guards, crash/ANR checks and partial automation in CI/device lab. Current test pair remains Android + Mother Desktop; do not invent a third server in these tests.
+Acceptance covers Android and Server Desktop installation/registration, authenticated connection to server Mother, server outage behavior, permitted local drafts/cache, reconnect, durable acknowledgement, idempotent reconciliation and no data loss. Server-owned tasks and operations remain pending/unavailable during outage; clients must not fabricate authority. Where corresponding services are enabled, verify authoritative balance and VPN entitlement behavior. Include battery/thermal guards, crash/ANR checks, server recovery and CI/device-lab automation.
 
 ### 49. Minimum Android device
 
