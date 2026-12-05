@@ -39,10 +39,6 @@ _PAIRING_CLAIM_LIMIT = 10
 _PAIRING_CLAIM_WINDOW_SECONDS = 60
 
 
-class _RequestBodyTooLarge(Exception):
-    pass
-
-
 class RequestProtectionMiddleware:
     """Bound request memory and unauthenticated pairing-claim attempts."""
 
