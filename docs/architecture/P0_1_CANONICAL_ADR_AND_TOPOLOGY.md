@@ -3,7 +3,7 @@
 - **Status:** reconciliation baseline for owner review; documentation work only
 - **Prepared:** 2026-12-05
 - **Repository baseline:** `main` at `dffcd5a669089bb4aa2ee2d1b59d66ee5ab62bcd`
-- **Working branch:** `docs/p0-1-canonical-adr-topology`
+- **Working branch:** `docs/p0-1-canonical-baseline`
 - **Purpose:** establish one unambiguous reading of the accepted ADRs, identify exact conflicting documents, and define separate correction units before implementation.
 
 > This document does not claim that any runtime, server, application, model, database, Bridge, backup, security control or deployment is implemented. It records the current documented decision baseline and the work required to make the documentation agree with it.
@@ -181,6 +181,19 @@ Corrections are separate work units, one document per change:
 10. **P0.1-J — ADR-0003 naming clarification:** preserve platform decision; clarify Server Desktop vs later ordinary Desktop.
 11. **P0.1-K — Owner Decision Queue:** close topology choice as resolved and keep implementation details open.
 
+
+12. **P0.1-L — Cross-product contracts:** remove stale two-local-Core test-profile override.
+13. **P0.1-M — Task queue:** align durable task authority and storage with server Mother.
+14. **P0.1-N — Repository layout:** align package responsibilities with Android/Server Desktop clients and server runtime.
+15. **P0.1-O — ADR-0005:** classify the former local-Core test topology and its dependent queue/journal rules as historical.
+16. **P0.1-P — Android local AI runtime:** retain bounded llama.cpp inference without a local Mother fallback.
+17. **P0.1-Q — Dependency management:** align profiles, SBOM and sidecar gates with server topology.
+18. **P0.1-R — ADR-0006:** reconcile delivery sequence, network modes, memory and acceptance sections.
+19. **P0.1-S — ADR-0001:** clarify Stage 1 client set and server/client stack boundary.
+20. **P0.1-T — ADR-0002:** clarify offline client behavior and remove local Core sidecar reference.
+21. **P0.1-U — ADR index:** update ADR-0005/0009 status descriptions.
+22. **P0.1-V — ADR-0004:** clarify owner isolation enforcement and hosting distinction.
+
 Each correction must cite the controlling ADR section, preserve compatible requirements, state what is superseded, and avoid claiming implementation. After all separate changes, run a cross-document contradiction scan and update the Implementation Register only with verified implementation status.
 
 ## 9. Exit criteria for P0.1
@@ -215,6 +228,18 @@ The following document corrections have been prepared as separate one-file draft
 | P0.1-I | ADR-0009 topology status | [#115](https://github.com/micronizationlab/glafira-open-source/pull/115) | Open draft |
 | P0.1-J | ADR-0003 platform/naming clarification | [#116](https://github.com/micronizationlab/glafira-open-source/pull/116) | Open draft |
 | P0.1-K | OWNER_DECISION_QUEUE.md | [#117](https://github.com/micronizationlab/glafira-open-source/pull/117) | Open draft |
+
+| P0.1-L | CROSS_PRODUCT_CONTRACTS.md | [#118](https://github.com/micronizationlab/glafira-open-source/pull/118) | Open draft |
+| P0.1-M | TASK_QUEUE_CONTRACT.md | [#119](https://github.com/micronizationlab/glafira-open-source/pull/119) | Open draft |
+| P0.1-N | REPOSITORY_LAYOUT.md | [#120](https://github.com/micronizationlab/glafira-open-source/pull/120) | Open draft |
+| P0.1-O | ADR-0005 historical status | [#121](https://github.com/micronizationlab/glafira-open-source/pull/121) | Open draft |
+| P0.1-P | LOCAL_AI_RUNTIME_V0_1_PLAN.md | [#122](https://github.com/micronizationlab/glafira-open-source/pull/122) | Open draft |
+| P0.1-Q | DEPENDENCY_MANAGEMENT.md | [#123](https://github.com/micronizationlab/glafira-open-source/pull/123) | Open draft |
+| P0.1-R | ADR-0006 Stage 1 clarification | [#124](https://github.com/micronizationlab/glafira-open-source/pull/124) | Open draft |
+| P0.1-S | ADR-0001 stack/topology | [#125](https://github.com/micronizationlab/glafira-open-source/pull/125) | Open draft |
+| P0.1-T | ADR-0002 client boundary | [#126](https://github.com/micronizationlab/glafira-open-source/pull/126) | Open draft |
+| P0.1-U | ADR index | [#127](https://github.com/micronizationlab/glafira-open-source/pull/127) | Open draft |
+| P0.1-V | ADR-0004 owner isolation | [#128](https://github.com/micronizationlab/glafira-open-source/pull/128) | Open draft |
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
 
