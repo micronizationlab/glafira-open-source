@@ -36,7 +36,7 @@ python -m glafira_core
 
 The lock file pins direct and transitive runtime, test, and build dependencies, including the exact setuptools backend, and includes SHA-256 hashes for the Windows/Python 3.12 artifacts. Windows CI installs it with `pip --require-hashes` into a clean virtual environment, runs `pip check`, tests and compile checks, then builds a wheel without resolving an unpinned isolated backend. This lock is target-specific; other OS/Python targets require their own verified artifact hashes. Update it only together with a deliberate dependency/toolchain review.
 
-The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one `mother_core_socket_bound` JSON record containing only the actual socket-bound address and port. This is not a readiness signal: database startup follows in the ASGI lifespan, and a supervisor must confirm `/health/ready` before treating the service as ready. Do not expose this development endpoint to a LAN.
+The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one `mother_core_socket_bound` JSON record containing only the actual socket-bound address and port. This is not a readiness signal: database startup follows in the ASGI lifespan, and a supervisor must confirm `/health/ready` before treating the service as ready. Do not expose this development endpoint to a LAN. Owner login is limited to 10 attempts per 60-second process-local window and at most two concurrent Argon2id verifications; five failed password attempts trigger a five-minute cooldown, which is re-armed after each subsequent five-attempt window.
 
 ## Endpoints
 
@@ -52,7 +52,7 @@ All endpoints reject non-loopback clients, non-loopback Host headers and unappro
 
 ## Data
 
-SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities, hashed one-time pairing codes and an append-only device trust audit log. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
+SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities, hashed one-time pairing codes and an append-only device trust audit log. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. The data directory is restricted to the current user (POSIX mode 0700; Windows ACL grants Full Control only to the current user and SYSTEM), and the SQLite file is restricted to the same principals (POSIX mode 0600). Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
 
 ## Bootstrap and security boundary
 
