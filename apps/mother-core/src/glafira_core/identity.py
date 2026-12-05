@@ -205,9 +205,14 @@ class IdentityStore:
         now = _now()
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # Keep a consumed code's result available for bounded retries after a
+            # response-loss window. Unconsumed expired codes are removed immediately;
+            # consumed records are retained for 24 hours for idempotent claim replay.
             connection.execute(
-                "DELETE FROM pairing_codes WHERE consumed_at IS NOT NULL OR expires_at <= ?",
-                (_stamp(now),),
+                """DELETE FROM pairing_codes
+                   WHERE (consumed_at IS NULL AND expires_at <= ?)
+                      OR (consumed_at IS NOT NULL AND consumed_at <= ?)""",
+                (_stamp(now), _stamp(now - timedelta(hours=24))),
             )
             connection.execute(
                 """INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at)
@@ -238,31 +243,56 @@ class IdentityStore:
             key = Ed25519PublicKey.from_public_bytes(key_bytes)
         except (ValueError, TypeError) as error:
             raise ValueError("Device key or signature encoding is invalid") from error
+
         with self.database.connection() as connection:
-            # Serialize one-time code consumption so two concurrent claims cannot both win.
+            # Serialize claim/replay handling so one code maps to exactly one device.
             connection.execute("BEGIN IMMEDIATE")
             pairing = connection.execute(
-                """SELECT challenge, expires_at, consumed_at FROM pairing_codes
-                   WHERE code_hash=?""",
+                """SELECT challenge, expires_at, consumed_at, claimed_device_id
+                   FROM pairing_codes WHERE code_hash=?""",
                 (_token_hash(pairing_code),),
             ).fetchone()
-            if (pairing is None or pairing["consumed_at"] is not None
-                    or pairing["expires_at"] <= _stamp()):
+            if pairing is None:
                 raise IdentityError("Pairing code is invalid or expired")
+
+            if pairing["consumed_at"] is None and pairing["expires_at"] <= _stamp():
+                raise IdentityError("Pairing code is invalid or expired")
+
             try:
                 key.verify(signature_bytes, pairing["challenge"].encode("utf-8"))
             except InvalidSignature as error:
                 raise IdentityError("Device proof of possession failed") from error
+
             fingerprint = hashlib.sha256(key_bytes).hexdigest()
+            if pairing["consumed_at"] is not None:
+                # A retry after a lost response is successful only for the exact
+                # device key that consumed this code. Never reveal another claim.
+                claimed_device_id = pairing["claimed_device_id"]
+                existing = connection.execute(
+                    """SELECT device_id, status, key_fingerprint
+                       FROM trusted_devices WHERE device_id=?""",
+                    (claimed_device_id,),
+                ).fetchone() if claimed_device_id else None
+                if existing is None or existing["key_fingerprint"] != fingerprint:
+                    raise IdentityError("Pairing code is invalid or already claimed")
+                return {
+                    "device_id": existing["device_id"],
+                    "status": existing["status"],
+                    "key_fingerprint": existing["key_fingerprint"],
+                }
+
             if connection.execute(
                 "SELECT 1 FROM trusted_devices WHERE key_fingerprint=?", (fingerprint,)
             ).fetchone() is not None:
                 raise DuplicateDeviceKeyError("This device key is already registered")
+
             device_id = secrets.token_urlsafe(18)
+            operation_time = _stamp()
             consumed = connection.execute(
-                """UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?
-                   AND consumed_at IS NULL AND expires_at > ?""",
-                (_stamp(), _token_hash(pairing_code), _stamp()),
+                """UPDATE pairing_codes
+                   SET consumed_at=?, claimed_device_id=?
+                   WHERE code_hash=? AND consumed_at IS NULL AND expires_at > ?""",
+                (operation_time, device_id, _token_hash(pairing_code), operation_time),
             )
             if consumed.rowcount != 1:
                 raise IdentityError("Pairing code is invalid or expired")
@@ -271,12 +301,12 @@ class IdentityStore:
                    (device_id, device_name, public_key, key_fingerprint, status, created_at)
                    VALUES (?, ?, ?, ?, 'pending', ?)""",
                 (device_id, device_name.strip(), base64.b64encode(key_bytes).decode("ascii"),
-                 fingerprint, _stamp()),
+                 fingerprint, operation_time),
             )
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_claimed', 'device', ?, ?)""",
-                (device_id, _stamp()),
+                (device_id, operation_time),
             )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
