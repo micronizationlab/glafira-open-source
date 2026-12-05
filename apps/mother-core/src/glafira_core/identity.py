@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import base64
 import hashlib
-import hmac
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -85,6 +84,7 @@ class IdentityStore:
             return None
         now = _now()
         with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
                 "FROM owner_credentials WHERE singleton_id=1"
@@ -166,6 +166,8 @@ class IdentityStore:
         except (ValueError, TypeError) as error:
             raise ValueError("Device key or signature encoding is invalid") from error
         with self.database.connection() as connection:
+            # Serialize one-time code consumption so two concurrent claims cannot both win.
+            connection.execute("BEGIN IMMEDIATE")
             pairing = connection.execute(
                 """SELECT challenge, expires_at, consumed_at FROM pairing_codes
                    WHERE code_hash=?""",
