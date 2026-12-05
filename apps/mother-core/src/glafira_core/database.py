@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -160,6 +160,22 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 5")
 
+
+    @staticmethod
+    def _migrate_v5_to_v6(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            "ALTER TABLE tasks ADD COLUMN checkpoint_revision INTEGER NOT NULL DEFAULT 0 "
+            "CHECK (checkpoint_revision >= 0)"
+        )
+        # Existing effects predate request fingerprints. Keep them visible,
+        # but never accept an unverified replay as an identical external action.
+        connection.execute("ALTER TABLE task_effects ADD COLUMN request_fingerprint TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "6"),
+        )
+        connection.execute("PRAGMA user_version = 6")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -226,6 +242,9 @@ class Database:
                         current_version = 4
                     if current_version == 4:
                         self._migrate_v4_to_v5(connection)
+                        current_version = 5
+                    if current_version == 5:
+                        self._migrate_v5_to_v6(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
