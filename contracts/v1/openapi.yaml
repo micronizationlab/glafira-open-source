@@ -124,6 +124,17 @@ paths:
                   profile:
                     type: string
                     const: local
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
   /health/ready:
     get:
       operationId: motherCoreReadiness
@@ -156,6 +167,17 @@ paths:
                   status:
                     type: string
                     const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
 components:
   securitySchemes:
     bearerAuth:
