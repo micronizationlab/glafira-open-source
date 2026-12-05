@@ -90,7 +90,8 @@ Server-owned tasks, model orchestration, policy decisions, account/device admini
 On reconnect:
 - authenticate and revalidate the session/device;
 - reconcile pending operations using stable IDs and idempotency keys;
-- keep pending state until durable server acknowledgement;
+- keep each operation in the active outbox until its own per-operation ACK confirms durable receiver commit or a durable terminal rejection; a transport receipt is never sufficient. For terminal rejection, move the operation into a durable local user-visible quarantine before releasing active outbox capacity;
+- follow [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md) for per-event ACK, idempotency, quarantine, cursor and tombstone rules;
 - query uncertain outcomes before retrying side effects;
 - apply server responses under domain-specific version/conflict rules;
 - label cached content and stale data accurately.
@@ -171,7 +172,7 @@ This document intentionally does not decide:
 - exact three model identities/revisions and inference routing;
 - API/Bridge endpoint paths, wire schemas and event protocol;
 - task scheduler and worker deployment details;
-- data-classification matrix, cache TTLs and outbox limits;
+- data-classification matrix, cache TTLs and Server Desktop outbox capacity. Android's configurable 1 MiB initial limit and queue-full behavior are settled in [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md);
 - encryption/key custody/rotation details;
 - backup destination, retention and disaster-recovery objectives;
 - CI architecture checks and Server Desktop privilege matrix.
