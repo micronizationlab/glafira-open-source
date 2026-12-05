@@ -196,6 +196,8 @@ Corrections are separate work units, one document per change:
 
 23. **P0.1-W — ADR-0007:** align Server Desktop terminology, Windows client packaging and historical sidecar lifecycle sections with server-hosted Mother.
 
+24. **P0.1-X — Framework evaluation:** align memory/retrieval evaluation with server authority and limit SQLite to permitted client-local data.
+
 Each correction must cite the controlling ADR section, preserve compatible requirements, state what is superseded, and avoid claiming implementation. After all separate changes, run a cross-document contradiction scan and update the Implementation Register only with verified implementation status.
 
 ## 9. Exit criteria for P0.1
@@ -215,7 +217,7 @@ P0.1 is complete only when:
 
 ## 10. P0.1 correction PR tracking
 
-The following 23 document corrections have been prepared as separate one-file draft pull requests. All 23 PR heads have been checked individually: `required-ci`, `architecture-contracts`, `DCO Sign-off` and `relay` each completed successfully. All PRs remain open Drafts and none is merged. Passing CI validates the changed documentation/build gates; it does not by itself approve the architecture or authorize merging.
+The following 24 document corrections have been prepared as separate one-file draft pull requests. All 23 PR heads in the original audit batch have been checked individually: `required-ci`, `architecture-contracts`, `DCO Sign-off` and `relay` each completed successfully. All PRs remain open Drafts and none is merged. Passing CI validates the changed documentation/build gates; it does not by itself approve the architecture or authorize merging.
 
 | Work unit | Document | Draft PR | State |
 |---|---|---:|---|
@@ -243,7 +245,8 @@ The following 23 document corrections have been prepared as separate one-file dr
 | P0.1-U | ADR index | [#127](https://github.com/micronizationlab/glafira-open-source/pull/127) | Open draft; CI passed |
 | P0.1-V | ADR-0004 owner isolation | [#128](https://github.com/micronizationlab/glafira-open-source/pull/128) | Open draft; CI passed |
 | P0.1-W | ADR-0007 client/runtime wording | [#129](https://github.com/micronizationlab/glafira-open-source/pull/129) | Open draft; CI passed |
+| P0.1-X | FRAMEWORK_EVALUATION_PLAN.md memory boundary | [#130](https://github.com/micronizationlab/glafira-open-source/pull/130) | Open draft; CI pending |
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
 
-**Remaining P0.1 gate:** perform a repository-wide cross-document contradiction scan, verify all 23 PR diffs and CI/check results, reconcile any newly discovered active conflicts, then present the merge order. No PR is to be merged without owner authorization.
+**Remaining P0.1 gate:** perform a repository-wide cross-document contradiction scan, verify all 24 PR diffs and CI/check results, reconcile any newly discovered active conflicts, then present the merge order. No PR is to be merged without owner authorization.
