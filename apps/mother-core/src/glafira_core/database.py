@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -176,6 +176,61 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 6")
 
+    @staticmethod
+    def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE owner_credentials (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                password_hash TEXT NOT NULL,
+                failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+                locked_until TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE auth_sessions (
+                session_id TEXT PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_auth_sessions_expiry ON auth_sessions(expires_at, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TABLE trusted_devices (
+                device_id TEXT PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                key_fingerprint TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'trusted', 'revoked')),
+                created_at TEXT NOT NULL,
+                approved_at TEXT,
+                revoked_at TEXT,
+                last_seen_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE pairing_codes (
+                code_hash TEXT PRIMARY KEY,
+                challenge TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_pairing_codes_expiry ON pairing_codes(expires_at, consumed_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "7"),
+        )
+        connection.execute("PRAGMA user_version = 7")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -245,6 +300,9 @@ class Database:
                         current_version = 5
                     if current_version == 5:
                         self._migrate_v5_to_v6(connection)
+                        current_version = 6
+                    if current_version == 6:
+                        self._migrate_v6_to_v7(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
