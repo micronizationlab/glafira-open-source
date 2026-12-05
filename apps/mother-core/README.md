@@ -26,7 +26,7 @@ $env:GLAFIRA_DATA_DIR = "$env:LOCALAPPDATA\GLAFIRA\Mother"
 python -m glafira_core
 ```
 
-The lock file pins direct and transitive runtime/test dependencies. Windows CI installs it into a clean virtual environment and runs `pip check` before tests. Update it only together with a deliberate dependency/toolchain review.
+The lock file pins direct and transitive runtime/test dependencies and includes SHA-256 hashes for the Windows/Python 3.12 artifacts. Windows CI installs it with `pip --require-hashes` into a clean virtual environment and runs `pip check` before tests. This lock is target-specific; other OS/Python targets require their own verified artifact hashes. Update it only together with a deliberate dependency/toolchain review.
 
 The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one `mother_core_socket_bound` JSON record containing only the actual socket-bound address and port. This is not a readiness signal: database startup follows in the ASGI lifespan, and a supervisor must confirm `/health/ready` before treating the service as ready. Do not expose this development endpoint to a LAN.
 
