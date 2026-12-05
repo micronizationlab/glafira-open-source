@@ -227,7 +227,7 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 
 1. Update the Owner Decision Queue so resolved items are not asked again; retain genuinely unresolved questions only.
 2. Reconcile ADR-0001/0002, ADR-0005, Mother Desktop specification, Core/Server topology, sync semantics, model routing, backup, security and distribution documents against this ADR. Where an older proposal conflicts, this ADR governs for the decisions above; preserve historical text only when clearly labelled superseded/proposal.
-3. Stage 1 topology is GLAFIRA Android + GLAFIRA Server Desktop as the only two user-facing applications. The authoritative Mother Core, three selected models, persistent memory/storage, bot containers and isolated workspaces execute on the server. Both applications are clients. Server Desktop includes ordinary Desktop capabilities plus server administration; ordinary Desktop is a later build profile that excludes server-admin modules. Server infrastructure is not a third app. No local authoritative Core/sidecar is a Stage 1 dependency.
+3. Stage 1 topology is GLAFIRA Android + GLAFIRA Windows Server as the only two user-facing applications. The Windows Server installation hosts/operates the authoritative Mother Core and, as implemented, the three selected models, persistent memory/storage, bot containers and isolated workspaces. Android is the client. The first real-device test connects Android to Windows Server over a LAN with Internet access disabled; Internet connectivity is a later stage to the same Core. Ordinary Windows Desktop is derived later from the shared Server codebase by excluding server-hosting/admin modules. No separate third server host or second authoritative client Core is required for the first LAN test.
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
 
 
@@ -237,11 +237,11 @@ These refinements supersede conflicting implementation details above and in ADR-
 
 ### Mother Desktop ↔ local Core transport — superseded for Stage 1
 
-The loopback HTTP/SSE transport and per-launch sidecar secret described in the historical local profile do not define the Stage 1 client/server protocol. Stage 1 requires a separately specified authenticated remote API, encrypted transport, scoped authorization, replay protection, request limits, audit and lifecycle semantics. Do not expose the old loopback sidecar transport to Android or Server Desktop, and do not treat it as an implementation of the server API.
+The loopback HTTP/SSE transport and per-launch sidecar secret described in the historical local profile do not define the Stage 1 Android-to-Windows-Server LAN protocol. Stage 1 requires a separately specified authenticated API, encrypted LAN transport, scoped authorization, replay protection, request limits, audit and lifecycle semantics. Do not expose the old loopback-only endpoint directly to Android, and do not treat it as an implementation of the LAN API. The Windows Server UI may use a separately scoped local management interface.
 
 ### Windows process lifecycle — superseded for Stage 1
 
-Tauri does not supervise or own the Stage 1 authoritative Mother Core. The server process lifecycle and recovery mechanism must be designed for the selected server deployment environment. Windows Job Object supervision applies only if a separately approved future Windows-local Core profile is introduced; it is not a Stage 1 requirement.
+The Stage 1 Windows Server installation must install, start, monitor, stop and recover the authoritative Mother runtime through a narrowly scoped host/service lifecycle boundary. The exact supervisor and Windows process-isolation mechanism must be selected and tested separately. The Tauri presentation layer must not receive unrestricted shell or arbitrary process-control privileges; privileged lifecycle operations must be exposed through a narrowly scoped, auditable interface.
 
 ### Durable synchronization acknowledgement
 
