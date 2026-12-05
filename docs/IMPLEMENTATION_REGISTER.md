@@ -38,7 +38,7 @@
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
 - Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
-- Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
+- Серверная авторизация Android-клиента, Windows Server management API, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
 - Запуск и управление тремя выбранными моделями на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
@@ -73,7 +73,7 @@ The earlier proposal described two local Core instances and Mother Desktop as th
 
 [ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) is the normative record for the consolidated owner answers. Key scope changes:
 
-- Delivery is staged: Android + Mother Desktop acceptance first, Mother Desktop/Core expansion second, RRS only after v1.0 scope reopening.
+- Delivery is staged: installable Windows Server + Android builds and LAN acceptance first; Internet connectivity and later Windows Desktop derivation follow; RRS remains frozen until v1.0 scope reopening.
 - RRS and WS13–WS16 are frozen until v1.0. Their research is archived under `docs/experimental/rrs/`; Token, distributed compute, Kadrovik and B2B are not active MVP implementation.
 - Tauri 2 + Rust is accepted for Mother Desktop and future Desktop Node, with signed Ed25519 updater and least-privilege capabilities.
 - Stage 1/MVP synchronization uses the versioned Operation Log + tombstones with durable per-event ACK (owner-approved refinement in ADR-0007/0009). CRDT is deferred for later domain-specific evaluation. Ledger, entitlements, device trust, audit, identity, permissions and task lifecycle remain authoritative domain state, not generic CRDT/LWW.
@@ -90,7 +90,7 @@ The earlier proposal described two local Core instances and Mother Desktop as th
 - SQLite: SQLCipher + Room remains a client-local database encryption target only where local client storage is actually required, behind the minimum-device acceptance gate.
 - Agent isolation: bounded in-process workers only for restricted typed operations; arbitrary code, shell, repository, network or tool access requires a separate process/container with resource, filesystem, network and secret scopes.
 
-**Superseded for Stage 1:** the Mother ↔ local Core loopback transport, per-run sidecar secret and Windows Tauri/Job Object supervision of the authoritative Mother process. These are not the Stage 1 server API or process lifecycle. They may be reconsidered only for a separately approved future local-only profile.
+**Superseded for Stage 1:** treating the old loopback-only local Core endpoint and per-run sidecar secret as the Android-to-Server API. Stage 1 requires a LAN-capable authenticated API. The Windows Server installation must manage the authoritative Core lifecycle through a least-privilege host/service boundary; the exact supervisor remains to be selected and tested. Tauri UI must not gain unrestricted process-control privileges.
 
 **Implementation status: NOT IMPLEMENTED / NOT VERIFIED.** This record does not claim a remote API, server runtime, frontend packages, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is implemented. Each requires executable evidence and tests.
 
