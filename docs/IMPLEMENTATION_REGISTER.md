@@ -14,14 +14,14 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core | `apps/mother-core` | Исполняемый FastAPI + SQLite Core: schema v7, durable task/effect state model, Argon2id owner password hash, revocable hashed bearer sessions, login throttling, short-lived one-use pairing challenge, Ed25519 device proof-of-possession, pending/trusted/revoked registry and owner approval/revocation endpoints and append-only device trust audit history. New identity candidate has not yet passed CI/review; do not treat as release-ready. Device sessions, QR UI, Tauri bootstrap-token handoff and LAN transport remain absent. |
+| Mother Local Core | `apps/mother-core` | Исполняемый FastAPI + SQLite Core: candidate schema v8; durable task/effect state; Argon2id owner credentials; revocable hashed owner sessions; login throttling; one-use Ed25519 device pairing; explicit owner approval/revocation and append-only audit; two-minute device-auth challenge and one-hour hashed device bearer sessions. PR #89/#90 are stacked, unmerged candidates and have not passed the final test/security gate; do not treat as release-ready. QR UI, Tauri bootstrap-token handoff, platform-keystore integration and LAN transport remain absent. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 
 | Область | Где описано | Чего это пока не доказывает |
 |---|---|---|
-| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Local Core implements health/readiness, SQLite schema v7, durable task/effect domain, owner authentication and device enrollment on the current candidate branch. No device-issued sessions, production deployment, Bridge, AI inference or full agent runtime. |
+| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Local Core implements health/readiness, SQLite schema v8, durable task/effect domain, owner authentication, trusted-device enrollment and device-issued sessions on stacked candidate branches PR #89/#90. No production deployment, Bridge, AI inference or full agent runtime. |
 | AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
 | Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
 | Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
@@ -37,7 +37,7 @@
 - Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
-- Device-authenticated API sessions and mutual authentication; owner sessions and device enrollment now exist on the candidate branch but await CI/security review and Tauri bootstrap integration.
+- Mutual TLS, QR pairing UI, Tauri bootstrap-token handoff, platform-keystore integration and LAN transport; owner/device bearer sessions exist on unmerged candidate branches and await CI/security review.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -102,10 +102,10 @@
 
 ## 6. Mother Local Core foundation — current candidate
 
-**Status:** the local Core foundation and durable task/effect domain are in `main`. Owner authentication and trusted-device enrollment are implemented on `feat/mother-owner-device-identity`; this branch is not merged. The new branch must pass CI and independent security review before any release claim.
+**Status:** the local Core foundation and durable task/effect domain are in `main`. Owner authentication/device enrollment are on PR #89 and approved-device sessions on stacked PR #90; neither identity branch is merged. Both must pass CI and independent security review before any release claim.
 
-- Runtime: Python 3.12 / FastAPI local profile; SQLite schema v7; loopback-only health endpoints and Host/Origin checks.
-- Identity candidate: Argon2id owner password hashing, 12-hour revocable sessions, persistent failed-login throttling, protected one-time setup gate, five-minute single-use pairing challenge, Ed25519 proof-of-possession, explicit owner approval and device revocation with append-only audit events.
+- Runtime: Python 3.12 / FastAPI local profile; candidate SQLite schema v8; loopback-only health endpoints and Host/Origin checks.
+- Identity candidate: Argon2id owner password hashing, 12-hour revocable owner sessions, persistent failed-login throttling, protected one-time setup gate, five-minute single-use pairing challenge, Ed25519 proof-of-possession, explicit owner approval/revocation and append-only audit; stacked PR #90 adds two-minute device-auth challenges, one-hour hashed device sessions and immediate session invalidation on device revocation.
 - The review-hardening pass additionally covers preflight boundary ordering, duplicate Origin headers, malformed Host/Origin delimiters, read-only readiness checks, concurrent first-start serialization, atomic initial schema migration, and truthful socket-bound startup signaling.
 - The Windows workflow uses Windows 2025 / Python 3.12.10, creates an isolated virtual environment, installs the fully pinned runtime/test dependency set, runs `pip check`, the complete unittest suite, and `compileall`.
 - Windows 2025 / Python 3.12.10 run on SHA `2e835ba5d7420403d05fb0322d83c79dfb8cad29`: 24 tests passed, including the real Windows process smoke test; `pip --require-hashes` installed every runtime/test/build artifact, clean-venv `pip check` reported no broken requirements, `compileall` passed, and `pip wheel --no-build-isolation` successfully built `glafira-mother-core`. This evidence covers the code candidate before this final register/OpenAPI response documentation commit; the final PR head must pass required checks again. Previous results on `aa14f69c7849b793469af2e9baec20143cb0ec8c` and `85e8c380f0710e04a352c5b8ad32e52c78dfddab` are historical and do not verify subsequent changes.
