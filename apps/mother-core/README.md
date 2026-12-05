@@ -1,0 +1,51 @@
+# GLAFIRA Mother Core — local foundation
+
+**Status: executable foundation in progress.** This package is the local deployment profile of the single Python Core described by ADR-0007. It is not a separate product or a Windows Service.
+
+## Scope of this first slice
+
+- Python 3.12 + FastAPI.
+- Local profile only.
+- SQLite in the configured owner-local data directory.
+- Loopback-only HTTP listener.
+- Liveness and database-readiness endpoints.
+- No PostgreSQL, Redis, Docker, cloud dependency or model required.
+
+This slice does **not** implement authentication/session issuance, durable task execution, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Those are separate milestones and must not be inferred from a healthy process.
+
+## Development
+
+From this directory:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --require-hashes -r requirements.lock
+$env:PYTHONPATH = "$PWD\src"
+$env:GLAFIRA_DATA_DIR = "$env:LOCALAPPDATA\GLAFIRA\Mother"
+python -m glafira_core
+```
+
+The lock file pins direct and transitive runtime, test, and build dependencies, including the exact setuptools backend, and includes SHA-256 hashes for the Windows/Python 3.12 artifacts. Windows CI installs it with `pip --require-hashes` into a clean virtual environment, runs `pip check`, tests and compile checks, then builds a wheel without resolving an unpinned isolated backend. This lock is target-specific; other OS/Python targets require their own verified artifact hashes. Update it only together with a deliberate dependency/toolchain review.
+
+The development runner binds to loopback and selects an ephemeral high port when `GLAFIRA_CORE_PORT=0`. It prints one `mother_core_socket_bound` JSON record containing only the actual socket-bound address and port. This is not a readiness signal: database startup follows in the ASGI lifespan, and a supervisor must confirm `/health/ready` before treating the service as ready. Do not expose this development endpoint to a LAN.
+
+## Endpoints
+
+- `GET /health/live` — process liveness only.
+- `GET /health/ready` — readiness after the SQLite schema has been initialized and queried successfully.
+
+Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET requests only.
+
+## Data
+
+The initial migration creates only a schema metadata table and sets SQLite `user_version=1`. It does not yet store chat history, general memory or tasks. Those domains will receive separate schemas and retention/authority contracts.
+
+## Tests
+
+```powershell
+python -m unittest discover -s tests -v
+python -m compileall -q src tests
+```
+
+A green unit suite is not evidence of Windows packaging, sidecar supervision, task execution, authentication or production security acceptance.

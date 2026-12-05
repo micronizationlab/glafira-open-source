@@ -1,0 +1,64 @@
+name: Mother Core Windows
+
+on:
+  pull_request:
+    paths:
+      - "apps/mother-core/**"
+      - ".autonomy/tasks/examples/core-local-foundation-001.json"
+      - ".github/workflows/mother-core-windows.yml"
+      - "docs/IMPLEMENTATION_REGISTER.md"
+      - "contracts/v1/openapi.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mother-core-windows-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  windows-python-312:
+    name: windows-python-312
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      PYTHONPATH: ${{ github.workspace }}\apps\mother-core\src
+    steps:
+      - name: Checkout exact candidate without persisting credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python 3.12.10
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12.10"
+
+      - name: Create isolated Python environment
+        working-directory: apps/mother-core
+        run: python -m venv .venv
+
+      - name: Install fully pinned Mother Core dependencies
+        working-directory: apps/mother-core
+        run: |
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes --report pip-install-report.json -r requirements.lock
+          $report = Get-Content pip-install-report.json -Raw | ConvertFrom-Json
+          $report.install | ForEach-Object { "{0}=={1} --hash=sha256:{2}" -f $_.metadata.name, $_.metadata.version, $_.download_info.archive_info.hashes.sha256 }
+
+      - name: Verify dependency consistency
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m pip check
+
+      - name: Run Mother Core unit and Windows process tests
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
+
+      - name: Compile Mother Core source and tests
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m compileall -q src tests
+
+      - name: Build Mother Core wheel with the locked backend
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m pip wheel --disable-pip-version-check --no-deps --no-build-isolation --wheel-dir dist .

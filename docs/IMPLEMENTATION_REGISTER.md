@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA / РРС
 
-**Срез аудита:** `main` at `b0ff8a626e33914150ff6e411236b49f559b14d3`, 2026-12-04. Это зафиксированный снимок на момент проверки, а не динамическое указание на текущий HEAD.
+**Срез аудита:** база `main` at `e9050675ccafa34354a20a2b3e20d0caaa3750bb`; кандидат Core находится в `feat/core-local-foundation` и ещё не слит, 2026-12-04. Это зафиксированный снимок, а не динамическое указание на текущий HEAD.
 **Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
 
 ## 1. Реализовано (инструменты разработки и контроля)
@@ -14,13 +14,14 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
+| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness; health paths отражены в `contracts/v1/openapi.yaml`. Windows 2025 / Python 3.12.10 CI на SHA `2e835ba5d7420403d05fb0322d83c79dfb8cad29` прошёл: 24 теста, hash-locked `pip --require-hashes`, `pip check`, `compileall` и сборка wheel — PASS. Это только foundation, не полноценный Core. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 
 | Область | Где описано | Чего это пока не доказывает |
 |---|---|---|
-| GLAFIRA Core и API | `specs/core/module.yaml`, `contracts/v1/openapi.yaml`, `docs/architecture/*` | Нет работающего FastAPI сервиса, авторизации, task runtime и production API |
+| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Реализован только минимальный локальный FastAPI scaffold на отдельной ветке: health/readiness и SQLite bootstrap. Нет аутентификации, TaskQueue, task runtime, Bridge или production API |
 | AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
 | Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
 | Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
@@ -36,7 +37,7 @@
 - Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
-- Серверный Core с API, авторизацией, задачами и постоянным хранилищем.
+- Аутентификация владельца/устройства, защищённые сессии, TaskQueue и выполнение задач; локальный Core scaffold пока предоставляет только health/readiness и SQLite metadata.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -60,7 +61,6 @@
 6. После этого обновить readiness-манифест доказательствами и включить instrumentation для реальных пользовательских сценариев.
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
-
 
 ## Owner-approved Android + Mother Desktop architecture decisions (2026-12-04)
 
@@ -87,7 +87,6 @@
 
 **Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.
 
-
 ## Owner-approved implementation refinements — 2026-12-04
 
 [ADR-0007 implementation refinements (ADR-0009 index entry)](architecture/adr/0007-core-server-bridge-security-release-decisions.md#owner-approved-implementation-refinements-2026-12-04--adr-0009) records the latest owner decisions:
@@ -100,3 +99,16 @@
 - Agent isolation: bounded in-process workers only for restricted typed operations; arbitrary code, shell, repository, network or tool access requires a separate process/container with resource, filesystem, network and secret scopes.
 
 **Implementation status: NOT IMPLEMENTED / NOT VERIFIED by this documentation update.** No frontend packages, local Core transport, process supervisor, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is declared implemented here. Each must be evidenced by code and tests before its status changes.
+
+## 6. Mother Local Core foundation — current candidate
+
+**Status:** first executable foundation is implemented on `feat/core-local-foundation`; not yet merged into `main`. The original baseline and earlier test counts below are historical evidence only and must not be used as the current candidate's verification result.
+
+- Runtime: Python 3.12 / FastAPI local profile; SQLite schema bootstrap v1; loopback-only health endpoints and Host/Origin checks.
+- The review-hardening pass additionally covers preflight boundary ordering, duplicate Origin headers, malformed Host/Origin delimiters, read-only readiness checks, concurrent first-start serialization, atomic initial schema migration, and truthful socket-bound startup signaling.
+- The Windows workflow uses Windows 2025 / Python 3.12.10, creates an isolated virtual environment, installs the fully pinned runtime/test dependency set, runs `pip check`, the complete unittest suite, and `compileall`.
+- Windows 2025 / Python 3.12.10 run on SHA `2e835ba5d7420403d05fb0322d83c79dfb8cad29`: 24 tests passed, including the real Windows process smoke test; `pip --require-hashes` installed every runtime/test/build artifact, clean-venv `pip check` reported no broken requirements, `compileall` passed, and `pip wheel --no-build-isolation` successfully built `glafira-mother-core`. This evidence covers the code candidate before this final register/OpenAPI response documentation commit; the final PR head must pass required checks again. Previous results on `aa14f69c7849b793469af2e9baec20143cb0ec8c` and `85e8c380f0710e04a352c5b8ad32e52c78dfddab` are historical and do not verify subsequent changes.
+- Dependencies PostgreSQL, Redis, Docker and an AI model are not required or connected.
+- Not implemented: Mother owner/session authentication, task queue/dispatcher, agents, memory, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
+
+This foundation is not a complete Core or a production-ready service. It remains a candidate until the latest branch head passes the required checks and all review conversations are resolved.

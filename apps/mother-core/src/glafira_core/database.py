@@ -1,0 +1,134 @@
+"""SQLite bootstrap and health checks for Mother Local."""
+
+from __future__ import annotations
+
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+
+SCHEMA_VERSION = 1
+INITIALIZATION_TIMEOUT_SECONDS = 10.0
+
+
+class Database:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    def _connect(
+        self,
+        *,
+        readonly: bool = False,
+        timeout: float = 5.0,
+    ) -> sqlite3.Connection:
+        if str(self.path) == ":memory:":
+            raise ValueError("A file-backed SQLite database is required for the local Core")
+        if readonly:
+            database_uri = f"{self.path.resolve().as_uri()}?mode=ro"
+            connection = sqlite3.connect(database_uri, uri=True, timeout=timeout)
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(self.path, timeout=timeout)
+        try:
+            connection.row_factory = sqlite3.Row
+            connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute(f"PRAGMA busy_timeout = {max(0, int(timeout * 1000))}")
+            return connection
+        except BaseException:
+            connection.close()
+            raise
+
+    @contextmanager
+    def connection(self, *, timeout: float = 5.0) -> Iterator[sqlite3.Connection]:
+        connection = self._connect(timeout=timeout)
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
+    def initialize(self) -> None:
+        deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
+        while True:
+            try:
+                with self.connection(timeout=0.0) as connection:
+                    def apply_remaining_busy_timeout() -> None:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise TimeoutError(
+                                "SQLite initialization exceeded its startup deadline"
+                            )
+                        timeout_ms = max(1, int(remaining * 1000))
+                        connection.execute(f"PRAGMA busy_timeout = {timeout_ms}")
+
+                    current_version = int(
+                        connection.execute("PRAGMA user_version").fetchone()[0]
+                    )
+                    if current_version < 0:
+                        raise RuntimeError("Database schema version is invalid")
+                    if current_version > SCHEMA_VERSION:
+                        raise RuntimeError("Database schema is newer than this Core version")
+
+                    apply_remaining_busy_timeout()
+                    mode = connection.execute("PRAGMA journal_mode = WAL").fetchone()[0]
+                    if str(mode).lower() != "wal":
+                        raise RuntimeError("SQLite WAL mode could not be enabled")
+
+                    # Acquire the writer lock before re-reading the schema version.
+                    # This serializes concurrent first starts across processes.
+                    apply_remaining_busy_timeout()
+                    connection.execute("BEGIN IMMEDIATE")
+                    current_version = int(
+                        connection.execute("PRAGMA user_version").fetchone()[0]
+                    )
+                    if current_version < 0:
+                        raise RuntimeError("Database schema version is invalid")
+                    if current_version > SCHEMA_VERSION:
+                        raise RuntimeError("Database schema is newer than this Core version")
+
+                    if current_version == 0:
+                        connection.execute(
+                            """
+                            CREATE TABLE IF NOT EXISTS core_metadata (
+                                key TEXT PRIMARY KEY,
+                                value TEXT NOT NULL
+                            )
+                            """
+                        )
+                        connection.execute(
+                            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+                            ("schema_version", str(SCHEMA_VERSION)),
+                        )
+                        # SQLite PRAGMA user_version does not accept bound parameters.
+                        connection.execute("PRAGMA user_version = 1")
+                return
+            except sqlite3.OperationalError as error:
+                message = str(error).lower()
+                if not any(token in message for token in ("locked", "busy")):
+                    raise
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(
+                        "SQLite initialization remained busy past its startup deadline"
+                    ) from error
+                time.sleep(0.1)
+
+    def check_ready(self) -> bool:
+        try:
+            if not self.path.is_file():
+                return False
+            connection = self._connect(readonly=True)
+            try:
+                version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                if version != SCHEMA_VERSION:
+                    return False
+                row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key = ?",
+                    ("schema_version",),
+                ).fetchone()
+                return row is not None and row["value"] == str(SCHEMA_VERSION)
+            finally:
+                connection.close()
+        except (OSError, sqlite3.Error, RuntimeError, ValueError):
+            return False
