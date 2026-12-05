@@ -3,11 +3,16 @@ from __future__ import annotations
 import base64
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from fastapi.testclient import TestClient
+
+from glafira_core.app import create_app
+from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import IdentityError, IdentityStore
 
@@ -109,6 +114,83 @@ class IdentityStoreTests(unittest.TestCase):
             {"owner_credentials", "auth_sessions", "trusted_devices", "pairing_codes"}
             <= tables
         )
+
+
+
+class IdentityApiTests(unittest.TestCase):
+    def test_setup_requires_bootstrap_secret_and_sessions_are_revocable(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local", host="127.0.0.1", port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": "s" * 48}):
+                app = create_app(settings=settings)
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+            ) as client:
+                password = "a sufficiently long owner password"
+                denied = client.post("/auth/setup", json={"password": password})
+                self.assertEqual(denied.status_code, 403)
+
+                initialized = client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                )
+                self.assertEqual(initialized.status_code, 201)
+
+                login = client.post("/auth/login", json={"password": password})
+                self.assertEqual(login.status_code, 200)
+                token = login.json()["access_token"]
+                headers = {"Authorization": f"Bearer {token}"}
+                self.assertEqual(client.get("/auth/session", headers=headers).status_code, 200)
+                self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
+                self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_device_pairing_endpoints_require_owner_approval(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local", host="127.0.0.1", port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": "s" * 48}):
+                app = create_app(settings=settings)
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+            ) as client:
+                self.assertEqual(client.post("/devices/pairing/start").status_code, 401)
+                client.post(
+                    "/auth/setup", json={"password": "a sufficiently long owner password"},
+                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                )
+                login = client.post(
+                    "/auth/login", json={"password": "a sufficiently long owner password"}
+                )
+                headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+                pairing = client.post("/devices/pairing/start", headers=headers).json()
+                key = Ed25519PrivateKey.generate()
+                raw_key = key.public_key().public_bytes(
+                    encoding=serialization.Encoding.Raw,
+                    format=serialization.PublicFormat.Raw,
+                )
+                signature = key.sign(pairing["challenge"].encode("utf-8"))
+                claim = client.post(
+                    "/devices/pairing/claim",
+                    json={
+                        "pairing_code": pairing["pairing_code"],
+                        "device_name": "Android",
+                        "public_key": base64.b64encode(raw_key).decode("ascii"),
+                        "signature": base64.b64encode(signature).decode("ascii"),
+                    },
+                )
+                self.assertEqual(claim.status_code, 202)
+                device_id = claim.json()["device_id"]
+                self.assertEqual(client.get("/devices", headers=headers).json()["devices"][0]["status"], "pending")
+                approved = client.post(f"/devices/{device_id}/approve", headers=headers)
+                self.assertEqual(approved.status_code, 204)
 
 
 if __name__ == "__main__":
