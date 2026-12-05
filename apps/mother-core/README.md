@@ -20,7 +20,7 @@ From this directory:
 ```powershell
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.lock
+python -m pip install --require-hashes -r requirements.lock
 $env:PYTHONPATH = "$PWD\src"
 $env:GLAFIRA_DATA_DIR = "$env:LOCALAPPDATA\GLAFIRA\Mother"
 python -m glafira_core
