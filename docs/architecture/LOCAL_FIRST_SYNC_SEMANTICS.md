@@ -189,6 +189,6 @@ The following remain to be specified before implementation relies on them. The m
 - exact retained cursor-floor calculation, client cursor lease/inactivity expiry and tombstone reclamation timing; mandatory tombstones, stale-client rejection and atomic full-resync behavior are defined in Section 6;
 - backup/restore interaction and disaster recovery.
 
-The earlier `07-device-bridge-network/README.md` local two-device profile is historical for Stage 1: its Mother Desktop journal-location and local-authority statements do not govern current implementation. This document is the Stage 1 synchronization reference until the Bridge README is separately updated.
+The earlier `07-device-bridge-network/README.md` local two-device profile is historical for Stage 1. The current Bridge workstream README is aligned with the same server-authoritative client/server topology. This document remains the detailed Stage 1 synchronization semantics; the Bridge README is a workstream summary and does not override it.
 
 This document records synchronization semantics and does not claim that the protocol or implementation exists.
