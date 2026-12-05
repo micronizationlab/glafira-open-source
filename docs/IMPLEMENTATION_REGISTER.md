@@ -14,14 +14,14 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness; health paths отражены в `contracts/v1/openapi.yaml`. Windows 2025 / Python 3.12.10 CI на SHA `2e835ba5d7420403d05fb0322d83c79dfb8cad29` прошёл: 24 теста, hash-locked `pip --require-hashes`, `pip check`, `compileall` и сборка wheel — PASS. Это только foundation, не полноценный Core. |
+| Local Core scaffold (не Stage 1 runtime) | `apps/mother-core` | Имеется минимальная локальная FastAPI/SQLite-заготовка с loopback health/readiness и bootstrap схемы. PR #89 добавляет owner authentication и регистрацию доверенных устройств для локального профиля; на срезе 2026-12-05 он открыт как draft на базе `hold/pr-89-no-merge`, поэтому не слит в `main`. Эта заготовка и PR #89 не являются серверным Mother Core, удалённым API или реализацией Stage 1. Исторические CI-результаты относятся только к указанным старым SHA и не подтверждают текущую голову PR #89. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
 
 | Область | Где описано | Чего это пока не доказывает |
 |---|---|---|
-| GLAFIRA Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Реализован только минимальный локальный FastAPI scaffold на отдельной ветке: health/readiness и SQLite bootstrap. Нет аутентификации, TaskQueue, task runtime, Bridge или production API |
+| GLAFIRA Mother server Core и API | `apps/mother-core`, `specs/core/module.yaml`, `contracts/v1/openapi.yaml` | Серверный authoritative runtime Stage 1 не реализован. Локальный scaffold и PR #89 относятся к локальному профилю и не закрывают серверное развёртывание, remote API, server-side persistence, model routing или task execution. |
 | AI-провайдеры и локальные модели | `docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md`, `docs/architecture/adr/*`, `model-manifest.json` | Нет подключённого runtime-провайдера в приложении и подтверждённого inference flow |
 | Память и база данных | `docs/architecture/WORKFORCE_DATABASE_SCHEMA.md`, `specs/core/module.yaml` | Нет PostgreSQL migrations, репозиториев данных и работающего memory service |
 | Агентная система и оркестрация | `docs/architecture/NETWORK_WORKFORCE_ORCHESTRATOR.md`, `.autonomy/*` | Нет исполняемого планировщика, агентного цикла и безопасного task execution |
@@ -37,7 +37,9 @@
 - Подключение AI-провайдера из приложения, безопасное хранение ключей, выбор модели и реальный inference.
 - Выполнение задач агентами, маршрутизация, контроль разрешений и журналирование действий.
 - Рабочая память владельца и синхронизация состояния.
-- Аутентификация владельца/устройства, защищённые сессии, TaskQueue и выполнение задач; локальный Core scaffold пока предоставляет только health/readiness и SQLite metadata.
+- Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
+- Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
+- Запуск и управление тремя выбранными моделями на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -53,27 +55,23 @@
 
 ## 5. Ближайший фактический порядок разработки
 
-1. Реализовать минимальный Core: health endpoint, owner/device auth, typed task lifecycle.
-2. Подключить Android-клиент к Core и реализовать реальный чат.
-3. Добавить провайдерный runtime и проверяемый inference flow.
-4. Реализовать память и персистентность.
-5. Реализовать агентный task execution с permission gates.
-6. После этого обновить readiness-манифест доказательствами и включить instrumentation для реальных пользовательских сценариев.
+1. Реализовать серверный GLAFIRA Mother Core и его защищённый remote API: health/readiness, owner/device auth, сессии и typed task lifecycle.
+2. Реализовать серверное хранилище и память с миграциями, резервным копированием и восстановлением.
+3. Подключить три выбранные модели через серверный runtime/router и проверить реальный inference flow.
+4. Реализовать policy-gated task dispatcher и изолированное исполнение агентных задач в контейнерах/рабочих пространствах.
+5. Подключить Server Desktop как полноценный клиент и административный интерфейс сервера.
+6. Подключить GLAFIRA Android к тому же API: авторизация, чат, история и состояние задач.
+7. Проверить сквозной сценарий от сообщения клиента до ответа Mother и результата агентной задачи; затем обновить readiness-манифесты и включить проверки реальных пользовательских сценариев.
 
 **Текущий Android instrumentation readiness: BLOCKED.** Демонстрационный счётчик не является основанием для эмуляторного CI. Отдельно: текущий PR Gate не запускает ни Android build, ни instrumentation; его успешный результат не доказывает собираемость APK или поведение приложения.
 
-## Owner-approved Android + Mother Desktop architecture decisions (2026-12-04)
+## Historical local Android + Mother Desktop topology — superseded for Stage 1
 
-[ADR-0005](architecture/adr/0005-android-mother-desktop-sync-policy.md) records owner decisions 20–32 for the current two-app test configuration:
-- GLAFIRA Android runs on the phone and GLAFIRA Mother Desktop runs on the Windows laptop; there is no third separately deployed GLAFIRA Server application in this test pair.
-- Each application has its own local core/runtime and SQLite. Android remains locally usable while the laptop is off.
-- Bridge uses the selected REST + WebSocket communication approach and resumes synchronization automatically after reconnection.
-- Mother Desktop wins conflicts only for records explicitly designated as shared/synchronized; Android-only local data remains local.
-- Android's outbound queue starts at 1 MiB, is owner-adjustable, warns near capacity and blocks only new sync-dependent changes when full. Existing queued work is not silently discarded.
-- Full synchronization history is kept only on Mother Desktop for 90 days and then deleted without archive. Android keeps operational queue/retry state only.
-- Only errors/conflicts trigger notifications; queue size/capacity is visible only in Mother Desktop; no manual sync command exists.
+The earlier 2026-12-04 test-topology text below described two local cores, local SQLite authority and Mother Desktop as the local coordination endpoint. The owner-approved 2026-12-05 Stage 1 clarification in [ADR-0006](architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md) and [ADR-0007](architecture/adr/0007-core-server-bridge-security-release-decisions.md) supersedes those deployment assumptions.
 
-**Implementation status remains NOT IMPLEMENTED / NOT VERIFIED** unless executable code and tests prove otherwise. These owner decisions do not change the implementation facts in sections 1–3: the current Android shell is still a smoke-test scaffold, and Android–Mother Desktop pairing, Bridge transport, offline reconciliation, queue enforcement and the Mother Desktop runtime are not established as working product features by documentation alone.
+The earlier REST/WebSocket sync, offline-local-autonomy and local data-authority details must not be used to implement Stage 1 as two independent local Core instances. Only compatible domain-level requirements (for example, durable operation delivery and explicit merge/authority rules) remain candidates after they are mapped to the server-authoritative topology and specified in the actual client/server contracts.
+
+**Current Stage 1:** GLAFIRA Android and GLAFIRA Server Desktop are clients of one server-hosted authoritative Mother Core. Server Desktop includes user-facing Desktop functionality and server administration; it does not host the Core. Server infrastructure is not a third app.
 
 ## Consolidated owner decisions 1–54 (2026-12-04)
 
@@ -87,22 +85,22 @@
 
 **Implementation status:** these are requirements only. No code, backup provider, updater, CRDT engine, privacy screen, model router or acceptance suite is declared implemented by this register entry.
 
-## Owner-approved implementation refinements — 2026-12-04
+## Owner-approved implementation refinements — compatible requirements only (2026-12-04)
 
-[ADR-0007 implementation refinements (ADR-0009 index entry)](architecture/adr/0007-core-server-bridge-security-release-decisions.md#owner-approved-implementation-refinements-2026-12-04--adr-0009) records the latest owner decisions:
+[ADR-0007](architecture/adr/0007-core-server-bridge-security-release-decisions.md) records the implementation refinements. The following remain requirements where compatible with the server-authoritative Stage 1 topology:
 - Mother Desktop frontend: React + TypeScript + Vite; Zod, TanStack Query, React Hook Form (or reviewed equivalent), routing, design tokens/themes, accessibility and Vitest/Testing Library/Playwright/MSW test baseline.
-- Mother ↔ local Core: HTTP bound to 127.0.0.1 plus SSE for initial streaming; WebSocket only for demonstrated bidirectional needs; randomized high port, short-lived per-run secret, strict Origin/Host validation, limits and health endpoints.
-- Windows Mother Core: Tauri-supervised user-session sidecar, no Windows Service in MVP, Job Object with KILL_ON_JOB_CLOSE, graceful shutdown and bounded restart.
 - MVP synchronization: versioned Operation Log + tombstones; CRDT deferred for later domain-specific evaluation.
 - Outbox delivery: at-least-once, idempotent processing; remove an event only after per-event durable-commit ACK; retry/reconcile/dead-letter and user-visible states.
-- SQLite: SQLCipher + Room is the full-database target behind a minimum-device acceptance gate. Until it passes, AES-GCM field-level encryption is an explicitly partial fallback, not full database encryption.
+- SQLite: SQLCipher + Room remains a client-local database encryption target only where local client storage is actually required, behind the minimum-device acceptance gate.
 - Agent isolation: bounded in-process workers only for restricted typed operations; arbitrary code, shell, repository, network or tool access requires a separate process/container with resource, filesystem, network and secret scopes.
 
-**Implementation status: NOT IMPLEMENTED / NOT VERIFIED by this documentation update.** No frontend packages, local Core transport, process supervisor, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is declared implemented here. Each must be evidenced by code and tests before its status changes.
+**Superseded for Stage 1:** the Mother ↔ local Core loopback transport, per-run sidecar secret and Windows Tauri/Job Object supervision of the authoritative Mother process. These are not the Stage 1 server API or process lifecycle. They may be reconsidered only for a separately approved future local-only profile.
 
-## 6. Mother Local Core foundation — current candidate
+**Implementation status: NOT IMPLEMENTED / NOT VERIFIED.** This record does not claim a remote API, server runtime, frontend packages, sync protocol, ACK handler, SQLCipher integration, benchmark result or agent sandbox is implemented. Each requires executable evidence and tests.
 
-**Status:** first executable foundation is implemented on `feat/core-local-foundation`; not yet merged into `main`. The original baseline and earlier test counts below are historical evidence only and must not be used as the current candidate's verification result.
+## 6. Local Core foundation — historical local-profile candidate, not Stage 1
+
+**Status:** the local FastAPI/SQLite foundation is a separate local-profile candidate, not the Stage 1 server-hosted Mother runtime. PR #89 is an open draft based on `hold/pr-89-no-merge`; its owner-authentication/device-enrollment work is not merged and does not implement the Stage 1 remote API. The original baseline and earlier test counts below are historical evidence only and must not be used as current verification.
 
 - Runtime: Python 3.12 / FastAPI local profile; SQLite schema bootstrap v1; loopback-only health endpoints and Host/Origin checks.
 - The review-hardening pass additionally covers preflight boundary ordering, duplicate Origin headers, malformed Host/Origin delimiters, read-only readiness checks, concurrent first-start serialization, atomic initial schema migration, and truthful socket-bound startup signaling.
@@ -121,3 +119,11 @@ The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. Th
 GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
 
 **Implementation status:** this is an owner-approved architecture decision, not evidence of implementation. The existing desktop shell PR #97 supplies only a Tauri/React presentation-shell foundation; it does not implement server-hosted Mother connectivity, server administration, the three model runtimes, persistent server storage, bot containers, workspaces, authentication or the complete user-facing Desktop functions. The current Android scaffold and other register entries must not be reclassified as complete applications because of this decision. Earlier register statements describing two independent local cores or a local Mother Desktop sidecar are superseded for Stage 1 and must not guide new implementation.
+
+## Stage 1 topology — implementation boundary (2026-12-05)
+
+The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, all three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
+
+**Local Core scaffold / PR #89:** the repository's local FastAPI/SQLite scaffold and the owner-authentication/device-enrollment candidate in PR #89 are explicitly classified as local-profile groundwork. PR #89 is currently an open draft based on `hold/pr-89-no-merge`; it is not merged and must not be represented as the Stage 1 server runtime. It may be retained as reusable code only after its future product role is separately reconciled; it does not authorize a local sidecar in either Stage 1 client.
+
+**Not implemented as Stage 1 runtime:** server-hosted Mother Core and remote API; server-side authentication/session boundary for Android and Server Desktop; three-model runtime/router; persistent server memory/storage; bot container orchestration and isolated workspaces; end-to-end client chat/task flow. Documentation and API schemas alone do not count as executable implementation.
