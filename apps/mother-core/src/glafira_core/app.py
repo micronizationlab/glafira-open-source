@@ -6,6 +6,7 @@ import hmac
 import ipaddress
 import os
 import re
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -196,6 +197,9 @@ def create_app(
     )
     app.state.database = database
     app.state.identity = identity
+    # Argon2id uses 64 MiB per verification; bound simultaneous work to avoid
+    # memory exhaustion from unauthenticated login bursts.
+    login_verifier_slots = threading.BoundedSemaphore(value=2)
 
     # CORS wraps request protection so browser clients can read early 413/429
     # responses and the Retry-After header. The local-boundary middleware
@@ -276,7 +280,16 @@ def create_app(
 
     @app.post("/auth/login")
     def login_owner(body: PasswordBody):
-        token = identity.authenticate(body.password)
+        if not login_verifier_slots.acquire(blocking=False):
+            raise HTTPException(
+                status_code=429,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            )
+        try:
+            token = identity.authenticate(body.password)
+        finally:
+            login_verifier_slots.release()
         if token is None:
             # Deliberately do not reveal whether credentials are absent, wrong,
             # or temporarily locked.
