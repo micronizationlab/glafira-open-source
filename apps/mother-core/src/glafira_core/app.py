@@ -33,6 +33,93 @@ class PairingClaimBody(BaseModel):
     signature: str = Field(min_length=80, max_length=128)
 
 
+_MAX_REQUEST_BODY_BYTES = 16 * 1024
+_PAIRING_CLAIM_LIMIT = 10
+_PAIRING_CLAIM_WINDOW_SECONDS = 60
+
+
+class _RequestBodyTooLarge(Exception):
+    pass
+
+
+class RequestProtectionMiddleware:
+    """Bound request memory and unauthenticated pairing-claim attempts."""
+
+    def __init__(self, app, *, max_body_bytes=16 * 1024, pairing_claim_limit=10,
+                 pairing_claim_window_seconds=60) -> None:
+        import threading
+        import time
+
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+        self.pairing_claim_limit = pairing_claim_limit
+        self.pairing_claim_window_seconds = pairing_claim_window_seconds
+        self._lock = threading.Lock()
+        self._clock = time.monotonic
+        self._window_started = self._clock()
+        self._pairing_claim_attempts = 0
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        lengths = [value for name, value in scope.get("headers", [])
+                   if name.lower() == b"content-length"]
+        if len(lengths) > 1:
+            await JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})(scope, receive, send)
+            return
+        if lengths:
+            try:
+                declared_length = int(lengths[0])
+            except (TypeError, ValueError):
+                await JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})(scope, receive, send)
+                return
+            if declared_length < 0:
+                await JSONResponse(status_code=400, content={"detail": "Invalid Content-Length"})(scope, receive, send)
+                return
+            if declared_length > self.max_body_bytes:
+                await JSONResponse(status_code=413, content={"detail": "Request body too large"})(scope, receive, send)
+                return
+
+        if scope.get("method") == "POST" and scope.get("path") == "/devices/pairing/claim":
+            now = self._clock()
+            retry_after = None
+            with self._lock:
+                elapsed = now - self._window_started
+                if elapsed >= self.pairing_claim_window_seconds:
+                    self._window_started = now
+                    self._pairing_claim_attempts = 0
+                    elapsed = 0.0
+                if self._pairing_claim_attempts >= self.pairing_claim_limit:
+                    retry_after = max(1, int(self.pairing_claim_window_seconds - elapsed + 0.999))
+                else:
+                    self._pairing_claim_attempts += 1
+            if retry_after is not None:
+                await JSONResponse(
+                    status_code=429,
+                    headers={"Retry-After": str(retry_after)},
+                    content={"detail": "Pairing claim rate limit exceeded"},
+                )(scope, receive, send)
+                return
+
+        received_bytes = 0
+
+        async def limited_receive():
+            nonlocal received_bytes
+            message = await receive()
+            if message["type"] == "http.request":
+                received_bytes += len(message.get("body", b""))
+                if received_bytes > self.max_body_bytes:
+                    raise _RequestBodyTooLarge
+            return message
+
+        try:
+            await self.app(scope, limited_receive, send)
+        except _RequestBodyTooLarge:
+            await JSONResponse(status_code=413, content={"detail": "Request body too large"})(scope, receive, send)
+
+
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or value.endswith(":") or "," in value or "@" in value:
         return False
@@ -109,6 +196,8 @@ def create_app(
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
     )
+
+    app.add_middleware(RequestProtectionMiddleware)
 
     @app.middleware("http")
     async def local_boundary(request: Request, call_next):

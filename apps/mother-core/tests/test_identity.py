@@ -207,6 +207,50 @@ class IdentityApiTests(unittest.TestCase):
                 self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
                 self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
+
+    def test_request_body_limit_rejects_declared_and_chunked_oversize_bodies(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local", host="127.0.0.1", port=0,
+                data_dir=Path(directory), allowed_origins=(),
+            )
+            app = create_app(settings=settings)
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+            ) as client:
+                declared = client.post(
+                    "/auth/login", content=b"x" * (16 * 1024 + 1),
+                    headers={"Content-Type": "application/json"},
+                )
+                self.assertEqual(declared.status_code, 413)
+
+                def chunks():
+                    yield b'{"password":"'
+                    yield b"x" * (16 * 1024)
+                    yield b'"}'
+
+                chunked = client.post(
+                    "/devices/pairing/claim", content=chunks(),
+                    headers={"Content-Type": "application/json"},
+                )
+                self.assertEqual(chunked.status_code, 413)
+
+    def test_pairing_claim_rate_limit_is_bounded(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local", host="127.0.0.1", port=0,
+                data_dir=Path(directory), allowed_origins=(),
+            )
+            app = create_app(settings=settings)
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+            ) as client:
+                for _ in range(10):
+                    self.assertEqual(client.post("/devices/pairing/claim", json={}).status_code, 422)
+                limited = client.post("/devices/pairing/claim", json={})
+                self.assertEqual(limited.status_code, 429)
+                self.assertGreaterEqual(int(limited.headers["Retry-After"]), 1)
+
     def test_device_pairing_endpoints_require_owner_approval(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
