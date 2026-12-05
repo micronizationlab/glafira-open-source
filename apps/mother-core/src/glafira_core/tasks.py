@@ -405,7 +405,7 @@ class TaskRepository:
             now = _utc_now()
             row = connection.execute(
                 """SELECT lease_generation, lease_token_hash, lease_expires_at,
-                          checkpoint_revision, checkpoint_json
+                          checkpoint_revision, checkpoint_json, checkpoint_updated_at
                    FROM tasks WHERE task_id = ? AND status = 'running'""",
                 (task_id,),
             ).fetchone()
