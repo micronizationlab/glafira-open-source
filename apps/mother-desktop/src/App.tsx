@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { AppMode, modeLabel, normalizeMode } from "./mode";
+import { isTauri } from "@tauri-apps/api/core";
+import { modeLabel, normalizeMode, type AppMode } from "./mode";
 
 const navigation = [
   { id: "overview", label: "Обзор", icon: "◫" },
@@ -114,6 +115,7 @@ export default function App() {
   const [activePage, setActivePage] = useState("overview");
 
   useEffect(() => {
+    if (!isTauri()) return;
     let unlisten: (() => void) | undefined;
     let active = true;
 
