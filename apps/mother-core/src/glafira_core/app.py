@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import hmac
 import ipaddress
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -59,6 +61,7 @@ def create_app(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
     identity = IdentityStore(database)
+    setup_secret = os.getenv("GLAFIRA_OWNER_SETUP_TOKEN", "")
     ready = False
 
     @asynccontextmanager
@@ -90,7 +93,7 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type"],
+        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
     )
 
     @app.middleware("http")
@@ -144,7 +147,14 @@ def create_app(
         return token
 
     @app.post("/auth/setup", status_code=201)
-    def setup_owner(body: PasswordBody):
+    def setup_owner(
+        body: PasswordBody,
+        setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
+    ):
+        if len(setup_secret) < 32:
+            raise HTTPException(status_code=503, detail="Owner setup channel is not configured")
+        if not setup_token or not hmac.compare_digest(setup_token, setup_secret):
+            raise HTTPException(status_code=403, detail="Owner setup authorization failed")
         try:
             identity.setup_owner(body.password)
         except ValueError as error:
@@ -163,7 +173,7 @@ def create_app(
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
     @app.post("/auth/logout", status_code=204)
-    def logout_owner(token: str = __import__("fastapi").Depends(require_owner_session)):
+    def logout_owner(token: str = Depends(require_owner_session)):
         identity.revoke_session(token)
         return None
 
