@@ -45,7 +45,7 @@ The interface returns typed outcomes, not Redis keys, asyncio objects, SQLAlchem
 8. Cancellation fencing: cancellation atomically records `CANCEL_REQUESTED`, increments/fences the lease generation and prevents the worker from publishing a normal completion using the old lease. An already in-flight external call may still finish; its outcome must be reconciled. The task becomes `CANCELLED` only when no effect remains in flight/unknown and required compensation is complete. If an effect succeeded and cannot be reversed, report the actual outcome (or `CANCELLED_WITH_EFFECT` where appropriate), never a false cancellation.
 9. Bounded retries: attempts, timeout, backoff and terminal failure are persisted and capped by task class. Retries are permitted only for known-safe/idempotent effects or after unknown outcomes are reconciled.
 10. No Redis authority: loss/flush/unavailability of Redis cannot delete accepted task records, checkpoints or results.
-11. Profile isolation: Mother Local code does not import, initialize or probe Redis/PostgreSQL adapters.
+11. Client/server isolation: Android and Server Desktop do not embed or initialize the server task queue, PostgreSQL/Redis adapters or authoritative task scheduler.
 12. Explicit server authority: tasks requiring server-authoritative trust, entitlement or ledger decisions remain pending/blocked while Server is unavailable; local queueing does not fabricate approval.
 13. Observability: state changes carry task ID, attempt, timestamps and safe error class; sensitive prompts/payloads are excluded from ordinary logs.
 
@@ -67,8 +67,8 @@ Redis may accelerate dispatch and transient coordination. A reconciler must rebu
 - Expire a lease and prove the stale worker cannot checkpoint or complete.
 - Crash after an external effect succeeds but before checkpoint commit; verify the effect journal enters `OUTCOME_UNKNOWN` and reconciliation prevents a duplicate side effect.
 - Cancel during an in-flight effect; verify lease fencing, outcome reconciliation and truthful terminal state.
-- Simulate Redis loss/flush in Server Profile and prove PostgreSQL task state is intact and dispatch is rebuilt.
-- Verify server-only task classes remain pending/blocked during Server outage.
+- Simulate Redis loss/flush in Stage 1 Server Mother and prove PostgreSQL task state is intact and dispatch is rebuilt.
+- Verify server-authoritative task classes remain pending/blocked during server outage.
 - Verify Android packages no PostgreSQL/Redis/arq server adapters and Server Desktop contains no local Mother Core runtime.
 
 No implementation claim is made until these tests run against actual adapters.
