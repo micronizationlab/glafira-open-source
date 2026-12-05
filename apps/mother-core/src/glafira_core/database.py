@@ -239,6 +239,16 @@ class Database:
             "CREATE INDEX idx_identity_events_device ON identity_events(device_id, event_id)"
         )
         connection.execute(
+            """CREATE TRIGGER identity_events_no_update
+               BEFORE UPDATE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER identity_events_no_delete
+               BEFORE DELETE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
             ("schema_version", "7"),
         )
