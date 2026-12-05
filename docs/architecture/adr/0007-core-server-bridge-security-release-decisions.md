@@ -220,7 +220,7 @@ Russian is the MVP language. UI strings, prompts, errors, documentation and test
 
 MVP distribution is a signed direct-install APK with version, checksum, signing identity and clear installation/update instructions. Store publication (Google Play/AppGallery or others) is later work after product and policy stabilization. Any AAB/store artifact is subject to the relevant store release gate.
 
-### 37. Mother updates
+### 37. Server Desktop updates
 
 Use the accepted Tauri signed updater design. Auto-download is permitted; installation requires explicit owner confirmation in MVP. Show version and changelog, verify signature and artifact integrity, and preserve signed rollback/recovery. Critical security fixes may use an expedited confirmation flow but not silent installation.
 
@@ -260,7 +260,7 @@ Tauri does not supervise or own the Stage 1 authoritative Mother Core. The serve
 
 A sender removes an operation from its durable outbox only after a per-event ACK confirms durable commit on the receiver. A transport receipt is not an ACK. Before ACK, the receiver authenticates and authorizes the operation, validates schema/signature/domain invariants, deduplicates by stable event_id, transactionally commits the event and required state, then returns the committed event ID and optional cursor/resolved state. Delivery is at-least-once; processing is idempotent. If ACK is lost or outcome is unknown, retain and retry the same event ID. Batch ACKs identify every committed event. Outbox behavior includes bounded exponential backoff with jitter, retry budget/attempt cap, dead-letter/quarantine state, visible pending/retrying/failed/synced status and cursor/watermark/hash reconciliation. Cancellation after transmission requires a cancel/tombstone operation; unknown outcomes cannot be silently erased. Cancellation before first transmission may remove a local pending event where domain rules permit.
 
-### Mother Desktop frontend dependencies and quality baseline
+### Server Desktop frontend dependencies and quality baseline
 
 The React + TypeScript + Vite baseline includes Zod, TanStack Query, React Hook Form or reviewed equivalent, routing, error boundaries, loading/empty/error states, feature flags, design tokens, light/dark themes and accessibility baseline. Tests use Vitest, Testing Library, Playwright and MSW. Exact package versions and component libraries remain subject to dependency/license/security review.
 
