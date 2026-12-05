@@ -194,6 +194,8 @@ Corrections are separate work units, one document per change:
 21. **P0.1-U — ADR index:** update ADR-0005/0009 status descriptions.
 22. **P0.1-V — ADR-0004:** clarify owner isolation enforcement and hosting distinction.
 
+23. **P0.1-W — ADR-0007:** align Server Desktop terminology, Windows client packaging and historical sidecar lifecycle sections with server-hosted Mother.
+
 Each correction must cite the controlling ADR section, preserve compatible requirements, state what is superseded, and avoid claiming implementation. After all separate changes, run a cross-document contradiction scan and update the Implementation Register only with verified implementation status.
 
 ## 9. Exit criteria for P0.1
@@ -240,6 +242,7 @@ The following document corrections have been prepared as separate one-file draft
 | P0.1-T | ADR-0002 client boundary | [#126](https://github.com/micronizationlab/glafira-open-source/pull/126) | Open draft |
 | P0.1-U | ADR index | [#127](https://github.com/micronizationlab/glafira-open-source/pull/127) | Open draft |
 | P0.1-V | ADR-0004 owner isolation | [#128](https://github.com/micronizationlab/glafira-open-source/pull/128) | Open draft |
+| P0.1-W | ADR-0007 client/runtime wording | [#129](https://github.com/micronizationlab/glafira-open-source/pull/129) | Open draft |
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
 
