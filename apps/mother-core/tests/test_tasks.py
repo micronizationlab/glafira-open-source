@@ -365,10 +365,6 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=first.task_id, lease_token=first.lease_token,
             checkpoint={"phase": "original"}, revision=1,
         )
-        self.repository.save_checkpoint(
-            task_id=first.task_id, lease_token=first.lease_token,
-            checkpoint={"phase": "original"}, revision=1,
-        )
         with self.database.connection() as connection:
             connection.execute(
                 "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
