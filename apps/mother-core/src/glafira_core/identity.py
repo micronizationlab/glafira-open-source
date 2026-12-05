@@ -45,6 +45,10 @@ class IdentityError(Exception):
     """Expected identity-domain failure."""
 
 
+class DuplicateDeviceKeyError(IdentityError):
+    """A validly signed claim conflicts with an already enrolled public key."""
+
+
 class IdentityStore:
     def __init__(self, database: Database) -> None:
         self.database = database
@@ -253,7 +257,7 @@ class IdentityStore:
             if connection.execute(
                 "SELECT 1 FROM trusted_devices WHERE key_fingerprint=?", (fingerprint,)
             ).fetchone() is not None:
-                raise IdentityError("This device key is already registered")
+                raise DuplicateDeviceKeyError("This device key is already registered")
             device_id = secrets.token_urlsafe(18)
             consumed = connection.execute(
                 """UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?
@@ -289,13 +293,19 @@ class IdentityStore:
         if not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
-            cursor = connection.execute(
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if row is None or row["status"] == "revoked":
+                raise IdentityError("Device not found or not pending")
+            if row["status"] == "trusted":
+                return
+            connection.execute(
                 """UPDATE trusted_devices SET status='trusted', approved_at=?
                    WHERE device_id=? AND status='pending'""",
                 (_stamp(), device_id),
             )
-            if cursor.rowcount != 1:
-                raise IdentityError("Device not found or not pending")
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_approved', 'owner', ?, ?)""",
@@ -306,13 +316,19 @@ class IdentityStore:
         if not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
-            cursor = connection.execute(
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if row is None:
+                raise IdentityError("Device not found")
+            if row["status"] == "revoked":
+                return
+            connection.execute(
                 """UPDATE trusted_devices SET status='revoked', revoked_at=?
                    WHERE device_id=? AND status!='revoked'""",
                 (_stamp(), device_id),
             )
-            if cursor.rowcount != 1:
-                raise IdentityError("Device not found")
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",
