@@ -11,7 +11,7 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         return (ROOT / ".github" / "workflows" / "trusted-pr-policy-audit.yml").read_text(encoding="utf-8")
 
     def _job_block(self, source, job_name):
-        match = re.search(rf"(?ms)^  {re.escape(job_name)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\\Z)", source)
+        match = re.search(rf"(?ms)^  {re.escape(job_name)}:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|\Z)", source)
         self.assertIsNotNone(match, f"workflow job {job_name!r} must exist")
         return match.group(1)
 
