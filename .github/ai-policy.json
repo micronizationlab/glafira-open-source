@@ -3,7 +3,7 @@
   "scenario": {
     "id": "pr-policy-audit",
     "trigger": "workflow_run_and_owner_issue_comment_and_review_event_relay",
-    "mode": "trusted_policy_gate_with_explicit_owner_merge_authorization",
+    "mode": "trusted_policy_gate_with_standing_owner_delegation_and_human_approval_gates",
     "report": "commit_status_artifact_job_summary_and_merge_result",
     "comments": false,
     "code_changes": false,
