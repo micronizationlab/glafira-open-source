@@ -238,11 +238,11 @@ If/when iOS is reopened, use Kotlin Multiplatform for shared domain logic with n
 
 ### 47. Platform feature parity
 
-Android and Mother do not have identical feature sets. Android is a lightweight user-facing client for chat, supported account/service views, heartbeat and bounded light tasks. Mother is the owner control center for models, devices, tasks, backup, metrics, bots, logs and authorized administration. Contracts must be consistent, features platform-appropriate. Android still keeps its own local core and SQLite for the current test topology; it is not a zero-logic thin terminal.
+Android and Mother do not have identical feature sets. Android is a lightweight user-facing client for chat, supported account/service views, heartbeat and bounded light tasks. Mother is the owner control center for models, devices, tasks, backup, metrics, bots, logs and authorized administration. Contracts must be consistent, features platform-appropriate. Android keeps only explicitly designated client-local state and SQLite where needed; the Windows Server installation hosts the one authoritative Mother Core for the current test topology.
 
 ### 48. Android + Mother acceptance suite
 
-Acceptance covers installation/registration, offline operation, local queue, laptop/Mother shutdown, reconnect, idempotent synchronization and no data loss. Where corresponding services are actually enabled, verify authoritative balance and VPN entitlement behavior. Include battery/thermal guards, crash/ANR checks and partial automation in CI/device lab. Current test pair remains Android + Mother Desktop; do not invent a third server in these tests.
+Acceptance covers installation/registration, Android-to-Windows-Server connection over a LAN with Internet disabled, offline drafts/queue, Windows Server shutdown/restart, reconnect, idempotent synchronization and no data loss. Where corresponding services are actually enabled, verify authoritative behavior. Include battery/thermal guards, crash/ANR checks and partial automation in CI/device lab. The Windows Server application is the Windows host; do not add a separate third server for the first LAN test.
 
 ### 49. Minimum Android device
 
