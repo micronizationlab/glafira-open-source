@@ -20,6 +20,7 @@ from typing import Any, Mapping
 from .database import Database
 
 
+_FINGERPRINT = re.compile(r"^[a-f0-9]{64}$")
 _SAFE_EVIDENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 64 * 1024
 _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -90,6 +91,14 @@ class TaskStateEvent:
     occurred_at: str
 
 
+
+def _lease_token_digest(token: str) -> str:
+    try:
+        return hashlib.sha256(token.encode("utf-8")).hexdigest()
+    except UnicodeEncodeError as error:
+        raise TaskLeaseLost("worker lease token is malformed") from error
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
@@ -128,7 +137,7 @@ def _canonical_payload(payload: Mapping[str, Any]) -> str:
     try:
         encoded = json.dumps(
             normalized,
-            ensure_ascii=False,
+            ensure_ascii=True,
             allow_nan=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -171,6 +180,7 @@ class TaskEffect:
     task_id: str
     idempotency_key: str
     effect_type: str
+    request_fingerprint: str | None
     status: EffectState
     provider_reference: str | None
     reconciliation_evidence: str | None
@@ -185,6 +195,7 @@ class Claimed:
     lease_expires_at: str
     attempt: int
     checkpoint: dict[str, Any] | None = None
+    checkpoint_revision: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +324,7 @@ class TaskRepository:
                 task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
                 attempt=int(row["attempt_count"]) + 1,
                 checkpoint=json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None,
+                checkpoint_revision=int(row["checkpoint_revision"]),
             )
 
 
@@ -333,7 +345,7 @@ class TaskRepository:
         ):
             raise ValueError("lease_duration_seconds must be between 1 and 3600")
 
-        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+        supplied_hash = _lease_token_digest(lease_token)
 
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -377,10 +389,13 @@ class TaskRepository:
         task_id: str,
         lease_token: str,
         checkpoint: Mapping[str, Any],
+        revision: int,
     ) -> str:
         """Persist a resumable JSON checkpoint under the current worker lease."""
         if not isinstance(lease_token, str) or not lease_token:
             raise TaskLeaseLost("worker lease is invalid")
+        if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
+            raise ValueError("checkpoint revision must be a positive integer")
         checkpoint_json = _canonical_payload(checkpoint)
         if len(checkpoint_json.encode("utf-8")) > _MAX_CHECKPOINT_BYTES:
             raise ValueError("checkpoint exceeds the 65536-byte limit")
@@ -389,7 +404,8 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             row = connection.execute(
-                """SELECT lease_generation, lease_token_hash, lease_expires_at
+                """SELECT lease_generation, lease_token_hash, lease_expires_at,
+                          checkpoint_revision, checkpoint_json
                    FROM tasks WHERE task_id = ? AND status = 'running'""",
                 (task_id,),
             ).fetchone()
@@ -399,12 +415,21 @@ class TaskRepository:
                 raise TaskLeaseLost("worker lease has expired")
             if not secrets.compare_digest(row["lease_token_hash"], supplied_hash):
                 raise TaskLeaseLost("worker lease has been superseded")
+            current_revision = int(row["checkpoint_revision"])
+            if revision < current_revision:
+                raise TaskConflict("checkpoint revision is older than the committed revision")
+            if revision == current_revision:
+                if row["checkpoint_json"] == checkpoint_json:
+                    return row["checkpoint_updated_at"] or now
+                raise TaskConflict("checkpoint revision was reused with different content")
             cursor = connection.execute(
-                """UPDATE tasks SET checkpoint_json = ?, checkpoint_updated_at = ?, updated_at = ?
+                """UPDATE tasks SET checkpoint_json = ?, checkpoint_updated_at = ?,
+                   checkpoint_revision = ?, updated_at = ?
                    WHERE task_id = ? AND status = 'running' AND lease_generation = ?
-                     AND lease_token_hash = ? AND lease_expires_at > ?""",
-                (checkpoint_json, now, now, task_id, row["lease_generation"],
-                 row["lease_token_hash"], now),
+                     AND lease_token_hash = ? AND lease_expires_at > ?
+                     AND checkpoint_revision < ?""",
+                (checkpoint_json, now, revision, now, task_id, row["lease_generation"],
+                 row["lease_token_hash"], now, revision),
             )
             if cursor.rowcount != 1:
                 raise TaskLeaseLost("worker lease changed while saving checkpoint")
@@ -442,6 +467,7 @@ class TaskRepository:
             task_id=row["task_id"],
             idempotency_key=row["idempotency_key"],
             effect_type=row["effect_type"],
+            request_fingerprint=row["request_fingerprint"],
             status=EffectState(row["status"]),
             provider_reference=row["provider_reference"],
             reconciliation_evidence=row["reconciliation_evidence"],
@@ -457,10 +483,14 @@ class TaskRepository:
         effect_id: str,
         idempotency_key: str,
         effect_type: str,
+        request_fingerprint: str,
     ) -> TaskEffect:
         effect_id = _required_text(effect_id, "effect_id", 128)
         idempotency_key = _required_text(idempotency_key, "idempotency_key", 128)
         effect_type = _required_text(effect_type, "effect_type", 96)
+        request_fingerprint = _required_text(request_fingerprint, "request_fingerprint", 64)
+        if not _FINGERPRINT.fullmatch(request_fingerprint):
+            raise ValueError("request_fingerprint must be a lowercase SHA-256 hex digest")
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
@@ -472,7 +502,11 @@ class TaskRepository:
                 (task_id, idempotency_key),
             ).fetchone()
             if existing is not None:
-                if existing["effect_id"] == effect_id and existing["effect_type"] == effect_type:
+                if (
+                    existing["effect_id"] == effect_id
+                    and existing["effect_type"] == effect_type
+                    and existing["request_fingerprint"] == request_fingerprint
+                ):
                     return self._effect_from_row(existing)
                 raise TaskConflict("effect idempotency key was reused with different effect content")
             duplicate_id = connection.execute(
@@ -482,10 +516,10 @@ class TaskRepository:
                 raise TaskConflict("effect_id already exists")
             connection.execute(
                 """INSERT INTO task_effects(
-                    effect_id, task_id, idempotency_key, effect_type, status,
-                    provider_reference, reconciliation_evidence, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, 'PREPARED', NULL, NULL, ?, ?)""",
-                (effect_id, task_id, idempotency_key, effect_type, now, now),
+                    effect_id, task_id, idempotency_key, effect_type, request_fingerprint,
+                    status, provider_reference, reconciliation_evidence, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, 'PREPARED', NULL, NULL, ?, ?)""",
+                (effect_id, task_id, idempotency_key, effect_type, request_fingerprint, now, now),
             )
             row = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id = ?", (effect_id,)
