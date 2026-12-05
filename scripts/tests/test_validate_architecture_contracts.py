@@ -1,0 +1,64 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts import validate_architecture_contracts as validator
+
+
+class ClientDependencyIsolationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        manifests = {
+            "apps/android/app/build.gradle": "plugins {}\ndependencies {}\n",
+            "apps/mother-desktop/package.json": (
+                '{"dependencies":{"react":"19.0.0"},'
+                '"devDependencies":{"vite":"8.0.0"}}\n'
+            ),
+            "apps/mother-desktop/src-tauri/Cargo.toml": (
+                '[package]\nname = "desktop"\nversion = "0.1.0"\n'
+            ),
+        }
+        for relative_path, text in manifests.items():
+            path = self.root / relative_path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_clean_client_manifests_pass(self):
+        self.assertEqual([], validator.find_forbidden_client_dependencies(self.root))
+
+    def test_android_postgres_driver_is_rejected(self):
+        path = self.root / "apps/android/app/build.gradle"
+        path.write_text(
+            'dependencies { implementation "org.postgresql:postgresql:42.7.0" }',
+            encoding="utf-8",
+        )
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("PostgreSQL JDBC driver" in error for error in errors))
+
+    def test_desktop_redis_client_is_rejected(self):
+        path = self.root / "apps/mother-desktop/package.json"
+        path.write_text('{"dependencies":{"ioredis":"5.0.0"}}', encoding="utf-8")
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("Redis client/queue" in error for error in errors))
+
+    def test_desktop_rust_postgres_client_is_rejected(self):
+        path = self.root / "apps/mother-desktop/src-tauri/Cargo.toml"
+        path.write_text(
+            '[dependencies]\ntokio-postgres = "0.7"\n',
+            encoding="utf-8",
+        )
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("PostgreSQL client/ORM" in error for error in errors))
+
+    def test_missing_manifest_fails_closed(self):
+        (self.root / "apps/mother-desktop/package.json").unlink()
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("missing manifest" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()
