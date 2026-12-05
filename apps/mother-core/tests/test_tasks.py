@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import json
+import json
 import sqlite3
 import threading
+from types import MappingProxyType
 import time
 import tempfile
 import unittest
@@ -343,6 +345,7 @@ class TaskRepositoryTests(unittest.TestCase):
             lease_token=first.lease_token,
             checkpoint={"phase": "download", "offset": 128},
             revision=1,
+            revision=1,
         )
         self.assertTrue(saved_at.endswith("Z"))
         with self.database.connection() as connection:
@@ -362,6 +365,10 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=first.task_id, lease_token=first.lease_token,
             checkpoint={"phase": "original"}, revision=1,
         )
+        self.repository.save_checkpoint(
+            task_id=first.task_id, lease_token=first.lease_token,
+            checkpoint={"phase": "original"}, revision=1,
+        )
         with self.database.connection() as connection:
             connection.execute(
                 "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
@@ -372,10 +379,16 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(second.checkpoint_revision, 1)
         with self.assertRaises(TaskLeaseLost):
             self.repository.save_checkpoint(
-                task_id=first.task_id, lease_token=first.lease_token, checkpoint={"phase": "stale"}
+                task_id=first.task_id, lease_token=first.lease_token, checkpoint={"phase": "stale"}, revision=2
             )
+        with self.database.connection() as connection:
+            persisted = connection.execute(
+                "SELECT checkpoint_json FROM tasks WHERE task_id='task-001'"
+            ).fetchone()["checkpoint_json"]
+        self.assertEqual(json.loads(persisted), {"phase": "original"})
         self.repository.save_checkpoint(
-            task_id=second.task_id, lease_token=second.lease_token, checkpoint={"phase": "current"}
+            task_id=second.task_id, lease_token=second.lease_token,
+            checkpoint={"phase": "current"}, revision=2,
         )
 
     def test_checkpoint_rejects_non_object_and_non_finite_values(self) -> None:
@@ -388,7 +401,7 @@ class TaskRepositoryTests(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             self.repository.save_checkpoint(
-                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"bad": float("inf")}
+                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"bad": float("inf")}, revision=1
             )
 
     def test_v3_database_migrates_checkpoint_columns_to_v4(self) -> None:
@@ -535,6 +548,15 @@ class TaskRepositoryTests(unittest.TestCase):
                 "SELECT name FROM sqlite_master WHERE type='table' AND name='task_effects'"
             ).fetchone()
         self.assertIsNotNone(table)
+        with migrated.connection() as connection:
+            effect_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(task_effects)")
+            }
+        self.assertTrue({
+            "effect_id", "task_id", "idempotency_key", "effect_type", "status",
+            "provider_reference", "reconciliation_evidence", "created_at", "updated_at",
+            "request_fingerprint",
+        } <= effect_columns)
 
 
     def test_transition_cannot_bypass_worker_lease_for_running_tasks(self) -> None:
@@ -641,7 +663,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.repository.save_checkpoint(
                 task_id=claim.task_id, lease_token=claim.lease_token,
-                checkpoint={"data": "x" * (64 * 1024)},
+                checkpoint={"data": "x" * (64 * 1024)}, revision=1,
             revision=1,
             )
 
@@ -710,7 +732,7 @@ class TaskRepositoryTests(unittest.TestCase):
             try:
                 self.repository.save_checkpoint(
                     task_id=claim.task_id, lease_token=claim.lease_token,
-                    checkpoint={"phase": "must-not-save"},
+                    checkpoint={"phase": "must-not-save"}, revision=1,
             revision=1,
                 )
                 outcome.append(None)
@@ -759,6 +781,86 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertIn("checkpoint_revision", task_columns)
         self.assertIn("request_fingerprint", effect_columns)
 
+
+    def test_v5_database_migrates_checkpoint_revision_and_effect_fingerprint_to_v6(self) -> None:
+        path = Path(self.directory.name) / "legacy-v5.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '5')")
+            connection.execute("PRAGMA user_version = 5")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT)""")
+            connection.execute("""CREATE TABLE task_effects (
+                effect_id TEXT PRIMARY KEY, task_id TEXT NOT NULL, idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL, status TEXT NOT NULL, provider_reference TEXT,
+                reconciliation_evidence TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                UNIQUE(task_id, idempotency_key))""")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 5)
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            task_columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            effect_columns = {row["name"] for row in connection.execute("PRAGMA table_info(task_effects)")}
+        self.assertIn("checkpoint_revision", task_columns)
+        self.assertIn("request_fingerprint", effect_columns)
+
+
+    def test_checkpoint_revision_prevents_out_of_order_overwrite(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 2}, revision=2)
+        with self.assertRaises(TaskConflict):
+            self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 1}, revision=1)
+        with self.assertRaises(TaskConflict):
+            self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": "different"}, revision=2)
+        saved_at = self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"step": 2}, revision=2)
+        self.assertTrue(saved_at.endswith("Z"))
+
+    def test_checkpoint_round_trips_mapping_proxy_and_unpaired_surrogate(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        checkpoint = MappingProxyType({"message": "bad-surrogate-\ud800"})
+        self.repository.save_checkpoint(task_id=claim.task_id, lease_token=claim.lease_token, checkpoint=checkpoint, revision=1)
+        with self.database.connection() as connection:
+            raw = connection.execute("SELECT checkpoint_json FROM tasks WHERE task_id='task-001'").fetchone()["checkpoint_json"]
+        self.assertIn("\\ud800", raw)
+        self.assertEqual(json.loads(raw), {"message": "bad-surrogate-\ud800"})
+
+    def test_malformed_unicode_lease_token_maps_to_task_lease_lost(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=claim.task_id, lease_token="bad-\ud800-token")
+
+    def test_effect_replay_requires_matching_request_fingerprint(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-fingerprint", idempotency_key="fingerprint-key", effect_type="provider.write", request_fingerprint="a" * 64)
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-fingerprint", idempotency_key="fingerprint-key", effect_type="provider.write", request_fingerprint="b" * 64)
+
+    def test_effect_outcome_requires_enum_value_not_plain_string(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type", idempotency_key="outcome-type-key", effect_type="provider.write", request_fingerprint="c" * 64)
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type")
+        with self.assertRaises(ValueError):
+            self.repository.record_effect_outcome(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-outcome-type", outcome="COMMITTED", provider_reference="provider-ref")  # type: ignore[arg-type]
+
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
             self.repository.get("missing")
@@ -775,6 +877,9 @@ class TaskRepositoryTests(unittest.TestCase):
                 "INSERT INTO core_metadata(key, value) VALUES ('schema_version', '1')"
             )
             connection.execute("PRAGMA user_version = 1")
+            connection.commit()
+        with closing(sqlite3.connect(path)) as verification:
+            self.assertEqual(verification.execute("PRAGMA user_version").fetchone()[0], 1)
 
         migrated = Database(path)
         migrated.initialize()
