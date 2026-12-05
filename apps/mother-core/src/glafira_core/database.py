@@ -223,7 +223,8 @@ class Database:
                 challenge TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 expires_at TEXT NOT NULL,
-                consumed_at TEXT
+                consumed_at TEXT,
+                claimed_device_id TEXT
             )"""
         )
         connection.execute(
