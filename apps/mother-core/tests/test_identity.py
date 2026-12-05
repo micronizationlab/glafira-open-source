@@ -128,7 +128,7 @@ class IdentityStoreTests(unittest.TestCase):
     def test_v6_database_migrates_to_identity_schema_v7(self) -> None:
         self.assertEqual(SCHEMA_VERSION, 7)
         with self.database.connection() as connection:
-            for table in ("pairing_codes", "trusted_devices", "auth_sessions", "owner_credentials"):
+            for table in ("identity_events", "pairing_codes", "trusted_devices", "auth_sessions", "owner_credentials"):
                 connection.execute(f"DROP TABLE {table}")
             connection.execute(
                 "UPDATE core_metadata SET value='6' WHERE key='schema_version'"
