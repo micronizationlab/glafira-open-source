@@ -1,5 +1,19 @@
 # ADR-0006 — Consolidated owner decisions 1–54 and v1.0 scope boundary
 
+
+## Owner-approved Stage 1 topology supersession — 2026-12-05
+
+This owner clarification supersedes conflicting topology and deployment statements in this ADR, including the earlier two-local-core test configuration and the assumption that Server is merely a future deployment profile:
+
+1. Stage 1 contains exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
+2. The **GLAFIRA Mother main Core runs on the server**, alongside the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
+3. **GLAFIRA Server Desktop** includes all ordinary GLAFIRA Desktop user functionality plus expanded server-administration interfaces and modules. It is not merely a mode switch or a server-only dashboard.
+4. Ordinary **GLAFIRA Desktop** is a later product/build profile derived from the same modular codebase by excluding server-administration modules. It is not a separate Stage 1 deliverable.
+5. Android and Server Desktop are clients of the server-hosted Mother and must use explicit authenticated service boundaries. Do not assume a local Mother Core sidecar or independent local authoritative Core in either client.
+6. Server infrastructure is not a third user-facing application. It is the execution environment for Mother, models, storage, containers and workspaces.
+
+All earlier statements in this ADR that describe Mother Desktop as hosting the main Core, local and server profiles as equivalent Stage 1 execution topologies, or a separately deployed Server as merely future optional infrastructure are historical and superseded where they conflict. Other decisions remain applicable only where compatible with this topology and the later server-authoritative security and synchronization design. This ADR update does not claim any runtime component is implemented.
+
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner
