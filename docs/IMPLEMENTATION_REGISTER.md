@@ -112,3 +112,12 @@
 - Not implemented: Mother owner/session authentication, task queue/dispatcher, agents, memory, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
 
 This foundation is not a complete Core or a production-ready service. It remains a candidate until the latest branch head passes the required checks and all review conversations are resolved.
+
+
+## Owner-approved Stage 1 topology clarification — 2026-12-05
+
+The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
+
+GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
+
+**Implementation status:** this is an owner-approved architecture decision, not evidence of implementation. The existing desktop shell PR #97 supplies only a Tauri/React presentation-shell foundation; it does not implement server-hosted Mother connectivity, server administration, the three model runtimes, persistent server storage, bot containers, workspaces, authentication or the complete user-facing Desktop functions. The current Android scaffold and other register entries must not be reclassified as complete applications because of this decision. Earlier register statements describing two independent local cores or a local Mother Desktop sidecar are superseded for Stage 1 and must not guide new implementation.
