@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -176,6 +176,50 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 6")
 
+    @staticmethod
+    def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
+        # A provider may confirm that an uncertain request was never committed.
+        # Preserve existing journal rows while extending the constrained state set.
+        connection.execute(
+            """CREATE TABLE task_effects_v7 (
+                effect_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                idempotency_key TEXT NOT NULL,
+                effect_type TEXT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN
+                    ('PREPARED', 'IN_FLIGHT', 'COMMITTED', 'OUTCOME_UNKNOWN',
+                     'COMPENSATED', 'NOT_COMMITTED')),
+                provider_reference TEXT,
+                reconciliation_evidence TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                request_fingerprint TEXT,
+                UNIQUE(task_id, idempotency_key)
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO task_effects_v7(
+                effect_id, task_id, idempotency_key, effect_type, status,
+                provider_reference, reconciliation_evidence, created_at, updated_at,
+                request_fingerprint
+            )
+            SELECT effect_id, task_id, idempotency_key, effect_type, status,
+                   provider_reference, reconciliation_evidence, created_at, updated_at,
+                   request_fingerprint
+            FROM task_effects"""
+        )
+        connection.execute("DROP TABLE task_effects")
+        connection.execute("ALTER TABLE task_effects_v7 RENAME TO task_effects")
+        connection.execute(
+            "CREATE INDEX idx_task_effects_task_status ON task_effects(task_id, status)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "7"),
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -245,6 +289,9 @@ class Database:
                         current_version = 5
                     if current_version == 5:
                         self._migrate_v5_to_v6(connection)
+                        current_version = 6
+                    if current_version == 6:
+                        self._migrate_v6_to_v7(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
