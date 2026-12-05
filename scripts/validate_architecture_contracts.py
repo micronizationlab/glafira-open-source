@@ -52,7 +52,8 @@ CLIENT_DEPENDENCY_MANIFESTS = {
         ("server task worker", r"(?i)\b(?:arq|celery|dramatiq)\b"),
     ],
     "apps/mother-desktop/package.json": [
-        ("PostgreSQL client", r'"(?:pg|postgres|postgresql|postgresql-client|pgvector|sequelize|typeorm|@prisma/client)"\s*:'),
+        ("PostgreSQL client", r'"(?:pg|postgres|postgresql|postgresql-client|sequelize|typeorm|@prisma/client)"\s*:'),
+        ("pgvector extension/client", r'"pgvector"\s*:'),
         ("Redis client/queue", r'"(?:redis|ioredis|@redis/client|@upstash/redis|bullmq|bee-queue)"\s*:'),
         ("server task worker", r'"(?:arq|celery|dramatiq)"\s*:'),
     ],
