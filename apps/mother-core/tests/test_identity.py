@@ -158,7 +158,7 @@ class IdentityApiTests(unittest.TestCase):
                 data_dir=Path(directory),
                 allowed_origins=("http://tauri.localhost",),
             )
-            with patch.dict("os.environ", {}, clear=True):
+            with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": ""}):
                 app = create_app(settings=settings)
             with TestClient(
                 app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
