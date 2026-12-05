@@ -11,7 +11,7 @@ No PR is automatically merged, including documentation-only or otherwise low-ris
 1. The unprivileged `PR Gate` runs the required Python regression suites and static architecture, license and design checks on the exact PR candidate.
 2. Review Event Relay remains unprivileged and does not execute candidate code.
 3. Trusted PR Policy Audit runs from the current `main` revision. It fetches PR data as Git objects and never executes PR-head code with write credentials.
-4. The policy audit verifies the current base SHA, head SHA, synthetic merge SHA, changed paths, patch-size limits, forbidden paths and any owner-reserved-path attestation.
+4. The policy audit verifies the current base SHA, head SHA, synthetic merge SHA, changed paths, forbidden paths and any owner-reserved-path attestation. Configured file-count and patch-size budgets are advisory: exceeding them is reported but does not by itself fail the audit or require an owner size exception; all path, CI, review and branch-protection gates still apply.
 5. The trusted audit publishes `trusted-pr-policy-audit` to the verified synthetic merge SHA and uploads its report. It **never calls the GitHub pull-request merge endpoint**.
 6. A human owner/authorized maintainer manually merges through GitHub only after all required checks pass, review threads are resolved, required approvals exist and the merge order is authorized.
 
