@@ -14,7 +14,7 @@
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
 | Проверка вывода instrumentation | `scripts/verify_instrumentation_output.py` | Проверяет формат/результат тестового лога, не поведение продукта |
 | Контракты данных | `contracts/v1/openapi.yaml`, `contracts/v1/jsonschema/*.json` | Описания API и JSON Schema; сами по себе не сервер |
-| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; Windows/Python 3.12 CI и семь тестов прошли на SHA `aa14f69c7849b793469af2e9baec20143cb0ec8c`. Это только foundation, не полноценный Core. |
+| Mother Local Core foundation | `apps/mother-core` | Минимальный исполняемый FastAPI-процесс и SQLite bootstrap: WAL, foreign keys, schema version, loopback health/readiness. Кандидат в `feat/core-local-foundation`; исправления по последнему ревью проходят повторную проверку на Windows/Python 3.12. До завершения CI для текущего SHA статус остаётся кандидатом, не частью `main`. Это только foundation, не полноценный Core. |
 | Android shell | `apps/android` | Kotlin Activity с демонстрационным счётчиком и SharedPreferences; в репозитории нет Gradle Wrapper (`gradlew`, `gradle/wrapper`), поэтому нет воспроизводимой `./gradlew` точки входа. Текущий PR Gate не собирает APK; сборка на текущем `main` отдельно не подтверждена. UI использует Android Views, а не Compose, выбранный ADR-0001/0002 |
 
 ## 2. Только описано / специфицировано
@@ -102,13 +102,13 @@
 
 ## 6. Mother Local Core foundation — current candidate
 
-**Status:** first executable foundation is implemented on `feat/core-local-foundation`; not yet merged into `main`.
+**Status:** first executable foundation is implemented on `feat/core-local-foundation`; not yet merged into `main`. The original baseline and earlier test counts below are historical evidence only and must not be used as the current candidate's verification result.
 
-- Current verified baseline before this review correction: commit `aa14f69c7849b793469af2e9baec20143cb0ec8c`.
 - Runtime: Python 3.12 / FastAPI local profile; SQLite schema bootstrap v1; loopback-only health endpoints and Host/Origin checks.
+- The review-hardening pass additionally covers preflight boundary ordering, duplicate Origin headers, malformed Host/Origin delimiters, read-only readiness checks, concurrent first-start serialization, atomic initial schema migration, and truthful socket-bound startup signaling.
+- The Windows workflow uses Windows 2025 / Python 3.12.10, creates an isolated virtual environment, installs the fully pinned runtime/test dependency set, runs `pip check`, the complete unittest suite, and `compileall`.
+- The current candidate's exact test count and SHA must be recorded only after the latest Windows workflow completes. Previous results on `aa14f69c7849b793469af2e9baec20143cb0ec8c` and `85e8c380f0710e04a352c5b8ad32e52c78dfddab` are historical and do not verify subsequent changes.
 - Dependencies PostgreSQL, Redis, Docker and an AI model are not required or connected.
-- Seven tests passed on that SHA, including the Windows sidecar process-start/readiness smoke test.
-- Windows/Python 3.12 CI, compileall, PR Gate, Contract Compatibility, DCO and Review Event Relay passed on that SHA. Any new commit must be checked again.
 - Not implemented: Mother owner/session authentication, task queue/dispatcher, agents, memory, llama.cpp adapter, Bridge, Desktop UI, backup/restore.
 
-This foundation is not a complete Core or a production-ready service. It remains a candidate until the updated branch passes the required checks and review.
+This foundation is not a complete Core or a production-ready service. It remains a candidate until the latest branch head passes the required checks and all review conversations are resolved.
