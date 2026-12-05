@@ -10,6 +10,7 @@ from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
     Claimed,
+    EffectState,
     NoWork,
     TaskLeaseLost,
     TaskConflict,
@@ -371,13 +372,124 @@ class TaskRepositoryTests(unittest.TestCase):
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
         self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
 
+
+    def test_effect_journal_records_commit_and_prevents_duplicate_prepare(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        effect = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="provider-charge-1",
+            effect_type="provider.charge",
+        )
+        self.assertEqual(effect.status, EffectState.PREPARED)
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="provider-charge-1",
+            effect_type="provider.charge",
+        )
+        self.assertEqual(replay.effect_id, effect.effect_id)
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-1")
+        committed = self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", outcome=EffectState.COMMITTED,
+            provider_reference="provider-ref-123",
+        )
+        self.assertEqual(committed.status, EffectState.COMMITTED)
+
+    def test_unknown_effect_outcome_requires_reconciliation_before_retry(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", idempotency_key="send-1", effect_type="message.send",
+        )
+        self.repository.start_effect(task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-unknown")
+        unknown = self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.assertEqual(unknown.status, EffectState.OUTCOME_UNKNOWN)
+        with self.assertRaises(TaskConflict):
+            self.repository.start_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token, effect_id="effect-unknown"
+            )
+        resolved = self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-unknown", outcome=EffectState.COMMITTED,
+            evidence="provider lookup confirms accepted", provider_reference="provider-msg-77",
+        )
+        self.assertEqual(resolved.status, EffectState.COMMITTED)
+        self.assertEqual(resolved.reconciliation_evidence, "provider lookup confirms accepted")
+
+    def test_effect_idempotency_conflict_and_illegal_transitions_are_rejected(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-1", idempotency_key="same-key", effect_type="mail.send",
+        )
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
+            )
+        with self.assertRaises(TaskConflict):
+            self.repository.reconcile_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-1", outcome=EffectState.COMPENSATED,
+                evidence="not started",
+            )
+
+    def test_stale_worker_cannot_change_effect_journal(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.prepare_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-stale", idempotency_key="effect-key", effect_type="tool.invoke",
+        )
+        with self.database.connection() as connection:
+            connection.execute("UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'")
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.start_effect(
+                task_id=first.task_id, lease_token=first.lease_token, effect_id="effect-stale"
+            )
+
+    def test_v4_database_migrates_effect_journal_to_v5(self) -> None:
+        path = Path(self.directory.name) / "legacy-v4.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '4')")
+            connection.execute("PRAGMA user_version = 4")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT, checkpoint_json TEXT,
+                checkpoint_updated_at TEXT)""")
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            table = connection.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='task_effects'"
+            ).fetchone()
+        self.assertIsNotNone(table)
+
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
             self.repository.get("missing")
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v4_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v5_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -390,17 +502,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 4)
+        self.assertEqual(SCHEMA_VERSION, 5)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 4
+                connection.execute("PRAGMA user_version").fetchone()[0], 5
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "4",
+                "5",
             )
             self.assertIsNotNone(
                 connection.execute(
