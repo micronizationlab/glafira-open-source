@@ -226,7 +226,7 @@ P0.1 is complete only when:
 
 ## 10. P0.1 correction PR tracking
 
-The initial correction inventory contained 28 separate work units; residual contradictions discovered during the final cross-document scan are tracked as follow-up C-items. This table is reconciled to the repository state as of 2026-12-05: merged items are marked Merged; #112 includes the related repository-layout correction discovered during review; #131 is the current canonical-baseline remediation PR and is not a separate P0.1 work unit. CI results are time-sensitive and must be rechecked on each exact current head SHA immediately before merge; a successful run validates automated gates but does not approve architecture.
+The initial correction inventory contained 28 separate work units; residual contradictions discovered during the final cross-document scan are tracked as follow-up C-items. This table is reconciled to the repository state as of 2026-12-05: merged items are marked Merged; #112 includes the related repository-layout correction discovered during review; PR #131 was the canonical-baseline remediation PR and is not a separate P0.1 work unit. CI results are time-sensitive and must be rechecked on each exact current head SHA immediately before merge; a successful run validates automated gates but does not approve architecture.
 
 | Work unit | Document | PR | State |
 |---|---|---:|---|
@@ -256,9 +256,9 @@ The initial correction inventory contained 28 separate work units; residual cont
 | P0.1-W | ADR-0007 client/runtime wording | [#129](https://github.com/micronizationlab/glafira-open-source/pull/129) | Merged |
 | P0.1-X | FRAMEWORK_EVALUATION_PLAN.md memory boundary | [#130](https://github.com/micronizationlab/glafira-open-source/pull/130) | Merged |
 | P0.1-Y | Root STATUS.md delivery/deployment register | [#132](https://github.com/micronizationlab/glafira-open-source/pull/132) | Merged | 
-| P0.1-Z | GLUE_PACK_MVP.md dependency profiles | [#133](https://github.com/micronizationlab/glafira-open-source/pull/133) | Merged (`56d79dd`); residual cleanup branch prepared | 
-| P0.1-AA | README.md Stage 1 product and offline boundary + canonical C-13 tracking | [#140](https://github.com/micronizationlab/glafira-open-source/pull/140) | Correction implemented in this PR; merge status tracked by GitHub | 
-| P0.1-AB | IMPLEMENTATION_REGISTER.md historical/current boundary + canonical C-14 tracking | [#141](https://github.com/micronizationlab/glafira-open-source/pull/141) | Correction implemented in this PR; merge status tracked by GitHub |
+| P0.1-Z | GLUE_PACK_MVP.md dependency profiles | [#133](https://github.com/micronizationlab/glafira-open-source/pull/133) + follow-up [#142](https://github.com/micronizationlab/glafira-open-source/pull/142) | Merged; residual client/server memory, SQLite and backup boundaries reconciled | 
+| P0.1-AA | README.md Stage 1 product and offline boundary + canonical C-13 tracking | [#140](https://github.com/micronizationlab/glafira-open-source/pull/140) | Merged | 
+| P0.1-AB | IMPLEMENTATION_REGISTER.md historical/current boundary + canonical C-14 tracking | [#141](https://github.com/micronizationlab/glafira-open-source/pull/141) | Merged |
 | Follow-up C-15 | WS07 Bridge README Stage 1 authority + stale ADR/sync cross-references | [#143](https://github.com/micronizationlab/glafira-open-source/pull/143) | Correction implemented in this PR; merge status tracked by GitHub |
 
 PR #106 was closed without merge because it combined the canonical baseline with a second document change; it was replaced by the single-file PR #109.
