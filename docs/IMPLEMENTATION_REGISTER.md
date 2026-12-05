@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA / РРС
 
-**Срез аудита:** база `main` at `338304f776f5e035dc27d95bb709de45ab193946`, 2026-12-05. Это проверенный снимок текущего main на указанную дату; при последующих изменениях SHA и статусы необходимо обновлять.
+**Срез аудита:** база `main` at `5eb7fb24b345e7709276f4c69b2b913e6654b48c`, 2026-12-05 (до документационного PR #147). Это проверенный снимок текущего main на указанную дату; при последующих изменениях SHA и статусы необходимо обновлять.
 **Правило учёта:** наличие спецификации, схемы или тестового каркаса не считается реализацией продукта. «Реализовано» означает исполняемый код с реальной функцией; «заготовка» — код запускается, но не выполняет продуктовую функцию.
 
 ## 1. Реализовано (инструменты разработки и контроля)
@@ -31,6 +31,10 @@
 | Backup & Recovery | `docs/architecture/BACKUP_RESTORE_VERIFICATION.md`, `STATUS.md` | Нет автоматизированного backup/restore drill |
 | Кадровик, Token, ВодородАктив | `docs/products/*`, `docs/research/*`, `specs/kadrovik/module.yaml` | Продуктовые требования и исследования; нет соответствующих рабочих сервисов |
 | Роли и рабочие направления | `STATUS.md`, `SUBPROJECTS.md` | Реестр задач не означает наличие реализованных агентов |
+| Owner Policy and Micro-Intelligence | `docs/architecture/OWNER_POLICY_AND_MICROINTELLIGENCE.md`, `docs/architecture/MICROINTELLIGENCE_RUNTIME.md` | Описаны owner policy, уровни автономии, deterministic pipeline и offline boundary; нет исполняемого policy evaluator, scheduler, capability registry или workflow executor |
+| Secret Manager and credentials | `docs/architecture/SECRET_MANAGER_AND_CREDENTIALS.md` | Определены требования к защищённому хранению, scoped retrieval, rotation/revocation и backup boundary; нет vault, credential broker или platform key-store adapters |
+| Device and browser automation | `docs/architecture/DEVICE_AND_BROWSER_AUTOMATION.md` | Описаны Android/Windows/browser capability contracts, permission и evidence boundaries; нет device-control или browser-automation executor |
+| API Integration Gateway | `docs/architecture/API_INTEGRATION_GATEWAY.md` | Описаны typed connectors, connection lifecycle, policy, secrets, retry/idempotency и provenance; нет unified gateway или production connector runtime |
 
 ## 3. Вообще отсутствует как исполняемая продуктовая функция
 
@@ -45,6 +49,10 @@
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
 - Интеграции Telegram, Instagram и MAX, голосовые команды и share-sheet workflow.
+- Owner Policy evaluator, deterministic micro-intelligence runtime, capability registry, scheduler и bounded workflow executor.
+- Secret Manager / credential broker, encrypted vault storage, platform key-store adapters, rotation/revocation и verified secret recovery.
+- Device and browser automation executors for Android, Windows and user-authorized browser contexts.
+- Unified API Integration Gateway, typed production connectors, shared credential lifecycle, rate-limit/retry service and operation provenance.
 
 Исторический PR #26 был смешанным bootstrap PR с документацией, CI/скриптами и Android-заготовкой. Это историческая характеристика, а не описание текущей очереди PR. На момент данного среза PR #40 открыт и ожидает owner approval; позднее PR #40 был исправлен и слит. PR #44–#46 созданы уже после указанного SHA и в этот снимок не входят. Новые изменения должны разделяться по типу результата.
 
