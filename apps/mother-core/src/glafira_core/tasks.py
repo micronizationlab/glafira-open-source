@@ -172,6 +172,7 @@ class EffectState(str, Enum):
     COMMITTED = "COMMITTED"
     OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN"
     COMPENSATED = "COMPENSATED"
+    NOT_COMMITTED = "NOT_COMMITTED"
 
 
 @dataclass(frozen=True, slots=True)
@@ -538,7 +539,7 @@ class TaskRepository:
             )
             cursor = connection.execute(
                 """UPDATE task_effects SET status='IN_FLIGHT', updated_at=?
-                   WHERE effect_id=? AND task_id=? AND status='PREPARED'""",
+                   WHERE effect_id=? AND task_id=? AND status IN ('PREPARED', 'NOT_COMMITTED')""",
                 (now, effect_id, task_id),
             )
             if cursor.rowcount != 1:
@@ -598,9 +599,11 @@ class TaskRepository:
         provider_reference: str | None = None,
     ) -> TaskEffect:
         if not isinstance(outcome, EffectState) or outcome not in {
-            EffectState.COMMITTED, EffectState.COMPENSATED
+            EffectState.COMMITTED, EffectState.COMPENSATED, EffectState.NOT_COMMITTED
         }:
-            raise ValueError("reconciled outcome must be COMMITTED or COMPENSATED")
+            raise ValueError(
+                "reconciled outcome must be COMMITTED, COMPENSATED or NOT_COMMITTED"
+            )
         evidence = _required_text(evidence, "evidence", 128)
         if not _SAFE_EVIDENCE.fullmatch(evidence):
             raise ValueError("evidence must be a safe opaque reference, not free text")
@@ -609,7 +612,9 @@ class TaskRepository:
                 provider_reference, "provider_reference", 256
             )
         elif provider_reference is not None:
-            raise ValueError("compensated effect cannot include a committed provider reference")
+            raise ValueError(
+                "non-committed or compensated effect cannot include a provider reference"
+            )
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
@@ -671,7 +676,7 @@ class TaskRepository:
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
                 (task_id,),
             ).fetchone()
             if unresolved is not None:
