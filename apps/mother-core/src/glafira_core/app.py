@@ -103,21 +103,31 @@ class RequestProtectionMiddleware:
                 )(scope, receive, send)
                 return
 
+        # Read and bound the complete body before dispatch. This also protects
+        # bodyless routes, which otherwise might never call receive().
+        buffered = []
         received_bytes = 0
-
-        async def limited_receive():
-            nonlocal received_bytes
+        while True:
             message = await receive()
+            buffered.append(message)
             if message["type"] == "http.request":
                 received_bytes += len(message.get("body", b""))
                 if received_bytes > self.max_body_bytes:
-                    raise _RequestBodyTooLarge
-            return message
+                    await JSONResponse(
+                        status_code=413, content={"detail": "Request body too large"}
+                    )(scope, receive, send)
+                    return
+                if not message.get("more_body", False):
+                    break
+            elif message["type"] == "http.disconnect":
+                return
 
-        try:
-            await self.app(scope, limited_receive, send)
-        except _RequestBodyTooLarge:
-            await JSONResponse(status_code=413, content={"detail": "Request body too large"})(scope, receive, send)
+        async def replay_receive():
+            if buffered:
+                return buffered.pop(0)
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        await self.app(scope, replay_receive, send)
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -187,17 +197,17 @@ def create_app(
     app.state.database = database
     app.state.identity = identity
 
-    # Register CORS first. The local-boundary middleware below is then the
-    # outermost user middleware and rejects untrusted preflights before CORS
-    # can short-circuit the request.
+    # CORS wraps request protection so browser clients can read early 413/429
+    # responses and the Retry-After header. The local-boundary middleware
+    # remains outermost and rejects untrusted preflights before CORS.
+    app.add_middleware(RequestProtectionMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
+        expose_headers=["Retry-After"],
     )
-
-    app.add_middleware(RequestProtectionMiddleware)
 
     @app.middleware("http")
     async def local_boundary(request: Request, call_next):
