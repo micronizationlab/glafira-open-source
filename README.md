@@ -64,7 +64,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Component selection process](COMPONENT_SELECTION.md)
 
 ## Current phase
-Stage 1: GLAFIRA Android + GLAFIRA Server Desktop as authenticated clients of the server-hosted Mother Core, with server-authoritative Bridge/API and acceptance → later ordinary GLAFIRA Desktop build profile and platform expansion → RRS only after Stage 1 acceptance and explicit v1.0 scope reopening.
+Stage 1: GLAFIRA Android + GLAFIRA Server Desktop as authenticated clients of the server-hosted, server-authoritative Mother Core; Bridge/API is its authenticated transport boundary, not an authority of its own. Delivery proceeds through Android first and Server Desktop next → later ordinary GLAFIRA Desktop build profile and platform expansion → RRS only after Stage 1 acceptance and explicit v1.0 scope reopening.
 
 **RRS is out of scope until v1.0. WS13–WS16 are frozen and archived under docs/experimental/rrs; they are not active roadmap or implementation work.** See [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md) and [ADR-0006](docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md).
 
@@ -102,6 +102,6 @@ Respectful, evidence-based criticism is welcome. The goal is to design the stron
 
 ## Hybrid Phone + Server architecture
 
-The earlier phone-first/local-authority proposal for WS01–WS16 is retained as historical research in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md). Its assumption that server processing is optional and that the phone remains an independent local authority is superseded for Stage 1 by the server-hosted Mother topology. Only compatible privacy, resource and client-cache ideas may be reused after explicit mapping.
+The [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md) is the current Stage 1 architecture specification for Android and Server Desktop as authenticated clients of server-hosted Mother. Its earlier phone-first/local-authority proposal is retained as a clearly marked historical section and is superseded for Stage 1. Only compatible privacy, resource and client-cache ideas may be reused after explicit mapping.
 
 - [Architecture Audit 01 — platform boundaries and MVP reconciliation](docs/architecture/ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md)
