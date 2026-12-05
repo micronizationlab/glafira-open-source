@@ -743,7 +743,7 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertIsInstance(outcome[0], TaskLeaseLost)
 
 
-    def test_v5_database_migrates_checkpoint_revision_and_effect_fingerprint_to_v7(self) -> None:
+    def test_v5_database_migrates_checkpoint_revision_and_effect_fingerprint_to_v8(self) -> None:
         path = Path(self.directory.name) / "legacy-v5.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
@@ -828,7 +828,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v7_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v8_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -844,17 +844,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 7)
+        self.assertEqual(SCHEMA_VERSION, 8)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 7
+                connection.execute("PRAGMA user_version").fetchone()[0], 8
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "7",
+                "8",
             )
             self.assertIsNotNone(
                 connection.execute(
