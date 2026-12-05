@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -181,10 +181,10 @@ def create_app(
             raise HTTPException(status_code=401, detail="Invalid credentials or login temporarily unavailable")
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
-    @app.post("/auth/logout", status_code=204)
-    def logout_owner(token: str = Depends(require_owner_session)):
+    @app.post("/auth/logout", status_code=204, response_class=Response)
+    def logout_owner(token: str = Depends(require_owner_session)) -> Response:
         identity.revoke_session(token)
-        return None
+        return Response(status_code=204)
 
     @app.get("/auth/session")
     def owner_session_status(token: str = Depends(require_owner_session)):
@@ -222,26 +222,26 @@ def create_app(
         except IdentityError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
 
-    @app.post("/devices/{device_id}/approve", status_code=204)
+    @app.post("/devices/{device_id}/approve", status_code=204, response_class=Response)
     def approve_trusted_device(
         device_id: str,
         _: str = Depends(require_owner_session),
-    ):
+    ) -> Response:
         try:
             identity.approve_device(device_id)
         except IdentityError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
-        return None
+        return Response(status_code=204)
 
-    @app.post("/devices/{device_id}/revoke", status_code=204)
+    @app.post("/devices/{device_id}/revoke", status_code=204, response_class=Response)
     def revoke_trusted_device(
         device_id: str,
         _: str = Depends(require_owner_session),
-    ):
+    ) -> Response:
         try:
             identity.revoke_device(device_id)
         except IdentityError as error:
             raise HTTPException(status_code=404, detail=str(error)) from error
-        return None
+        return Response(status_code=204)
 
     return app
