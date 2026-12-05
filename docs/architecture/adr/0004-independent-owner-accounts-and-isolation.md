@@ -59,8 +59,8 @@ This ADR defines an ownership boundary. It does not select an authentication pro
 - The ownership model is platform-neutral and does not prescribe a particular UI or authentication flow.
 
 ### Performance, resource use, and cost
-- The decision adds no mandatory cloud service or third-party dependency.
-- Isolation mechanisms must be selected with the repository's local-first and resource constraints in mind.
+- This ADR does not select a paid hosting provider or third-party identity service. It does not remove the Stage 1 requirement for server-hosted Mother runtime infrastructure established by the canonical topology.
+- Isolation mechanisms must be enforced by the authoritative server service and tested at the API/data boundary. Client-local state and UI filtering are not tenant isolation controls.
 
 ## Validation and acceptance criteria
 
