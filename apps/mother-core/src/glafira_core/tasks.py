@@ -451,7 +451,7 @@ class TaskRepository:
                FROM tasks WHERE task_id = ? AND status = 'running'""",
             (task_id,),
         ).fetchone()
-        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+        supplied_hash = _lease_token_digest(lease_token)
         if row is None or row["lease_token_hash"] is None:
             raise TaskLeaseLost("worker lease is no longer active")
         if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
