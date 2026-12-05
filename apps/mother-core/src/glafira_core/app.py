@@ -5,6 +5,7 @@ from __future__ import annotations
 import hmac
 import ipaddress
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -151,9 +152,13 @@ def create_app(
         body: PasswordBody,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
-        if len(setup_secret) < 32:
+        if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", setup_secret):
             raise HTTPException(status_code=503, detail="Owner setup channel is not configured")
-        if not setup_token or not hmac.compare_digest(setup_token, setup_secret):
+        if (
+            not setup_token
+            or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", setup_token)
+            or not hmac.compare_digest(setup_token, setup_secret)
+        ):
             raise HTTPException(status_code=403, detail="Owner setup authorization failed")
         try:
             identity.setup_owner(body.password)
