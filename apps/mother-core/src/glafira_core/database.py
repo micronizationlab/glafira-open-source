@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import csv
+import os
+import re
 import sqlite3
+import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -254,7 +258,49 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 7")
 
+    def _secure_storage_permissions(self) -> None:
+        """Restrict the data directory before opening credential-bearing SQLite files."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            identity = subprocess.run(
+                ["whoami", "/user", "/fo", "csv", "/nh"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            rows = list(csv.reader(identity.stdout.splitlines()))
+            if not rows or len(rows[0]) < 2 or not re.fullmatch(
+                r"S-1-[0-9-]+", rows[0][1].strip()
+            ):
+                raise RuntimeError("Could not determine the current Windows user SID")
+            user_sid = f"*{rows[0][1].strip()}"
+            subprocess.run(
+                [
+                    "icacls", str(self.path.parent), "/inheritance:r",
+                    "/grant:r", f"{user_sid}:(OI)(CI)F",
+                    "*S-1-5-18:(OI)(CI)F",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if self.path.exists():
+                subprocess.run(
+                    [
+                        "icacls", str(self.path), "/inheritance:r",
+                        "/grant:r", f"{user_sid}:F", "*S-1-5-18:F",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+        else:
+            self.path.parent.chmod(0o700)
+            if self.path.exists():
+                self.path.chmod(0o600)
+
     def initialize(self) -> None:
+        self._secure_storage_permissions()
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
             try:
@@ -326,6 +372,28 @@ class Database:
                         current_version = 6
                     if current_version == 6:
                         self._migrate_v6_to_v7(connection)
+                if os.name == "nt":
+                    identity = subprocess.run(
+                        ["whoami", "/user", "/fo", "csv", "/nh"],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    rows = list(csv.reader(identity.stdout.splitlines()))
+                    if not rows or len(rows[0]) < 2:
+                        raise RuntimeError("Could not determine the current Windows user SID")
+                    user_sid = f"*{rows[0][1].strip()}"
+                    subprocess.run(
+                        [
+                            "icacls", str(self.path), "/inheritance:r",
+                            "/grant:r", f"{user_sid}:F", "*S-1-5-18:F",
+                        ],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                else:
+                    self.path.chmod(0o600)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
