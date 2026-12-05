@@ -50,6 +50,8 @@ Autonomy is configured per capability, service and target, not as one global on/
 
 A delegation is scoped to named capabilities, services, targets, limits and an expiry/revocation mechanism. It is not blanket permission for future unrelated actions.
 
+These levels are a policy vocabulary, not pre-granted permissions. Exact defaults and per-capability mappings remain owner-controlled; the presence of a level in this specification does not enable an action or create an implicit delegation.
+
 ## 5. Confirmation and risk
 
 Do not require confirmation for every action by default. The owner policy selects confirmation by capability and context. The policy evaluator considers impact, reversibility, external visibility, data sensitivity, financial/legal consequences and whether the operation can be safely undone.
