@@ -165,6 +165,12 @@ class IdentityStore:
     ) -> dict[str, str]:
         if not isinstance(device_name, str) or not device_name.strip() or len(device_name) > 80:
             raise ValueError("Device name must contain 1 to 80 characters")
+        try:
+            device_name.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as error:
+            raise ValueError("Device name must contain valid Unicode") from error
+        if any(ord(character) < 32 or ord(character) == 127 for character in device_name):
+            raise ValueError("Device name must not contain control characters")
         if not isinstance(pairing_code, str) or not re.fullmatch(
             r"[A-Za-z0-9_-]{32,128}", pairing_code
         ):
@@ -210,6 +216,11 @@ class IdentityStore:
                 (device_id, device_name.strip(), base64.b64encode(key_bytes).decode("ascii"),
                  fingerprint, _stamp()),
             )
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_claimed', 'device', ?, ?)""",
+                (device_id, _stamp()),
+            )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
     def list_devices(self) -> list[dict[str, Any]]:
@@ -232,6 +243,11 @@ class IdentityStore:
             )
             if cursor.rowcount != 1:
                 raise IdentityError("Device not found or not pending")
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_approved', 'owner', ?, ?)""",
+                (device_id, _stamp()),
+            )
 
     def revoke_device(self, device_id: str) -> None:
         if not _DEVICE_ID_RE.fullmatch(device_id):
@@ -244,3 +260,19 @@ class IdentityStore:
             )
             if cursor.rowcount != 1:
                 raise IdentityError("Device not found")
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_revoked', 'owner', ?, ?)""",
+                (device_id, _stamp()),
+            )
+
+    def device_events(self, device_id: str) -> list[dict[str, Any]]:
+        if not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """SELECT event_id, event_type, actor, device_id, occurred_at
+                   FROM identity_events WHERE device_id=? ORDER BY event_id""",
+                (device_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
