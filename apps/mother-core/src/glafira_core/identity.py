@@ -24,6 +24,7 @@ _PASSWORDS = PasswordHasher(
     type=Type.ID,
 )
 _SESSION_LIFETIME = timedelta(hours=12)
+_DUMMY_PASSWORD_HASH = _PASSWORDS.hash("GLAFIRA dummy credential; never a valid owner password")
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 
@@ -90,44 +91,73 @@ class IdentityStore:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
             return None
+
         now = _now()
+        now_stamp = _stamp(now)
         with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
                 "FROM owner_credentials WHERE singleton_id=1"
             ).fetchone()
-            if row is None:
+
+        if row is None:
+            self._verify_password(_DUMMY_PASSWORD_HASH, password)
+            return None
+        if row["locked_until"] and row["locked_until"] > now_stamp:
+            self._verify_password(_DUMMY_PASSWORD_HASH, password)
+            return None
+
+        valid = self._verify_password(row["password_hash"], password)
+        token = secrets.token_urlsafe(32) if valid else None
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            current = connection.execute(
+                "SELECT password_hash, failed_attempts, locked_until "
+                "FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+            if current is None or current["password_hash"] != row["password_hash"]:
                 return None
-            if row["locked_until"] and row["locked_until"] > _stamp(now):
+            if current["locked_until"] and current["locked_until"] > now_stamp:
                 return None
-            try:
-                valid = _PASSWORDS.verify(row["password_hash"], password)
-            except (VerifyMismatchError, VerificationError, InvalidHashError):
-                valid = False
-            if not valid:
-                failures = int(row["failed_attempts"]) + 1
-                lock_until = _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
+
+            if valid:
+                connection.execute(
+                    """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                       updated_at=? WHERE singleton_id=1""",
+                    (now_stamp,),
+                )
+                connection.execute(
+                    "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
+                    (now_stamp,),
+                )
+                connection.execute(
+                    "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
+                    "VALUES (?, ?, ?, ?)",
+                    (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
+                     _stamp(now + _SESSION_LIFETIME)),
+                )
+            else:
+                failures = min(int(current["failed_attempts"]) + 1, 5)
+                # The account receives one finite lockout until a successful login.
+                # Further unauthenticated attempts cannot renew it indefinitely.
+                lock_until = (
+                    _stamp(now + timedelta(minutes=5))
+                    if failures >= 5 and int(current["failed_attempts"]) < 5
+                    else None
+                )
                 connection.execute(
                     """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
                        updated_at=? WHERE singleton_id=1""",
-                    (0 if lock_until else failures, lock_until, _stamp(now)),
+                    (failures, lock_until, now_stamp),
                 )
-                return None
-            connection.execute(
-                """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                   updated_at=? WHERE singleton_id=1""",
-                (_stamp(now),),
-            )
-        token = secrets.token_urlsafe(32)
-        with self.database.connection() as connection:
-            connection.execute(
-                "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
-                "VALUES (?, ?, ?, ?)",
-                (secrets.token_urlsafe(18), _token_hash(token), _stamp(now),
-                 _stamp(now + _SESSION_LIFETIME)),
-            )
         return token
+
+    @staticmethod
+    def _verify_password(encoded: str, password: str) -> bool:
+        try:
+            return _PASSWORDS.verify(encoded, password)
+        except (VerifyMismatchError, VerificationError, InvalidHashError):
+            return False
 
     def session_is_valid(self, token: str) -> bool:
         if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
@@ -139,6 +169,22 @@ class IdentityStore:
                 (_token_hash(token),),
             ).fetchone()
         return bool(row and row["revoked_at"] is None and row["expires_at"] > _stamp())
+
+    def session_remaining_seconds(self, token: str) -> int | None:
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
+            return None
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT expires_at, revoked_at FROM auth_sessions WHERE token_hash=?",
+                (_token_hash(token),),
+            ).fetchone()
+        if row is None or row["revoked_at"] is not None:
+            return None
+        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+        remaining = (expires_at - _now()).total_seconds()
+        if remaining <= 0:
+            return None
+        return max(1, int(remaining + 0.999))
 
     def revoke_session(self, token: str) -> None:
         with self.database.connection() as connection:
@@ -152,6 +198,11 @@ class IdentityStore:
         challenge = secrets.token_urlsafe(32)
         now = _now()
         with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            connection.execute(
+                "DELETE FROM pairing_codes WHERE consumed_at IS NOT NULL OR expires_at <= ?",
+                (_stamp(now),),
+            )
             connection.execute(
                 """INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at)
                    VALUES (?, ?, ?, ?)""",
@@ -270,6 +321,11 @@ class IdentityStore:
         if not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
+            device = connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if device is None:
+                raise IdentityError("Device not found")
             rows = connection.execute(
                 """SELECT event_id, event_type, actor, device_id, occurred_at
                    FROM identity_events WHERE device_id=? ORDER BY event_id""",

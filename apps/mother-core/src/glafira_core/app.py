@@ -233,9 +233,12 @@ def create_app(
 
 
     def require_owner_session(authorization: str | None = Header(default=None)) -> str:
-        if not authorization or not authorization.startswith("Bearer "):
+        if not authorization:
             raise HTTPException(status_code=401, detail="Authentication required")
-        token = authorization[7:].strip()
+        scheme, separator, credentials = authorization.partition(" ")
+        if not separator or scheme.casefold() != "bearer":
+            raise HTTPException(status_code=401, detail="Authentication required")
+        token = credentials.strip()
         if not token or not identity.session_is_valid(token):
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
         return token
@@ -245,11 +248,11 @@ def create_app(
         body: PasswordBody,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
-        if not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", setup_secret):
+        if not (32 <= len(setup_secret) <= 256 and all("!" <= c <= "~" for c in setup_secret)):
             raise HTTPException(status_code=503, detail="Owner setup channel is not configured")
         if (
             not setup_token
-            or not re.fullmatch(r"[A-Za-z0-9_-]{32,256}", setup_token)
+            or not (32 <= len(setup_token) <= 256 and all("!" <= c <= "~" for c in setup_token))
             or not hmac.compare_digest(setup_token, setup_secret)
         ):
             raise HTTPException(status_code=403, detail="Owner setup authorization failed")
@@ -277,7 +280,10 @@ def create_app(
 
     @app.get("/auth/session")
     def owner_session_status(token: str = Depends(require_owner_session)):
-        return {"authenticated": True, "expires_in": 43200}
+        remaining = identity.session_remaining_seconds(token)
+        if remaining is None:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired")
+        return {"authenticated": True, "expires_in": remaining}
 
     @app.post("/devices/pairing/start")
     def start_device_pairing(_: str = Depends(require_owner_session)):

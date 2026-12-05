@@ -146,6 +146,8 @@ paths:
           description: Trusted setup channel is not configured.
         '413':
           description: Request body exceeds the 16 KiB Core limit.
+        '422':
+          description: Request body failed schema validation.
   /auth/login:
     post:
       operationId: loginOwner
@@ -185,6 +187,8 @@ paths:
           description: Credentials are invalid or login is temporarily unavailable.
         '413':
           description: Request body exceeds the 16 KiB Core limit.
+        '422':
+          description: Request body failed schema validation.
   /auth/logout:
     post:
       operationId: logoutOwner
@@ -269,6 +273,163 @@ paths:
           description: Request body exceeds the 16 KiB Core limit.
         '429':
           description: Pairing claim rate limit exceeded; retry after the indicated interval.
+        '422':
+          description: Request body failed schema validation.
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [device_id, status, key_fingerprint]
+            properties:
+              device_id:
+                type: string
+              status:
+                type: string
+                const: pending
+              key_fingerprint:
+                type: string
+                pattern: '^[a-f0-9]{64}    get:
+      operationId: listDevices
+      summary: List owner-visible device registrations
+      responses:
+        '200':
+          description: Registered devices and trust states.
+        '401':
+          description: Owner authentication required.
+  /devices/{deviceId}/events:
+    get:
+      operationId: listDeviceTrustEvents
+      summary: Read append-only device claim, approval and revocation events
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Device trust audit history.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found.
+  /devices/{deviceId}/approve:
+    post:
+      operationId: approveDevice
+      summary: Explicitly approve a pending device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device approved.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found or not pending.
+  /devices/{deviceId}/revoke:
+    post:
+      operationId: revokeDevice
+      summary: Revoke a registered device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device revoked.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found.
+  /health/live:
+    get:
+      operationId: motherCoreLiveness
+      summary: Read local Mother Core process liveness
+      description: Local loopback-only health endpoint; it does not establish database readiness.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: local
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read local Mother Core database readiness
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
+      security: []
+      responses:
+        '200':
+          description: SQLite storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: sqlite
+        '503':
+          description: SQLite storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
   /devices:
     get:
       operationId: listDevices

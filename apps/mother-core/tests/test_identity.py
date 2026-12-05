@@ -5,6 +5,7 @@ import base64
 import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from fastapi.testclient import TestClient
 from glafira_core.app import RequestProtectionMiddleware, create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
-from glafira_core.identity import IdentityError, IdentityStore
+from glafira_core.identity import IdentityError, IdentityStore, _now
 
 
 class IdentityStoreTests(unittest.TestCase):
@@ -46,6 +47,56 @@ class IdentityStoreTests(unittest.TestCase):
         for _ in range(5):
             self.assertIsNone(self.store.authenticate("wrong password"))
         self.assertIsNone(self.store.authenticate("correct horse battery staple"))
+
+    def test_login_lockout_expires_and_cannot_be_renewed_by_repeated_failures(self) -> None:
+        self.store.setup_owner("correct horse battery staple")
+        start = datetime(2026, 12, 5, tzinfo=timezone.utc)
+        with patch("glafira_core.identity._now", return_value=start):
+            for _ in range(5):
+                self.assertIsNone(self.store.authenticate("wrong password"))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
+            for _ in range(8):
+                self.assertIsNone(self.store.authenticate("wrong password"))
+            self.assertIsNotNone(self.store.authenticate("correct horse battery staple"))
+
+    def test_authenticate_prunes_expired_sessions_and_pairing_records(self) -> None:
+        self.store.setup_owner("correct horse battery staple")
+        past = "2020-01-01T00:00:00.000Z"
+        with self.database.connection() as connection:
+            connection.execute(
+                "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                ("expired-session", "a" * 64, past, past),
+            )
+            connection.execute(
+                "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?)",
+                ("revoked-session", "b" * 64, past, "2099-01-01T00:00:00.000Z", past),
+            )
+            connection.execute(
+                "INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at, consumed_at) VALUES (?, ?, ?, ?, ?)",
+                ("c" * 64, "challenge", past, "2099-01-01T00:00:00.000Z", past),
+            )
+        self.assertIsNotNone(self.store.authenticate("correct horse battery staple"))
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM auth_sessions WHERE session_id IN ('expired-session','revoked-session')").fetchone()[0], 0)
+        self.store.start_pairing()
+        with self.database.connection() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM pairing_codes WHERE code_hash=?", ("c" * 64,)).fetchone()[0], 0)
+
+    def test_session_remaining_seconds_reports_actual_expiry(self) -> None:
+        self.store.setup_owner("correct horse battery staple")
+        token = self.store.authenticate("correct horse battery staple")
+        assert token is not None
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE auth_sessions SET expires_at=? WHERE token_hash=?",
+                ("2026-12-05T00:05:00.000Z", __import__("hashlib").sha256(token.encode()).hexdigest()),
+            )
+        with patch("glafira_core.identity._now", return_value=datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)):
+            self.assertEqual(self.store.session_remaining_seconds(token), 300)
+
+    def test_unknown_device_has_no_trust_event_history(self) -> None:
+        with self.assertRaises(IdentityError):
+            self.store.device_events("A" * 20)
 
     def test_device_claim_requires_ed25519_proof_and_owner_approval(self) -> None:
         self.store.setup_owner("correct horse battery staple")
@@ -205,6 +256,7 @@ class IdentityApiTests(unittest.TestCase):
                 token = login.json()["access_token"]
                 headers = {"Authorization": f"Bearer {token}"}
                 self.assertEqual(client.get("/auth/session", headers=headers).status_code, 200)
+                self.assertEqual(client.get("/auth/session", headers={"Authorization": f"bEaReR {token}"}).status_code, 200)
                 self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
                 self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
