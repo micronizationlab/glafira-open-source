@@ -300,6 +300,77 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskLeaseLost):
             self.repository.heartbeat(task_id=claim.task_id, lease_token=claim.lease_token)
 
+
+    def test_checkpoint_is_persisted_and_returned_after_worker_reclaim(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        saved_at = self.repository.save_checkpoint(
+            task_id=first.task_id,
+            lease_token=first.lease_token,
+            checkpoint={"phase": "download", "offset": 128},
+        )
+        self.assertTrue(saved_at.endswith("Z"))
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        self.assertIsInstance(second, Claimed)
+        assert isinstance(second, Claimed)
+        self.assertEqual(second.checkpoint, {"phase": "download", "offset": 128})
+
+    def test_stale_worker_cannot_overwrite_checkpoint(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.save_checkpoint(
+                task_id=first.task_id, lease_token=first.lease_token, checkpoint={"phase": "stale"}
+            )
+        self.repository.save_checkpoint(
+            task_id=second.task_id, lease_token=second.lease_token, checkpoint={"phase": "current"}
+        )
+
+    def test_checkpoint_rejects_non_object_and_non_finite_values(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        with self.assertRaises(ValueError):
+            self.repository.save_checkpoint(
+                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint=["not-object"]  # type: ignore[arg-type]
+            )
+        with self.assertRaises(ValueError):
+            self.repository.save_checkpoint(
+                task_id=claim.task_id, lease_token=claim.lease_token, checkpoint={"bad": float("inf")}
+            )
+
+    def test_v3_database_migrates_checkpoint_columns_to_v4(self) -> None:
+        path = Path(self.directory.name) / "legacy-v3.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute("CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '3')")
+            connection.execute("PRAGMA user_version = 3")
+            connection.execute("""CREATE TABLE tasks (
+                task_id TEXT PRIMARY KEY, idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL, payload_json TEXT NOT NULL, status TEXT NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0, failure_code TEXT,
+                created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+                lease_generation INTEGER NOT NULL DEFAULT 0, lease_token_hash TEXT,
+                lease_expires_at TEXT, worker_id TEXT)""")
+        migrated = Database(path)
+        migrated.initialize()
+        self.assertTrue(migrated.check_ready())
+        with migrated.connection() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+        self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
+
     def test_unknown_task_is_reported(self) -> None:
         with self.assertRaises(TaskNotFound):
             self.repository.get("missing")
