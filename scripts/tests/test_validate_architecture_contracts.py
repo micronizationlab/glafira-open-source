@@ -54,6 +54,17 @@ class ClientDependencyIsolationTests(unittest.TestCase):
         errors = validator.find_forbidden_client_dependencies(self.root)
         self.assertTrue(any("PostgreSQL client/ORM" in error for error in errors))
 
+    def test_desktop_pgvector_dependency_is_rejected(self):
+        path = self.root / "apps/mother-desktop/package.json"
+        path.write_text('{"dependencies":{"pgvector":"0.2.0"}}', encoding="utf-8")
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("pgvector extension/client" in error for error in errors))
+
+    def test_desktop_upstash_redis_client_is_rejected(self):
+        path = self.root / "apps/mother-desktop/package.json"
+        path.write_text('{"dependencies":{"@upstash/redis":"1.0.0"}}', encoding="utf-8")
+        errors = validator.find_forbidden_client_dependencies(self.root)
+        self.assertTrue(any("Redis client/queue" in error for error in errors))
     def test_missing_manifest_fails_closed(self):
         (self.root / "apps/mother-desktop/package.json").unlink()
         errors = validator.find_forbidden_client_dependencies(self.root)
