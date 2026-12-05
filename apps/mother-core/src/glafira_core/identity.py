@@ -52,6 +52,10 @@ class IdentityStore:
     def _validate_password(password: str) -> None:
         if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
             raise ValueError("Password must contain between 12 and 1024 characters")
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as error:
+            raise ValueError("Password must contain valid Unicode") from error
         if not password.strip():
             raise ValueError("Password must not be blank")
 
@@ -81,6 +85,10 @@ class IdentityStore:
 
     def authenticate(self, password: str) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
+            return None
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
             return None
         now = _now()
         with self.database.connection() as connection:
@@ -122,7 +130,7 @@ class IdentityStore:
         return token
 
     def session_is_valid(self, token: str) -> bool:
-        if not token or len(token) > 256:
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
             return False
         with self.database.connection() as connection:
             row = connection.execute(
@@ -157,7 +165,9 @@ class IdentityStore:
     ) -> dict[str, str]:
         if not isinstance(device_name, str) or not device_name.strip() or len(device_name) > 80:
             raise ValueError("Device name must contain 1 to 80 characters")
-        if not isinstance(pairing_code, str) or len(pairing_code) > 256:
+        if not isinstance(pairing_code, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{32,128}", pairing_code
+        ):
             raise IdentityError("Pairing code is invalid or expired")
         try:
             key_bytes = base64.b64decode(public_key, validate=True)
