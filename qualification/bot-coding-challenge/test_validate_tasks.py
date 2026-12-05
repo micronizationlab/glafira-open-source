@@ -20,7 +20,10 @@ class ValidateTasksTests(unittest.TestCase):
             {"id": "d", "status": "failed"},
             {"id": "e", "status": "done", "note": "extra fields are allowed"},
         ]
-        self.assertEqual(validate_tasks(records), {"pending": 1, "running": 1, "done": 2, "failed": 1})
+        self.assertEqual(
+            validate_tasks(records),
+            {"pending": 1, "running": 1, "done": 2, "failed": 1},
+        )
 
     def test_empty_list_returns_zero_for_every_status(self) -> None:
         self.assertEqual(validate_tasks([]), {status: 0 for status in STATUSES})
@@ -31,7 +34,10 @@ class ValidateTasksTests(unittest.TestCase):
         second = validate_tasks(records)
         self.assertEqual(first, second)
         self.assertEqual(list(first), list(STATUSES))
-        self.assertEqual(json.dumps(first, separators=(",", ":")), '{"pending":1,"running":0,"done":1,"failed":0}')
+        self.assertEqual(
+            json.dumps(first, separators=(",", ":")),
+            '{"pending":1,"running":0,"done":1,"failed":0}',
+        )
 
     def test_rejects_non_array_root(self) -> None:
         for document in ({"tasks": []}, "tasks", 7, None):
@@ -65,7 +71,12 @@ class ValidateTasksTests(unittest.TestCase):
 
     def test_rejects_duplicate_ids(self) -> None:
         with self.assertRaisesRegex(ValidationError, "duplicate task id"):
-            validate_tasks([{"id": "same", "status": "pending"}, {"id": "same", "status": "done"}])
+            validate_tasks(
+                [
+                    {"id": "same", "status": "pending"},
+                    {"id": "same", "status": "done"},
+                ]
+            )
 
     def _assert_cli_error(self, raw: str) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -84,10 +95,14 @@ class ValidateTasksTests(unittest.TestCase):
     def test_rejects_non_standard_json_constants(self) -> None:
         for constant in ("NaN", "Infinity", "-Infinity"):
             with self.subTest(constant=constant):
-                self._assert_cli_error(f'[{{"id":"a","status":"pending","ignored":{constant}}}]')
+                self._assert_cli_error(
+                    f'[{{"id":"a","status":"pending","ignored":{constant}}}]'
+                )
 
     def test_rejects_duplicate_json_object_keys(self) -> None:
-        self._assert_cli_error('[{"id":"first","id":"second","status":"pending"}]')
+        self._assert_cli_error(
+            '[{"id":"first","id":"second","status":"pending"}]'
+        )
 
     def test_deeply_nested_json_has_clear_error_without_traceback(self) -> None:
         self._assert_cli_error("[" * 1500 + "0" + "]" * 1500)
@@ -105,7 +120,9 @@ class ValidateTasksTests(unittest.TestCase):
                 setter(minimum_limit)
             except ValueError as error:
                 self.skipTest(f"interpreter cannot configure an integer digit limit: {error}")
-            self._assert_cli_error('[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]")
+            self._assert_cli_error(
+                '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]"
+            )
         finally:
             setter(previous_limit)
 
@@ -117,7 +134,10 @@ class ValidateTasksTests(unittest.TestCase):
             with contextlib.redirect_stdout(stdout):
                 exit_code = main([str(path)])
         self.assertEqual(exit_code, 0)
-        self.assertEqual(stdout.getvalue(), '{"pending":0,"running":0,"done":1,"failed":0}\n')
+        self.assertEqual(
+            stdout.getvalue(),
+            '{"pending":0,"running":0,"done":1,"failed":0}\n',
+        )
 
     def test_missing_file_has_clear_error_without_traceback(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
