@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings, _parse_origins, load_settings
-from glafira_core.database import Database, INITIALIZATION_TIMEOUT_SECONDS, SCHEMA_VERSION
+from glafira_core.database import Database, SCHEMA_VERSION
 
 
 class DatabaseTests(unittest.TestCase):
