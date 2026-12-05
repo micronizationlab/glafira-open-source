@@ -51,7 +51,7 @@ Cloud fallback must remain opt-in and must not transmit prompts, memory or tool 
 
 ## Memory and retrieval (WS03)
 
-Evaluate SQLite + FTS5 for a simple local-first MVP before adding vector search. Compare sqlite-vec and LanceDB only against measured requirements and verified target support. Application/OS-level encryption and key management must remain outside the database extension.
+Evaluate PostgreSQL-backed server memory/retrieval as the authoritative Stage 1 path. Evaluate SQLite + FTS5 only for explicitly permitted client-local cache, drafts or bounded offline data; it must not become an independent local Mother memory authority. Compare sqlite-vec and LanceDB only against measured requirements and verified target support. Application/OS-level encryption and key management must remain outside the database extension.
 
 ## Voice (WS10)
 
