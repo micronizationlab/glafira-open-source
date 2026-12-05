@@ -18,11 +18,13 @@ from .database import Database
 def _is_loopback_host_header(value: str | None) -> bool:
     if not value or value.endswith(":") or "," in value or "@" in value:
         return False
+    if "?" in value or "#" in value:
+        return False
     try:
         parsed = urlsplit(f"//{value}")
         if parsed.path or parsed.query or parsed.fragment or not parsed.hostname:
             return False
-        _ = parsed.port  # Reject malformed or out-of-range ports.
+        _ = parsed.port
     except ValueError:
         return False
 
@@ -77,16 +79,32 @@ def create_app(
     )
     app.state.database = database
 
+    # Register CORS first. The local-boundary middleware below is then the
+    # outermost user middleware and rejects untrusted preflights before CORS
+    # can short-circuit the request.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(active_settings.allowed_origins),
+        allow_methods=["GET"],
+        allow_headers=[],
+    )
+
     @app.middleware("http")
     async def local_boundary(request: Request, call_next):
         client_host = request.client.host if request.client else None
-        host_header = request.headers.get("host")
-        origin = request.headers.get("origin")
+        host_values = request.headers.getlist("host")
+        origin_values = request.headers.getlist("origin")
 
-        if not _is_loopback_client(client_host) or not _is_loopback_host_header(host_header):
+        if (
+            len(host_values) != 1
+            or not _is_loopback_client(client_host)
+            or not _is_loopback_host_header(host_values[0] if host_values else None)
+        ):
             return JSONResponse(status_code=403, content={"detail": "Local access only"})
 
-        if origin is not None and origin not in active_settings.allowed_origins:
+        if len(origin_values) > 1:
+            return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+        if origin_values and origin_values[0] not in active_settings.allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
 
         return await call_next(request)
@@ -103,10 +121,4 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=list(active_settings.allowed_origins),
-        allow_methods=["GET"],
-        allow_headers=[],
-    )
     return app
