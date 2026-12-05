@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .config import Settings, load_settings
 from .database import Database
-from .identity import IdentityError, IdentityStore
+from .identity import DuplicateDeviceKeyError, IdentityError, IdentityStore
 
 
 class PasswordBody(BaseModel):
@@ -319,6 +319,8 @@ def create_app(
             )
         except ValueError as error:
             raise HTTPException(status_code=400, detail=str(error)) from error
+        except DuplicateDeviceKeyError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except IdentityError as error:
             raise HTTPException(status_code=401, detail=str(error)) from error
 
