@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import csv
+import os
+import re
 import sqlite3
+import subprocess
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 8
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -176,7 +180,138 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 6")
 
+    @staticmethod
+    def _migrate_v6_to_v7(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE owner_credentials (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                password_hash TEXT NOT NULL,
+                failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+                locked_until TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE auth_sessions (
+                session_id TEXT PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_auth_sessions_expiry ON auth_sessions(expires_at, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TABLE trusted_devices (
+                device_id TEXT PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                key_fingerprint TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'trusted', 'revoked')),
+                created_at TEXT NOT NULL,
+                approved_at TEXT,
+                revoked_at TEXT,
+                last_seen_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE pairing_codes (
+                code_hash TEXT PRIMARY KEY,
+                challenge TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_pairing_codes_expiry ON pairing_codes(expires_at, consumed_at)"
+        )
+        connection.execute(
+            """CREATE TABLE identity_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL CHECK (event_type IN
+                    ('device_claimed', 'device_approved', 'device_revoked')),
+                actor TEXT NOT NULL CHECK (actor IN ('device', 'owner')),
+                device_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_identity_events_device ON identity_events(device_id, event_id)"
+        )
+        connection.execute(
+            """CREATE TRIGGER identity_events_no_update
+               BEFORE UPDATE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER identity_events_no_delete
+               BEFORE DELETE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "7"),
+        )
+        connection.execute("PRAGMA user_version = 7")
+
+    @staticmethod
+    def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
+        # Persist the device identity created by a consumed pairing code so
+        # an identical signed retry can recover the committed result.
+        connection.execute("ALTER TABLE pairing_codes ADD COLUMN claimed_device_id TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "8"),
+        )
+        connection.execute("PRAGMA user_version = 8")
+
+    def _secure_storage_permissions(self) -> None:
+        """Restrict the data directory before opening credential-bearing SQLite files."""
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            identity = subprocess.run(
+                ["whoami", "/user", "/fo", "csv", "/nh"],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            rows = list(csv.reader(identity.stdout.splitlines()))
+            if not rows or len(rows[0]) < 2 or not re.fullmatch(
+                r"S-1-[0-9-]+", rows[0][1].strip()
+            ):
+                raise RuntimeError("Could not determine the current Windows user SID")
+            user_sid = f"*{rows[0][1].strip()}"
+            subprocess.run(
+                [
+                    "icacls", str(self.path.parent), "/inheritance:r",
+                    "/grant:r", f"{user_sid}:(OI)(CI)F",
+                    "/grant", "*S-1-5-18:(OI)(CI)F",
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            if self.path.exists():
+                subprocess.run(
+                    [
+                        "icacls", str(self.path), "/inheritance:r",
+                        "/grant:r", f"{user_sid}:F", "/grant", "*S-1-5-18:F",
+                    ],
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                )
+        else:
+            self.path.parent.chmod(0o700)
+            if self.path.exists():
+                self.path.chmod(0o600)
+
     def initialize(self) -> None:
+        self._secure_storage_permissions()
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
             try:
@@ -245,6 +380,34 @@ class Database:
                         current_version = 5
                     if current_version == 5:
                         self._migrate_v5_to_v6(connection)
+                        current_version = 6
+                    if current_version == 6:
+                        self._migrate_v6_to_v7(connection)
+                        current_version = 7
+                    if current_version == 7:
+                        self._migrate_v7_to_v8(connection)
+                if os.name == "nt":
+                    identity = subprocess.run(
+                        ["whoami", "/user", "/fo", "csv", "/nh"],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                    rows = list(csv.reader(identity.stdout.splitlines()))
+                    if not rows or len(rows[0]) < 2:
+                        raise RuntimeError("Could not determine the current Windows user SID")
+                    user_sid = f"*{rows[0][1].strip()}"
+                    subprocess.run(
+                        [
+                            "icacls", str(self.path), "/inheritance:r",
+                            "/grant:r", f"{user_sid}:F", "*S-1-5-18:F",
+                        ],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                    )
+                else:
+                    self.path.chmod(0o600)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

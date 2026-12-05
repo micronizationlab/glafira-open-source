@@ -3,8 +3,9 @@ info:
   title: GLAFIRA Core API
   version: 1.0.0
   description: >
-    Provisional Contracts v1 interface surface. HTTP deployment, authentication
-    mechanism and concrete server topology require an ADR. Model output is
+    Provisional Contracts v1 interface surface. Local owner authentication and device
+    enrollment follow ADR-0007/0009; device sessions and remote transport remain
+    separate work. Model output is
     untrusted; side effects require Core policy and exact user approval.
 servers:
   - url: https://mother.example.invalid
@@ -103,6 +104,275 @@ paths:
           description: Scoped capability manifest.
         '403':
           description: Agent capability access denied.
+  /auth/setup:
+    post:
+      operationId: setupOwner
+      summary: Initialize the single local owner credential
+      description: >
+        First-run only. Requires the trusted supervisor bootstrap token in a
+        header; the endpoint is unavailable when that launch secret is absent.
+      security: []
+      parameters:
+        - name: X-GLAFIRA-Setup-Token
+          in: header
+          required: true
+          schema:
+            type: string
+            minLength: 32
+            maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 1024
+      responses:
+        '201':
+          description: Owner credential initialized.
+        '400':
+          description: Password is invalid.
+        '403':
+          description: Bootstrap token is invalid.
+        '409':
+          description: Owner credential already exists.
+        '503':
+          description: Trusted setup channel is not configured.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
+        '422':
+          description: Request body failed schema validation.
+  /auth/login:
+    post:
+      operationId: loginOwner
+      summary: Authenticate the local owner and create a revocable session
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [password]
+              properties:
+                password:
+                  type: string
+                  minLength: 12
+                  maxLength: 1024
+      responses:
+        '200':
+          description: Owner session created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, token_type, expires_in]
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    const: Bearer
+                  expires_in:
+                    type: integer
+                    const: 43200
+        '401':
+          description: Credentials are invalid or login is temporarily unavailable.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
+        '422':
+          description: Request body failed schema validation.
+  /auth/logout:
+    post:
+      operationId: logoutOwner
+      summary: Revoke the current owner session
+      responses:
+        '204':
+          description: Session revoked.
+        '401':
+          description: Authentication required or session is invalid.
+  /auth/session:
+    get:
+      operationId: getOwnerSession
+      summary: Validate the current owner session
+      responses:
+        '200':
+          description: Session is valid.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [authenticated, expires_in]
+                properties:
+                  authenticated:
+                    type: boolean
+                    const: true
+                  expires_in:
+                    type: integer
+                    minimum: 1
+                    description: Remaining session lifetime in seconds.
+        '401':
+          description: Authentication required or session is invalid.
+  /devices/pairing/start:
+    post:
+      operationId: startDevicePairing
+      summary: Create a five-minute one-use device pairing challenge
+      responses:
+        '200':
+          description: Pairing challenge created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pairing_code, challenge, expires_at]
+                properties:
+                  pairing_code:
+                    type: string
+                  challenge:
+                    type: string
+                  expires_at:
+                    type: string
+                    format: date-time
+        '401':
+          description: Owner authentication required.
+  /devices/pairing/claim:
+    post:
+      operationId: claimDevicePairing
+      summary: Submit a device public key and Ed25519 proof of possession
+      description: Creates a pending device; this does not grant API access.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pairing_code, device_name, public_key, signature]
+              properties:
+                pairing_code:
+                  type: string
+                  minLength: 20
+                  maxLength: 256
+                device_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                public_key:
+                  type: string
+                  minLength: 40
+                  maxLength: 128
+                  description: Base64-encoded raw Ed25519 public key.
+                signature:
+                  type: string
+                  minLength: 80
+                  maxLength: 128
+                  description: Base64-encoded Ed25519 signature over the challenge.
+      responses:
+        '202':
+          description: Device registered in pending state.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [device_id, status, key_fingerprint]
+                properties:
+                  device_id:
+                    type: string
+                  status:
+                    type: string
+                    const: pending
+                  key_fingerprint:
+                    type: string
+                    minLength: 64
+                    maxLength: 64
+        '400':
+          description: Invalid request or key encoding.
+        '401':
+          description: Pairing code invalid, expired, or proof failed.
+        '409':
+          description: The public key is already registered to another device record.
+        '413':
+          description: Request body exceeds the 16 KiB Core limit.
+        '429':
+          description: Pairing claim rate limit exceeded; retry after the indicated interval.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying the pairing claim.
+              schema:
+                type: integer
+                minimum: 1
+        '422':
+          description: Request body failed schema validation.
+  /devices:
+    get:
+      operationId: listDevices
+      summary: List owner-visible device registrations
+      responses:
+        '200':
+          description: Registered devices and trust states.
+        '401':
+          description: Owner authentication required.
+  /devices/{deviceId}/events:
+    get:
+      operationId: listDeviceTrustEvents
+      summary: Read append-only device claim, approval and revocation events
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Device trust audit history.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found.
+  /devices/{deviceId}/approve:
+    post:
+      operationId: approveDevice
+      summary: Explicitly approve a pending device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device approved.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found or not pending.
+  /devices/{deviceId}/revoke:
+    post:
+      operationId: revokeDevice
+      summary: Revoke a registered device
+      parameters:
+        - name: deviceId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '204':
+          description: Device revoked.
+        '401':
+          description: Owner authentication required.
+        '404':
+          description: Device not found.
   /health/live:
     get:
       operationId: motherCoreLiveness
