@@ -345,7 +345,6 @@ class TaskRepositoryTests(unittest.TestCase):
             lease_token=first.lease_token,
             checkpoint={"phase": "download", "offset": 128},
             revision=1,
-            revision=1,
         )
         self.assertTrue(saved_at.endswith("Z"))
         with self.database.connection() as connection:
@@ -660,7 +659,6 @@ class TaskRepositoryTests(unittest.TestCase):
             self.repository.save_checkpoint(
                 task_id=claim.task_id, lease_token=claim.lease_token,
                 checkpoint={"data": "x" * (64 * 1024)}, revision=1,
-            revision=1,
             )
 
     def test_reconciliation_evidence_rejects_free_text(self) -> None:
@@ -729,7 +727,6 @@ class TaskRepositoryTests(unittest.TestCase):
                 self.repository.save_checkpoint(
                     task_id=claim.task_id, lease_token=claim.lease_token,
                     checkpoint={"phase": "must-not-save"}, revision=1,
-            revision=1,
                 )
                 outcome.append(None)
             except BaseException as error:
