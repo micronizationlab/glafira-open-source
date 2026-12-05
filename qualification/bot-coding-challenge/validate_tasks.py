@@ -15,6 +15,21 @@ class ValidationError(ValueError):
     """Raised when a task document does not match the required shape."""
 
 
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Build an object while rejecting repeated keys at every nesting level."""
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValidationError(f"duplicate JSON object key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _reject_non_finite_constant(value: str) -> None:
+    """Reject JavaScript-style constants that are not valid JSON numbers."""
+    raise ValidationError(f"invalid JSON constant: {value}")
+
+
 def validate_tasks(document: Any) -> dict[str, int]:
     """Validate task records and return deterministic status counts."""
     if not isinstance(document, list):
@@ -62,9 +77,19 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         raw = args.json_file.read_text(encoding="utf-8")
-        document = json.loads(raw)
+        document = json.loads(
+            raw,
+            object_pairs_hook=_reject_duplicate_keys,
+            parse_constant=_reject_non_finite_constant,
+        )
         counts = validate_tasks(document)
-    except (OSError, UnicodeError, json.JSONDecodeError, ValidationError) as error:
+    except (
+        OSError,
+        UnicodeError,
+        json.JSONDecodeError,
+        RecursionError,
+        ValueError,
+    ) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 
