@@ -9,9 +9,13 @@
 - SQLite in the configured owner-local data directory.
 - Loopback-only HTTP listener.
 - Liveness and database-readiness endpoints.
+- Owner password authentication using Argon2id.
+- Revocable 12-hour bearer sessions, with failed-login throttling.
+- Five-minute one-use device pairing challenges and Ed25519 proof of possession.
+- Explicit owner approval and revocation for registered devices.
 - No PostgreSQL, Redis, Docker, cloud dependency or model required.
 
-This slice does **not** implement authentication/session issuance, durable task execution, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Those are separate milestones and must not be inferred from a healthy process.
+This slice does **not** implement device-issued sessions, full mutual TLS, LAN pairing transport, QR rendering, secure key storage in the platform keystore, durable task execution, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Device enrollment is not the same as device authentication: pending devices cannot call owner-protected endpoints.
 
 ## Database migration and process ownership
 
@@ -38,12 +42,23 @@ The development runner binds to loopback and selects an ephemeral high port when
 
 - `GET /health/live` — process liveness only.
 - `GET /health/ready` — readiness after the SQLite schema has been initialized and queried successfully.
+- `POST /auth/setup` — one-time owner initialization; requires a 32+ character `GLAFIRA_OWNER_SETUP_TOKEN` supplied by the trusted launcher as `X-GLAFIRA-Setup-Token`.
+- `POST /auth/login`, `POST /auth/logout`, `GET /auth/session` — owner session lifecycle.
+- `POST /devices/pairing/start` — authenticated, short-lived pairing challenge.
+- `POST /devices/pairing/claim` — unauthenticated device proof-of-possession; creates a pending device only.
+- `GET /devices`, `POST /devices/{id}/approve`, `POST /devices/{id}/revoke` — owner-only device management.
 
-Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET requests only.
+Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for the explicitly allowed GET/POST requests and headers.
 
 ## Data
 
-The initial migration creates only a schema metadata table and sets SQLite `user_version=1`. It does not yet store chat history, general memory or tasks. Those domains will receive separate schemas and retention/authority contracts.
+SQLite schema version 7 includes the existing durable task/effect tables plus owner credentials, hashed bearer-session records, pending/trusted/revoked device identities and hashed one-time pairing codes. Passwords are stored only as Argon2id hashes; bearer tokens and pairing codes are stored only as SHA-256 digests. The raw device public key is stored for Ed25519 proof-of-possession verification. Private device keys remain on the device and must be protected by its platform keystore in the next client integration.
+
+## Bootstrap and security boundary
+
+The owner setup endpoint is fail-closed unless the trusted parent process supplies a random `GLAFIRA_OWNER_SETUP_TOKEN` of at least 32 characters. The value must be passed through the supervisor's protected process-launch channel, never committed, written to a public config file, included in a URL or logged. Until the Tauri supervisor implements that channel, owner setup intentionally remains unavailable; do not weaken this gate to make manual curl setup possible.
+
+The local profile remains loopback-only. This API does not yet authorize trusted devices as API clients; pairing only registers their public key and requires a separate explicit approval step. Revocation changes the device registry state, but device bearer/session issuance and LAN transport are deferred. Do not advertise remote or multi-device access as implemented.
 
 ## Tests
 
