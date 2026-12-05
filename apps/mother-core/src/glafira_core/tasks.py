@@ -50,6 +50,17 @@ class TaskConflict(RuntimeError):
     """Raised for idempotency-key reuse or stale task updates."""
 
 
+class TaskLeaseLost(RuntimeError):
+    """Raised when a worker presents an expired, revoked or superseded lease."""
+
+
+@dataclass(frozen=True, slots=True)
+class LeaseRenewed:
+    task_id: str
+    lease_expires_at: str
+    generation: int
+
+
 class InvalidTaskTransition(ValueError):
     """Raised when a requested task state transition is not permitted."""
 
@@ -248,6 +259,61 @@ class TaskRepository:
             return Claimed(
                 task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
                 attempt=int(row["attempt_count"]) + 1,
+            )
+
+
+    def heartbeat(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        lease_duration_seconds: float = 60.0,
+    ) -> LeaseRenewed:
+        """Renew only the current, unexpired lease using its opaque token."""
+        if not isinstance(lease_token, str) or not lease_token:
+            raise TaskLeaseLost("worker lease is invalid")
+        if (
+            isinstance(lease_duration_seconds, bool)
+            or not isinstance(lease_duration_seconds, (int, float))
+            or not 1.0 <= float(lease_duration_seconds) <= 3600.0
+        ):
+            raise ValueError("lease_duration_seconds must be between 1 and 3600")
+
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
+            timespec="milliseconds"
+        ).replace("+00:00", "Z")
+        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT lease_generation, lease_token_hash, lease_expires_at "
+                "FROM tasks WHERE task_id = ? AND status = 'running'",
+                (task_id,),
+            ).fetchone()
+            if row is None or row["lease_token_hash"] is None:
+                raise TaskLeaseLost("worker lease is no longer active")
+            if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
+                raise TaskLeaseLost("worker lease has expired")
+            if not secrets.compare_digest(row["lease_token_hash"], supplied_hash):
+                raise TaskLeaseLost("worker lease has been superseded")
+
+            cursor = connection.execute(
+                """UPDATE tasks SET lease_expires_at = ?, updated_at = ?
+                   WHERE task_id = ? AND status = 'running'
+                     AND lease_generation = ? AND lease_token_hash = ?
+                     AND lease_expires_at > ?""",
+                (expires, now, task_id, row["lease_generation"],
+                 row["lease_token_hash"], now),
+            )
+            if cursor.rowcount != 1:
+                raise TaskLeaseLost("worker lease changed during heartbeat")
+            return LeaseRenewed(
+                task_id=task_id,
+                lease_expires_at=expires,
+                generation=int(row["lease_generation"]),
             )
 
     def get(self, task_id: str) -> TaskRecord:
