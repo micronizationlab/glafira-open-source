@@ -185,6 +185,12 @@ class IdentityApiTests(unittest.TestCase):
                 password = "a sufficiently long owner password"
                 denied = client.post("/auth/setup", json={"password": password})
                 self.assertEqual(denied.status_code, 403)
+                extra = client.post(
+                    "/auth/setup",
+                    json={"password": password, "unexpected": "field"},
+                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                )
+                self.assertEqual(extra.status_code, 422)
 
                 initialized = client.post(
                     "/auth/setup",
