@@ -131,6 +131,28 @@ def _to_record(row: sqlite3.Row) -> TaskRecord:
 
 
 
+
+class EffectState(str, Enum):
+    PREPARED = "PREPARED"
+    IN_FLIGHT = "IN_FLIGHT"
+    COMMITTED = "COMMITTED"
+    OUTCOME_UNKNOWN = "OUTCOME_UNKNOWN"
+    COMPENSATED = "COMPENSATED"
+
+
+@dataclass(frozen=True, slots=True)
+class TaskEffect:
+    effect_id: str
+    task_id: str
+    idempotency_key: str
+    effect_type: str
+    status: EffectState
+    provider_reference: str | None
+    reconciliation_evidence: str | None
+    created_at: str
+    updated_at: str
+
+
 @dataclass(frozen=True, slots=True)
 class Claimed:
     task_id: str
@@ -354,6 +376,181 @@ class TaskRepository:
             if cursor.rowcount != 1:
                 raise TaskLeaseLost("worker lease changed while saving checkpoint")
         return now
+
+
+    @staticmethod
+    def _require_active_lease(
+        connection: sqlite3.Connection,
+        *,
+        task_id: str,
+        lease_token: str,
+        now: str,
+    ) -> sqlite3.Row:
+        if not isinstance(lease_token, str) or not lease_token:
+            raise TaskLeaseLost("worker lease is invalid")
+        row = connection.execute(
+            """SELECT lease_generation, lease_token_hash, lease_expires_at
+               FROM tasks WHERE task_id = ? AND status = 'running'""",
+            (task_id,),
+        ).fetchone()
+        supplied_hash = hashlib.sha256(lease_token.encode("utf-8")).hexdigest()
+        if row is None or row["lease_token_hash"] is None:
+            raise TaskLeaseLost("worker lease is no longer active")
+        if row["lease_expires_at"] is None or row["lease_expires_at"] <= now:
+            raise TaskLeaseLost("worker lease has expired")
+        if not secrets.compare_digest(row["lease_token_hash"], supplied_hash):
+            raise TaskLeaseLost("worker lease has been superseded")
+        return row
+
+    @staticmethod
+    def _effect_from_row(row: sqlite3.Row) -> TaskEffect:
+        return TaskEffect(
+            effect_id=row["effect_id"],
+            task_id=row["task_id"],
+            idempotency_key=row["idempotency_key"],
+            effect_type=row["effect_type"],
+            status=EffectState(row["status"]),
+            provider_reference=row["provider_reference"],
+            reconciliation_evidence=row["reconciliation_evidence"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    def prepare_effect(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        effect_id: str,
+        idempotency_key: str,
+        effect_type: str,
+    ) -> TaskEffect:
+        effect_id = _required_text(effect_id, "effect_id", 128)
+        idempotency_key = _required_text(idempotency_key, "idempotency_key", 128)
+        effect_type = _required_text(effect_type, "effect_type", 96)
+        now = _utc_now()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            existing = connection.execute(
+                "SELECT * FROM task_effects WHERE task_id = ? AND idempotency_key = ?",
+                (task_id, idempotency_key),
+            ).fetchone()
+            if existing is not None:
+                if existing["effect_id"] == effect_id and existing["effect_type"] == effect_type:
+                    return self._effect_from_row(existing)
+                raise TaskConflict("effect idempotency key was reused with different effect content")
+            connection.execute(
+                """INSERT INTO task_effects(
+                    effect_id, task_id, idempotency_key, effect_type, status,
+                    provider_reference, reconciliation_evidence, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, 'PREPARED', NULL, NULL, ?, ?)""",
+                (effect_id, task_id, idempotency_key, effect_type, now, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM task_effects WHERE effect_id = ?", (effect_id,)
+            ).fetchone()
+            assert row is not None
+            return self._effect_from_row(row)
+
+    def start_effect(
+        self, *, task_id: str, lease_token: str, effect_id: str
+    ) -> TaskEffect:
+        now = _utc_now()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            cursor = connection.execute(
+                """UPDATE task_effects SET status='IN_FLIGHT', updated_at=?
+                   WHERE effect_id=? AND task_id=? AND status='PREPARED'""",
+                (now, effect_id, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise TaskConflict("effect is missing or is not in PREPARED state")
+            row = connection.execute(
+                "SELECT * FROM task_effects WHERE effect_id=?", (effect_id,)
+            ).fetchone()
+            assert row is not None
+            return self._effect_from_row(row)
+
+    def record_effect_outcome(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        effect_id: str,
+        outcome: EffectState,
+        provider_reference: str | None = None,
+    ) -> TaskEffect:
+        if outcome not in {EffectState.COMMITTED, EffectState.OUTCOME_UNKNOWN}:
+            raise ValueError("effect outcome must be COMMITTED or OUTCOME_UNKNOWN")
+        if outcome is EffectState.COMMITTED:
+            provider_reference = _required_text(
+                provider_reference, "provider_reference", 256
+            )
+        elif provider_reference is not None:
+            raise ValueError("unknown effect outcome cannot include a provider reference")
+        now = _utc_now()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            cursor = connection.execute(
+                """UPDATE task_effects SET status=?, provider_reference=?, updated_at=?
+                   WHERE effect_id=? AND task_id=? AND status='IN_FLIGHT'""",
+                (outcome.value, provider_reference, now, effect_id, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise TaskConflict("effect is missing or is not IN_FLIGHT")
+            row = connection.execute(
+                "SELECT * FROM task_effects WHERE effect_id=?", (effect_id,)
+            ).fetchone()
+            assert row is not None
+            return self._effect_from_row(row)
+
+    def reconcile_effect(
+        self,
+        *,
+        task_id: str,
+        lease_token: str,
+        effect_id: str,
+        outcome: EffectState,
+        evidence: str,
+        provider_reference: str | None = None,
+    ) -> TaskEffect:
+        if outcome not in {EffectState.COMMITTED, EffectState.COMPENSATED}:
+            raise ValueError("reconciled outcome must be COMMITTED or COMPENSATED")
+        evidence = _required_text(evidence, "evidence", 512)
+        if outcome is EffectState.COMMITTED:
+            provider_reference = _required_text(
+                provider_reference, "provider_reference", 256
+            )
+        elif provider_reference is not None:
+            raise ValueError("compensated effect cannot include a committed provider reference")
+        now = _utc_now()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            cursor = connection.execute(
+                """UPDATE task_effects SET status=?, provider_reference=?,
+                   reconciliation_evidence=?, updated_at=?
+                   WHERE effect_id=? AND task_id=? AND status='OUTCOME_UNKNOWN'""",
+                (outcome.value, provider_reference, evidence, now, effect_id, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise TaskConflict("effect is missing or is not OUTCOME_UNKNOWN")
+            row = connection.execute(
+                "SELECT * FROM task_effects WHERE effect_id=?", (effect_id,)
+            ).fetchone()
+            assert row is not None
+            return self._effect_from_row(row)
 
     def get(self, task_id: str) -> TaskRecord:
         with self._database.connection() as connection:
