@@ -82,15 +82,17 @@ class DatabaseTests(unittest.TestCase):
     def test_locked_database_respects_initialization_deadline(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
+            database = Database(path)
+            database.initialize()
             with closing(sqlite3.connect(path, timeout=0.1)) as blocker:
-                blocker.execute("BEGIN EXCLUSIVE")
+                blocker.execute("BEGIN IMMEDIATE")
                 with patch(
                     "glafira_core.database.INITIALIZATION_TIMEOUT_SECONDS",
                     0.25,
                 ):
                     started = time.monotonic()
                     with self.assertRaises(TimeoutError):
-                        Database(path).initialize()
+                        database.initialize()
                     elapsed = time.monotonic() - started
                 blocker.rollback()
 
