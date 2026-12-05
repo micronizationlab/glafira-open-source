@@ -21,7 +21,7 @@ This topology decision does not select or rename the three models, specify serve
 - **Date:** 2026-12-05
 - **Decision owner:** Repository owner
 - **Scope:** GLAFIRA Open Source
-- **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54; ADR-0005 remains normative for the current Android + Mother Desktop test topology except where this ADR refines synchronization semantics.
+- **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54. ADR-0005 preserves the historical Android + Mother Desktop local-test decisions and the retained Android-only 1 MiB outbox / server-owned 90-day journal policy constraints in its 2026-12-05 supersession section; its former local-Core topology and Mother Desktop journal location are not Stage 1 authority.
 
 ## Purpose and implementation boundary
 
