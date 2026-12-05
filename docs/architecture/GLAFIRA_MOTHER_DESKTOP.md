@@ -1,5 +1,12 @@
 # GLAFIRA Mother Desktop — product and engineering specification
 
+
+> **OWNER-APPROVED ARCHITECTURE — 2026-12-05 (supersedes conflicting text below).** Stage 1 has exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. The **GLAFIRA Mother main core runs on the server**, together with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. These are server runtime infrastructure, not a third application and not a local sidecar hosted by the Desktop UI.
+>
+> **GLAFIRA Server Desktop** is the complete desktop client: it includes all ordinary GLAFIRA Desktop user-facing capabilities plus additional server-administration interfaces and modules. The later ordinary **GLAFIRA Desktop** is derived from the same modular codebase/build system by excluding server-administration modules; it is not a separate Stage 1 application. Common client capabilities and server-only administration capabilities must be separated at module/build-profile boundaries.
+>
+> Android and Server Desktop are clients of the server-hosted Mother through explicit authenticated service boundaries. Do not assume a local Mother Core sidecar, two independent authoritative local cores, or offline AI execution unless separately approved and specified. Earlier descriptions in this document of Mother Desktop hosting the main Core, local/server mode switching, or a future server profile are historical and superseded where they conflict with this topology. This decision specifies architecture only; it does not claim that server runtime, APIs, models, storage, containers, workspaces or client features are implemented.
+
 **Date:** 2026-12-04  
 **Status:** owner-provided architecture direction; documentation only  
 **Implementation status:** not implemented or verified by this document
