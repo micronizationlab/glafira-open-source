@@ -1,4 +1,4 @@
-# ADR-0005: Android–Mother Desktop test topology and synchronization policy
+# ADR-0005: Historical Android–Mother Desktop synchronization decisions
 
 
 ## Owner-approved topology supersession — 2026-12-05
@@ -14,18 +14,18 @@ The historical local-core topology, independent Android/Mother local-core author
 
 This supersession changes architecture direction only. It does not assert that server hosting, authentication, Bridge, models, storage or either application is implemented.
 
-- **Status:** Accepted by project owner
-- **Date:** 2026-12-04
+- **Status:** Historical owner decisions; topology and local synchronization model superseded for Stage 1
+- **Original decision date:** 2026-12-04
 - **Decision owner:** Repository owner
-- **Related decisions:** ADR-0001, ADR-0002, ADR-0003; owner decisions 20–32
-- **Scope:** Current GLAFIRA Open Source Android + GLAFIRA Mother Desktop integration-test configuration
-- **Refinement:** ADR-0007 supersedes section 2 below on conflict authority; all other topology, queue, journal and retention decisions remain in force unless separately refined.
+- **Related decisions:** ADR-0001, ADR-0002, ADR-0003; owner decisions 20–32; superseded by Stage 1 topology in ADR-0007 and P0.1 canonical baseline
+- **Scope:** Historical Android + Mother Desktop local integration-test proposal; not a current Stage 1 implementation contract
+- **Refinement:** The 2026-12-05 server-hosted topology supersedes the local-Core topology and all synchronization/queue/journal/retention rules that depend on a local Mother Desktop endpoint. Compatible domain/security principles may be reused only after mapping to current API/Bridge contracts.
 
-## Context
+## Historical context and decisions — not active Stage 1 requirements
 
-The owner clarified that the current integration-test setup consists of two applications: **GLAFIRA Android** on the phone and **GLAFIRA Mother Desktop** on the Windows laptop. They communicate through Bridge. The current setup does not include a third, separately deployed GLAFIRA Server application.
+> **HISTORICAL / SUPERSEDED.** The following 2026-12-04 context and detailed decisions are retained for audit traceability only. They describe two local runtimes and synchronization to a local Mother Desktop endpoint. They must not be implemented as Stage 1 requirements or used to override the 2026-12-05 server-hosted Mother topology. In particular, the old local queue limit, 90-day desktop journal, laptop-offline authority and local SQLite/Core boundaries are not current server-client contracts.
 
-Each application has its own local runtime/core and SQLite database. Mother Desktop has a small local Mother core as part of the desktop application. This ADR records the owner's synchronization and offline-operation choices for this two-application test configuration. It does not create a separate server product or silently redefine future production/network services.
+The owner originally proposed a two-application integration-test setup: GLAFIRA Android on the phone and GLAFIRA Mother Desktop on the Windows laptop, communicating through Bridge. Each application was described as having a local runtime/core and SQLite database. This historical proposal was superseded by the server-hosted Stage 1 topology.
 
 ## Decision
 
@@ -141,6 +141,6 @@ The exact shared-data catalogue, record identifiers, schema/version compatibilit
 - **Status:** Accepted as the owner-approved policy for the current Android + Mother Desktop integration-test configuration.
 
 
-## Follow-up conflict-semantics clarification — ADR-0006
+## Historical follow-up conflict-semantics clarification — ADR-0006 (superseded for Stage 1)
 
-ADR-0006 decision 4 refines the conflict algorithm recorded above. The Android + Mother Desktop two-app topology, offline queue, synchronization journal, retention, reconnect and UI rules remain in force. For approved owner-data, memory, settings and project-context entities, use local-first CRDT merge semantics; Mother Desktop coordinates the current exchange but must not discard concurrent valid Android operations through whole-record last-write-wins. Token ledger, VPN entitlement, device trust, audit, identity, credentials, permissions and task lifecycle remain outside generic CRDT/LWW and require authoritative domain transitions. See [Local-First Synchronization Semantics](../LOCAL_FIRST_SYNC_SEMANTICS.md) and [ADR-0006](0006-consolidated-owner-decisions-and-v1-scope.md).
+The earlier ADR-0006 refinement of the Android + Mother Desktop two-local-Core exchange is retained as historical decision context only. Its local-first CRDT exchange and Mother Desktop coordination model do not define the Stage 1 client/server protocol. Current conflict handling is server-authoritative and entity-specific as defined by the canonical P0.1 baseline and the revised [Client ↔ Server Synchronization Semantics](../LOCAL_FIRST_SYNC_SEMANTICS.md). Token ledger, VPN entitlement, device trust, audit, identity, credentials, permissions and task lifecycle require authoritative server-side domain transitions.
