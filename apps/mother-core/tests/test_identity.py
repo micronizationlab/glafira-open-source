@@ -224,6 +224,12 @@ class IdentityApiTests(unittest.TestCase):
                 self.assertEqual(client.get("/devices", headers=headers).json()["devices"][0]["status"], "pending")
                 approved = client.post(f"/devices/{device_id}/approve", headers=headers)
                 self.assertEqual(approved.status_code, 204)
+                audit = client.get(f"/devices/{device_id}/events", headers=headers)
+                self.assertEqual(audit.status_code, 200)
+                self.assertEqual(
+                    [event["event_type"] for event in audit.json()["events"]],
+                    ["device_claimed", "device_approved"],
+                )
 
 
 if __name__ == "__main__":
