@@ -7,6 +7,9 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
+CORE_SOURCE = ROOT / "apps" / "mother-core" / "src"
+if str(CORE_SOURCE) not in sys.path:
+    sys.path.insert(0, str(CORE_SOURCE))
 
 # Keep the design-token compatibility suite explicit; broad discovery must not
 # silently stop collecting it after a path or filename change.
@@ -14,7 +17,9 @@ TEST_GROUPS = (
     ("scripts/tests", "test_*.py"),
     ("scripts/bots/tests", "test_*.py"),
     ("tests", "test_design_token_validation.py"),
-    ("apps/mother-core/tests", "test_*.py"),
+    # This domain suite uses only the standard library, so it can run in the
+    # repository-wide Linux gate without installing the Windows-targeted lock.
+    ("apps/mother-core/tests", "test_tasks.py"),
 )
 
 
