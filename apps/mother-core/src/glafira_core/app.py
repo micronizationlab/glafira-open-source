@@ -178,11 +178,11 @@ def create_app(
         return None
 
     @app.get("/auth/session")
-    def owner_session_status(token: str = __import__("fastapi").Depends(require_owner_session)):
+    def owner_session_status(token: str = Depends(require_owner_session)):
         return {"authenticated": True, "expires_in": 43200}
 
     @app.post("/devices/pairing/start")
-    def start_device_pairing(_: str = __import__("fastapi").Depends(require_owner_session)):
+    def start_device_pairing(_: str = Depends(require_owner_session)):
         return identity.start_pairing()
 
     @app.post("/devices/pairing/claim", status_code=202)
@@ -200,13 +200,13 @@ def create_app(
             raise HTTPException(status_code=401, detail=str(error)) from error
 
     @app.get("/devices")
-    def list_trusted_devices(_: str = __import__("fastapi").Depends(require_owner_session)):
+    def list_trusted_devices(_: str = Depends(require_owner_session)):
         return {"devices": identity.list_devices()}
 
     @app.post("/devices/{device_id}/approve", status_code=204)
     def approve_trusted_device(
         device_id: str,
-        _: str = __import__("fastapi").Depends(require_owner_session),
+        _: str = Depends(require_owner_session),
     ):
         try:
             identity.approve_device(device_id)
@@ -217,7 +217,7 @@ def create_app(
     @app.post("/devices/{device_id}/revoke", status_code=204)
     def revoke_trusted_device(
         device_id: str,
-        _: str = __import__("fastapi").Depends(require_owner_session),
+        _: str = Depends(require_owner_session),
     ):
         try:
             identity.revoke_device(device_id)
