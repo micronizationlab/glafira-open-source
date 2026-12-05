@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -48,6 +48,48 @@ class Database:
                 yield connection
         finally:
             connection.close()
+
+    @staticmethod
+    def _migrate_v1_to_v2(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS tasks (
+                task_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                task_type TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                status TEXT NOT NULL
+                    CHECK (status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
+                attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
+                failure_code TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS task_state_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                from_status TEXT
+                    CHECK (from_status IS NULL OR from_status IN
+                        ('pending', 'running', 'completed', 'failed', 'cancelled')),
+                to_status TEXT NOT NULL
+                    CHECK (to_status IN ('pending', 'running', 'completed', 'failed', 'cancelled')),
+                occurred_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_status_updated "
+            "ON tasks(status, updated_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "2"),
+        )
+        connection.execute("PRAGMA user_version = 2")
 
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
@@ -99,10 +141,13 @@ class Database:
                         )
                         connection.execute(
                             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
-                            ("schema_version", str(SCHEMA_VERSION)),
+                            ("schema_version", "1"),
                         )
-                        # SQLite PRAGMA user_version does not accept bound parameters.
                         connection.execute("PRAGMA user_version = 1")
+                        current_version = 1
+
+                    if current_version == 1:
+                        self._migrate_v1_to_v2(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
