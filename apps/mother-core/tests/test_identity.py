@@ -249,7 +249,7 @@ class IdentityApiTests(unittest.TestCase):
                 initialized = client.post(
                     "/auth/setup",
                     json={"password": password},
-                    headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+                    headers={"X-GLAFIRA-Setup-Token": setup_token},
                 )
                 self.assertEqual(initialized.status_code, 201)
 
