@@ -7,10 +7,12 @@ authentication and authorization are implemented.
 from __future__ import annotations
 
 import json
+import hashlib
 import re
+import secrets
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Mapping
 
@@ -117,6 +119,24 @@ def _to_record(row: sqlite3.Row) -> TaskRecord:
     )
 
 
+
+@dataclass(frozen=True, slots=True)
+class Claimed:
+    task_id: str
+    lease_token: str
+    lease_expires_at: str
+    attempt: int
+    checkpoint: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class NoWork:
+    retry_after: float = 1.0
+
+
+TaskClaim = Claimed | NoWork
+
+
 class TaskRepository:
     """SQLite-backed task state store with atomic, idempotent transitions."""
 
@@ -181,6 +201,54 @@ class TaskRepository:
                 return _to_record(row)
         except sqlite3.IntegrityError as error:
             raise TaskConflict("task identity or idempotency key conflicts with an existing task") from error
+
+
+    def claim(self, *, worker_id: str, lease_duration_seconds: float = 60.0) -> TaskClaim:
+        """Atomically claim pending work or reclaim an expired lease."""
+        worker_id = _required_text(worker_id, "worker_id", 128)
+        if (isinstance(lease_duration_seconds, bool)
+            or not isinstance(lease_duration_seconds, (int, float))
+            or not 1.0 <= float(lease_duration_seconds) <= 3600.0):
+            raise ValueError("lease_duration_seconds must be between 1 and 3600")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
+            timespec="milliseconds"
+        ).replace("+00:00", "Z")
+        token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                """SELECT * FROM tasks
+                   WHERE status='pending'
+                      OR (status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)
+                   ORDER BY created_at, task_id LIMIT 1""", (now,)
+            ).fetchone()
+            if row is None:
+                return NoWork()
+            previous_status = TaskStatus(row["status"])
+            generation = int(row["lease_generation"]) + 1
+            cursor = connection.execute(
+                """UPDATE tasks SET status='running', attempt_count=attempt_count+1,
+                   lease_generation=?, lease_token_hash=?, lease_expires_at=?, worker_id=?,
+                   failure_code=NULL, updated_at=?
+                   WHERE task_id=? AND lease_generation=?
+                     AND (status='pending' OR (status='running' AND lease_expires_at <= ?))""",
+                (generation, token_hash, expires, worker_id, now, row["task_id"],
+                 row["lease_generation"], now),
+            )
+            if cursor.rowcount != 1:
+                raise TaskConflict("task lease changed while it was being claimed")
+            if previous_status is TaskStatus.PENDING:
+                connection.execute(
+                    """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                       VALUES (?, 'pending', 'running', ?)""", (row["task_id"], now)
+                )
+            return Claimed(
+                task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
+                attempt=int(row["attempt_count"]) + 1,
+            )
 
     def get(self, task_id: str) -> TaskRecord:
         with self._database.connection() as connection:
