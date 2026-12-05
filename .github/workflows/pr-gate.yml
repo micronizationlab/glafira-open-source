@@ -31,7 +31,8 @@ jobs:
           python-version: "3.12"
 
       # Run static validators before the test suite so their results remain
-      # visible even when a Python regression test fails.
+      # visible even when a Python regression test fails. Mother Core tests
+      # are included in this same required gate.
       - name: Validate architecture contracts
         run: python scripts/validate_architecture_contracts.py
 
@@ -43,6 +44,9 @@ jobs:
 
       - name: Check declared WCAG contrast pairs
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
+
+      - name: Install Mother Core runtime and test dependencies
+        run: python -m pip install --disable-pip-version-check -e "apps/mother-core[test]"
 
       - name: Run Python unit and regression tests
         run: python scripts/run_unit_tests.py
