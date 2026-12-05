@@ -41,16 +41,16 @@ jobs:
 
       - name: Install fully pinned Mother Core dependencies
         working-directory: apps/mother-core
-        run: .\\.venv\\Scripts\\python.exe -m pip install --disable-pip-version-check -r requirements.lock
+        run: .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check -r requirements.lock
 
       - name: Verify dependency consistency
         working-directory: apps/mother-core
-        run: .\\.venv\\Scripts\\python.exe -m pip check
+        run: .\.venv\Scripts\python.exe -m pip check
 
       - name: Run Mother Core unit and Windows process tests
         working-directory: apps/mother-core
-        run: .\\.venv\\Scripts\\python.exe -m unittest discover -s tests -v
+        run: .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 
       - name: Compile Mother Core source and tests
         working-directory: apps/mother-core
-        run: .\\.venv\\Scripts\\python.exe -m compileall -q src tests
+        run: .\.venv\Scripts\python.exe -m compileall -q src tests
