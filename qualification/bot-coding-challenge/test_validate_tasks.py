@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -107,9 +108,23 @@ class ValidateTasksTests(unittest.TestCase):
         self._assert_cli_error("[" * 1500 + "0" + "]" * 1500)
 
     def test_oversized_integer_has_clear_error_without_traceback(self) -> None:
-        self._assert_cli_error(
-            '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]"
-        )
+        setter = getattr(sys, "set_int_max_str_digits", None)
+        getter = getattr(sys, "get_int_max_str_digits", None)
+        if setter is None or getter is None:
+            self.skipTest("interpreter does not support configuring the integer digit limit")
+
+        previous_limit = getter()
+        minimum_limit = getattr(sys.int_info, "str_digits_check_threshold", 640)
+        try:
+            try:
+                setter(minimum_limit)
+            except ValueError as error:
+                self.skipTest(f"interpreter cannot configure an integer digit limit: {error}")
+            self._assert_cli_error(
+                '[{"id":"a","status":"pending","ignored":' + ("9" * 5000) + "}]"
+            )
+        finally:
+            setter(previous_limit)
 
     def test_valid_cli_prints_compact_deterministic_counts(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
