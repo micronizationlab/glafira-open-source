@@ -12,7 +12,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from fastapi.testclient import TestClient
 
-from glafira_core.app import create_app
+from glafira_core.app import RequestProtectionMiddleware, create_app
+import asyncio
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import IdentityError, IdentityStore
@@ -224,16 +225,33 @@ class IdentityApiTests(unittest.TestCase):
                 )
                 self.assertEqual(declared.status_code, 413)
 
-                def chunks():
-                    yield b'{"password":"'
-                    yield b"x" * (16 * 1024)
-                    yield b'"}'
+            messages = [
+                {"type": "http.request", "body": b"x" * (16 * 1024), "more_body": True},
+                {"type": "http.request", "body": b"y", "more_body": False},
+            ]
+            sent = []
 
-                chunked = client.post(
-                    "/devices/pairing/claim", content=chunks(),
-                    headers={"Content-Type": "application/json"},
-                )
-                self.assertEqual(chunked.status_code, 413)
+            async def receive():
+                return messages.pop(0)
+
+            async def downstream(scope, receive, send):
+                while True:
+                    message = await receive()
+                    if not message.get("more_body", False):
+                        break
+                await send({"type": "http.response.start", "status": 200, "headers": []})
+                await send({"type": "http.response.body", "body": b""})
+
+            async def send(message):
+                sent.append(message)
+
+            scope = {
+                "type": "http", "method": "POST", "path": "/auth/login",
+                "headers": [],
+            }
+            asyncio.run(RequestProtectionMiddleware(downstream)(scope, receive, send))
+            response_start = next(message for message in sent if message["type"] == "http.response.start")
+            self.assertEqual(response_start["status"], 413)
 
     def test_pairing_claim_rate_limit_is_bounded(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
