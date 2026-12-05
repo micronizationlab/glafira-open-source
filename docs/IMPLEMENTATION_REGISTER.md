@@ -9,7 +9,7 @@
 |---|---|---|
 | Проверка PR-политик | `scripts/bots/pr_audit.py`, `scripts/bots/common/policy.py` | Исполняемый read-only аудит; не является GLAFIRA Core |
 | Проверка лицензий и происхождения | `scripts/check_licenses.py` | Исполняемая проверка манифестов и источников; не runtime продукта |
-| Проверка архитектурных контрактов и изоляции зависимостей | `scripts/validate_architecture_contracts.py`, `scripts/tests/test_validate_architecture_contracts.py` | Статический валидатор; проверяет Android/Server Desktop манифесты и запрещает серверные PostgreSQL/pgvector/Redis/worker-зависимости в клиентах; запускается обязательным required-ci, который включён в активный Ruleset |
+| Проверка архитектурных контрактов и изоляции зависимостей | `scripts/validate_architecture_contracts.py`, `scripts/tests/test_validate_architecture_contracts.py` | Статический валидатор; проверяет выбранные шаблоны PostgreSQL/pgvector/Redis/worker-зависимостей в перечисленных Android/Server Desktop манифестах; запускается обязательным required-ci, который включён в активный Ruleset |
 | Обязательный PR Gate для Mother Core | `.github/workflows/pr-gate.yml`, `scripts/run_unit_tests.py`, `apps/mother-core/tests` | Исполняемый Python test gate включает тесты Mother Core; не является реализацией самого серверного Core |
 | Проверка дизайн-токенов и контраста | `scripts/validate_design_tokens.py`, `scripts/verify_wcag_contrast.py` | Статические проверки |
 | Классификация изменений CI | `scripts/classify_changed_areas.py` | Исполняемый классификатор путей |
@@ -40,7 +40,7 @@
 - Рабочая память владельца и синхронизация состояния.
 - Серверный GLAFIRA Mother Core и его защищённый remote API; локальная заготовка Core и PR #89 не являются этой реализацией.
 - Серверная авторизация клиентов Android/Server Desktop, TaskQueue и исполнение задач агентами; локальный scaffold сам по себе этого не обеспечивает.
-- Финальный запуск трёх автономных моделей на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства. ADR-0001 фиксирует текущий Ollama baseline и general/coding профили; окончательная фиксация трёх автономных model identities и production pins остаётся открытой по U-03 канонического baseline.
+- Финальный запуск трёх автономных моделей на сервере, серверная память/хранилище, контейнеры агентов и изолированные рабочие пространства. ADR-0001 фиксирует текущий Ollama baseline и general/coding профили; идентичности трёх серверных моделей утверждены по U-03; маршрутизация задач, неизменяемые pins манифестов, ёмкость и подтверждение жизненного цикла остаются открытыми.
 - Android–Desktop pairing и двусторонний Bridge.
 - Windows Desktop Hub, Windows Agent и iOS-клиент.
 - Резервное копирование и проверенное восстановление данных.
@@ -62,7 +62,7 @@ The delivery order follows ADR-0006: the first usable product slice is a server-
 2. **Android first client delivery:** connect pairing/device trust, authentication, chat/request submission, task status and result reconciliation to the same server Core. Preserve only the approved Android-local cache, drafts, 1 MiB configurable outbox and bounded llama.cpp inference capability.
 3. **Server Desktop second client delivery:** connect the same authenticated Bridge/API, complete ordinary Desktop user workflows, and add separately authorized administration modules with fresh server-enforced step-up authentication. Server Desktop never hosts the authoritative Core.
 4. **Complete shared server foundations:** expand PostgreSQL schemas/migrations, durable memory, backup/recovery and synchronization journal semantics without changing the authority boundary.
-5. **Add server model routing:** use the accepted ADR-0001 Ollama baseline for controlled development; final three autonomous model identities and production pins remain open under canonical U-03 and must not be invented.
+5. **Add server model routing:** use the accepted ADR-0001 Ollama baseline for controlled development; the three server model identities are settled by canonical U-03; task-to-model routing, immutable manifest pins, capacity and lifecycle evidence remain open.
 6. **Add isolated agent execution:** policy-gated dispatcher, durable task/effect journal, isolated worker containers and scoped workspaces. Do not put arbitrary code or tool execution in the client.
 7. **Run Stage 1 acceptance across both clients:** verify Android and Server Desktop end-to-end user workflows against the same server Core, including restart/reconnect, durable ACK, authorization, administration and recovery; update readiness manifests only from executable evidence.
 
@@ -119,7 +119,7 @@ This foundation is not a complete Core or a production-ready service. It remains
 
 ## Owner-approved Stage 1 topology clarification — 2026-12-05
 
-The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, server-side model runtime; the exact three autonomous model identities and production pins remain open under canonical U-03, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
+The current product topology is **GLAFIRA Android + GLAFIRA Server Desktop**. The GLAFIRA Mother main Core, server-side model runtime; the three accepted server model identities are defined by canonical U-03; routing, immutable pins, capacity and lifecycle evidence remain open, persistent memory/data storage, bot containers and isolated workspaces are server-side runtime infrastructure. They are not a third user-facing application and are not hosted as a local sidecar inside Desktop.
 
 GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing functions plus server-administration modules. Ordinary GLAFIRA Desktop is a later build/profile derived from the same modular codebase by excluding server-administration modules.
 
@@ -127,7 +127,7 @@ GLAFIRA Server Desktop is intended to include all ordinary Desktop user-facing f
 
 ## Stage 1 topology — implementation boundary (2026-12-05)
 
-The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, server-side model runtime; exact three autonomous model identities and production pins remain open under canonical U-03, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
+The only Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**. The authoritative GLAFIRA Mother Core, server-side model runtime; the three accepted server model identities are defined by canonical U-03; routing, immutable pins, capacity and lifecycle evidence remain open, persistent memory/data storage, bot containers and isolated workspaces execute on the server. Server Desktop is a full-featured Desktop client plus server-administration UI; it does not host or supervise the authoritative Core. Ordinary GLAFIRA Desktop is a later build profile from the shared modular codebase with server-admin modules excluded. Server infrastructure is not a third application.
 
 **Local Core scaffold / PR #89:** the repository's local FastAPI/SQLite scaffold and the owner-authentication/device-enrollment candidate in PR #89 are explicitly classified as local-profile groundwork. PR #89 is currently an open draft based on `hold/pr-89-no-merge`; it is not merged and must not be represented as the Stage 1 server runtime. It may be retained as reusable code only after its future product role is separately reconciled; it does not authorize a local sidecar in either Stage 1 client.
 
