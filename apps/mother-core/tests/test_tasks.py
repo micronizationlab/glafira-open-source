@@ -1369,5 +1369,46 @@ class TaskRepositoryTests(unittest.TestCase):
             datetime.now(timezone.utc),
         )
 
+
+    def test_pending_task_at_attempt_limit_is_failed_before_claim(self) -> None:
+        self._create()
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET attempt_count=5 WHERE task_id='task-001'"
+            )
+        result = self.repository.claim(worker_id="worker-after-limit")
+        self.assertIsInstance(result, NoWork)
+        final = self.repository.get("task-001")
+        self.assertEqual(final.status, TaskStatus.FAILED)
+        self.assertEqual(final.attempt_count, 5)
+        self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
+
+    def test_no_work_wait_includes_previously_deferred_running_tasks(self) -> None:
+        self._create()
+        self.repository.create(
+            task_id="task-002", idempotency_key="idem-002",
+            task_type="chat.reply", payload={"message": "later recovery"},
+        )
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        assert isinstance(second, Claimed)
+        with self.database.connection() as connection:
+            connection.execute(
+                """UPDATE tasks SET attempt_count=2, lease_token_hash=NULL,
+                   worker_id=NULL, lease_expires_at=? WHERE task_id=?""",
+                ((datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(
+                    timespec="milliseconds").replace("+00:00", "Z"), first.task_id),
+            )
+            connection.execute(
+                """UPDATE tasks SET attempt_count=7, lease_expires_at='2000-01-01T00:00:00.000Z'
+                   WHERE task_id=?""",
+                (second.task_id,),
+            )
+        result = self.repository.claim(worker_id="worker-poller")
+        self.assertIsInstance(result, NoWork)
+        assert isinstance(result, NoWork)
+        self.assertLess(result.retry_after, 2.0)
+
 if __name__ == "__main__":
     unittest.main()
