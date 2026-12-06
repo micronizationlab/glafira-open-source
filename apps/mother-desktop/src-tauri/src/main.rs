@@ -38,6 +38,10 @@ fn resolve_core_data_dir(
     fallback
 }
 
+fn bounded_diagnostic(diagnostic: &str) -> String {
+    diagnostic.chars().take(500).collect()
+}
+
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
     status_snapshot: Mutex<String>,
@@ -80,7 +84,7 @@ impl CoreState {
         let initial_status = if supervisor.is_ready() {
             "ready".to_string()
         } else {
-            format!("degraded: {}", supervisor.diagnostic())
+            format!("degraded: {}", bounded_diagnostic(&supervisor.diagnostic()))
         };
         *guard = Some(supervisor);
         *self
@@ -95,7 +99,7 @@ impl CoreState {
         } else {
             format!(
                 "unavailable: {}",
-                diagnostic.chars().take(500).collect::<String>()
+                bounded_diagnostic(&diagnostic)
             )
         };
         *self
@@ -150,7 +154,7 @@ impl CoreState {
                 } else if supervisor.is_ready() {
                     "ready".to_string()
                 } else {
-                    format!("degraded: {}", supervisor.diagnostic())
+                    format!("degraded: {}", bounded_diagnostic(&supervisor.diagnostic()))
                 }
             } else {
                 return;
@@ -328,7 +332,14 @@ fn main() {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
                         Ok(supervisor) => {
-                            eprintln!("GLAFIRA Core Lite ready at {}", supervisor.endpoint());
+                            if supervisor.is_ready() {
+                                eprintln!("GLAFIRA Core Lite ready at {}", supervisor.endpoint());
+                            } else {
+                                eprintln!(
+                                    "GLAFIRA Core Lite is running but not ready yet: {}",
+                                    bounded_diagnostic(&supervisor.diagnostic())
+                                );
+                            }
                             core_handle.state::<CoreState>().set_supervisor(supervisor);
                         }
                         Err(error) => {
