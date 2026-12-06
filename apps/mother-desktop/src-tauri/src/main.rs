@@ -46,14 +46,17 @@ fn core_status_from_probe(
     running_before: bool,
     ready: bool,
     running_after: bool,
-    diagnostic: &str,
+    diagnostic: Option<&str>,
 ) -> String {
     if !running_before || !running_after {
         "stopped".to_string()
     } else if ready {
         "ready".to_string()
     } else {
-        format!("degraded: {}", bounded_diagnostic(diagnostic))
+        format!(
+            "degraded: {}",
+            bounded_diagnostic(diagnostic.unwrap_or("Core Lite is not ready"))
+        )
     }
 }
 
@@ -99,11 +102,16 @@ impl CoreState {
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
         let running_after = supervisor.is_running();
+        let diagnostic = if running_before && running_after && !ready {
+            Some(supervisor.diagnostic())
+        } else {
+            None
+        };
         let initial_status = core_status_from_probe(
             running_before,
             ready,
             running_after,
-            &supervisor.diagnostic(),
+            diagnostic.as_deref(),
         );
         *guard = Some(supervisor);
         *self
@@ -168,11 +176,16 @@ impl CoreState {
                 let running_before = supervisor.is_running();
                 let ready = running_before && supervisor.is_ready();
                 let running_after = supervisor.is_running();
+                let diagnostic = if running_before && running_after && !ready {
+                    Some(supervisor.diagnostic())
+                } else {
+                    None
+                };
                 core_status_from_probe(
                     running_before,
                     ready,
                     running_after,
-                    &supervisor.diagnostic(),
+                    diagnostic.as_deref(),
                 )
             } else {
                 return;
@@ -445,16 +458,16 @@ mod tests {
     #[test]
     fn core_status_checks_liveness_before_and_after_readiness() {
         assert_eq!(
-            super::core_status_from_probe(false, false, false, "unavailable"),
+            super::core_status_from_probe(false, false, false, None),
             "stopped"
         );
         assert_eq!(
-            super::core_status_from_probe(true, false, false, "exited during probe"),
+            super::core_status_from_probe(true, false, false, None),
             "stopped"
         );
-        assert_eq!(super::core_status_from_probe(true, true, true, ""), "ready");
+        assert_eq!(super::core_status_from_probe(true, true, true, None), "ready");
         assert_eq!(
-            super::core_status_from_probe(true, false, true, "not ready"),
+            super::core_status_from_probe(true, false, true, Some("not ready")),
             "degraded: not ready"
         );
     }
