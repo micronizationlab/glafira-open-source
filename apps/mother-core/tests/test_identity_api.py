@@ -351,7 +351,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 return False
         with patch.object(identity_module, "_PASSWORDS", RejectVerify()), patch.object(
             identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
-        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", 0.0), patch(
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch(
             "glafira_core.identity.time.monotonic", return_value=100.0
         ):
             self.assertIsNone(store.authenticate("incorrect password"))
