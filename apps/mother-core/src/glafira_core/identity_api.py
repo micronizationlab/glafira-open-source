@@ -218,8 +218,10 @@ def create_identity_router() -> APIRouter:
         request: Request,
         authorization: str | None = Header(default=None),
     ):
-        token = _require_owner(request, authorization)
+        token = _bearer(authorization)
         try:
+            # This lookup validates the token and returns its remaining lifetime
+            # in one SQLite query; do not perform a separate validity lookup.
             remaining = _store(request).session_remaining_seconds(token)
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
