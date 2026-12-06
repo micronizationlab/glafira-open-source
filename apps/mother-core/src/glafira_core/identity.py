@@ -278,10 +278,10 @@ class IdentityStore:
         now = _now()
         now_stamp = _stamp(now)
         with self.database.connection() as connection:
-                row = connection.execute(
-                    "SELECT password_hash, failed_attempts, locked_until "
-                    "FROM owner_credentials WHERE singleton_id=1"
-                ).fetchone()
+            row = connection.execute(
+                "SELECT password_hash, failed_attempts, locked_until "
+                "FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
         if row is None:
             return None
         if row["locked_until"] and row["locked_until"] > now_stamp:
