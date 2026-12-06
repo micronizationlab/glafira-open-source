@@ -1642,6 +1642,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(devices.headers.get("cache-control"), "no-store")
             self.assertEqual(devices.json()["devices"][0]["status"], "pending")
             self.assertNotIn("public_key", devices.json()["devices"][0])
+            self.assertEqual(devices.json()["limit"], 50)
+            self.assertEqual(devices.json()["offset"], 0)
+            self.assertIsNone(devices.json()["next_offset"])
+            first_page = client.get("/devices?limit=1&offset=0", headers=owner_headers)
+            self.assertEqual(first_page.status_code, 200)
+            self.assertEqual(first_page.json()["next_offset"], 1)
+            self.assertEqual(
+                client.get("/devices?limit=101", headers=owner_headers).status_code,
+                422,
+            )
 
             approved = client.post(
                 f"/devices/{device_id}/approve", headers=owner_headers
@@ -1910,6 +1920,81 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     f"/devices/{device_id}/revoke", headers=headers
                 )
             self.assertEqual(rejected_revoke.status_code, 401)
+            self.assertEqual(store.list_devices()[0]["status"], "trusted")
+
+    def test_device_write_holds_writer_lock_across_session_validation_and_commit(self) -> None:
+        secret = "j" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password}).json()
+            token = login["access_token"]
+            store = IdentityStore(client.app.state.database)
+            pairing = client.post(
+                "/devices/pairing", headers={"Authorization": f"Bearer {token}"}
+            ).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = client.post(
+                "/devices/claim",
+                json={
+                    "pairing_code": pairing["pairing_code"],
+                    "device_name": "Android",
+                    "public_key": base64.b64encode(public_key).decode("ascii"),
+                    "signature": base64.b64encode(
+                        private_key.sign(pairing["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                },
+            )
+            self.assertEqual(claim.status_code, 202)
+            device_id = claim.json()["device_id"]
+
+            check_entered = Event()
+            release_check = Event()
+            revoke_finished = Event()
+            original_check = IdentityStore._require_active_owner_session
+
+            def gated_check(connection, owner_session_token, operation_time):
+                check_entered.set()
+                if not release_check.wait(5):
+                    raise TimeoutError("test did not release transaction-time session check")
+                return original_check(connection, owner_session_token, operation_time)
+
+            def revoke_owner_session():
+                result = store.revoke_session(token)
+                revoke_finished.set()
+                return result
+
+            try:
+                with patch.object(
+                    IdentityStore,
+                    "_require_active_owner_session",
+                    new=staticmethod(gated_check),
+                ):
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        approval = pool.submit(store.approve_device, device_id, token)
+                        self.assertTrue(check_entered.wait(3))
+                        revocation = pool.submit(revoke_owner_session)
+                        # BEGIN IMMEDIATE must already hold the writer lock when
+                        # the transaction-time session check is reached. A competing
+                        # logout cannot commit until approval commits or rolls back.
+                        self.assertFalse(revoke_finished.wait(0.15))
+                        release_check.set()
+                        approval.result(timeout=5)
+                        self.assertTrue(revocation.result(timeout=5))
+            finally:
+                release_check.set()
+
             self.assertEqual(store.list_devices()[0]["status"], "trusted")
 
     def test_untrusted_claim_admission_cannot_starve_owner_device_revocation(self) -> None:
