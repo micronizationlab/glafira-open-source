@@ -408,23 +408,20 @@ fn open_bounded_log(log_path: &Path, backup_path: &Path) -> io::Result<File> {
 }
 
 fn parse_bound_port(line: &str) -> Result<u16, String> {
-    // Python json.dumps emits optional spaces between JSON tokens. The startup
-    // record has fixed scalar fields; normalize ASCII whitespace before matching.
-    let compact = line
-        .chars()
-        .filter(|character| !character.is_ascii_whitespace())
-        .collect::<String>();
-    let prefix = r#"{"event":"mother_core_socket_bound","host":"127.0.0.1","port":"#;
-    let port_text = compact
-        .strip_prefix(prefix)
-        .and_then(|value| value.strip_suffix('}'))
-        .ok_or_else(|| "Core Lite did not announce an exact 127.0.0.1 bind".to_string())?;
-    let port = port_text
-        .parse::<u16>()
-        .map_err(|_| "Core Lite announced an invalid port".to_string())?;
-    if port == 0 {
-        return Err("Core Lite announced port zero instead of its bound port".to_string());
+    let record = serde_json::from_str::<serde_json::Value>(line)
+        .map_err(|_| "Core Lite emitted an invalid startup JSON record".to_string())?;
+    if record.get("event").and_then(serde_json::Value::as_str)
+        != Some("mother_core_socket_bound")
+        || record.get("host").and_then(serde_json::Value::as_str) != Some(LOOPBACK_HOST)
+    {
+        return Err("Core Lite did not announce an exact 127.0.0.1 bind".to_string());
     }
+    let port = record
+        .get("port")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| u16::try_from(value).ok())
+        .filter(|value| *value != 0)
+        .ok_or_else(|| "Core Lite announced an invalid port".to_string())?;
     Ok(port)
 }
 
@@ -577,6 +574,14 @@ mod tests {
         );
         assert!(parse_bound_port(
             r#"{"event":"mother_core_socket_bound","host":"127.0.0.1","port":0}"#
+        )
+        .is_err());
+        assert!(parse_bound_port(
+            r#"{"event":"mother_core_socket_bound","host":"127.0.0.1 ","port":43123}"#
+        )
+        .is_err());
+        assert!(parse_bound_port(
+            r#"{"event":"mother_core_socket_bound","host":"127.0.0.1","port":"43123"}"#
         )
         .is_err());
     }
