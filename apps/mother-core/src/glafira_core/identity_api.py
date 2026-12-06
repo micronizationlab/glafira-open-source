@@ -19,6 +19,10 @@ from .identity import IdentityBusyError, IdentityError, IdentitySessionLimitErro
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
+# Keep revocation paths independent from general unauthenticated auth traffic.
+# These lanes are separately bounded and still pass through body/time limits.
+_AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
 
@@ -42,7 +46,15 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if not _AUTH_REQUEST_SLOTS.acquire(blocking=False):
+        path = str(scope.get("path", ""))
+        if path == "/auth/logout":
+            request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
+        elif path == "/auth/sessions/recover":
+            request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
+        else:
+            request_slots = _AUTH_REQUEST_SLOTS
+
+        if not request_slots.acquire(blocking=False):
             await Response(status_code=429, content="Too many concurrent authentication requests")(
                 scope, receive, send
             )
@@ -114,7 +126,7 @@ class RequestBodyLimitMiddleware:
 
             await self.app(scope, replay_receive, send)
         finally:
-            _AUTH_REQUEST_SLOTS.release()
+            request_slots.release()
 
 
 class PasswordBody(BaseModel):
