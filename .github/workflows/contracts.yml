@@ -51,14 +51,22 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Validate standalone JSON Schemas (Draft 2020-12)
         run: python scripts/validate_json_schemas.py
-      - name: Lint OpenAPI style and rules
-        run: npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v1/openapi.yaml --ruleset contracts/.spectral.yaml
+      - name: Lint OpenAPI v1 and v2
+        run: |
+          npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v1/openapi.yaml --ruleset contracts/.spectral.yaml
+          npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v2/openapi.yaml --ruleset contracts/.spectral.yaml
       # External file refs are enabled only because the parsed-reference preflight
       # above rejects remote, absolute, missing and out-of-contract-tree targets.
-      - name: Validate OpenAPI and JSON Schema references
+      - name: Validate OpenAPI v1 references
         uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
         with:
           spec: contracts/v1/openapi.yaml
+          fail-on: ERR
+          allow-external-refs: true
+      - name: Validate OpenAPI v2 references
+        uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          spec: contracts/v2/openapi.yaml
           fail-on: ERR
           allow-external-refs: true
       - name: Detect breaking OpenAPI changes

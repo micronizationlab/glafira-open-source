@@ -9,11 +9,11 @@ Canonical machine-readable contracts for GLAFIRA. Schemas are versioned independ
 
 ## Compatibility and idempotency policy
 
-REST API versions are explicit in the path (/v1) and OpenAPI info version. Additive optional fields may be introduced within v1 only if old consumers safely ignore them and fixtures prove compatibility. Tightening validation, changing meaning/units/enums, removing fields or changing authority semantics is potentially breaking. Breaking changes require v2, migration notes and a documented compatibility window.
+Contracts v1 remains the compatibility baseline. Its existing request/response shapes and local health-profile semantics are preserved; do not silently tighten v1 validation or change its response constants. Breaking changes are introduced under a new major contract version with migration notes and a documented compatibility window.
 
-Every mutating operation requires an Idempotency-Key header. A retry of the same logical operation must reuse the same key and operation identity; a key reused with a different request fingerprint is rejected as a conflict. The server persists the idempotency outcome for at least the maximum accepted retry horizon and returns a durable operation status/acknowledgement only after commit.
+Contracts v2 is the Stage 1 server-facing baseline. Every mutating operation in v2 requires an Idempotency-Key header and a stable operation identity. Retries reuse the same key; a key reused with a different request fingerprint is rejected as a conflict. The server persists the idempotency outcome and emits a durable acknowledgement only after commit. The v2 intent envelope additionally requires its idempotency_key field.
 
-Event schema versions are independent from REST API versions. Every WebSocket/SSE event envelope carries a stable event_id, event_type and schema_version; additive compatible changes may remain within the supported event major version, while incompatible changes require a new event schema version and a documented client migration/compatibility window. Unknown event schema versions fail closed without advancing the client's durable cursor.
+Event schema versions are independent from REST API versions. Every WebSocket/SSE event envelope carries a stable event_id, event_type and schema_version. Additive compatible changes may remain within the supported event major version; incompatible changes require a new event schema version and a documented client migration/compatibility window. Unknown event schema versions fail closed without advancing the client's durable cursor.
 
 Unknown intent names, schema versions, agent scopes, ledger operation types and policy-decision values fail closed. Confidence is never authorization. Model output is untrusted input.
 

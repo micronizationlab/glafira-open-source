@@ -3,9 +3,8 @@ info:
   title: GLAFIRA Core API
   version: 1.0.0
   description: >
-    Contracts v1 interface surface for authenticated clients of the owner-operated
-    Stage 1 Mother server. The owner's computer hosts the server runtime; clients
-    may retain explicitly local capabilities during server outages. Model output is
+    Provisional Contracts v1 interface surface. HTTP deployment, authentication
+    mechanism and concrete server topology require an ADR. Model output is
     untrusted; side effects require Core policy and exact user approval.
 servers:
   - url: https://mother.example.invalid
@@ -20,10 +19,6 @@ paths:
       description: >
         Classification is not authorization. A buy_tokens intent creates a
         request/quote workflow only; it cannot directly debit or credit a ledger.
-        Every mutating request must carry an Idempotency-Key header. When the
-        envelope also contains idempotency_key, the values must match.
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -112,7 +107,7 @@ paths:
     get:
       operationId: motherCoreLiveness
       summary: Read local Mother Core process liveness
-      description: Server-process liveness only; it does not establish database readiness and must not be exposed through public ingress.
+      description: Local loopback-only health endpoint; it does not establish database readiness.
       security: []
       responses:
         '200':
@@ -128,9 +123,9 @@ paths:
                     const: alive
                   profile:
                     type: string
-                    const: server
+                    const: local
         '403':
-          description: Request rejected by the server health-check access boundary.
+          description: Request rejected by the local Host/client/Origin boundary.
           content:
             application/json:
               schema:
@@ -144,11 +139,11 @@ paths:
     get:
       operationId: motherCoreReadiness
       summary: Read local Mother Core database readiness
-      description: Server readiness requires the authoritative PostgreSQL store to be initialized and readable.
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
       security: []
       responses:
         '200':
-          description: PostgreSQL storage is initialized and readable.
+          description: SQLite storage is initialized and readable.
           content:
             application/json:
               schema:
@@ -160,9 +155,9 @@ paths:
                     const: ready
                   storage:
                     type: string
-                    const: postgresql
+                    const: sqlite
         '503':
-          description: PostgreSQL storage is not ready or unavailable.
+          description: SQLite storage is not ready or unavailable.
           content:
             application/json:
               schema:
@@ -184,16 +179,6 @@ paths:
                     type: string
                     enum: [Local access only, Origin not allowed]
 components:
-  parameters:
-    IdempotencyKey:
-      name: Idempotency-Key
-      in: header
-      required: true
-      description: Stable key reused unchanged for retries of the same mutating operation.
-      schema:
-        type: string
-        minLength: 16
-        maxLength: 128
   schemas:
     EffectState:
       type: string
