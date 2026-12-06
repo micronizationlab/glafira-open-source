@@ -17,7 +17,10 @@ import time
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .identity import (\n    IdentityBusyError, IdentityError, IdentityPairingLimitError,\n    IdentitySessionLimitError, IdentityStore,\n)
+from .identity import (
+    IdentityBusyError, IdentityError, IdentityPairingLimitError,
+    IdentitySessionLimitError, IdentityStore,
+)
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
