@@ -5,7 +5,7 @@
 
 ## Architecture consistency status
 
-**P0.1 Stage 1 topology documentation-consistency scan completed 2026-12-05.** The targeted cross-document scan covered all 112 Markdown files; contradictions C-01–C-17 were corrected in merged PRs. This closes documentation reconciliation only. It does not mean the server runtime, Android/Server Desktop clients, Bridge, backup/restore or other product capabilities are implemented or accepted. First-vertical-slice contracts and server deployment evidence remain open gates.
+**P0.1 documentation scan completed 2026-12-05.** On 2026-12-06 the owner approved additional decisions covering the owner's own computer as the initial server host, Android's three connectivity states and local credential vault, Qwen-led self-hosted multi-model routing, identity/authorization, 90-day operation retry validity and RPO/RTO targets. Their canonical reconciliation is in PR #151 and is not yet merged. Documentation decisions do not prove implementation or release readiness.
 
 ## Implementation register
 
@@ -13,7 +13,7 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 
 ## Selected MVP baseline
 
-**Stage 1 topology (controlling ADRs 0005–0007):** GLAFIRA Mother Core and its three selected server model runtimes execute on the server. Android and Server Desktop are authenticated clients. The server is not a third user-facing app; there is no local Mother Core sidecar in Server Desktop. Client-local SQLite, if used, is limited to permitted client data/cache/drafts/outbox and is not an authority fallback.
+**Stage 1 topology (controlling ADRs 0001, 0005–0008):** the owner's own computer is the initial server node for Mother Core, PostgreSQL and Ollama. Android and Server Desktop are authenticated clients; Server Desktop may coexist on the same computer as a separate process. Android also retains an owner-only local credential vault, settings, notes/drafts, permitted files, Android OS-authorized phone operations and optional local inference when Mother is unreachable. These local capabilities do not replace server authority for shared state. Client-local SQLite is not an authority fallback.
 
 
 - Server: Python 3.12 + FastAPI modular monolith.
@@ -45,7 +45,7 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 | WS09 Client Applications & UI | Active — Android + Server Desktop Stage 1 clients | @micronizationlab; implementer unassigned | Implement Android's first real product flow, then the Server Desktop client boundary and administration UI; instrumentation remains gated | Current Android shell uses classic Views, not the ADR-selected Compose UI; Server Desktop client is not complete; production UI/model not integrated; instrumentation readiness BLOCKED |
 | WS10 Voice & Multimodal | Parked | @micronizationlab; implementer unassigned | Preserve voice/OCR requirements for later | Depends on stable Core and separate model/voice license review |
 | WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
-| WS12 Deployment & Lifecycle | Active minimal — server-hosted Mother | @micronizationlab; implementer unassigned | Specify and implement deployment of the server-hosted FastAPI Mother Core, PostgreSQL authority, Ollama model runtime, isolated bot/workspace execution and lifecycle controls. Owner-operated/self-hosted physical hosting remains a possible deployment choice, not a local Mother Desktop profile. | Server OS/hardware/supervisor/container runtime, deployment packaging, health checks, upgrade/rollback and recovery runbook not selected or implemented |
+| WS12 Deployment & Lifecycle | Active minimal — owner-operated server-hosted Mother | @micronizationlab; implementer unassigned | Specify and implement deployment of the server-hosted FastAPI Mother Core, PostgreSQL authority, Ollama model runtime, isolated bot/workspace execution and lifecycle controls on the owner's own computer. No rented server or paid cloud is required. | Exact server OS/hardware/supervisor/container runtime, deployment packaging, health checks, upgrade/rollback and recovery runbook remain unselected or unimplemented |
 | WS13 External Kadrovik / OSINT | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS13_EXTERNAL_KADROVIK.md; issue #16 | Jurisdiction/source legal review, privacy/abuse review |
 | WS14 Internal Kadrovik / Workforce | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; [docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md](docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md); issue #17 | Consent, node security, anti-fraud and resource policy |
 | WS15 Token Economy | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS15_TOKEN_ECONOMY.md; issue #18 | Legal classification, accounting, economics and security review |
