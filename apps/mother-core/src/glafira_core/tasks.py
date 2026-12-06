@@ -298,9 +298,6 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now_dt = datetime.now(timezone.utc)
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
-            expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
-                timespec="milliseconds"
-            ).replace("+00:00", "Z")
             deferred_retry_after: float | None = None
             while True:
                 row = connection.execute(
@@ -313,18 +310,37 @@ class TaskRepository:
                     (now, now),
                 ).fetchone()
                 if row is None:
-                    return NoWork(retry_after=deferred_retry_after or 1.0)
+                    future = connection.execute(
+                        """SELECT MIN(lease_expires_at) FROM tasks
+                           WHERE status='pending' AND lease_expires_at > ?""",
+                        (now,),
+                    ).fetchone()[0]
+                    retry_after = deferred_retry_after
+                    if future is not None:
+                        future_dt = datetime.fromisoformat(future.replace("Z", "+00:00"))
+                        remaining = max(
+                            0.05, (future_dt - datetime.now(timezone.utc)).total_seconds()
+                        )
+                        retry_after = (
+                            remaining if retry_after is None
+                            else min(retry_after, remaining)
+                        )
+                    return NoWork(retry_after=retry_after or 1.0)
 
                 previous_status = TaskStatus(row["status"])
                 if previous_status is TaskStatus.RUNNING:
+                    defer_now_dt = datetime.now(timezone.utc)
+                    defer_now = defer_now_dt.isoformat(
+                        timespec="milliseconds"
+                    ).replace("+00:00", "Z")
                     connection.execute(
                         """UPDATE task_effects SET status='OUTCOME_UNKNOWN', updated_at=?
                            WHERE task_id=? AND status='IN_FLIGHT'""",
-                        (now, row["task_id"]),
+                        (defer_now, row["task_id"]),
                     )
                     unresolved = connection.execute(
                         """SELECT 1 FROM task_effects WHERE task_id=?
-                           AND status IN ('OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                           AND status='OUTCOME_UNKNOWN' LIMIT 1""",
                         (row["task_id"],),
                     ).fetchone()
                     attempts = int(row["attempt_count"])
@@ -334,37 +350,37 @@ class TaskRepository:
                                lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
                                updated_at=? WHERE task_id=? AND status='running'
                                AND lease_generation=?""",
-                            ("worker.max_attempts_exceeded", now, row["task_id"],
+                            ("worker.max_attempts_exceeded", defer_now, row["task_id"],
                              row["lease_generation"]),
                         )
                         connection.execute(
                             """INSERT INTO task_state_events(
                                    task_id, from_status, to_status, occurred_at
                                ) VALUES (?, 'running', 'failed', ?)""",
-                            (row["task_id"], now),
+                            (row["task_id"], defer_now),
                         )
                         continue
 
-                    # The first expired lease is reclaimed immediately. Subsequent
-                    # crashes receive capped exponential recovery backoff. A task
-                    # with unresolved external effects remains recoverable beyond
-                    # the normal attempt limit so a worker can reconcile it.
+                    # Confirmed NOT_COMMITTED effects are known outcomes, not
+                    # unknown external effects; only OUTCOME_UNKNOWN bypasses
+                    # the normal attempt ceiling for reconciliation.
+                    exponent = min(max(0, attempts - 2), 6)
                     delay = (
                         min(
-                            RETRY_BACKOFF_BASE_SECONDS * (2 ** (attempts - 2)),
+                            RETRY_BACKOFF_BASE_SECONDS * (2 ** exponent),
                             RETRY_BACKOFF_MAX_SECONDS,
                         )
                         if attempts >= 2 else 0.0
                     )
                     if delay and row["lease_token_hash"] is not None:
                         retry_at = (
-                            now_dt + timedelta(seconds=delay)
+                            defer_now_dt + timedelta(seconds=delay)
                         ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                         connection.execute(
                             """UPDATE tasks SET lease_token_hash=NULL, worker_id=NULL,
                                lease_expires_at=?, updated_at=?
                                WHERE task_id=? AND status='running' AND lease_generation=?""",
-                            (retry_at, now, row["task_id"], row["lease_generation"]),
+                            (retry_at, defer_now, row["task_id"], row["lease_generation"]),
                         )
                         deferred_retry_after = (
                             delay if deferred_retry_after is None
@@ -372,6 +388,15 @@ class TaskRepository:
                         )
                         continue
 
+                # Calculate the lease only after scanning/defering older work so
+                # the returned token always has its full requested lifetime.
+                claim_now_dt = datetime.now(timezone.utc)
+                claim_now = claim_now_dt.isoformat(
+                    timespec="milliseconds"
+                ).replace("+00:00", "Z")
+                expires = (
+                    claim_now_dt + timedelta(seconds=float(lease_duration_seconds))
+                ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 generation = int(row["lease_generation"]) + 1
                 cursor = connection.execute(
                     """UPDATE tasks SET status='running', attempt_count=attempt_count+1,
@@ -381,15 +406,15 @@ class TaskRepository:
                          AND ((status='pending' AND
                                (lease_expires_at IS NULL OR lease_expires_at <= ?))
                               OR (status='running' AND lease_expires_at <= ?))""",
-                    (generation, token_hash, expires, worker_id, now, row["task_id"],
-                     row["lease_generation"], now, now),
+                    (generation, token_hash, expires, worker_id, claim_now, row["task_id"],
+                     row["lease_generation"], claim_now, claim_now),
                 )
                 if cursor.rowcount != 1:
                     raise TaskConflict("task lease changed while it was being claimed")
                 if previous_status is TaskStatus.PENDING:
                     connection.execute(
                         """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
-                           VALUES (?, 'pending', 'running', ?)""", (row["task_id"], now)
+                           VALUES (?, 'pending', 'running', ?)""", (row["task_id"], claim_now)
                     )
                 return Claimed(
                     task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
@@ -763,7 +788,7 @@ class TaskRepository:
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
                 (task_id,),
             ).fetchone()
             if unresolved is not None:
@@ -818,7 +843,7 @@ class TaskRepository:
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
                 (task_id,),
             ).fetchone()
             if unresolved is not None:
@@ -842,6 +867,8 @@ class TaskRepository:
             ).fetchone()
             assert row is not None
             return _to_record(row)
+
+
 
     def transition(
         self,
@@ -893,7 +920,9 @@ class TaskRepository:
             retry_at = None
             if expected_status is TaskStatus.FAILED and new_status is TaskStatus.PENDING:
                 delay = min(
-                    RETRY_BACKOFF_BASE_SECONDS * (2 ** max(0, int(row["attempt_count"]) - 1)),
+                    RETRY_BACKOFF_BASE_SECONDS * (
+                        2 ** min(max(0, int(row["attempt_count"]) - 1), 6)
+                    ),
                     RETRY_BACKOFF_MAX_SECONDS,
                 )
                 retry_at = (
