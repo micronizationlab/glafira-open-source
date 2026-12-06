@@ -110,6 +110,7 @@ pub struct CoreSupervisor {
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
     log_path: PathBuf,
+    readiness_deadline_elapsed: bool,
     #[cfg(windows)]
     _process_job: WindowsProcessJob,
 }
@@ -265,10 +266,14 @@ impl CoreSupervisor {
             }
         };
 
-        if let Err(error) = wait_until_ready(&mut child, port, &cancellation) {
-            stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
-            return Err(with_log(error, &log_path));
-        }
+        let readiness_deadline_elapsed =
+            match wait_until_ready(&mut child, port, &cancellation) {
+                Ok(deadline_elapsed) => deadline_elapsed,
+                Err(error) => {
+                    stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
+                    return Err(with_log(error, &log_path));
+                }
+            };
 
         Ok(Self {
             child,
@@ -277,6 +282,7 @@ impl CoreSupervisor {
             stdout_reader,
             stderr_reader,
             log_path,
+            readiness_deadline_elapsed,
             #[cfg(windows)]
             _process_job: process_job,
         })
@@ -303,7 +309,12 @@ impl CoreSupervisor {
     }
 
     pub fn diagnostic(&self) -> String {
-        with_log("Core Lite is not ready".to_string(), &self.log_path)
+        let message = if self.readiness_deadline_elapsed {
+            "Core Lite is still initializing; the initial readiness deadline elapsed"
+        } else {
+            "Core Lite process is alive but its API is not ready"
+        };
+        with_log(message.to_string(), &self.log_path)
     }
 }
 
@@ -414,7 +425,7 @@ fn wait_until_ready(
     child: &mut Child,
     port: u16,
     cancellation: &AtomicBool,
-) -> Result<(), String> {
+) -> Result<bool, String> {
     let address = SocketAddr::from(([127, 0, 0, 1], port));
     let deadline = Instant::now() + READINESS_TIMEOUT;
 
@@ -431,12 +442,15 @@ fn wait_until_ready(
         }
 
         if health_ready(address) {
-            return Ok(());
+            return Ok(false);
         }
         thread::sleep(Duration::from_millis(100));
     }
 
-    Err("Core Lite did not become ready before the startup deadline".to_string())
+    // Keep the live process under supervision. The background status monitor
+    // continues probing readiness, so slow first-run SQLite initialization does
+    // not force a restart or terminate a healthy-but-still-starting Core.
+    Ok(true)
 }
 
 fn health_ready(address: SocketAddr) -> bool {
