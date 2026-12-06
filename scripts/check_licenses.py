@@ -13,6 +13,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDENCY_LEDGER = ROOT / "docs/dependencies/dependency-ledger.csv"
+PACKAGING_REQUIREMENTS = ROOT / "apps/mother-core/packaging-requirements.lock"
 ASSET_LEDGER = ROOT / "docs/design/asset-ledger.csv"
 MODEL_MANIFEST = ROOT / "apps/android/app/src/main/assets/model-manifest.json"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -56,6 +57,116 @@ def check_rows(rows: list[dict[str, str]], required_fields: set[str], label: str
         license_value = (row.get("license_spdx") or row.get("license_id") or "").strip()
         if license_value.upper() in UNRESOLVED:
             errors.append(f"{label} row {number}: unresolved license identifier")
+    return errors
+
+
+def canonical_package_name(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def parse_hash_locked_requirements(path: Path) -> list[dict[str, object]]:
+    """Parse a pip requirements lock and require exact pins plus SHA-256 hashes."""
+    if not path.exists():
+        raise ValueError(f"missing packaging requirements lock: {path.relative_to(ROOT)}")
+    logical_lines: list[tuple[int, str]] = []
+    pending = ""
+    pending_line = 0
+    for line_number, raw_line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if not pending:
+            pending_line = line_number
+            pending = line
+        else:
+            pending = f"{pending} {line}"
+        if pending.endswith(chr(92)):
+            pending = pending[:-1].rstrip()
+            continue
+        logical_lines.append((pending_line, pending))
+        pending = ""
+    if pending:
+        raise ValueError(f"packaging lock line {pending_line}: unterminated continuation")
+
+    requirements: list[dict[str, object]] = []
+    seen: set[str] = set()
+    for line_number, logical in logical_lines:
+        match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9_.-]*)==([^\s]+)(.*)", logical)
+        if not match:
+            raise ValueError(
+                f"packaging lock line {line_number}: requirement must use an exact name==version pin"
+            )
+        name, version, remainder = match.groups()
+        canonical_name = canonical_package_name(name)
+        if canonical_name in seen:
+            raise ValueError(f"packaging lock line {line_number}: duplicate package {name}")
+        seen.add(canonical_name)
+        tokens = remainder.strip().split()
+        if not tokens or any(
+            not re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", token) for token in tokens
+        ):
+            raise ValueError(
+                f"packaging lock line {line_number}: every package needs one or more valid SHA-256 hashes"
+            )
+        requirements.append({
+            "name": canonical_name,
+            "version": version,
+            "hashes": tuple(token.split(":", 1)[1] for token in tokens),
+            "line": line_number,
+        })
+    if not requirements:
+        raise ValueError("packaging requirements lock must not be empty")
+    return requirements
+
+
+def check_packaging_lock(
+    dependency_rows: list[dict[str, str]],
+    path: Path = PACKAGING_REQUIREMENTS,
+) -> list[str]:
+    """Require every hash-locked packaging package to have an exact ledger record."""
+    errors: list[str] = []
+    try:
+        requirements = parse_hash_locked_requirements(path)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return [f"packaging requirements lock: {exc}"]
+
+    ledger_packages: dict[str, dict[str, str]] = {}
+    for row in dependency_rows:
+        component_id = (row.get("component_id") or "").strip()
+        if not component_id.startswith("pypi:"):
+            continue
+        parts = component_id.split(":")
+        if len(parts) != 3:
+            errors.append(f"dependency ledger: malformed PyPI component_id: {component_id}")
+            continue
+        name = canonical_package_name(parts[1])
+        if name in ledger_packages:
+            errors.append(f"dependency ledger: duplicate PyPI package record: {name}")
+            continue
+        ledger_packages[name] = row
+
+    lock_names = {str(item["name"]) for item in requirements}
+    for item in requirements:
+        name = str(item["name"])
+        version = str(item["version"])
+        row = ledger_packages.get(name)
+        if row is None:
+            errors.append(f"packaging lock: {name}=={version} is missing from dependency-ledger.csv")
+            continue
+        if (row.get("version_or_commit") or "").strip() != version:
+            errors.append(
+                f"packaging lock: {name} version {version} does not match dependency ledger "
+                f"version {(row.get('version_or_commit') or '').strip()}"
+            )
+        if not (row.get("license_spdx") or "").strip():
+            errors.append(f"packaging lock: {name} has no license in dependency ledger")
+        if not (row.get("license_evidence_url") or "").startswith("https://"):
+            errors.append(f"packaging lock: {name} license evidence must be HTTPS")
+        if "build-time only" not in (row.get("distribution_mode") or "").lower():
+            errors.append(f"packaging lock: {name} must be recorded as build-time only")
+
+    for name in sorted(set(ledger_packages) - lock_names):
+        errors.append(f"dependency ledger: PyPI package {name} is not present in packaging-requirements.lock")
     return errors
 
 
@@ -169,6 +280,7 @@ def main() -> int:
         assets = read_ledger(ASSET_LEDGER, REQUIRED_ASSET, "asset ledger")
         errors += check_rows(deps, REQUIRED_DEPENDENCY, "dependency ledger")
         errors += check_rows(assets, REQUIRED_ASSET, "asset ledger")
+        errors += check_packaging_lock(deps)
         sbom_count, sbom_errors = scan_sboms()
         errors += sbom_errors
         model_errors = check_model_manifest()
@@ -179,6 +291,11 @@ def main() -> int:
             errors.append("build/dependency manifests exist but no CycloneDX SBOM components were found")
 
         print(f"Dependency ledger rows: {len(deps)}")
+        try:
+            packaging_count = len(parse_hash_locked_requirements(PACKAGING_REQUIREMENTS))
+        except (OSError, UnicodeDecodeError, ValueError):
+            packaging_count = 0
+        print(f"Hash-locked Windows packaging packages inspected: {packaging_count}")
         print(f"Asset ledger rows: {len(assets)}")
         print(f"SBOM components inspected: {sbom_count}")
         try:
