@@ -769,15 +769,25 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         store.setup_owner("a sufficiently long owner password")
         release = Event()
         both_started = Event()
+        third_started = Event()
         started = 0
+        active = 0
+        maximum_active = 0
+        counter_lock = Lock()
 
         def slow_verify(encoded: str, password: str) -> bool:
-            nonlocal started
-            # Both worker calls reach Argon2 before the third caller is attempted.
-            started += 1
-            if started >= 2:
-                both_started.set()
+            nonlocal started, active, maximum_active
+            with counter_lock:
+                started += 1
+                active += 1
+                maximum_active = max(maximum_active, active)
+                if started >= 2:
+                    both_started.set()
+                if started >= 3:
+                    third_started.set()
             release.wait(timeout=5)
+            with counter_lock:
+                active -= 1
             return False
 
         original_hasher = identity_module._PASSWORDS
@@ -789,17 +799,22 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             def verify(self, encoded: str, password: str) -> bool:
                 return slow_verify(encoded, password)
 
-        with patch.object(identity_module, "_PASSWORDS", SlowHasher()):
-            with ThreadPoolExecutor(max_workers=2) as executor:
+        with patch.object(identity_module, "_PASSWORDS", SlowHasher()), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 5.0
+        ):
+            with ThreadPoolExecutor(max_workers=3) as executor:
                 futures = [
                     executor.submit(store.authenticate, "incorrect password")
                     for _ in range(2)
                 ]
                 self.assertTrue(both_started.wait(timeout=5))
-                with self.assertRaises(IdentityBusyError):
-                    store.authenticate("incorrect password")
+                third = executor.submit(store.authenticate, "incorrect password")
+                self.assertFalse(third_started.wait(timeout=0.05))
                 release.set()
                 self.assertEqual([future.result(timeout=5) for future in futures], [None, None])
+                self.assertIsNone(third.result(timeout=5))
+        self.assertTrue(third_started.is_set())
+        self.assertEqual(maximum_active, 2)
 
     def test_consumed_pairing_claim_cannot_be_replayed_after_24_hours(self) -> None:
         database = Database(Path(self.directory.name) / "pairing.sqlite3")
