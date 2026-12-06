@@ -351,7 +351,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             slots.release()
 
     def test_verification_slot_wait_budget_includes_initial_cooldown_lookup(self) -> None:
-        import time
+        class Clock:
+            now = 100.0
+
+            def monotonic(self) -> float:
+                return self.now
 
         class RecordingSemaphore:
             timeout: float | None = None
@@ -363,13 +367,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             def release(self) -> None:
                 raise AssertionError("an unacquired verification slot must not be released")
 
+        clock = Clock()
         semaphore = RecordingSemaphore()
 
         def slow_no_cooldown_lookup(database) -> bool:
-            time.sleep(0.05)
+            clock.now += 0.05
             return False
 
-        with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", semaphore), patch.object(
+        with patch.object(identity_module.time, "monotonic", side_effect=clock.monotonic), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOTS", semaphore
+        ), patch.object(
             identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.2
         ), patch.object(
             identity_module, "_owner_cooldown_active", side_effect=slow_no_cooldown_lookup
@@ -377,9 +384,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             with self.assertRaises(IdentityBusyError):
                 identity_module._acquire_verification_slot(object())
 
-        self.assertIsNotNone(semaphore.timeout)
-        self.assertLess(semaphore.timeout, 0.19)
-        self.assertGreater(semaphore.timeout, 0.05)
+        self.assertAlmostEqual(semaphore.timeout, 0.15, delta=0.001)
 
     def test_correct_cooldown_login_waits_for_a_free_argon_slot(self) -> None:
         import threading
