@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, load_settings
 from .database import Database
-from .operations import OperationJournal
+from .operations import OperationJournal\nfrom .model_router import DisabledModelRouter, ModelRouter
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -79,7 +79,7 @@ def create_app(
         lifespan=lifespan,
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
-    app.state.database = database
+    app.state.database = database\n    # A model is optional in Stage 1; domain code always depends on this boundary.\n    app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
 
     # Register CORS first. The local-boundary middleware below is then the
     # outermost user middleware and rejects untrusted preflights before CORS
