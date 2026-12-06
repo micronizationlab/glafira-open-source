@@ -143,6 +143,48 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["revoked_at"]
             self.assertIsNone(revoked_at)
 
+    def test_logout_rechecks_expiry_after_waiting_for_sqlite_writer_lock(self) -> None:
+        import time
+
+        secret = "y" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post("/auth/login", json={"password": password}).json()["access_token"]
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            expires_at = identity_module._stamp(
+                identity_module._now() + timedelta(milliseconds=500)
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE auth_sessions SET expires_at=? WHERE token_hash=?",
+                    (expires_at, token_hash),
+                )
+
+            with client.app.state.database.connection() as blocker:
+                blocker.execute("BEGIN IMMEDIATE")
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    pending_revoke = executor.submit(
+                        IdentityStore(client.app.state.database).revoke_session, token
+                    )
+                    time.sleep(0.7)
+                    blocker.rollback()
+                    self.assertFalse(pending_revoke.result(timeout=4))
+
+            with client.app.state.database.connection() as connection:
+                revoked_at = connection.execute(
+                    "SELECT revoked_at FROM auth_sessions WHERE token_hash=?",
+                    (token_hash,),
+                ).fetchone()["revoked_at"]
+            self.assertIsNone(revoked_at)
+
     def test_password_and_bearer_tokens_are_never_stored_in_plaintext(self) -> None:
         secret = "e" * 48
         password = "a sufficiently long owner password"
