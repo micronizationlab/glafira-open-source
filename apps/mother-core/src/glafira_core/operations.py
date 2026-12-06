@@ -149,7 +149,10 @@ class OperationJournal:
 
         payload_json = _json(payload)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
-        fingerprint_data = {\n            key: value for key, value in fields.items()\n            if key not in {"operation_id", "session_id"}\n        }
+        fingerprint_data = {
+            key: value for key, value in fields.items()
+            if key not in {"operation_id", "session_id"}
+        }
         fingerprint_data.update(
             schema_version=schema_version, payload=json.loads(payload_json), base_version=base_version
         )
