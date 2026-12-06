@@ -42,7 +42,6 @@ _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
 _LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
 _COOLDOWN_TRANSITION_PENDING = False
-_UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
 
@@ -99,8 +98,7 @@ def _release_cooldown_admission(ticket: int) -> None:
 
 
 def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
-    """Register a pre-cooldown verifier or report that cooldown now requires pacing."""
-    global _UNPACED_VERIFY_COUNT
+    """Check cooldown behind the transition gate before starting an unpaced hash."""
     with _COOLDOWN_ADMISSION_CONDITION:
         while _COOLDOWN_TRANSITION_PENDING:
             remaining = deadline - time.monotonic()
@@ -109,50 +107,20 @@ def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
             _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
         if time.monotonic() >= deadline:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-
-        # Register before the final SQLite read. A concurrent cooldown transition
-        # must either wait for this check to finish or prevent it from starting.
-        _UNPACED_VERIFY_COUNT += 1
-        try:
-            cooldown_active = _owner_cooldown_active(database)
-            if time.monotonic() >= deadline:
-                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-            if cooldown_active:
-                _UNPACED_VERIFY_COUNT -= 1
-                _COOLDOWN_ADMISSION_CONDITION.notify_all()
-                return False
-            return True
-        except BaseException:
-            _UNPACED_VERIFY_COUNT -= 1
-            _COOLDOWN_ADMISSION_CONDITION.notify_all()
-            raise
-
-
-def _release_unpaced_verification() -> None:
-    global _UNPACED_VERIFY_COUNT
-    with _COOLDOWN_ADMISSION_CONDITION:
-        _UNPACED_VERIFY_COUNT = max(0, _UNPACED_VERIFY_COUNT - 1)
-        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+        cooldown_active = _owner_cooldown_active(database)
+        if time.monotonic() >= deadline:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        return not cooldown_active
 
 
 def _begin_cooldown_transition() -> None:
-    """Stop new unpaced starts and drain checks admitted before cooldown activation."""
+    """Briefly gate new unpaced starts while the cooldown commit becomes visible."""
     global _COOLDOWN_TRANSITION_PENDING
-    deadline = time.monotonic() + _AUTH_VERIFY_SLOT_WAIT_SECONDS
     with _COOLDOWN_ADMISSION_CONDITION:
         while _COOLDOWN_TRANSITION_PENDING:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+            _COOLDOWN_ADMISSION_CONDITION.wait()
         _COOLDOWN_TRANSITION_PENDING = True
-        while _UNPACED_VERIFY_COUNT:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                _COOLDOWN_TRANSITION_PENDING = False
-                _COOLDOWN_ADMISSION_CONDITION.notify_all()
-                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+
 
 
 def _end_cooldown_transition() -> None:
@@ -570,10 +538,7 @@ class IdentityStore:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
             unpaced = _acquire_unpaced_verification(database, deadline)
             if unpaced:
-                try:
-                    return verify()
-                finally:
-                    _release_unpaced_verification()
+                return verify()
             # Cooldown may have started after the initial semaphore check.
             # This fallback acquires its own ticket and must release it here;
             # callers only own tickets returned by _acquire_verification_slot.
