@@ -14,6 +14,7 @@ from pathlib import Path
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
+    MAX_TASK_ATTEMPTS,
     Claimed,
     EffectState,
     NoWork,
@@ -625,11 +626,17 @@ class TaskRepositoryTests(unittest.TestCase):
             effect_id="effect-1", idempotency_key="same-key", effect_type="mail.send",
             request_fingerprint="a" * 64,
         )
+        replayed = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
+            request_fingerprint="a" * 64,
+        )
+        self.assertEqual(replayed.effect_id, "effect-1")
         with self.assertRaises(TaskConflict):
             self.repository.prepare_effect(
                 task_id=claim.task_id, lease_token=claim.lease_token,
-                effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
-            request_fingerprint="a" * 64,
+                effect_id="effect-3", idempotency_key="same-key", effect_type="mail.send",
+                request_fingerprint="b" * 64,
             )
         with self.assertRaises(TaskConflict):
             self.repository.reconcile_effect(
