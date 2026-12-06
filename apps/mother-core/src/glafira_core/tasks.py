@@ -504,10 +504,12 @@ class TaskRepository:
             ).fetchone()
             if existing is not None:
                 if (
-                    existing["effect_id"] == effect_id
-                    and existing["effect_type"] == effect_type
+                    existing["effect_type"] == effect_type
                     and existing["request_fingerprint"] == request_fingerprint
                 ):
+                    # The idempotency key identifies the logical provider action.
+                    # A caller may generate a fresh effect_id while replaying the
+                    # same request; return the original journal record unchanged.
                     return self._effect_from_row(existing)
                 raise TaskConflict("effect idempotency key was reused with different effect content")
             duplicate_id = connection.execute(
