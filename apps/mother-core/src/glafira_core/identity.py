@@ -332,68 +332,76 @@ class IdentityStore:
             token = secrets.token_urlsafe(32) if valid else None
             failure_count: int | None = None
             lock_until: str | None = None
-            with self.database.connection() as connection:
-                connection.execute("BEGIN IMMEDIATE")
-                current = connection.execute(
-                    "SELECT password_hash, failed_attempts, locked_until "
-                    "FROM owner_credentials WHERE singleton_id=1"
-                ).fetchone()
-                if current is None or current["password_hash"] != row["password_hash"]:
-                    return None
-                # Sample time only after the SQLite writer lock is acquired.
-                now = _now()
-                now_stamp = _stamp(now)
-                current_cooldown_active = bool(
-                    current["locked_until"] and current["locked_until"] > now_stamp
-                )
-                if current_cooldown_active and not valid:
-                    _LOGGER.warning(
-                        "owner_authentication_locked",
-                        extra={
-                            "event": "owner_authentication_locked",
-                            "failed_attempts": int(current["failed_attempts"]),
-                        },
+            transition_started = False
+            try:
+                with self.database.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    current = connection.execute(
+                        "SELECT password_hash, failed_attempts, locked_until "
+                        "FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current is None or current["password_hash"] != row["password_hash"]:
+                        return None
+                    # Sample time only after the SQLite writer lock is acquired.
+                    now = _now()
+                    now_stamp = _stamp(now)
+                    current_cooldown_active = bool(
+                        current["locked_until"] and current["locked_until"] > now_stamp
                     )
-                    return None
-
-                if valid:
-                    connection.execute(
-                        """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                           updated_at=? WHERE singleton_id=1""",
-                        (now_stamp,),
-                    )
-                    connection.execute(
-                        "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
-                        (now_stamp,),
-                    )
-                    active_count = int(connection.execute(
-                        "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
-                        (now_stamp,),
-                    ).fetchone()[0])
-                    if active_count >= _MAX_ACTIVE_SESSIONS:
-                        raise IdentitySessionLimitError(
-                            "Maximum active owner sessions reached"
+                    if current_cooldown_active and not valid:
+                        _LOGGER.warning(
+                            "owner_authentication_locked",
+                            extra={
+                                "event": "owner_authentication_locked",
+                                "failed_attempts": int(current["failed_attempts"]),
+                            },
                         )
-                    connection.execute(
-                        "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
-                        "VALUES (?, ?, ?, ?)",
-                        (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
-                         _stamp(now + _SESSION_LIFETIME)),
-                    )
-                else:
-                    previous_failures = int(current["failed_attempts"])
-                    if current["locked_until"] and current["locked_until"] <= now_stamp:
-                        previous_failures = 0
-                    failures = min(previous_failures + 1, 5)
-                    lock_until = (
-                        _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
-                    )
-                    connection.execute(
-                        """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                           updated_at=? WHERE singleton_id=1""",
-                        (failures, lock_until, now_stamp),
-                    )
-                    failure_count = failures
+                        return None
+    
+                    if valid:
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                               updated_at=? WHERE singleton_id=1""",
+                            (now_stamp,),
+                        )
+                        connection.execute(
+                            "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
+                            (now_stamp,),
+                        )
+                        active_count = int(connection.execute(
+                            "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                            (now_stamp,),
+                        ).fetchone()[0])
+                        if active_count >= _MAX_ACTIVE_SESSIONS:
+                            raise IdentitySessionLimitError(
+                                "Maximum active owner sessions reached"
+                            )
+                        connection.execute(
+                            "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
+                            "VALUES (?, ?, ?, ?)",
+                            (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
+                             _stamp(now + _SESSION_LIFETIME)),
+                        )
+                    else:
+                        previous_failures = int(current["failed_attempts"])
+                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                            previous_failures = 0
+                        failures = min(previous_failures + 1, 5)
+                        lock_until = (
+                            _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
+                        )
+                        if failures >= 5 and lock_until is not None:
+                            _begin_cooldown_transition()
+                            transition_started = True
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                               updated_at=? WHERE singleton_id=1""",
+                            (failures, lock_until, now_stamp),
+                        )
+                        failure_count = failures
+            finally:
+                if transition_started:
+                    _end_cooldown_transition()
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_authentication_failed",
@@ -435,54 +443,62 @@ class IdentityStore:
             failure_count: int | None = None
             lock_until: str | None = None
             revoked_count = 0
-            with self.database.connection() as connection:
-                connection.execute("BEGIN IMMEDIATE")
-                current = connection.execute(
-                    "SELECT password_hash, failed_attempts, locked_until "
-                    "FROM owner_credentials WHERE singleton_id=1"
-                ).fetchone()
-                if current is None or current["password_hash"] != row["password_hash"]:
-                    return None
-                # Sample time only after the SQLite writer lock is acquired.
-                now = _now()
-                now_stamp = _stamp(now)
-                cooldown_active = bool(
-                    current["locked_until"] and current["locked_until"] > now_stamp
-                )
-                if cooldown_active and not valid:
-                    _LOGGER.warning(
-                        "owner_session_recovery_rejected",
-                        extra={
-                            "event": "owner_session_recovery_rejected",
-                            "failed_attempts": int(current["failed_attempts"]),
-                        },
+            transition_started = False
+            try:
+                with self.database.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    current = connection.execute(
+                        "SELECT password_hash, failed_attempts, locked_until "
+                        "FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current is None or current["password_hash"] != row["password_hash"]:
+                        return None
+                    # Sample time only after the SQLite writer lock is acquired.
+                    now = _now()
+                    now_stamp = _stamp(now)
+                    cooldown_active = bool(
+                        current["locked_until"] and current["locked_until"] > now_stamp
                     )
-                    return None
-                if not valid:
-                    previous_failures = int(current["failed_attempts"])
-                    if current["locked_until"] and current["locked_until"] <= now_stamp:
-                        previous_failures = 0
-                    failure_count = min(previous_failures + 1, 5)
-                    lock_until = (
-                        _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                    )
-                    connection.execute(
-                        """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                           updated_at=? WHERE singleton_id=1""",
-                        (failure_count, lock_until, now_stamp),
-                    )
-                else:
-                    connection.execute(
-                        """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                           updated_at=? WHERE singleton_id=1""",
-                        (now_stamp,),
-                    )
-                    cursor = connection.execute(
-                        """UPDATE auth_sessions SET revoked_at=?
-                           WHERE revoked_at IS NULL AND expires_at > ?""",
-                        (now_stamp, now_stamp),
-                    )
-                    revoked_count = max(0, cursor.rowcount)
+                    if cooldown_active and not valid:
+                        _LOGGER.warning(
+                            "owner_session_recovery_rejected",
+                            extra={
+                                "event": "owner_session_recovery_rejected",
+                                "failed_attempts": int(current["failed_attempts"]),
+                            },
+                        )
+                        return None
+                    if not valid:
+                        previous_failures = int(current["failed_attempts"])
+                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                            previous_failures = 0
+                        failure_count = min(previous_failures + 1, 5)
+                        lock_until = (
+                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                        )
+                        if failures >= 5 and lock_until is not None:
+                            _begin_cooldown_transition()
+                            transition_started = True
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                               updated_at=? WHERE singleton_id=1""",
+                            (failure_count, lock_until, now_stamp),
+                        )
+                    else:
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                               updated_at=? WHERE singleton_id=1""",
+                            (now_stamp,),
+                        )
+                        cursor = connection.execute(
+                            """UPDATE auth_sessions SET revoked_at=?
+                               WHERE revoked_at IS NULL AND expires_at > ?""",
+                            (now_stamp, now_stamp),
+                        )
+                        revoked_count = max(0, cursor.rowcount)
+            finally:
+                if transition_started:
+                    _end_cooldown_transition()
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_session_recovery_rejected",
