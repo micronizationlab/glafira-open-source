@@ -126,6 +126,12 @@ class TaskRepositoryTests(unittest.TestCase):
             new_status=TaskStatus.PENDING,
         )
         self.assertIsNone(task.failure_code)
+        # Make the scheduled retry eligible without sleeping through backoff.
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                (task.task_id,),
+            )
 
         second_claim = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
         assert isinstance(second_claim, Claimed)
