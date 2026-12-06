@@ -162,8 +162,11 @@ def check_packaging_lock(
             errors.append(f"packaging lock: {name} has no license in dependency ledger")
         if not (row.get("license_evidence_url") or "").startswith("https://"):
             errors.append(f"packaging lock: {name} license evidence must be HTTPS")
-        if "build-time only" not in (row.get("distribution_mode") or "").lower():
-            errors.append(f"packaging lock: {name} must be recorded as build-time only")
+        distribution_mode = (row.get("distribution_mode") or "").lower()
+        if not any(marker in distribution_mode for marker in ("build-time only", "bundled runtime")):
+            errors.append(
+                f"packaging lock: {name} must be classified as build-time only or bundled runtime"
+            )
         recorded_hashes = {
             value.strip()
             for value in (row.get("sha256_hashes") or "").split(";")
