@@ -46,6 +46,10 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 The migration chain currently creates schema version 10. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
 
+## Migration rollback boundary
+
+SQLite migrations are forward-only. Reverting the executable does not remove owner credentials, session hashes or device-trust records, and an older Core version that does not understand schema v10 must not be started against the upgraded database. Before upgrading a real owner data directory, stop Core and preserve a consistent database backup. If a binary rollback is required, restore the pre-upgrade database snapshot while Core is stopped; never attempt to downgrade by dropping identity tables or editing `user_version` manually. Automated backup/restore packaging is a separate Stage 1/Stage 2 task and is not claimed by this PR.
+
 ## Windows executable packaging
 
 The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.12 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
