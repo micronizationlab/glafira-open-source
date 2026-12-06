@@ -612,8 +612,11 @@ class IdentityStore:
     def revoke_session(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
             return False
-        now = _stamp()
         with self.database.connection() as connection:
+            # Sample expiry only after obtaining the writer lock so a session
+            # cannot expire while this revocation waits behind another writer.
+            connection.execute("BEGIN IMMEDIATE")
+            now = _stamp()
             cursor = connection.execute(
                 """UPDATE auth_sessions SET revoked_at=?
                    WHERE token_hash=? AND revoked_at IS NULL AND expires_at > ?""",
