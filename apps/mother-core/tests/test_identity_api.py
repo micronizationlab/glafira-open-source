@@ -1,16 +1,25 @@
 from __future__ import annotations
 
+import base64
+import hashlib
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Barrier, Event
 from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
-from glafira_core.identity import IdentityStore
+from glafira_core.identity import IdentityError, IdentityStore
+from glafira_core.identity_api import RequestBodyLimitMiddleware
+import glafira_core.identity as identity_module
 
 
 class OwnerAuthenticationApiTests(unittest.TestCase):
@@ -155,11 +164,163 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 401)
             self.assertNotIn("access_token", response.json())
 
+    def test_auth_cors_preflight_allows_only_declared_auth_headers(self) -> None:
+        with self.client("f" * 48) as client:
+            response = client.options(
+                "/auth/login",
+                headers={
+                    "Origin": "http://tauri.localhost",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "authorization,content-type,x-glafira-setup-token",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "http://tauri.localhost")
+        self.assertIn("POST", response.headers.get("access-control-allow-methods", ""))
+        allowed_headers = response.headers.get("access-control-allow-headers", "").lower()
+        self.assertIn("authorization", allowed_headers)
+        self.assertIn("content-type", allowed_headers)
+        self.assertIn("x-glafira-setup-token", allowed_headers)
+
+    def test_oversized_auth_body_is_rejected_before_json_parsing(self) -> None:
+        with self.client("g" * 48) as client:
+            response = client.post(
+                "/auth/login",
+                content=b"x" * (16 * 1024 + 1),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": "http://tauri.localhost",
+                },
+            )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "http://tauri.localhost")
+
+    def test_chunked_auth_body_is_bounded_before_route_execution(self) -> None:
+        messages = [
+            {"type": "http.request", "body": b"x" * (16 * 1024), "more_body": True},
+            {"type": "http.request", "body": b"y", "more_body": False},
+        ]
+        sent = []
+        downstream_called = False
+
+        async def receive():
+            return messages.pop(0)
+
+        async def send(message):
+            sent.append(message)
+
+        async def downstream(scope, receive, send):
+            nonlocal downstream_called
+            downstream_called = True
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/auth/login",
+            "headers": [],
+        }
+        import asyncio
+        asyncio.run(middleware(scope, receive, send))
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 413)
+        self.assertFalse(downstream_called)
+
+    def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
+        with self.client("h" * 48) as client:
+            response = client.post(
+                "/auth/setup",
+                json={"password": "a sufficiently long owner password"},
+                headers={"X-GLAFIRA-Setup-Token": "я" * 48},
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_argon2_verification_is_limited_to_two_concurrent_requests(self) -> None:
+        database = Database(Path(self.directory.name) / "concurrency.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        entered = Barrier(2)
+        release = Event()
+
+        def slow_verify(encoded: str, password: str) -> bool:
+            entered.wait(timeout=5)
+            release.wait(timeout=5)
+            return False
+
+        with patch.object(identity_module._PASSWORDS, "verify", side_effect=slow_verify):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                futures = [
+                    executor.submit(store.authenticate, "incorrect password")
+                    for _ in range(2)
+                ]
+                entered.wait(timeout=5)
+                self.assertIsNone(store.authenticate("incorrect password"))
+                release.set()
+                self.assertEqual([future.result(timeout=5) for future in futures], [None, None])
+
+    def test_consumed_pairing_claim_cannot_be_replayed_after_24_hours(self) -> None:
+        database = Database(Path(self.directory.name) / "pairing.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        public_encoded = base64.b64encode(public_key).decode("ascii")
+        signature = base64.b64encode(
+            private_key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        claim = {
+            "pairing_code": pairing["pairing_code"],
+            "device_name": "Android",
+            "public_key": public_encoded,
+            "signature": signature,
+        }
+        first = store.claim_pairing(**claim)
+        self.assertEqual(first["status"], "pending")
+        old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat(
+            timespec="milliseconds"
+        ).replace("+00:00", "Z")
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?",
+                (old, hashlib.sha256(pairing["pairing_code"].encode("utf-8")).hexdigest()),
+            )
+        with self.assertRaises(IdentityError):
+            store.claim_pairing(**claim)
+
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
         self.assertEqual(SCHEMA_VERSION, 10)
         with database.connection() as connection:
+            connection.execute(
+                """INSERT INTO operation_log(
+                    operation_id, idempotency_key, request_fingerprint, owner_id,
+                    device_id, session_id, domain, aggregate_id, operation_type,
+                    schema_version, payload_json, payload_sha256, base_version,
+                    device_sequence, causal_parent_id, status, result_json,
+                    failure_code, created_at, expires_at, committed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "migration-op-1", "migration-idem-1", "f" * 64, "owner-1",
+                    "device-1", "session-1", "notes", "note-1", "note.create",
+                    1, "{}", hashlib.sha256(b"{}").hexdigest(), 0, 1, None,
+                    "applied", '{"accepted":true}', None,
+                    "2026-12-06T00:00:00.000Z", "2027-03-06T00:00:00.000Z",
+                    "2026-12-06T00:00:00.000Z",
+                ),
+            )
+            connection.execute(
+                """INSERT INTO operation_tombstones(
+                    domain, aggregate_id, operation_id, base_version,
+                    device_sequence, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)""",
+                ("notes", "deleted-note-1", "migration-op-delete", 3, 2, "2026-12-06T00:00:00.000Z"),
+            )
             connection.execute("DROP TRIGGER identity_events_no_update")
             connection.execute("DROP TRIGGER identity_events_no_delete")
             for table in (
@@ -191,6 +352,19 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertIn("trusted_devices", tables)
             self.assertIn("pairing_codes", tables)
             self.assertIn("identity_events", tables)
+            operation = connection.execute(
+                "SELECT operation_id, result_json, committed_at FROM operation_log WHERE operation_id=?",
+                ("migration-op-1",),
+            ).fetchone()
+            self.assertEqual(operation["operation_id"], "migration-op-1")
+            self.assertEqual(operation["result_json"], '{"accepted":true}')
+            self.assertEqual(operation["committed_at"], "2026-12-06T00:00:00.000Z")
+            tombstone = connection.execute(
+                "SELECT operation_id, base_version FROM operation_tombstones WHERE aggregate_id=?",
+                ("deleted-note-1",),
+            ).fetchone()
+            self.assertEqual(tombstone["operation_id"], "migration-op-delete")
+            self.assertEqual(tombstone["base_version"], 3)
 
 
 if __name__ == "__main__":
