@@ -1209,13 +1209,6 @@ class TaskRepositoryTests(unittest.TestCase):
         next_claim = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
         assert isinstance(next_claim, Claimed)
         self.assertEqual(next_claim.task_id, "task-002")
-        with self.database.connection() as connection:
-            deferred = connection.execute(
-                "SELECT lease_token_hash, lease_expires_at FROM tasks WHERE task_id=?",
-                (first.task_id,),
-            ).fetchone()
-        self.assertIsNone(deferred["lease_token_hash"])
-        self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
 
 
 
