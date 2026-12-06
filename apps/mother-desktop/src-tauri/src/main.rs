@@ -328,7 +328,7 @@ fn main() {
             let worker = thread::spawn(move || match (executable, data_dir) {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
-                        Ok(supervisor) => {
+                        Ok(mut supervisor) => {
                             if supervisor.is_ready() {
                                 eprintln!("GLAFIRA Core Lite ready at {}", supervisor.endpoint());
                             } else {
