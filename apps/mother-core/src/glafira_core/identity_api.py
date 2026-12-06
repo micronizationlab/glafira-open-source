@@ -120,8 +120,6 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
-        elif path.startswith("/devices/") and path.endswith("/revoke"):
-            request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith("/approve")
         ):
@@ -525,19 +523,28 @@ def create_identity_router() -> APIRouter:
         owner_token = await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
         )
+        # Reserve revocation capacity only after the bearer has been validated.
+        # Unauthenticated loopback traffic cannot occupy the owner's revoke lane.
+        if not _AUTH_DEVICE_REVOKE_REQUEST_SLOTS.acquire(blocking=False):
+            raise HTTPException(status_code=429, detail="Device revocation is busy")
         try:
-            await _run_auth(
-                _AUTH_DEVICE_REVOKE_EXECUTOR,
-                _store(request).revoke_device,
-                device_id,
-                owner_token,
-            )
-        except IdentitySessionInvalidError as error:
-            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
-        except IdentityError as error:
-            raise HTTPException(status_code=404, detail="Device not found") from error
-        except sqlite3.OperationalError as error:
-            raise _sqlite_busy(error) from error
+            try:
+                await _run_auth(
+                    _AUTH_DEVICE_REVOKE_EXECUTOR,
+                    _store(request).revoke_device,
+                    device_id,
+                    owner_token,
+                )
+            except IdentitySessionInvalidError as error:
+                raise HTTPException(
+                    status_code=401, detail="Session is invalid or expired"
+                ) from error
+            except IdentityError as error:
+                raise HTTPException(status_code=404, detail="Device not found") from error
+            except sqlite3.OperationalError as error:
+                raise _sqlite_busy(error) from error
+        finally:
+            _AUTH_DEVICE_REVOKE_REQUEST_SLOTS.release()
         return {"device_id": device_id, "status": "revoked"}
 
     @router.get("/devices/{device_id}/events")
