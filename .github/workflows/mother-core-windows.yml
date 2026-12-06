@@ -108,7 +108,7 @@ jobs:
         with:
           node-version: "22.12.0"
 
-      - name: Set up Rust 1.90.0
+      - name: Set up Rust 1.92.0
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
           toolchain: "1.92.0"
@@ -137,10 +137,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-      - name: Format and verify Rust sources
+      - name: Verify Rust formatting
         run: |
-          cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -171,13 +169,7 @@ jobs:
           path: |
             apps/mother-desktop/package-lock.json
             apps/mother-desktop/src-tauri/Cargo.lock
-            apps/mother-desktop/src-tauri/build.rs
-            apps/mother-desktop/src-tauri/src/main.rs
-            apps/mother-desktop/src-tauri/src/core_supervisor.rs
-            apps/mother-desktop/src-tauri/build.rs
-            apps/mother-desktop/src-tauri/src/main.rs
-            apps/mother-desktop/src-tauri/src/core_supervisor.rs
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
 
       - name: Upload Windows Desktop installers
