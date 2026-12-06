@@ -171,6 +171,14 @@ class PasswordBody(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 
+class DeviceClaimBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pairing_code: str = Field(min_length=32, max_length=128)
+    device_name: str = Field(min_length=1, max_length=80)
+    public_key: str = Field(min_length=40, max_length=128)
+    signature: str = Field(min_length=80, max_length=256)
+
+
 def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
 
@@ -199,6 +207,19 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     token = _bearer(authorization)
     try:
         is_valid = _store(request).session_is_valid(token)
+    except sqlite3.OperationalError as error:
+        raise _sqlite_busy(error) from error
+    if not is_valid:
+        raise HTTPException(status_code=401, detail="Session is invalid or expired")
+    return token
+
+
+async def _require_owner_async(request: Request, authorization: str | None) -> str:
+    token = _bearer(authorization)
+    try:
+        is_valid = await _run_auth(
+            _AUTH_SESSION_EXECUTOR, _store(request).session_is_valid, token
+        )
     except sqlite3.OperationalError as error:
         raise _sqlite_busy(error) from error
     if not is_valid:
@@ -324,5 +345,107 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         response.status_code = 204
         return response
+
+    @router.post("/devices/pairing", status_code=201)
+    async def start_device_pairing(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Create a short-lived one-time pairing challenge for the owner UI."""
+        await _require_owner_async(request, authorization)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).start_pairing)
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/claim", status_code=202)
+    async def claim_device(body: DeviceClaimBody, request: Request):
+        """Register a signed device claim as pending owner approval.
+
+        This endpoint remains protected by the loopback-only Core boundary.
+        It is not the Android LAN Bridge and must not be exposed remotely yet.
+        """
+        try:
+            return await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                partial(
+                    _store(request).claim_pairing,
+                    pairing_code=body.pairing_code,
+                    device_name=body.device_name,
+                    public_key=body.public_key,
+                    signature=body.signature,
+                ),
+            )
+        except IdentityError as error:
+            raise HTTPException(status_code=409, detail="Pairing claim is invalid or expired") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Pairing claim is invalid") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.get("/devices")
+    async def list_devices(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        await _require_owner_async(request, authorization)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return {"devices": await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).list_devices)}
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/{device_id}/approve")
+    async def approve_device(
+        device_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        await _require_owner_async(request, authorization)
+        try:
+            await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).approve_device, device_id)
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or cannot be approved") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"device_id": device_id, "status": "trusted"}
+
+    @router.post("/devices/{device_id}/revoke")
+    async def revoke_device(
+        device_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        await _require_owner_async(request, authorization)
+        try:
+            await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).revoke_device, device_id)
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"device_id": device_id, "status": "revoked"}
+
+    @router.get("/devices/{device_id}/events")
+    async def device_events(
+        device_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        await _require_owner_async(request, authorization)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return {
+                "events": await _run_auth(
+                    _AUTH_GENERAL_EXECUTOR, _store(request).device_events, device_id
+                )
+            }
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
 
     return router
