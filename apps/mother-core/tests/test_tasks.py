@@ -1122,10 +1122,6 @@ class TaskRepositoryTests(unittest.TestCase):
                         "SELECT lease_expires_at FROM tasks WHERE task_id=?",
                         (pending.task_id,),
                     ).fetchone()["lease_expires_at"]
-                    connection.execute(
-                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
-                        (pending.task_id,),
-                    )
                 retry_seconds = (
                     datetime.fromisoformat(retry_at.replace("Z", "+00:00"))
                     - datetime.fromisoformat(pending.updated_at.replace("Z", "+00:00"))
@@ -1136,6 +1132,10 @@ class TaskRepositoryTests(unittest.TestCase):
                 self.assertIsInstance(no_work, NoWork)
                 assert isinstance(no_work, NoWork)
                 self.assertAlmostEqual(no_work.retry_after, expected_delay, delta=0.1)
+                    connection.execute(
+                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                        (pending.task_id,),
+                    )
             else:
                 with self.assertRaises(TaskConflict):
                     self.repository.transition(
@@ -1273,7 +1273,12 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-confirmed-no-commit",
         )
-        self.repository.reconcile_effect(
+
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-confirmed-no-commit",
+            outcome=EffectState.OUTCOME_UNKNOWN,
+        )        self.repository.reconcile_effect(
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-confirmed-no-commit", outcome=EffectState.NOT_COMMITTED,
             evidence="provider.lookup.not-committed",
@@ -1289,6 +1294,8 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(final.status, TaskStatus.FAILED)
         self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
 
+
+
     def test_running_task_can_be_cancelled_after_confirmed_non_commit(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -1302,7 +1309,12 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-cancel-confirmed-no-commit",
         )
-        self.repository.reconcile_effect(
+
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-cancel-confirmed-no-commit",
+            outcome=EffectState.OUTCOME_UNKNOWN,
+        )        self.repository.reconcile_effect(
             task_id=claim.task_id, lease_token=claim.lease_token,
             effect_id="effect-cancel-confirmed-no-commit", outcome=EffectState.NOT_COMMITTED,
             evidence="provider.lookup.not-committed",
@@ -1311,6 +1323,8 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token
         )
         self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+
+
 
     def test_expired_unknown_effect_backoff_is_capped_without_overflow(self) -> None:
         self._create()
