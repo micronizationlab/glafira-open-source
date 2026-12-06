@@ -741,8 +741,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 3.0
         ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0), patch.object(
             identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None
-        ), patch.object(identity_module, "_UNPACED_VERIFY_COUNT", 0), patch.object(
-            identity_module, "_COOLDOWN_TRANSITION_PENDING", False
+        ), patch.object(identity_module, "_COOLDOWN_TRANSITION_PENDING", False
         ), patch.object(
             identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(3)
         ), patch.object(
@@ -769,8 +768,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "the third request must reach the transition admission guard",
                 )
                 self.assertFalse(new_started.wait(timeout=0.05))
+                # The fifth failure must commit its cooldown without waiting
+                # for an already-admitted verifier or holding SQLite's writer lock.
+                self.assertIsNone(trigger.result(timeout=2))
+                self.assertFalse(inflight.done())
+                with identity_module._COOLDOWN_ADMISSION_CONDITION:
+                    self.assertFalse(identity_module._COOLDOWN_TRANSITION_PENDING)
                 release_inflight.set()
-                self.assertIsNone(trigger.result(timeout=3))
                 self.assertIsNone(inflight.result(timeout=3))
                 self.assertIsNone(queued.result(timeout=3))
 
