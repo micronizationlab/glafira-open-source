@@ -660,6 +660,45 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
         self.assertEqual(final.failure_code, "provider.timeout")
 
+    def test_expired_leases_stop_after_max_attempts_without_unresolved_effects(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-1", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.attempt, 1)
+
+        for expected_attempt in range(2, MAX_TASK_ATTEMPTS + 1):
+            with self.database.connection() as connection:
+                connection.execute(
+                    "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+                )
+            reclaimed = self.repository.claim(
+                worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
+            )
+            if expected_attempt > 2:
+                self.assertIsInstance(reclaimed, NoWork)
+                assert isinstance(reclaimed, NoWork)
+                self.assertGreaterEqual(reclaimed.retry_after, 1.0)
+                with self.database.connection() as connection:
+                    connection.execute(
+                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+                    )
+                reclaimed = self.repository.claim(
+                    worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
+                )
+            assert isinstance(reclaimed, Claimed)
+            self.assertEqual(reclaimed.attempt, expected_attempt)
+
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        exhausted = self.repository.claim(worker_id="worker-after-limit")
+        self.assertIsInstance(exhausted, NoWork)
+        final = self.repository.get("task-001")
+        self.assertEqual(final.status, TaskStatus.FAILED)
+        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
+        self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
+
     def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
         self._create()
         first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
