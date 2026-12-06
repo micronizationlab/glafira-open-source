@@ -1,0 +1,932 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import sqlite3
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from threading import Event
+from pathlib import Path
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from glafira_core.app import create_app
+from glafira_core.config import Settings
+from glafira_core.database import Database, SCHEMA_VERSION
+from glafira_core.identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
+from glafira_core.identity_api import RequestBodyLimitMiddleware
+import glafira_core.identity as identity_module
+
+
+class OwnerAuthenticationApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(self.directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def client(self, setup_token: str = "", *, settings: Settings | None = None) -> TestClient:
+        with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": setup_token}):
+            app = create_app(settings=settings if settings is not None else self.settings)
+        return TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        )
+
+    def test_setup_fails_closed_without_supervisor_token(self) -> None:
+        with self.client() as client:
+            response = client.post(
+                "/auth/setup",
+                json={"password": "a sufficiently long owner password"},
+                headers={"X-GLAFIRA-Setup-Token": "x" * 48},
+            )
+        self.assertEqual(response.status_code, 503)
+
+    def test_setup_requires_exact_bootstrap_token_and_is_one_time(self) -> None:
+        secret = "a" * 48
+        with self.client(secret) as client:
+            password = "a sufficiently long owner password"
+            denied = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": "b" * 48},
+            )
+            self.assertEqual(denied.status_code, 403)
+            extra = client.post(
+                "/auth/setup",
+                json={"password": password, "unexpected": "field"},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(extra.status_code, 422)
+            initialized = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(initialized.status_code, 201)
+            repeated = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(repeated.status_code, 409)
+
+    def test_owner_session_login_validation_and_revocation(self) -> None:
+        secret = "c" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            self.assertEqual(client.get("/auth/session").status_code, 401)
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            payload = login.json()
+            self.assertEqual(payload["token_type"], "Bearer")
+            self.assertEqual(payload["expires_in"], 43200)
+            token = payload["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            self.assertEqual(client.get("/auth/session", headers=headers).status_code, 200)
+            self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
+            self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_password_and_bearer_tokens_are_never_stored_in_plaintext(self) -> None:
+        secret = "e" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            token = login.json()["access_token"]
+            with client.app.state.database.connection() as connection:
+                owner = connection.execute(
+                    "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
+                session = connection.execute(
+                    "SELECT token_hash FROM auth_sessions"
+                ).fetchone()
+            self.assertTrue(owner["password_hash"].startswith("$argon2id$"))
+            self.assertNotIn(password, owner["password_hash"])
+            self.assertTrue(identity_module._PASSWORDS.verify(owner["password_hash"], password))
+            self.assertNotIn(token, session["token_hash"])
+            self.assertEqual(session["token_hash"], hashlib.sha256(token.encode("utf-8")).hexdigest())
+
+    def test_repeated_setup_rejects_before_argon2_hashing(self) -> None:
+        database = Database(Path(self.directory.name) / "setup-once.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        hash_calls = []
+        class HashForbidden:
+            def hash(self, value: str) -> str:
+                hash_calls.append(value)
+                raise AssertionError("must not hash")
+        with patch.object(identity_module, "_PASSWORDS", HashForbidden()):
+            with self.assertRaises(IdentityError):
+                store.setup_owner(password)
+        self.assertEqual(hash_calls, [])
+
+    def test_setup_hashing_uses_shared_argon2_concurrency_bound(self) -> None:
+        database = Database(Path(self.directory.name) / "setup-bound.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        import threading
+        slots = threading.BoundedSemaphore(1)
+        with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+            self.assertTrue(slots.acquire(blocking=False))
+            try:
+                hash_calls = []
+                class HashForbidden:
+                    def hash(self, value: str) -> str:
+                        hash_calls.append(value)
+                        raise AssertionError("must not hash")
+                with patch.object(identity_module, "_PASSWORDS", HashForbidden()):
+                    with self.assertRaises(IdentityError):
+                        store.setup_owner("a sufficiently long owner password")
+                self.assertEqual(hash_calls, [])
+            finally:
+                slots.release()
+
+    def test_login_session_cap_preserves_existing_sessions(self) -> None:
+        database = Database(Path(self.directory.name) / "session-cap.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+
+        class AlwaysVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return True
+
+        with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()), patch.object(
+            identity_module, "_MAX_ACTIVE_SESSIONS", 2
+        ):
+            tokens = [store.authenticate(password) for _ in range(2)]
+            with self.assertRaises(IdentitySessionLimitError):
+                store.authenticate(password)
+
+        with database.connection() as connection:
+            active = connection.execute(
+                "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL"
+            ).fetchone()[0]
+        self.assertEqual(active, 2)
+        self.assertTrue(all(store.session_is_valid(token) for token in tokens))
+
+    def test_login_session_limit_returns_409_without_revoking_existing_sessions(self) -> None:
+        secret = "k" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            first = client.post("/auth/login", json={"password": password})
+            self.assertEqual(first.status_code, 200)
+            with patch.object(identity_module, "_MAX_ACTIVE_SESSIONS", 1):
+                limited = client.post("/auth/login", json={"password": password})
+            self.assertEqual(limited.status_code, 409)
+            token = first.json()["access_token"]
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                200,
+            )
+
+    def test_cooldown_does_not_lock_owner_out_and_failed_attempts_do_not_extend_it(self) -> None:
+        database = Database(Path(self.directory.name) / "locked-login.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        start = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+        expiry = identity_module._stamp(start + timedelta(minutes=5))
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (expiry,),
+            )
+
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return False
+
+        with patch("glafira_core.identity._now", return_value=start), patch.object(
+            identity_module, "_PASSWORDS", RejectVerify()
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
+            with self.assertLogs("glafira.auth", level="WARNING") as captured:
+                self.assertIsNone(store.authenticate("incorrect password"))
+        self.assertIn("owner_authentication_locked", captured.output[0])
+        with database.connection() as connection:
+            persisted = connection.execute(
+                "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()["locked_until"]
+        self.assertEqual(persisted, expiry)
+
+        class AcceptVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return candidate == password
+
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=1)), patch.object(
+            identity_module, "_PASSWORDS", AcceptVerify()
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
+            self.assertIsNotNone(store.authenticate(password))
+
+    def test_persisted_login_cooldown_allows_correct_password_before_expiry(self) -> None:
+        database = Database(Path(self.directory.name) / "cooldown.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        start = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc)
+        with patch("glafira_core.identity._now", return_value=start):
+            for _ in range(5):
+                self.assertIsNone(store.authenticate("incorrect password"))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=4)), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ):
+            self.assertIsNotNone(store.authenticate(password))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
+            self.assertIsNotNone(store.authenticate(password))
+
+    def test_owner_password_can_recover_orphaned_sessions(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            first = client.post("/auth/login", json={"password": password})
+            self.assertEqual(first.status_code, 200)
+            tokens = [first.json()["access_token"]]
+
+            class AlwaysVerify:
+                def verify(self, encoded: str, candidate: str) -> bool:
+                    return True
+
+            with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()):
+                for _ in range(9):
+                    login = client.post("/auth/login", json={"password": password})
+                    self.assertEqual(login.status_code, 200)
+                    tokens.append(login.json()["access_token"])
+                recovery = client.post("/auth/sessions/recover", json={"password": password})
+
+            self.assertEqual(recovery.status_code, 200)
+            self.assertEqual(recovery.json(), {"revoked_sessions": 10})
+            for token in (tokens[0], tokens[-1]):
+                self.assertEqual(
+                    client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                    401,
+                )
+            self.assertEqual(client.post("/auth/login", json={"password": password}).status_code, 200)
+
+    def test_invalid_password_cannot_recover_sessions(self) -> None:
+        secret = "n" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            token = login.json()["access_token"]
+            recovery = client.post("/auth/sessions/recover", json={"password": "incorrect owner password"})
+            self.assertEqual(recovery.status_code, 401)
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                200,
+            )
+
+    def test_cooldown_limits_failed_guess_rate_without_blocking_owner(self) -> None:
+        database = Database(Path(self.directory.name) / "cooldown-rate.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+        verify_calls = []
+
+        class PasswordVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                verify_calls.append(candidate)
+                return candidate == password
+
+        monotonic_values = iter([100.0, 100.0, 101.0])
+        with patch.object(identity_module, "_PASSWORDS", PasswordVerifier()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch(
+            "glafira_core.identity.time.monotonic", side_effect=lambda: next(monotonic_values)
+        ), patch("glafira_core.identity.time.sleep") as sleep:
+            self.assertIsNone(store.authenticate("incorrect password"))
+            token = store.authenticate(password)
+        self.assertIsNotNone(token)
+        sleep.assert_called_once_with(1.0)
+        self.assertEqual(verify_calls, ["incorrect password", password])
+
+    def test_sqlite_busy_errors_map_to_retryable_503(self) -> None:
+        secret = "p" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            with patch.object(
+                IdentityStore, "setup_owner", side_effect=sqlite3.OperationalError("database is locked")
+            ):
+                setup = client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                )
+            self.assertEqual(setup.status_code, 503)
+            self.assertEqual(setup.headers.get("retry-after"), "1")
+            with patch.object(
+                IdentityStore, "authenticate", side_effect=sqlite3.OperationalError("database is busy")
+            ):
+                login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 503)
+            self.assertEqual(login.headers.get("retry-after"), "1")
+
+    def test_argon_capacity_errors_are_distinct_from_invalid_credentials(self) -> None:
+        import threading
+
+        database = Database(Path(self.directory.name) / "capacity.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        slots = threading.BoundedSemaphore(1)
+        slots.acquire()
+        try:
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                with self.assertRaises(IdentityBusyError):
+                    store.authenticate("a sufficiently long owner password")
+                with self.assertRaises(IdentityBusyError):
+                    store.setup_owner("a sufficiently long owner password")
+        finally:
+            slots.release()
+
+    def test_argon_resource_errors_return_retryable_capacity_failure(self) -> None:
+        import threading
+
+        database = Database(Path(self.directory.name) / "argon-resource.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+
+        class ResourceFailingHasher:
+            def hash(self, candidate: str) -> str:
+                raise identity_module.HashingError("Memory allocation error")
+
+            def verify(self, encoded: str, candidate: str) -> bool:
+                raise identity_module.VerificationError("Memory allocation error")
+
+        with database.connection() as connection:
+            before = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()[0]
+        with patch.object(identity_module, "_PASSWORDS", ResourceFailingHasher()):
+            with self.assertRaises(IdentityBusyError):
+                store.authenticate(password)
+            fresh = Database(Path(self.directory.name) / "argon-setup.sqlite3")
+            fresh.initialize()
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(1)):
+                with self.assertRaises(IdentityBusyError):
+                    IdentityStore(fresh).setup_owner(password)
+        with database.connection() as connection:
+            after = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()[0]
+        self.assertEqual(after, before)
+
+    def test_session_and_logout_sqlite_busy_errors_return_retryable_503(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post("/auth/login", json={"password": password}).json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            with patch.object(
+                IdentityStore, "session_is_valid",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                session = client.get("/auth/session", headers=headers)
+            self.assertEqual(session.status_code, 503)
+            self.assertEqual(session.headers.get("retry-after"), "1")
+            with patch.object(IdentityStore, "session_is_valid", return_value=True), patch.object(
+                IdentityStore, "session_remaining_seconds",
+                side_effect=sqlite3.OperationalError("database is busy"),
+            ):
+                session = client.get("/auth/session", headers=headers)
+            self.assertEqual(session.status_code, 503)
+            self.assertEqual(session.headers.get("retry-after"), "1")
+            with patch.object(IdentityStore, "session_is_valid", return_value=True), patch.object(
+                IdentityStore, "revoke_session",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                logout = client.post("/auth/logout", headers=headers)
+            self.assertEqual(logout.status_code, 503)
+            self.assertEqual(logout.headers.get("retry-after"), "1")
+
+    def test_auth_capacity_returns_retryable_503_for_setup_and_login(self) -> None:
+        import threading
+
+        secret = "j" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            slots = threading.BoundedSemaphore(1)
+            slots.acquire()
+            try:
+                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                    login = client.post("/auth/login", json={"password": password})
+                    self.assertEqual(login.status_code, 503)
+                    self.assertEqual(login.headers.get("retry-after"), "1")
+            finally:
+                slots.release()
+
+        fresh_directory = tempfile.TemporaryDirectory()
+        fresh_settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(fresh_directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        try:
+            with self.client(secret, settings=fresh_settings) as client:
+                slots = threading.BoundedSemaphore(1)
+                slots.acquire()
+                try:
+                    with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                        setup = client.post(
+                            "/auth/setup",
+                            json={"password": password},
+                            headers={"X-GLAFIRA-Setup-Token": secret},
+                        )
+                        self.assertEqual(setup.status_code, 503)
+                        self.assertEqual(setup.headers.get("retry-after"), "1")
+                finally:
+                    slots.release()
+        finally:
+            fresh_directory.cleanup()
+
+    def test_invalid_login_never_returns_session(self) -> None:
+        secret = "d" * 48
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": "a sufficiently long owner password"},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            response = client.post("/auth/login", json={"password": "incorrect password"})
+            self.assertEqual(response.status_code, 401)
+            self.assertNotIn("access_token", response.json())
+
+    def test_auth_cors_preflight_allows_only_declared_auth_headers(self) -> None:
+        with self.client("f" * 48) as client:
+            response = client.options(
+                "/auth/login",
+                headers={
+                    "Origin": "http://tauri.localhost",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "authorization,content-type,x-glafira-setup-token",
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "http://tauri.localhost")
+        self.assertIn("POST", response.headers.get("access-control-allow-methods", ""))
+        allowed_headers = response.headers.get("access-control-allow-headers", "").lower()
+        self.assertEqual(
+            set(allowed_headers.split(", ")),
+            {
+                "accept", "accept-language", "authorization",
+                "content-language", "content-type", "x-glafira-setup-token",
+            },
+        )
+        with self.client("f" * 48) as client:
+            rejected = client.options(
+                "/auth/login",
+                headers={
+                    "Origin": "http://tauri.localhost",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "x-unapproved-secret",
+                },
+            )
+        self.assertEqual(rejected.status_code, 400)
+
+    def test_oversized_auth_body_is_rejected_before_json_parsing(self) -> None:
+        with self.client("g" * 48) as client:
+            response = client.post(
+                "/auth/login",
+                content=b"x" * (16 * 1024 + 1),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": "http://tauri.localhost",
+                },
+            )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.headers.get("access-control-allow-origin"), "http://tauri.localhost")
+
+    def test_chunked_auth_body_is_bounded_before_route_execution(self) -> None:
+        messages = [
+            {"type": "http.request", "body": b"x" * (16 * 1024), "more_body": True},
+            {"type": "http.request", "body": b"y", "more_body": False},
+        ]
+        sent = []
+        downstream_called = False
+
+        async def receive():
+            return messages.pop(0)
+
+        async def send(message):
+            sent.append(message)
+
+        async def downstream(scope, receive, send):
+            nonlocal downstream_called
+            downstream_called = True
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/auth/login",
+            "headers": [],
+        }
+        import asyncio
+        asyncio.run(middleware(scope, receive, send))
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 413)
+        self.assertFalse(downstream_called)
+
+    def test_slow_auth_body_times_out_before_route_execution(self) -> None:
+        import asyncio
+
+        sent = []
+        downstream_called = False
+
+        async def receive():
+            await asyncio.sleep(1)
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        async def downstream(scope, receive, send):
+            nonlocal downstream_called
+            downstream_called = True
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {"type": "http", "method": "POST", "path": "/auth/login", "headers": []}
+        with patch("glafira_core.identity_api._BODY_READ_TIMEOUT_SECONDS", 0.01), patch(
+            "glafira_core.identity_api._BODY_CHUNK_TIMEOUT_SECONDS", 0.01
+        ):
+            asyncio.run(middleware(scope, receive, send))
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 408)
+        self.assertFalse(downstream_called)
+
+    def test_auth_middleware_rejects_excess_concurrent_requests(self) -> None:
+        import asyncio
+        import threading
+
+        sent = []
+        semaphore = threading.BoundedSemaphore(1)
+        semaphore.acquire()
+        async def receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+        async def send(message):
+            sent.append(message)
+        async def downstream(scope, receive, send):
+            raise AssertionError("downstream must not run")
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {"type": "http", "method": "POST", "path": "/auth/login", "headers": []}
+        try:
+            with patch("glafira_core.identity_api._AUTH_REQUEST_SLOTS", semaphore):
+                asyncio.run(middleware(scope, receive, send))
+        finally:
+            semaphore.release()
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 429)
+
+    def test_auth_validation_errors_never_echo_password_or_setup_token(self) -> None:
+        secret = "q" * 48
+        rejected_password = "short"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={
+                    "password": rejected_password,
+                    "secret-property-name": "must-not-echo",
+                },
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            login = client.post("/auth/login", json={"password": rejected_password})
+        self.assertEqual(setup.status_code, 422)
+        self.assertEqual(login.status_code, 422)
+        self.assertNotIn(rejected_password, setup.text)
+        self.assertNotIn(rejected_password, login.text)
+        self.assertNotIn(secret, setup.text)
+        self.assertNotIn(secret, login.text)
+        self.assertNotIn("secret-property-name", setup.text)
+
+    def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
+        with self.client("я" * 48) as client:
+            response = client.post(
+                "/auth/setup",
+                json={"password": "a sufficiently long owner password"},
+                headers={"X-GLAFIRA-Setup-Token": "h" * 48},
+            )
+        self.assertEqual(response.status_code, 403)
+
+    def test_argon2_verification_is_limited_to_two_concurrent_requests(self) -> None:
+        database = Database(Path(self.directory.name) / "concurrency.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        release = Event()
+        both_started = Event()
+        started = 0
+
+        def slow_verify(encoded: str, password: str) -> bool:
+            nonlocal started
+            # Both worker calls reach Argon2 before the third caller is attempted.
+            started += 1
+            if started >= 2:
+                both_started.set()
+            release.wait(timeout=5)
+            return False
+
+        original_hasher = identity_module._PASSWORDS
+
+        class SlowHasher:
+            def hash(self, password: str) -> str:
+                return original_hasher.hash(password)
+
+            def verify(self, encoded: str, password: str) -> bool:
+                return slow_verify(encoded, password)
+
+        with patch.object(identity_module, "_PASSWORDS", SlowHasher()):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                futures = [
+                    executor.submit(store.authenticate, "incorrect password")
+                    for _ in range(2)
+                ]
+                self.assertTrue(both_started.wait(timeout=5))
+                with self.assertRaises(IdentityBusyError):
+                    store.authenticate("incorrect password")
+                release.set()
+                self.assertEqual([future.result(timeout=5) for future in futures], [None, None])
+
+    def test_consumed_pairing_claim_cannot_be_replayed_after_24_hours(self) -> None:
+        database = Database(Path(self.directory.name) / "pairing.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        public_encoded = base64.b64encode(public_key).decode("ascii")
+        signature = base64.b64encode(
+            private_key.sign(pairing["challenge"].encode("utf-8"))
+        ).decode("ascii")
+        claim = {
+            "pairing_code": pairing["pairing_code"],
+            "device_name": "Android",
+            "public_key": public_encoded,
+            "signature": signature,
+        }
+        first = store.claim_pairing(**claim)
+        self.assertEqual(first["status"], "pending")
+        old = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat(
+            timespec="milliseconds"
+        ).replace("+00:00", "Z")
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE pairing_codes SET consumed_at=? WHERE code_hash=?",
+                (old, hashlib.sha256(pairing["pairing_code"].encode("utf-8")).hexdigest()),
+            )
+        with self.assertRaises(IdentityError):
+            store.claim_pairing(**claim)
+
+    def test_device_ids_reject_non_strings_and_transition_timestamps_match_audit(self) -> None:
+        database = Database(Path(self.directory.name) / "device-timestamps.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        for invalid in (None, [], {}, 42):
+            with self.subTest(device_id=invalid):
+                with self.assertRaises(IdentityError):
+                    store.approve_device(invalid)
+                with self.assertRaises(IdentityError):
+                    store.revoke_device(invalid)
+                with self.assertRaises(IdentityError):
+                    store.device_events(invalid)
+
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        claim = store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        device_id = claim["device_id"]
+        store.approve_device(device_id)
+        with database.connection() as connection:
+            approved_at = connection.execute(
+                "SELECT approved_at FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+            approved_event_at = connection.execute(
+                "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_approved'",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertEqual(approved_at, approved_event_at)
+
+        store.revoke_device(device_id)
+        with database.connection() as connection:
+            revoked_at = connection.execute(
+                "SELECT revoked_at FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+            revoked_event_at = connection.execute(
+                "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_revoked'",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertEqual(revoked_at, revoked_event_at)
+
+    def test_identity_events_cannot_be_replaced(self) -> None:
+        database = Database(Path(self.directory.name) / "identity-events.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        with database.connection() as connection:
+            self.assertEqual(connection.execute("PRAGMA recursive_triggers").fetchone()[0], 1)
+            original = connection.execute(
+                "SELECT * FROM identity_events ORDER BY event_id LIMIT 1"
+            ).fetchone()
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute(
+                    """INSERT OR REPLACE INTO identity_events(
+                           event_id, event_type, actor, device_id, occurred_at
+                       ) VALUES (?, ?, ?, ?, ?)""",
+                    (original["event_id"], "device_revoked", "owner", original["device_id"],
+                     "2026-12-06T00:00:00.000Z"),
+                )
+            after = connection.execute(
+                "SELECT * FROM identity_events WHERE event_id=?",
+                (original["event_id"],),
+            ).fetchone()
+            self.assertEqual(tuple(after), tuple(original))
+
+    def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
+        database = Database(Path(self.directory.name) / "mother-core.sqlite3")
+        database.initialize()
+        self.assertEqual(SCHEMA_VERSION, 10)
+        with database.connection() as connection:
+            connection.execute(
+                """INSERT INTO operation_log(
+                    operation_id, idempotency_key, request_fingerprint, owner_id,
+                    device_id, session_id, domain, aggregate_id, operation_type,
+                    schema_version, payload_json, payload_sha256, base_version,
+                    device_sequence, causal_parent_id, status, result_json,
+                    failure_code, created_at, expires_at, committed_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    "migration-op-1", "migration-idem-1", "f" * 64, "owner-1",
+                    "device-1", "session-1", "notes", "note-1", "note.create",
+                    1, "{}", hashlib.sha256(b"{}").hexdigest(), 0, 1, None,
+                    "applied", '{"accepted":true}', None,
+                    "2026-12-06T00:00:00.000Z", "2027-03-06T00:00:00.000Z",
+                    "2026-12-06T00:00:00.000Z",
+                ),
+            )
+            connection.execute(
+                """INSERT INTO operation_tombstones(
+                    domain, aggregate_id, operation_id, base_version,
+                    device_sequence, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?)""",
+                ("notes", "deleted-note-1", "migration-op-delete", 3, 2, "2026-12-06T00:00:00.000Z"),
+            )
+            connection.execute("DROP TRIGGER identity_events_no_update")
+            connection.execute("DROP TRIGGER identity_events_no_delete")
+            for table in (
+                "identity_events",
+                "pairing_codes",
+                "trusted_devices",
+                "auth_sessions",
+                "owner_credentials",
+            ):
+                connection.execute(f"DROP TABLE {table}")
+            connection.execute(
+                "UPDATE core_metadata SET value='9' WHERE key='schema_version'"
+            )
+            connection.execute("PRAGMA user_version = 9")
+        database.initialize()
+        self.assertTrue(database.check_ready())
+        with database.connection() as connection:
+            tables = {
+                row["name"]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                )
+            }
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 10)
+            self.assertIn("operation_log", tables)
+            self.assertIn("operation_tombstones", tables)
+            self.assertIn("owner_credentials", tables)
+            self.assertIn("auth_sessions", tables)
+            self.assertIn("trusted_devices", tables)
+            self.assertIn("pairing_codes", tables)
+            self.assertIn("identity_events", tables)
+            operation = connection.execute(
+                "SELECT operation_id, result_json, committed_at FROM operation_log WHERE operation_id=?",
+                ("migration-op-1",),
+            ).fetchone()
+            self.assertEqual(operation["operation_id"], "migration-op-1")
+            self.assertEqual(operation["result_json"], '{"accepted":true}')
+            self.assertEqual(operation["committed_at"], "2026-12-06T00:00:00.000Z")
+            tombstone = connection.execute(
+                "SELECT operation_id, base_version FROM operation_tombstones WHERE aggregate_id=?",
+                ("deleted-note-1",),
+            ).fetchone()
+            self.assertEqual(tombstone["operation_id"], "migration-op-delete")
+            self.assertEqual(tombstone["base_version"], 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
