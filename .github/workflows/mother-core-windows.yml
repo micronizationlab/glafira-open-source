@@ -162,7 +162,7 @@ jobs:
         run: npm run tauri build
 
       - name: Upload generated Desktop lockfiles for repository pinning
-        if: always()
+        if: always() && (hashFiles('apps/mother-desktop/package-lock.json') != '' || hashFiles('apps/mother-desktop/src-tauri/Cargo.lock') != '')
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: GLAFIRA-Desktop-Lockfiles
