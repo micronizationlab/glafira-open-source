@@ -137,8 +137,13 @@ def _lease_token_digest(token: str) -> str:
         raise TaskLeaseLost("worker lease token is malformed") from error
 
 
+def _utc_now_datetime() -> datetime:
+    """Single clock seam for deterministic lease and retry timing tests."""
+    return datetime.now(timezone.utc)
+
+
 def _utc_now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    return _utc_now_datetime().isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
 def _retry_backoff_seconds(
@@ -355,7 +360,7 @@ class TaskRepository:
         token_hash = hashlib.sha256(token.encode("ascii")).hexdigest()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            now_dt = datetime.now(timezone.utc)
+            now_dt = _utc_now_datetime()
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             deferred_retry_after: float | None = None
             recovery_scan_count = 0
@@ -394,7 +399,7 @@ class TaskRepository:
                         if future is not None:
                             future_dt = datetime.fromisoformat(future.replace("Z", "+00:00"))
                             remaining = max(
-                                0.05, (future_dt - datetime.now(timezone.utc)).total_seconds()
+                                0.05, (future_dt - _utc_now_datetime()).total_seconds()
                             )
                             retry_after = (
                                 remaining if retry_after is None
@@ -425,7 +430,7 @@ class TaskRepository:
                     if future is not None:
                         future_dt = datetime.fromisoformat(future.replace("Z", "+00:00"))
                         remaining = max(
-                            0.05, (future_dt - datetime.now(timezone.utc)).total_seconds()
+                            0.05, (future_dt - _utc_now_datetime()).total_seconds()
                         )
                         retry_after = (
                             remaining if retry_after is None
@@ -446,7 +451,7 @@ class TaskRepository:
                             (row["task_id"],),
                         ).fetchone()
                         if unresolved is None:
-                            failed_at = datetime.now(timezone.utc).isoformat(
+                            failed_at = _utc_now_datetime().isoformat(
                                 timespec="milliseconds"
                             ).replace("+00:00", "Z")
                             connection.execute(
@@ -466,7 +471,7 @@ class TaskRepository:
                             recovery_scan_count += 1
                             continue
                 if previous_status is TaskStatus.RUNNING:
-                    defer_now_dt = datetime.now(timezone.utc)
+                    defer_now_dt = _utc_now_datetime()
                     defer_now = defer_now_dt.isoformat(
                         timespec="milliseconds"
                     ).replace("+00:00", "Z")
@@ -520,7 +525,7 @@ class TaskRepository:
 
                 # Calculate the lease only after scanning/defering older work so
                 # the returned token always has its full requested lifetime.
-                claim_now_dt = datetime.now(timezone.utc)
+                claim_now_dt = _utc_now_datetime()
                 claim_now = claim_now_dt.isoformat(
                     timespec="milliseconds"
                 ).replace("+00:00", "Z")
@@ -576,7 +581,7 @@ class TaskRepository:
 
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            now_dt = datetime.now(timezone.utc)
+            now_dt = _utc_now_datetime()
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             expires = (now_dt + timedelta(seconds=float(lease_duration_seconds))).isoformat(
                 timespec="milliseconds"
@@ -1064,7 +1069,7 @@ class TaskRepository:
 
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            now_dt = datetime.now(timezone.utc)
+            now_dt = _utc_now_datetime()
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
