@@ -27,7 +27,7 @@ Stage 1 — получение работающей связки **Android + Win
 | Core Lite process supervision | `apps/mother-desktop/src-tauri/src/core_supervisor.rs`, `src-tauri/src/main.rs`; PR #160 | Tauri запускает поставляемый Core Lite executable с минимальным environment, проверяет startup record и readiness, сохраняет ограниченный stderr log, отслеживает статус и завершает/reaps процесс. На Windows используется Job Object с kill-on-close. Это локальная supervision, не LAN Bridge. |
 | Windows Desktop installer | PR #160, Windows workflow run [47647036641](https://github.com/micronizationlab/glafira-open-source/actions/runs/47647036641) | Windows CI успешно выполнил Core tests/build, packaged Core smoke test, Rust supervisor tests и NSIS/MSI installer build. Артефакты Core Lite и Desktop installer были загружены в Actions; срок хранения — 7 дней от сборки. Успех на CI runner не заменяет тест на физическом компьютере владельца и не гарантирует каждую конфигурацию Windows 10. |
 | Model Router boundary | `apps/mother-core/src/glafira_core/model_router.py`, tests; PR #162 | Типизированный provider-independent interface и нормализованные ошибки; работает с нулём подключённых adapters. Default-off. Не означает наличия llama.cpp/Ollama adapter или работающего inference. |
-| Android lifecycle shell | `apps/android` | Kotlin Activity, Android Views и демонстрационный counter с локальным SharedPreferences. Это тестовая оболочка, не готовый GLAFIRA client. |
+| Android lifecycle/build shell | `apps/android`, `.github/workflows/android-build.yml` | Kotlin Activity, Android Views и демонстрационный counter с локальным SharedPreferences. Pinned Gradle 8.9 Wrapper собирает debug APK и instrumentation-test APK в CI; оба артефакта публикуются на 7 дней. CI компилирует тестовый APK, но не запускает emulator/instrumentation tests. Это воспроизводимая сборка тестовой оболочки, не готовый GLAFIRA client. |
 | Architecture/contract checks | `scripts/validate_architecture_contracts.py`, `.github/workflows/*` | Статические architecture, contract, DCO, dependency/license и PR checks выполняются в CI в соответствующих сценариях. Они не доказывают продуктовую готовность Android/Bridge. |
 
 ### Проверяемые Windows build artifacts
@@ -71,16 +71,17 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 Подтверждено по текущему дереву:
 - AGP 8.7.3, Kotlin Android plugin 2.0.21, Java 17, compileSdk 35, minSdk 26, targetSdk 35.
 - Android UI пока использует platform Views, а не Jetpack Compose.
-- В `apps/android` отсутствует Gradle Wrapper (`gradlew`, `gradle/wrapper`).
-- Исходники instrumentation-тестов launcher/low-battery/persisted-state существуют в `app/src/androidTest`, но активного GitHub Actions workflow, который собирает Android APK или запускает эти тесты, сейчас нет. README уточнён, чтобы не выдавать тестовые исходники за выполненные CI jobs.
+- Gradle Wrapper 8.9.0 добавлен: wrapper JAR сверяется с официальным SHA-256; Gradle 8.9 binary distribution checksum закреплён в `gradle-wrapper.properties`.
+- `.github/workflows/android-build.yml` собирает debug APK и instrumentation-test APK на PR и push в main; APK публикуются как семидневный artifact. Instrumentation APK только компилируется — emulator/instrumentation execution не запускается.
+- Исходники launcher/low-battery/persisted-state tests существуют в `app/src/androidTest`, но не являются выполненными CI runtime tests.
 - `apps/android/instrumentation-readiness.json` остаётся `blocked`: обязательные продуктовые функции и owner attestation не представлены.
-- Текущий counter shell и test sources не подтверждают сборку/работу полноценного Android клиента на Realme 8i.
+- CI подтверждает сборку текущей тестовой оболочки, но не работу полноценного Android клиента, pairing или sync на Realme 8i.
 
 До заявления Android build-ready необходимо добавить воспроизводимую Gradle entry point и CI APK build; затем реализовать минимальный authenticated pairing/Bridge flow и покрыть его feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
 
 ## 6. Следующий Stage 1 delivery order
 
-1. **Android build baseline:** добавить воспроизводимую Gradle build entry point, зафиксировать зависимости и собирать APK в CI. Не менять UI/добавлять продуктовые функции в рамках этой задачи.
+1. **Android build baseline — implemented:** pinned Gradle 8.9 Wrapper, wrapper/distribution checksums, CI debug APK + instrumentation-test APK compilation and seven-day artifact. Emulator tests intentionally remain disabled until instrumentation readiness requirements are met.
 2. **Device identity and pairing:** реализовать ADR-0013 — ключ устройства, QR challenge, proof of possession, защищённое хранение ключа, TLS pinning, sessions/scopes/revocation.
 3. **Authenticated Bridge:** открыть отдельный защищённый LAN Bridge listener; сохранить loopback-only границу UI/admin endpoints; добавить typed API и негативные security tests.
 4. **Android client outbox:** локальное durable хранение, стабильные operation/idempotency IDs, at-least-once delivery, ACK только после durable commit, retry/status lookup и reauthorization.
