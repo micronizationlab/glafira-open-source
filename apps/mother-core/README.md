@@ -7,6 +7,7 @@
 - Python 3.12 + FastAPI.
 - Local profile only.
 - SQLite in the configured owner-local data directory.
+- Task retry policy: five normal attempts, with capped exponential backoff for failed retries and repeated expired-lease recovery. Tasks with unresolved external effects remain recoverable for reconciliation beyond the normal attempt limit.
 - Loopback-only HTTP listener.
 - Liveness and database-readiness endpoints.
 - No PostgreSQL, Redis, Docker, cloud dependency or model required.
