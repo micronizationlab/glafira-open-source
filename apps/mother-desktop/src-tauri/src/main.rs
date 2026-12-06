@@ -128,6 +128,13 @@ impl CoreState {
             .unwrap_or_else(|error| error.into_inner()) = status;
     }
 
+    fn set_stopped(&self) {
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
+    }
+
     fn set_startup_worker(&self, worker: JoinHandle<()>) {
         *self
             .startup_worker
@@ -353,16 +360,12 @@ fn main() {
             let worker = thread::spawn(move || match (executable, data_dir) {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
-                        Ok(mut supervisor) => {
-                            if supervisor.is_ready() {
-                                eprintln!("GLAFIRA Core Lite ready at {}", supervisor.endpoint());
-                            } else {
-                                eprintln!(
-                                    "GLAFIRA Core Lite is running but not ready yet: {}",
-                                    bounded_diagnostic(&supervisor.diagnostic())
-                                );
-                            }
+                        Ok(supervisor) => {
                             core_handle.state::<CoreState>().set_supervisor(supervisor);
+                        }
+                        Err(error) if error.starts_with("Core Lite exited after bind announcement:") => {
+                            eprintln!("GLAFIRA Core Lite stopped during startup: {error}");
+                            core_handle.state::<CoreState>().set_stopped();
                         }
                         Err(error) => {
                             eprintln!("GLAFIRA Core Lite unavailable: {error}");
