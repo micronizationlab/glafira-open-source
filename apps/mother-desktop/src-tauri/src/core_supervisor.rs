@@ -452,16 +452,8 @@ fn health_ready(address: SocketAddr) -> bool {
         return false;
     };
     let status_text = String::from_utf8_lossy(&status_line);
-    let status_parts = status_text.trim_end().split_ascii_whitespace().collect::<Vec<_>>();
-    if status_parts.len() != 3
-        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
-        || status_parts[1] != "200"
-    {
-        return false;
-    }
-
     let mut header_bytes = status_line.len();
-    let mut content_length = None;
+    let mut headers = Vec::new();
     loop {
         let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
             return false;
@@ -479,54 +471,21 @@ fn health_ready(address: SocketAddr) -> bool {
         let Some((name, value)) = header.trim_end().split_once(':') else {
             return false;
         };
-        if name.eq_ignore_ascii_case("content-length") {
-            let Ok(length) = value.trim().parse::<usize>() else {
-                return false;
-            };
-            content_length = Some(length);
-        }
-        if name.eq_ignore_ascii_case("transfer-encoding") {
-            return false;
-        }
+        headers.push((name.trim().to_string(), value.trim().to_string()));
     }
 
-    let Some(length) = content_length.filter(|length| *length <= MAX_BODY_BYTES) else {
+    let Some(length) = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.parse::<usize>().ok())
+        .filter(|length| *length <= MAX_BODY_BYTES)
+    else {
         return false;
     };
     let Some(body) = read_http_bytes(&mut reader, deadline, length) else {
         return false;
     };
-    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
-        return false;
-    };
-    payload.get("status").and_then(serde_json::Value::as_str) == Some("ready")
-}
-
-fn readiness_payload_is_ready(
-    status_line: &str,
-    headers: &[(String, String)],
-    body: &[u8],
-) -> bool {
-    let status_parts = status_line.split_ascii_whitespace().collect::<Vec<_>>();
-    if status_parts.len() != 3
-        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
-        || status_parts[1] != "200"
-    {
-        return false;
-    }
-    let content_length = headers
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
-    if content_length != Some(body.len())
-        || headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("transfer-encoding"))
-    {
-        return false;
-    }
-    serde_json::from_slice::<serde_json::Value>(body)
-        .ok()
-        .and_then(|payload| payload.get("status").and_then(serde_json::Value::as_str).map(str::to_owned))
-        .as_deref() == Some("ready")
+    readiness_payload_is_ready(status_text.trim_end(), &headers, &body)
 }
 
 fn read_http_line(
@@ -708,9 +667,9 @@ mod tests {
             Arc::new(AtomicBool::new(false)),
         )
         .expect("packaged Core Lite should announce its loopback bind");
-        let readiness_deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let readiness_deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         while !supervisor.is_ready() && std::time::Instant::now() < readiness_deadline {
-            thread::sleep(Duration::from_millis(100));
+            std::thread::sleep(std::time::Duration::from_millis(100));
         }
         assert!(supervisor.is_ready(), "packaged Core Lite should become ready");
         assert!(supervisor.endpoint().starts_with("http://127.0.0.1:"));
