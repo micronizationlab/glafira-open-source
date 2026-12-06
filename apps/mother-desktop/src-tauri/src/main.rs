@@ -473,6 +473,32 @@ mod tests {
     }
 
     #[test]
+    fn stopped_core_status_preserves_a_bounded_startup_diagnostic() {
+        let state = super::CoreState::default();
+        state.set_stopped(
+            "Core Lite exited after bind announcement: exit code 1; stderr: startup failed"
+                .to_string(),
+        );
+        let status = state
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(status.starts_with("stopped: "));
+        assert!(status.contains("exit code 1"));
+        assert!(status.contains("startup failed"));
+
+        state.set_stopped("x".repeat(600));
+        let bounded = state
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(bounded.starts_with("stopped: "));
+        assert!(bounded.len() <= "stopped: ".len() + 500);
+    }
+
+    #[test]
     fn tray_exposes_only_open_and_exit_actions() {
         assert_eq!(tray_action("open"), TrayAction::Open);
         assert_eq!(tray_action("quit"), TrayAction::Quit);
