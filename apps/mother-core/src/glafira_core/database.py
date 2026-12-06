@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 9
+SCHEMA_VERSION = 10
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -34,6 +34,7 @@ class Database:
         try:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA recursive_triggers = ON")
             connection.execute(f"PRAGMA busy_timeout = {max(0, int(timeout * 1000))}")
             return connection
         except BaseException:
@@ -326,6 +327,86 @@ class Database:
         connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "9"))
         connection.execute("PRAGMA user_version = 9")
 
+    @staticmethod
+    def _migrate_v9_to_v10(connection: sqlite3.Connection) -> None:
+        """Add local owner credentials, revocable sessions and device enrollment."""
+        connection.execute(
+            """CREATE TABLE owner_credentials (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                password_hash TEXT NOT NULL,
+                failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts >= 0),
+                locked_until TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE auth_sessions (
+                session_id TEXT PRIMARY KEY,
+                token_hash TEXT NOT NULL UNIQUE,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_auth_sessions_expiry ON auth_sessions(expires_at, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TABLE trusted_devices (
+                device_id TEXT PRIMARY KEY,
+                device_name TEXT NOT NULL,
+                public_key TEXT NOT NULL,
+                key_fingerprint TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL CHECK (status IN ('pending', 'trusted', 'revoked')),
+                created_at TEXT NOT NULL,
+                approved_at TEXT,
+                revoked_at TEXT,
+                last_seen_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE pairing_codes (
+                code_hash TEXT PRIMARY KEY,
+                challenge TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT,
+                claimed_device_id TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_pairing_codes_expiry ON pairing_codes(expires_at, consumed_at)"
+        )
+        connection.execute(
+            """CREATE TABLE identity_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL CHECK (event_type IN
+                    ('device_claimed', 'device_approved', 'device_revoked')),
+                actor TEXT NOT NULL CHECK (actor IN ('device', 'owner')),
+                device_id TEXT NOT NULL,
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_identity_events_device ON identity_events(device_id, event_id)"
+        )
+        connection.execute(
+            """CREATE TRIGGER identity_events_no_update
+               BEFORE UPDATE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER identity_events_no_delete
+               BEFORE DELETE ON identity_events
+               BEGIN SELECT RAISE(ABORT, 'identity_events is append-only'); END"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "10"),
+        )
+        connection.execute("PRAGMA user_version = 10")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -404,6 +485,9 @@ class Database:
                         current_version = 8
                     if current_version == 8:
                         self._migrate_v8_to_v9(connection)
+                        current_version = 9
+                    if current_version == 9:
+                        self._migrate_v9_to_v10(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
