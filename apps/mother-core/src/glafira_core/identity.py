@@ -42,6 +42,7 @@ _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
 _LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
 _COOLDOWN_TRANSITION_PENDING = False
+_COOLDOWN_TRANSITION_COMMITTED = False
 _UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
@@ -122,24 +123,30 @@ def _release_unpaced_verification() -> None:
     global _UNPACED_VERIFY_COUNT, _COOLDOWN_TRANSITION_PENDING
     with _COOLDOWN_ADMISSION_CONDITION:
         _UNPACED_VERIFY_COUNT = max(0, _UNPACED_VERIFY_COUNT - 1)
-        if _UNPACED_VERIFY_COUNT == 0 and _COOLDOWN_TRANSITION_PENDING:
+        if (
+            _UNPACED_VERIFY_COUNT == 0
+            and _COOLDOWN_TRANSITION_PENDING
+            and _COOLDOWN_TRANSITION_COMMITTED
+        ):
             _COOLDOWN_TRANSITION_PENDING = False
         _COOLDOWN_ADMISSION_CONDITION.notify_all()
 
 
 def _begin_cooldown_transition() -> None:
     """Gate new unpaced starts while the cooldown write becomes visible."""
-    global _COOLDOWN_TRANSITION_PENDING
+    global _COOLDOWN_TRANSITION_PENDING, _COOLDOWN_TRANSITION_COMMITTED
     with _COOLDOWN_ADMISSION_CONDITION:
         while _COOLDOWN_TRANSITION_PENDING:
             _COOLDOWN_ADMISSION_CONDITION.wait()
         _COOLDOWN_TRANSITION_PENDING = True
+        _COOLDOWN_TRANSITION_COMMITTED = False
 
 
 def _end_cooldown_transition() -> None:
     """Keep the gate closed until every pre-commit verifier has finished."""
-    global _COOLDOWN_TRANSITION_PENDING
+    global _COOLDOWN_TRANSITION_PENDING, _COOLDOWN_TRANSITION_COMMITTED
     with _COOLDOWN_ADMISSION_CONDITION:
+        _COOLDOWN_TRANSITION_COMMITTED = True
         if _UNPACED_VERIFY_COUNT == 0:
             _COOLDOWN_TRANSITION_PENDING = False
         _COOLDOWN_ADMISSION_CONDITION.notify_all()
