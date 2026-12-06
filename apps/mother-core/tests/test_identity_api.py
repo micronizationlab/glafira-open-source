@@ -527,6 +527,72 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 store.authenticate("incorrect password")
         self.assertEqual(verifier_calls, [])
 
+    def test_cooldown_transition_drains_old_checks_before_new_unpaced_start(self) -> None:
+        import threading
+        import time
+
+        database = Database(Path(self.directory.name) / "cooldown-transition.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=4, locked_until=NULL WHERE singleton_id=1"
+            )
+
+        inflight_started = threading.Event()
+        trigger_started = threading.Event()
+        new_started = threading.Event()
+        release_inflight = threading.Event()
+
+        class ConcurrentVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                if candidate == "inflight":
+                    inflight_started.set()
+                    release_inflight.wait(timeout=3)
+                elif candidate == "trigger":
+                    trigger_started.set()
+                elif candidate == "new":
+                    new_started.set()
+                return False
+
+        with patch.object(identity_module, "_PASSWORDS", ConcurrentVerifier()), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 3.0
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0), patch.object(
+            identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None
+        ), patch.object(identity_module, "_UNPACED_VERIFY_COUNT", 0), patch.object(
+            identity_module, "_COOLDOWN_TRANSITION_PENDING", False
+        ):
+            with ThreadPoolExecutor(max_workers=3) as executor:
+                inflight = executor.submit(store.authenticate, "inflight")
+                self.assertTrue(inflight_started.wait(timeout=2))
+                trigger = executor.submit(store.authenticate, "trigger")
+                self.assertTrue(trigger_started.wait(timeout=2))
+
+                deadline = time.monotonic() + 2
+                while time.monotonic() < deadline:
+                    with identity_module._COOLDOWN_ADMISSION_CONDITION:
+                        pending = identity_module._COOLDOWN_TRANSITION_PENDING
+                    if pending:
+                        break
+                    time.sleep(0.005)
+                self.assertTrue(pending, "fifth failure must reserve the cooldown transition")
+
+                queued = executor.submit(store.authenticate, "new")
+                self.assertFalse(new_started.wait(timeout=0.05))
+                release_inflight.set()
+                self.assertIsNone(trigger.result(timeout=3))
+                self.assertIsNone(inflight.result(timeout=3))
+                self.assertIsNone(queued.result(timeout=3))
+
+        self.assertTrue(new_started.is_set())
+        with database.connection() as connection:
+            owner = connection.execute(
+                "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        self.assertEqual(owner["failed_attempts"], 5)
+        self.assertIsNotNone(owner["locked_until"])
+
     def test_cooldown_verifier_start_spacing_is_enforced_at_actual_invocation(self) -> None:
         import time
         import threading
