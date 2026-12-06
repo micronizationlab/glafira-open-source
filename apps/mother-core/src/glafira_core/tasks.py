@@ -788,7 +788,7 @@ class TaskRepository:
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
                 (task_id,),
             ).fetchone()
             if unresolved is not None:
@@ -813,6 +813,8 @@ class TaskRepository:
             ).fetchone()
             assert row is not None
             return _to_record(row)
+
+
 
     def complete(self, *, task_id: str, lease_token: str) -> TaskRecord:
         """Commit success exactly once for the current, reconciled worker lease."""
