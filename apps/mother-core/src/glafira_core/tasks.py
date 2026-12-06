@@ -293,7 +293,7 @@ class TaskRepository:
                 """SELECT * FROM tasks
                    WHERE status='pending'
                       OR (status='running' AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?)
-                   ORDER BY created_at, task_id LIMIT 1""", (now,)
+                   ORDER BY updated_at, created_at, task_id LIMIT 1""", (now,)
             ).fetchone()
             if row is None:
                 return NoWork()
