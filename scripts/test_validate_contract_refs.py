@@ -77,8 +77,6 @@ class ContractReferenceValidationTests(unittest.TestCase):
         self.assertEqual([], validate_mutating_idempotency(document, source, self.contracts))
 
     def test_internal_pointer_is_allowed(self):
-
-    def test_internal_pointer_is_allowed(self):
         self.write_yaml("schema:\n  $ref: '#/components/schemas/Task'\n")
         self.assertEqual(validate_contracts(self.root), [])
 
