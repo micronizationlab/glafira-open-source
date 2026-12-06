@@ -290,14 +290,26 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             first = client.post("/auth/login", json={"password": password})
             self.assertEqual(first.status_code, 200)
-            token = first.json()["access_token"]
-            recovery = client.post("/auth/sessions/recover", json={"password": password})
+            tokens = [first.json()["access_token"]]
+
+            class AlwaysVerify:
+                def verify(self, encoded: str, candidate: str) -> bool:
+                    return True
+
+            with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()):
+                for _ in range(9):
+                    login = client.post("/auth/login", json={"password": password})
+                    self.assertEqual(login.status_code, 200)
+                    tokens.append(login.json()["access_token"])
+                recovery = client.post("/auth/sessions/recover", json={"password": password})
+
             self.assertEqual(recovery.status_code, 200)
-            self.assertEqual(recovery.json(), {"revoked_sessions": 1})
-            self.assertEqual(
-                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
-                401,
-            )
+            self.assertEqual(recovery.json(), {"revoked_sessions": 10})
+            for token in (tokens[0], tokens[-1]):
+                self.assertEqual(
+                    client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                    401,
+                )
             self.assertEqual(client.post("/auth/login", json={"password": password}).status_code, 200)
 
     def test_invalid_password_cannot_recover_sessions(self) -> None:
