@@ -1,0 +1,57 @@
+# ADR-0016 — Stage 1 Owner Authentication Cryptography Dependencies
+
+- **Status:** Accepted for Stage 1 implementation; security merge gate remains in force
+- **Date:** 2026-12-06
+- **Decision owner:** Repository owner
+- **Related:** ADR-0011, ADR-0013, ADR-0015
+
+## Context
+
+Core Lite needs password-based first-run owner setup and login, plus Ed25519 verification for device proof-of-possession. These are security boundaries, not places for custom cryptographic implementations. Stage 1 must remain local-first, work without paid services, and package on Windows x64 with Python 3.12. The Realme 8i is not a target for server-side password hashing or local private-key verification.
+
+## Decision
+
+Select two maintained Python libraries for the Windows Core Lite process:
+
+| Capability | Selected component | Exact version | License | Use |
+|---|---|---:|---|---|
+| Password hashing | [argon2-cffi](https://github.com/hynek/argon2-cffi) | 25.1.0 | MIT | Argon2id password hash/verify |
+| Ed25519 verification | [cryptography](https://github.com/pyca/cryptography) | 46.0.3 | Apache-2.0 OR BSD-3-Clause | Verify signed device pairing claims |
+
+Required transitive runtime packages are pinned and inventoried separately: argon2-cffi-bindings 25.1.0 (MIT), cffi 2.1.1 (MIT), and pycparser 2.23 (BSD-3-Clause). Exact wheel SHA-256 values are recorded in `apps/mother-core/requirements.lock` and the Windows bundle lock. The dependency ledger records upstream source and license evidence.
+
+Use Argon2id with the configured parameters (time_cost=3, memory_cost=65536 KiB, parallelism=2, hash_len=32, salt_len=16). Hashing and verification share a non-blocking two-slot semaphore; repeated setup is rejected before hashing; login cooldown rejects work without allocating another Argon2 workspace. Active sessions are capped at ten per owner. Never store raw passwords or bearer tokens.
+
+Use the `cryptography` Ed25519 verifier only for public-key signature verification. Device private keys are generated and protected by the platform client (Android Keystore / Windows protected storage); private keys are not persisted by this Python service. Ed25519 signatures do not encrypt transport; TLS and pinning remain separate ADR-0013 requirements.
+
+## Alternatives considered
+
+| Alternative | Advantages | Disadvantages / reason not selected |
+|---|---|---|
+| Python stdlib `hashlib.scrypt` | No extra package; memory-hard password hashing | Argon2id is the selected password-hashing scheme; using scrypt would change the approved hash format and require a separate parameter and migration policy |
+| bcrypt via `bcrypt` | Widely deployed password hashing | Fixed input-length behavior and legacy compatibility constraints; no benefit over the selected Argon2id profile |
+| PyNaCl / libsodium for Ed25519 | Mature crypto API and native implementation | Adds a second native dependency family; `cryptography` already provides the required Ed25519 verification API and is used as a single reviewed crypto boundary |
+| Custom Python/Rust cryptography | Avoids a package dependency | Rejected: unacceptable implementation and maintenance risk |
+| Defer authentication to Stage 2 | No Stage 1 dependency | Rejected: leaves the Android/Desktop trust boundary without an implementable local owner identity foundation |
+
+## Security, privacy and resource consequences
+
+- Argon2 parameters are intentionally bounded for the Windows host. Each verification allocates approximately 64 MiB; the shared two-slot gate caps concurrent password-hashing memory to approximately 128 MiB, excluding process overhead.
+- Setup and login are additionally bounded by request-body size, request-read deadline and concurrent request slots. Failed attempts and lockouts emit privacy-safe structured events without password, token, setup secret, or device private-key values.
+- The ten-session cap prevents unbounded active-session row growth. Expired/revoked sessions are cleaned during successful login.
+- No cloud identity provider, external telemetry service, paid API, or Android Argon2 workload is introduced.
+- This ADR is a dependency and implementation decision, not a cryptographic certification or a legal opinion. Distribution still requires license notices and per-artifact SBOM review.
+
+## Validation
+
+Windows Python 3.12 CI must install exact hashes, run the identity/API tests, verify password hashes with Argon2, verify bearer-token SHA-256 storage, exercise session revocation/cap, test setup and verification concurrency, enforce request size/time/concurrency limits, and build/smoke-test the frozen executable. License/provenance checks must confirm every direct and transitive package against the dependency ledger.
+
+## Migration and exit strategy
+
+The application depends on password-hasher and signature-verifier interfaces rather than exposing package-specific objects in contracts. Stage 2 may move identity authority to the central Mother Core while retaining Argon2id hash verification or performing a controlled hash upgrade on successful login. Device public-key identity can migrate; private keys never move. Replacing either library requires a new ADR, compatibility tests and a migration/rotation plan.
+
+## Approval
+
+- Owner accepted the auditor's requirement for Argon2id owner authentication and Ed25519 device identity on 2026-12-06.
+- The exact maintained Python implementations and versions above are selected for Stage 1 within that accepted design.
+- AGENTS.md still requires direct owner authorization for the specific merge because this change modifies security/device-trust code. This ADR does not waive that gate.
