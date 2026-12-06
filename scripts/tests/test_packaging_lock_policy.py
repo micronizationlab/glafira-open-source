@@ -66,6 +66,12 @@ class PackagingLicenseLockTests(unittest.TestCase):
             self.assertTrue(any("does not match dependency ledger" in error for error in check_licenses.check_packaging_lock([row], lock)))
             row["version_or_commit"] = "1.2.3"
             row["license_spdx"] = ""
+            self.assertTrue(any("has no license in dependency ledger" in error for error in check_licenses.check_packaging_lock([row], lock)))
+            row["license_spdx"] = "MIT"
+            row["license_evidence_url"] = "http://example.invalid/LICENSE"
+            self.assertTrue(any("license evidence must be HTTPS" in error for error in check_licenses.check_packaging_lock([row], lock)))
+            row["version_or_commit"] = "1.2.3"
+            row["license_spdx"] = ""
             self.assertTrue(any("has no license" in error for error in check_licenses.check_packaging_lock([row], lock)))
             row["license_spdx"] = "MIT"
             row["license_evidence_url"] = "http://example.invalid/LICENSE"
