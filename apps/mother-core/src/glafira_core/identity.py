@@ -546,6 +546,7 @@ class IdentityStore:
 
         if deadline is None:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        locally_owned_ticket = False
         if cooldown_ticket is None:
             if database is None:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
@@ -556,16 +557,20 @@ class IdentityStore:
                 finally:
                     _release_unpaced_verification()
             # Cooldown may have started after the initial semaphore check.
-            # Rejoin the FIFO now rather than starting an unpaced Argon2 check.
+            # This fallback acquires its own ticket and must release it here;
+            # callers only own tickets returned by _acquire_verification_slot.
             cooldown_ticket = _acquire_cooldown_admission(
                 deadline, reserve_recovery_slot=reserve_recovery_slot
             )
+            locally_owned_ticket = True
 
         global _LAST_COOLDOWN_VERIFY_COMPLETED_AT
-        remaining = deadline - time.monotonic()
-        if remaining <= 0 or not _COOLDOWN_VERIFY_START_LOCK.acquire(timeout=remaining):
-            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        lock_acquired = False
         try:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not _COOLDOWN_VERIFY_START_LOCK.acquire(timeout=remaining):
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            lock_acquired = True
             with _COOLDOWN_ADMISSION_CONDITION:
                 last_completion = _LAST_COOLDOWN_VERIFY_COMPLETED_AT
             wait_seconds = (
@@ -589,7 +594,10 @@ class IdentityStore:
                 with _COOLDOWN_ADMISSION_CONDITION:
                     _LAST_COOLDOWN_VERIFY_COMPLETED_AT = time.monotonic()
         finally:
-            _COOLDOWN_VERIFY_START_LOCK.release()
+            if lock_acquired:
+                _COOLDOWN_VERIFY_START_LOCK.release()
+            if locally_owned_ticket:
+                _release_cooldown_admission(cooldown_ticket)
 
     def session_is_valid(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
