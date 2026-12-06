@@ -35,6 +35,7 @@ _AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
 _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
+_MAX_COOLDOWN_ADMISSION_QUEUE = 8
 _COOLDOWN_ADMISSION_CONDITION = threading.Condition()
 _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
@@ -51,9 +52,20 @@ def _owner_cooldown_active(database: Database) -> bool:
 
 
 def _acquire_cooldown_admission(deadline: float) -> int:
-    """Join the FIFO cooldown queue without occupying an Argon2 slot."""
+    """Join a short FIFO cooldown queue without occupying an Argon2 slot."""
     global _COOLDOWN_NEXT_TICKET
     with _COOLDOWN_ADMISSION_CONDITION:
+        remaining = deadline - time.monotonic()
+        minimum_queue_delay = (
+            len(_COOLDOWN_ADMISSION_QUEUE) * _COOLDOWN_VERIFY_INTERVAL_SECONDS
+        )
+        if (
+            remaining <= 0
+            or len(_COOLDOWN_ADMISSION_QUEUE) >= _MAX_COOLDOWN_ADMISSION_QUEUE
+            or minimum_queue_delay >= remaining
+        ):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
         ticket = _COOLDOWN_NEXT_TICKET
         _COOLDOWN_NEXT_TICKET += 1
         _COOLDOWN_ADMISSION_QUEUE.append(ticket)
