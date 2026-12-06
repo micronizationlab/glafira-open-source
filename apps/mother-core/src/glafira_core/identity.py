@@ -731,6 +731,19 @@ class IdentityStore:
         return {"pairing_code": code, "challenge": challenge,
                 "expires_at": _stamp(now + _PAIRING_LIFETIME)}
 
+    def cancel_active_pairings(self, owner_session_token: str) -> int:
+        """Retire every unconsumed challenge after a lost pairing response."""
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            operation_time = _stamp()
+            self._require_active_owner_session(
+                connection, owner_session_token, operation_time
+            )
+            cursor = connection.execute(
+                "DELETE FROM pairing_codes WHERE consumed_at IS NULL"
+            )
+            return cursor.rowcount
+
     def claim_pairing(
         self, *, pairing_code: str, device_name: str, public_key: str, signature: str
     ) -> dict[str, str]:
