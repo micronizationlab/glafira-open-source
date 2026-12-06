@@ -52,6 +52,7 @@ def create_app(
     data_dir: Path | None = None,
     *,
     settings: Settings | None = None,
+    model_router: ModelRouter | None = None,
 ) -> FastAPI:
     # Explicit settings must remain usable even if ambient process variables are invalid.
     active_settings = settings if settings is not None else load_settings()
