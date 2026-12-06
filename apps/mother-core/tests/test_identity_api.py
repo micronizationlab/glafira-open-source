@@ -402,6 +402,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             slots.release()
 
     def test_argon_resource_errors_return_retryable_capacity_failure(self) -> None:
+        import threading
+
         database = Database(Path(self.directory.name) / "argon-resource.sqlite3")
         database.initialize()
         store = IdentityStore(database)
