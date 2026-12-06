@@ -41,6 +41,8 @@ _COOLDOWN_VERIFY_START_LOCK = threading.Lock()
 _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
 _LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
+_COOLDOWN_TRANSITION_PENDING = False
+_UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
 
@@ -93,6 +95,57 @@ def _release_cooldown_admission(ticket: int) -> None:
             _COOLDOWN_ADMISSION_QUEUE.remove(ticket)
         except ValueError:
             return
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
+    """Register a pre-cooldown verifier or report that cooldown now requires pacing."""
+    global _UNPACED_VERIFY_COUNT
+    with _COOLDOWN_ADMISSION_CONDITION:
+        while _COOLDOWN_TRANSITION_PENDING:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        if time.monotonic() >= deadline:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        if _owner_cooldown_active(database):
+            return False
+        _UNPACED_VERIFY_COUNT += 1
+        return True
+
+
+def _release_unpaced_verification() -> None:
+    global _UNPACED_VERIFY_COUNT
+    with _COOLDOWN_ADMISSION_CONDITION:
+        _UNPACED_VERIFY_COUNT = max(0, _UNPACED_VERIFY_COUNT - 1)
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _begin_cooldown_transition() -> None:
+    """Stop new unpaced starts and drain checks admitted before cooldown activation."""
+    global _COOLDOWN_TRANSITION_PENDING
+    deadline = time.monotonic() + _AUTH_VERIFY_SLOT_WAIT_SECONDS
+    with _COOLDOWN_ADMISSION_CONDITION:
+        while _COOLDOWN_TRANSITION_PENDING:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        _COOLDOWN_TRANSITION_PENDING = True
+        while _UNPACED_VERIFY_COUNT:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _COOLDOWN_TRANSITION_PENDING = False
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+
+
+def _end_cooldown_transition() -> None:
+    global _COOLDOWN_TRANSITION_PENDING
+    with _COOLDOWN_ADMISSION_CONDITION:
+        _COOLDOWN_TRANSITION_PENDING = False
         _COOLDOWN_ADMISSION_CONDITION.notify_all()
 
 
@@ -273,7 +326,8 @@ class IdentityStore:
         cooldown_ticket, verification_deadline = _acquire_verification_slot(self.database)
         try:
             valid = self._verify_password(
-                row["password_hash"], password, cooldown_ticket, verification_deadline
+                row["password_hash"], password, cooldown_ticket, verification_deadline,
+                self.database,
             )
             token = secrets.token_urlsafe(32) if valid else None
             failure_count: int | None = None
@@ -375,7 +429,8 @@ class IdentityStore:
         )
         try:
             valid = self._verify_password(
-                row["password_hash"], password, cooldown_ticket, verification_deadline
+                row["password_hash"], password, cooldown_ticket, verification_deadline,
+                self.database, reserve_recovery_slot=True,
             )
             failure_count: int | None = None
             lock_until: str | None = None
@@ -457,6 +512,9 @@ class IdentityStore:
         password: str,
         cooldown_ticket: int | None = None,
         deadline: float | None = None,
+        database: Database | None = None,
+        *,
+        reserve_recovery_slot: bool = False,
     ) -> bool:
         def verify() -> bool:
             try:
@@ -470,12 +528,22 @@ class IdentityStore:
                     ) from error
                 return False
 
-        if cooldown_ticket is None:
-            if deadline is not None and time.monotonic() >= deadline:
-                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-            return verify()
         if deadline is None:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        if cooldown_ticket is None:
+            if database is None:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            unpaced = _acquire_unpaced_verification(database, deadline)
+            if unpaced:
+                try:
+                    return verify()
+                finally:
+                    _release_unpaced_verification()
+            # Cooldown may have started after the initial semaphore check.
+            # Rejoin the FIFO now rather than starting an unpaced Argon2 check.
+            cooldown_ticket = _acquire_cooldown_admission(
+                deadline, reserve_recovery_slot=reserve_recovery_slot
+            )
 
         global _LAST_COOLDOWN_VERIFY_COMPLETED_AT
         remaining = deadline - time.monotonic()
