@@ -140,10 +140,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         store = IdentityStore(database)
         password = "a sufficiently long owner password"
         store.setup_owner(password)
-        with patch.object(identity_module._PASSWORDS, "hash", side_effect=AssertionError("must not hash")) as hasher:
+        hash_calls = []
+        class HashForbidden:
+            def hash(self, value: str) -> str:
+                hash_calls.append(value)
+                raise AssertionError("must not hash")
+        with patch.object(identity_module, "_PASSWORDS", HashForbidden()):
             with self.assertRaises(IdentityError):
                 store.setup_owner(password)
-        hasher.assert_not_called()
+        self.assertEqual(hash_calls, [])
 
     def test_setup_hashing_uses_shared_argon2_concurrency_bound(self) -> None:
         database = Database(Path(self.directory.name) / "setup-bound.sqlite3")
@@ -154,10 +159,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
             self.assertTrue(slots.acquire(blocking=False))
             try:
-                with patch.object(identity_module._PASSWORDS, "hash", side_effect=AssertionError("must not hash")) as hasher:
+                hash_calls = []
+                class HashForbidden:
+                    def hash(self, value: str) -> str:
+                        hash_calls.append(value)
+                        raise AssertionError("must not hash")
+                with patch.object(identity_module, "_PASSWORDS", HashForbidden()):
                     with self.assertRaises(IdentityError):
                         store.setup_owner("a sufficiently long owner password")
-                hasher.assert_not_called()
+                self.assertEqual(hash_calls, [])
             finally:
                 slots.release()
 
@@ -167,7 +177,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         store = IdentityStore(database)
         password = "a sufficiently long owner password"
         store.setup_owner(password)
-        with patch.object(identity_module._PASSWORDS, "verify", return_value=True):
+        class AlwaysVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return True
+        with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()):
             tokens = [store.authenticate(password) for _ in range(12)]
         self.assertTrue(all(tokens))
         with database.connection() as connection:
@@ -188,10 +201,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
                 ("2026-12-06T23:59:00.000Z",),
             )
-        with patch.object(identity_module._PASSWORDS, "verify", side_effect=AssertionError("must not verify")) as verifier:
+        verify_calls = []
+        class VerifyForbidden:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                verify_calls.append(candidate)
+                raise AssertionError("must not verify")
+        with patch.object(identity_module, "_PASSWORDS", VerifyForbidden()):
             with self.assertLogs("glafira.auth", level="WARNING") as captured:
                 self.assertIsNone(store.authenticate("a sufficiently long owner password"))
-        verifier.assert_not_called()
+        self.assertEqual(verify_calls, [])
         self.assertIn("owner_authentication_locked", captured.output[0])
         self.assertNotIn("sufficiently long owner password", captured.output[0])
 
