@@ -107,7 +107,11 @@ class ModelMessage:
         # for obviously oversized untrusted input. UTF-8 byte size is then exact.
         if len(self.content) > MAX_MESSAGE_BYTES:
             raise ValueError("model message content exceeds 64 KiB")
-        if len(self.content.encode("utf-8")) > MAX_MESSAGE_BYTES:
+        try:
+            encoded_size = len(self.content.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise ValueError("model message content must be valid UTF-8 text") from error
+        if encoded_size > MAX_MESSAGE_BYTES:
             raise ValueError("model message content exceeds 64 KiB")
 
 
@@ -156,6 +160,12 @@ class ModelResult:
         if not isinstance(self.content, str) or not self.content.strip():
             raise ValueError("model result content must not be empty")
         if len(self.content) > MAX_RESPONSE_BYTES:
+            raise ValueError("model result content exceeds 1 MiB")
+        try:
+            encoded_size = len(self.content.encode("utf-8"))
+        except UnicodeEncodeError as error:
+            raise ValueError("model result content must be valid UTF-8 text") from error
+        if encoded_size > MAX_RESPONSE_BYTES:
             raise ValueError("model result content exceeds 1 MiB")
         if not isinstance(self.profile, str) or not self.profile.strip() or len(self.profile) > 64:
             raise ValueError("model result profile must be a non-empty string of at most 64 characters")
