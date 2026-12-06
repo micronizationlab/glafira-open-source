@@ -29,6 +29,7 @@ _PASSWORDS = PasswordHasher(
 )
 _SESSION_LIFETIME = timedelta(hours=12)
 _PAIRING_LIFETIME = timedelta(minutes=5)
+_MAX_ACTIVE_PAIRING_CHALLENGES = 5
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
@@ -244,6 +245,14 @@ class IdentityBusyError(IdentityError):
 
 class IdentitySessionLimitError(IdentityError):
     """The owner already has the maximum number of active sessions."""
+
+
+class IdentityPairingLimitError(IdentityError):
+    """The owner already has the maximum number of active pairing challenges."""
+
+    def __init__(self, retry_after_seconds: int) -> None:
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+        super().__init__("Too many active pairing challenges")
 
 
 class IdentityStore:
@@ -674,6 +683,18 @@ class IdentityStore:
                       OR (consumed_at IS NOT NULL AND consumed_at <= ?)""",
                 (_stamp(now), _stamp(now - timedelta(hours=24))),
             )
+            active = connection.execute(
+                """SELECT COUNT(*) AS active_count, MIN(expires_at) AS earliest_expiry
+                   FROM pairing_codes
+                   WHERE consumed_at IS NULL AND expires_at > ?""",
+                (_stamp(now),),
+            ).fetchone()
+            if active["active_count"] >= _MAX_ACTIVE_PAIRING_CHALLENGES:
+                earliest = datetime.fromisoformat(
+                    active["earliest_expiry"].replace("Z", "+00:00")
+                )
+                retry_after = int((earliest - now).total_seconds()) + 1
+                raise IdentityPairingLimitError(retry_after)
             connection.execute(
                 """INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at)
                    VALUES (?, ?, ?, ?)""",
