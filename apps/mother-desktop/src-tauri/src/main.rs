@@ -8,6 +8,7 @@ use std::{
         Arc, Mutex,
     },
     thread::{self, JoinHandle},
+    time::Duration,
 };
 use tauri::{
     image::Image,
@@ -33,18 +34,20 @@ fn resolve_core_data_dir(
 
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
-    unavailable_status: Mutex<String>,
+    status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
+    status_worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Default for CoreState {
     fn default() -> Self {
         Self {
             supervisor: Mutex::new(None),
-            unavailable_status: Mutex::new("starting".to_string()),
+            status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
+            status_worker: Mutex::new(None),
         }
     }
 }
@@ -52,7 +55,7 @@ impl Default for CoreState {
 impl CoreState {
     fn set_starting(&self) {
         if !self.cancellation.load(Ordering::Acquire) {
-            *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) =
+            *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
                 "starting".to_string();
         }
     }
@@ -64,7 +67,7 @@ impl CoreState {
             return;
         }
         *guard = Some(supervisor);
-        *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) =
+        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
             "ready".to_string();
     }
 
@@ -74,39 +77,73 @@ impl CoreState {
         } else {
             format!("unavailable: {}", diagnostic.chars().take(500).collect::<String>())
         };
-        *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) = status;
+        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) = status;
     }
 
     fn set_startup_worker(&self, worker: JoinHandle<()>) {
         *self.startup_worker.lock().unwrap_or_else(|error| error.into_inner()) = Some(worker);
     }
 
-    fn status(&self) -> String {
-        if self.cancellation.load(Ordering::Acquire) {
-            return "stopped".to_string();
-        }
-        let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
-        if let Some(supervisor) = guard.as_mut() {
-            if !supervisor.is_running() {
-                "stopped".to_string()
-            } else if supervisor.is_ready() {
-                "ready".to_string()
-            } else {
-                format!("degraded: {}", supervisor.diagnostic())
+    fn start_status_monitor(&self, app: tauri::AppHandle) {
+        let cancellation = self.cancellation.clone();
+        let worker = thread::spawn(move || {
+            while !cancellation.load(Ordering::Acquire) {
+                app.state::<CoreState>().refresh_status();
+                for _ in 0..10 {
+                    if cancellation.load(Ordering::Acquire) {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(200));
+                }
             }
-        } else {
-            self.unavailable_status
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .clone()
+        });
+        *self.status_worker.lock().unwrap_or_else(|error| error.into_inner()) = Some(worker);
+    }
+
+    fn refresh_status(&self) {
+        if self.cancellation.load(Ordering::Acquire) {
+            *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
+                "stopped".to_string();
+            return;
         }
+
+        let next = {
+            let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
+            if let Some(supervisor) = guard.as_mut() {
+                if !supervisor.is_running() {
+                    "stopped".to_string()
+                } else if supervisor.is_ready() {
+                    "ready".to_string()
+                } else {
+                    format!("degraded: {}", supervisor.diagnostic())
+                }
+            } else {
+                return;
+            }
+        };
+        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) = next;
+    }
+
+    fn status(&self) -> String {
+        self.status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     fn shutdown(&self) {
         self.cancellation.store(true, Ordering::Release);
 
-        // Join startup before taking the supervisor. The worker may still own a
-        // just-spawned child; cancellation makes it terminate and reap that child.
+        // Join the monitor and startup workers before taking the supervisor.
+        // Startup may still own a just-spawned child and must reap it first.
+        if let Some(worker) = self
+            .status_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            let _ = worker.join();
+        }
         if let Some(worker) = self
             .startup_worker
             .lock()
@@ -124,6 +161,8 @@ impl CoreState {
         {
             supervisor.shutdown();
         }
+        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
+            "stopped".to_string();
     }
 }
 
@@ -234,6 +273,7 @@ fn main() {
                 }
             });
             core_state.set_startup_worker(worker);
+            core_state.start_status_monitor(app.handle().clone());
 
             let open = MenuItem::with_id(
                 app,
