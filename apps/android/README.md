@@ -9,9 +9,9 @@ Instrumentation test sources are present under `app/src/androidTest`:
 
 The persistence scenario is split between `PersistedStateSeedTest` and `PersistedStateVerifyTest`: the host must install the app and test APK once, run the seed test, issue `adb shell am force-stop com.glafira.mobile`, then run the verification test without reinstalling either APK or clearing app data. The target app is never asked to force-stop itself from inside its instrumentation runner.
 
-**CI status:** no active GitHub Actions workflow currently builds this Android project or runs these instrumentation sources. The test classes are present, but they are not current CI evidence. The repository also has no Gradle Wrapper. Add a reproducible Gradle entry point and a dedicated Android build workflow before describing Android APK build/instrumentation as CI-verified.
+**CI status:** the Android build workflow compiles both the debug APK and the instrumentation test APK on pull requests and main pushes. It verifies the pinned Gradle 8.9 Wrapper JAR and distribution checksum, and uploads both APKs as a seven-day artifact. The workflow does not launch an emulator or execute instrumentation tests; those test sources are not current runtime-test evidence.
 
-This shell and its test sources do not demonstrate production UI completeness, Bridge connectivity, or physical-device battery behavior.
+Build locally from this directory with `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest` (Windows: `gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest`). This shell and its test sources do not demonstrate production UI completeness, Bridge connectivity, or physical-device battery behavior.
 
 
 ## Current Android + Windows Desktop integration target
