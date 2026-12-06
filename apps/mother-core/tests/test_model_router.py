@@ -76,7 +76,7 @@ class ModelRouterContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "64 KiB"):
             ModelMessage(role="user", content="я" * (64 * 1024))
         with self.assertRaisesRegex(ValueError, "valid UTF-8"):
-            ModelMessage(role="user", content="\\ud800")
+            ModelMessage(role="user", content="\ud800")
         with self.assertRaisesRegex(ValueError, "invalid message list"):
             ModelRequest(
                 purpose="chat",
@@ -132,7 +132,7 @@ class ModelRouterContractTests(unittest.TestCase):
             )
         with self.assertRaisesRegex(ValueError, "valid UTF-8"):
             ModelResult(
-                content="\\ud800",
+                content="\ud800",
                 profile="general",
                 model_id="fake",
             )
