@@ -14,7 +14,7 @@ import time
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .identity import IdentityError, IdentityStore
+from .identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
@@ -162,6 +162,12 @@ def create_identity_router() -> APIRouter:
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
             _store(request).setup_owner(body.password)
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner setup is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
         except IdentityError as error:
             raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
         except ValueError as error:
@@ -170,7 +176,19 @@ def create_identity_router() -> APIRouter:
 
     @router.post("/auth/login")
     def login_owner(body: PasswordBody, request: Request):
-        token = _store(request).authenticate(body.password)
+        try:
+            token = _store(request).authenticate(body.password)
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentitySessionLimitError as error:
+            raise HTTPException(
+                status_code=409,
+                detail="Maximum active sessions reached; sign out from an existing session",
+            ) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
