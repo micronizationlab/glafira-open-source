@@ -881,17 +881,31 @@ class TaskRepository:
                 )
 
             attempt_increment = 1 if new_status is TaskStatus.RUNNING else 0
+            retry_at = row["lease_expires_at"]
+            if expected_status is TaskStatus.FAILED and new_status is TaskStatus.PENDING:
+                attempts = int(row["attempt_count"])
+                if attempts >= MAX_TASK_ATTEMPTS:
+                    raise TaskConflict("task has exhausted its retry attempts")
+                delay = min(
+                    RETRY_BACKOFF_BASE_SECONDS * (2 ** max(0, attempts - 1)),
+                    RETRY_BACKOFF_MAX_SECONDS,
+                )
+                retry_at = (
+                    datetime.now(timezone.utc) + timedelta(seconds=delay)
+                ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             cursor = connection.execute(
                 """
                 UPDATE tasks
                 SET status = ?, attempt_count = attempt_count + ?,
-                    failure_code = ?, updated_at = ?
+                    failure_code = ?, lease_expires_at = ?,
+                    lease_token_hash = NULL, worker_id = NULL, updated_at = ?
                 WHERE task_id = ? AND status = ?
                 """,
                 (
                     new_status.value,
                     attempt_increment,
                     failure_code,
+                    retry_at,
                     now,
                     task_id,
                     expected_status.value,
