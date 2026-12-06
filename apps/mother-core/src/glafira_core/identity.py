@@ -476,7 +476,7 @@ class IdentityStore:
                         lock_until = (
                             _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
                         )
-                        if failures >= 5 and lock_until is not None:
+                        if failure_count >= 5 and lock_until is not None:
                             _begin_cooldown_transition()
                             transition_started = True
                         connection.execute(
