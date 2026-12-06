@@ -408,6 +408,49 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(active, 1)
 
+    def test_cooldown_verifier_start_spacing_is_enforced_at_actual_invocation(self) -> None:
+        import time
+        import threading
+
+        database = Database(Path(self.directory.name) / "cooldown-start-spacing.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+
+        starts = []
+        starts_lock = Lock()
+
+        class SlowVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                with starts_lock:
+                    starts.append(time.monotonic())
+                time.sleep(0.02)
+                return False
+
+        gate = threading.Barrier(3)
+
+        def attempt() -> None:
+            gate.wait(timeout=3)
+            store.authenticate("incorrect password")
+
+        with patch.object(identity_module, "_PASSWORDS", SlowVerifier()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.1
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None):
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                futures = [executor.submit(attempt) for _ in range(2)]
+                gate.wait(timeout=3)
+                for future in futures:
+                    future.result(timeout=5)
+
+        self.assertEqual(len(starts), 2)
+        self.assertGreaterEqual(starts[1] - starts[0], 0.095)
+
     def test_cooldown_limits_failed_guess_rate_without_blocking_owner(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown-rate.sqlite3")
         database.initialize()
@@ -756,6 +799,48 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             semaphore.release()
         start = next(item for item in sent if item["type"] == "http.response.start")
         self.assertEqual(start["status"], 429)
+
+    def test_logout_and_recovery_keep_reserved_admission_when_general_slots_are_full(self) -> None:
+        import asyncio
+        import threading
+
+        general_slots = threading.BoundedSemaphore(1)
+        logout_slots = threading.BoundedSemaphore(1)
+        recovery_slots = threading.BoundedSemaphore(1)
+        self.assertTrue(general_slots.acquire(blocking=False))
+        try:
+            for path, body in (
+                ("/auth/logout", b""),
+                ("/auth/sessions/recover", b'{"password":"a sufficiently long password"}'),
+            ):
+                downstream_called = False
+
+                async def receive():
+                    return {"type": "http.request", "body": body, "more_body": False}
+
+                async def send(message):
+                    return None
+
+                async def downstream(scope, receive, send):
+                    nonlocal downstream_called
+                    downstream_called = True
+
+                middleware = RequestBodyLimitMiddleware(downstream)
+                scope = {
+                    "type": "http",
+                    "method": "POST",
+                    "path": path,
+                    "headers": [],
+                }
+                with patch("glafira_core.identity_api._AUTH_REQUEST_SLOTS", general_slots), patch(
+                    "glafira_core.identity_api._AUTH_LOGOUT_REQUEST_SLOTS", logout_slots
+                ), patch(
+                    "glafira_core.identity_api._AUTH_RECOVERY_REQUEST_SLOTS", recovery_slots
+                ):
+                    asyncio.run(middleware(scope, receive, send))
+                self.assertTrue(downstream_called, path)
+        finally:
+            general_slots.release()
 
     def test_auth_validation_errors_never_echo_password_or_setup_token(self) -> None:
         secret = "q" * 48
