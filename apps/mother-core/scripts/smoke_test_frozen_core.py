@@ -120,7 +120,7 @@ def main() -> int:
                     continue
 
             if not startup_line:
-                diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise TimeoutError(
                     "Core Lite did not emit its bound-socket startup record; "
                     f"exit={process.returncode}; stderr={diagnostic}"
@@ -132,14 +132,14 @@ def main() -> int:
                 diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"invalid Core Lite startup JSON: {exc}; stderr={diagnostic}") from exc
             if startup.get("event") != "mother_core_socket_bound":
-                diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"unexpected Core Lite startup event; stderr={diagnostic}")
             if startup.get("host") != "127.0.0.1":
-                diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"Core Lite attempted to bind outside loopback; stderr={diagnostic}")
             port = startup.get("port")
             if not isinstance(port, int) or not 1 <= port <= 65535:
-                diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"Core Lite emitted an invalid port; stderr={diagnostic}")
 
             url = f"http://127.0.0.1:{port}/health/ready"
@@ -148,7 +148,7 @@ def main() -> int:
             last_error: Exception | None = None
             while time.monotonic() < ready_deadline:
                 if process.poll() is not None:
-                    diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                    diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                     raise RuntimeError(
                         f"Core Lite exited before readiness (code {process.returncode}); "
                         f"last_error={last_error}; stderr={diagnostic}"
@@ -171,12 +171,12 @@ def main() -> int:
                     last_error = exc
                 time.sleep(0.1)
 
-            diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+            diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
             raise TimeoutError(
                 f"Core Lite did not become ready: {last_error}; stderr={diagnostic}"
             )
         finally:
-            _stop_process(process, stdout_reader, stderr_reader)
+            _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
 
 
 if __name__ == "__main__":
