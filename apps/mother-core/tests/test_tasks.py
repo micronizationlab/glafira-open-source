@@ -1594,9 +1594,13 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=failed.task_id, expected_status=TaskStatus.FAILED,
             new_status=TaskStatus.PENDING,
         )
+        with self.database.connection() as connection:
+            retry_row = connection.execute(
+                "SELECT lease_expires_at, updated_at FROM tasks WHERE task_id='mail-task'"
+            ).fetchone()
         retry_delay = (
-            datetime.fromisoformat(pending.lease_expires_at.replace("Z", "+00:00"))
-            - datetime.fromisoformat(pending.updated_at.replace("Z", "+00:00"))
+            datetime.fromisoformat(retry_row["lease_expires_at"].replace("Z", "+00:00"))
+            - datetime.fromisoformat(retry_row["updated_at"].replace("Z", "+00:00"))
         ).total_seconds()
         self.assertAlmostEqual(retry_delay, 3.0, delta=0.1)
         with self.database.connection() as connection:
