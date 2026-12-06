@@ -91,6 +91,7 @@ impl Drop for WindowsProcessJob {
 pub struct CoreSupervisor {
     child: Child,
     address: SocketAddr,
+    #[cfg(test)]
     endpoint: String,
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
@@ -276,6 +277,7 @@ impl CoreSupervisor {
         Ok(Self {
             child,
             address: SocketAddr::from(([127, 0, 0, 1], port)),
+            #[cfg(test)]
             endpoint: format!("http://{LOOPBACK_HOST}:{port}"),
             stdout_reader,
             stderr_reader,
@@ -285,6 +287,7 @@ impl CoreSupervisor {
         })
     }
 
+    #[cfg(test)]
     pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
@@ -487,11 +490,14 @@ fn readiness_payload_is_ready(
     headers: &[(String, String)],
     body: &[u8],
 ) -> bool {
-    let status_parts = status_line.split_ascii_whitespace().collect::<Vec<_>>();
-    if status_parts.len() != 3
-        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
-        || status_parts[1] != "200"
-    {
+    let mut status_parts = status_line.split_ascii_whitespace();
+    let Some(version) = status_parts.next() else {
+        return false;
+    };
+    let Some(status_code) = status_parts.next() else {
+        return false;
+    };
+    if !matches!(version, "HTTP/1.0" | "HTTP/1.1") || status_code != "200" {
         return false;
     }
     let content_length = headers
@@ -632,6 +638,16 @@ mod tests {
         ));
         assert!(!super::readiness_payload_is_ready(
             "HTTP/1.1 2000 OK",
+            &[("content-length".to_string(), "18".to_string())],
+            br#"{"status":"ready"}"#
+        ));
+        assert!(super::readiness_payload_is_ready(
+            "HTTP/1.1 200",
+            &[("content-length".to_string(), "18".to_string())],
+            br#"{"status":"ready"}"#
+        ));
+        assert!(super::readiness_payload_is_ready(
+            "HTTP/1.1 200 Multi Word Reason Phrase",
             &[("content-length".to_string(), "18".to_string())],
             br#"{"status":"ready"}"#
         ));
