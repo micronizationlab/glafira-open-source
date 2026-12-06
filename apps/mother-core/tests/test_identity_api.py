@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import sqlite3
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -272,6 +273,98 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertIsNotNone(store.authenticate(password))
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
             self.assertIsNotNone(store.authenticate(password))
+
+    def test_owner_password_can_recover_orphaned_sessions(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            first = client.post("/auth/login", json={"password": password})
+            self.assertEqual(first.status_code, 200)
+            token = first.json()["access_token"]
+            recovery = client.post("/auth/sessions/recover", json={"password": password})
+            self.assertEqual(recovery.status_code, 200)
+            self.assertEqual(recovery.json(), {"revoked_sessions": 1})
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                401,
+            )
+            self.assertEqual(client.post("/auth/login", json={"password": password}).status_code, 200)
+
+    def test_invalid_password_cannot_recover_sessions(self) -> None:
+        secret = "n" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            token = login.json()["access_token"]
+            recovery = client.post("/auth/sessions/recover", json={"password": "incorrect owner password"})
+            self.assertEqual(recovery.status_code, 401)
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                200,
+            )
+
+    def test_cooldown_limits_failed_guess_rate_without_blocking_owner(self) -> None:
+        database = Database(Path(self.directory.name) / "cooldown-rate.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+        verify_calls = []
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                verify_calls.append(candidate)
+                return False
+        with patch.object(identity_module, "_PASSWORDS", RejectVerify()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", 0.0), patch(
+            "glafira_core.identity.time.monotonic", return_value=100.0
+        ):
+            self.assertIsNone(store.authenticate("incorrect password"))
+            with self.assertRaises(IdentityBusyError):
+                store.authenticate("incorrect password")
+        self.assertEqual(verify_calls, ["incorrect password"])
+
+    def test_sqlite_busy_errors_map_to_retryable_503(self) -> None:
+        secret = "p" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            with patch.object(
+                IdentityStore, "setup_owner", side_effect=sqlite3.OperationalError("database is locked")
+            ):
+                setup = client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                )
+            self.assertEqual(setup.status_code, 503)
+            self.assertEqual(setup.headers.get("retry-after"), "1")
+            with patch.object(
+                IdentityStore, "authenticate", side_effect=sqlite3.OperationalError("database is busy")
+            ):
+                login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 503)
+            self.assertEqual(login.headers.get("retry-after"), "1")
 
     def test_argon_capacity_errors_are_distinct_from_invalid_credentials(self) -> None:
         import threading
@@ -547,6 +640,43 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
         with self.assertRaises(IdentityError):
             store.claim_pairing(**claim)
+
+    def test_identity_events_cannot_be_replaced(self) -> None:
+        database = Database(Path(self.directory.name) / "identity-events.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        with database.connection() as connection:
+            self.assertEqual(connection.execute("PRAGMA recursive_triggers").fetchone()[0], 1)
+            original = connection.execute(
+                "SELECT * FROM identity_events ORDER BY event_id LIMIT 1"
+            ).fetchone()
+            with self.assertRaises(sqlite3.IntegrityError):
+                connection.execute(
+                    """INSERT OR REPLACE INTO identity_events(
+                           event_id, event_type, actor, device_id, occurred_at
+                       ) VALUES (?, ?, ?, ?, ?)""",
+                    (original["event_id"], "device_revoked", "owner", original["device_id"],
+                     "2026-12-06T00:00:00.000Z"),
+                )
+            after = connection.execute(
+                "SELECT * FROM identity_events WHERE event_id=?",
+                (original["event_id"],),
+            ).fetchone()
+            self.assertEqual(tuple(after), tuple(original))
 
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
