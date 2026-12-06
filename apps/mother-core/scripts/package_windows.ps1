@@ -44,6 +44,9 @@ try {
         "--collect-all", "pydantic",
         "--collect-all", "pydantic_core",
         "--collect-all", "anyio",
+    "--collect-all", "argon2",
+    "--collect-all", "cryptography",
+    "--collect-all", "cffi",
         (Join-Path $PSScriptRoot "frozen_entry.py")
     )
     
