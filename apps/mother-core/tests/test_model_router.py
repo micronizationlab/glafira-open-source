@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 import unittest
+from pathlib import Path
 
+from glafira_core.app import create_app
+from glafira_core.config import Settings
 from glafira_core.model_router import (
     DisabledModelRouter,
     ModelMessage,
@@ -14,6 +18,27 @@ from glafira_core.model_router import (
 
 
 class ModelRouterContractTests(unittest.TestCase):
+    def test_app_defaults_to_disabled_router_and_accepts_injected_router(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            self.assertIsInstance(app.state.model_router, DisabledModelRouter)
+
+            class FakeRouter:
+                async def generate(self, request: ModelRequest) -> ModelResult:
+                    del request
+                    return ModelResult(content="ok", profile="test", model_id="fake")
+
+            fake = FakeRouter()
+            injected = create_app(settings=settings, model_router=fake)
+            self.assertIs(injected.state.model_router, fake)
+
     def test_disabled_router_is_the_stage_one_default_and_fails_closed(self) -> None:
         router = DisabledModelRouter()
         request = ModelRequest(
