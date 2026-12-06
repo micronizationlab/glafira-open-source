@@ -333,6 +333,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 200,
             )
 
+    def test_verification_slot_is_released_when_cooldown_lookup_fails(self) -> None:
+        database = Database(Path(self.directory.name) / "cooldown-read-error.sqlite3")
+        database.initialize()
+        slots = __import__("threading").BoundedSemaphore(1)
+        with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots), patch.object(
+            identity_module,
+            "_owner_cooldown_active",
+            side_effect=[False, sqlite3.OperationalError("database is locked")],
+        ):
+            with self.assertRaises(sqlite3.OperationalError):
+                identity_module._acquire_verification_slot(database)
+            self.assertTrue(slots.acquire(blocking=False))
+            slots.release()
+
     def test_correct_cooldown_login_waits_for_a_free_argon_slot(self) -> None:
         import threading
 
