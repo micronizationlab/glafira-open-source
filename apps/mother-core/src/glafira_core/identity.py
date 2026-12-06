@@ -26,7 +26,6 @@ _PASSWORDS = PasswordHasher(
     type=Type.ID,
 )
 _SESSION_LIFETIME = timedelta(hours=12)
-_DUMMY_PASSWORD_HASH = _PASSWORDS.hash("GLAFIRA dummy credential; never a valid owner password")
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
