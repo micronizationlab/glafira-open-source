@@ -238,14 +238,18 @@ class Database:
                 occurred_at TEXT NOT NULL
             )"""
         )
-        connection.execute(
-            """INSERT INTO task_state_events_v8(
-                event_id, task_id, from_status, to_status, occurred_at
+        existing_events = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_state_events'"
+        ).fetchone()
+        if existing_events is not None:
+            connection.execute(
+                """INSERT INTO task_state_events_v8(
+                    event_id, task_id, from_status, to_status, occurred_at
+                )
+                SELECT event_id, task_id, from_status, to_status, occurred_at
+                FROM task_state_events"""
             )
-            SELECT event_id, task_id, from_status, to_status, occurred_at
-            FROM task_state_events"""
-        )
-        connection.execute("DROP TABLE task_state_events")
+            connection.execute("DROP TABLE task_state_events")
         connection.execute("ALTER TABLE task_state_events_v8 RENAME TO task_state_events")
         connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
