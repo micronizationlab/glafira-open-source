@@ -794,7 +794,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0), patch.object(
             identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None
         ), patch.object(identity_module, "_COOLDOWN_TRANSITION_PENDING", False
-        ), patch.object(
+        ), patch.object(identity_module, "_UNPACED_VERIFY_COUNT", 0), patch.object(
             identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(3)
         ), patch.object(
             identity_module, "_end_cooldown_transition", hold_transition_end
@@ -812,11 +812,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 # The fifth failure commits while the pre-existing verifier is
                 # still blocked, so it does not hold SQLite's writer lock to drain it.
                 self.assertFalse(inflight.done())
+                queued = executor.submit(store.authenticate, "new")
+                self.assertFalse(new_started.wait(timeout=0.05))
                 release_transition.set()
                 self.assertIsNone(trigger.result(timeout=2))
+                # Paced verification stays behind the pre-commit verifier.
+                self.assertFalse(new_started.wait(timeout=0.05))
                 release_inflight.set()
                 self.assertIsNone(inflight.result(timeout=3))
-                queued = executor.submit(store.authenticate, "new")
                 self.assertIsNone(queued.result(timeout=3))
 
         self.assertTrue(new_started.is_set())
