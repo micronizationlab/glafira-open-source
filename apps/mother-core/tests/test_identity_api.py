@@ -1680,7 +1680,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "pairing_code": pairing["pairing_code"],
                 "device_name": "Android",
                 "public_key": base64.b64encode(public_key).decode("ascii"),
-                "signature": base64.b64encode(b"invalid-signature").decode("ascii"),
+                "signature": base64.b64encode(b"\x00" * 64).decode("ascii"),
             }
             rejected = client.post("/devices/claim", json=invalid_proof)
             self.assertEqual(rejected.status_code, 409)
