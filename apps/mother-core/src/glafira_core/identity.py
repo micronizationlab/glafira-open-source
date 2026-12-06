@@ -30,6 +30,7 @@ _SESSION_LIFETIME = timedelta(hours=12)
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
 _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
@@ -149,15 +150,10 @@ class IdentityStore:
             _AUTH_VERIFY_SLOTS.release()
 
     def authenticate(self, password: str) -> str | None:
-        # Argon2id uses 64 MiB per verification. Bound concurrent work and fail
-        # closed under bursts rather than allowing unauthenticated callers to
-        # exhaust the Core process memory.
-        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
-            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-        try:
-            return self._authenticate(password)
-        finally:
-            _AUTH_VERIFY_SLOTS.release()
+        # _authenticate reserves cooldown order before waiting for a bounded
+        # Argon2 slot, so a valid owner is queued rather than rejected by a full
+        # semaphore.
+        return self._authenticate(password)
 
     def _authenticate(self, password: str) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
@@ -188,85 +184,88 @@ class IdentityStore:
             _reserve_cooldown_verify_slot()
             now = _now()
             now_stamp = _stamp(now)
-        valid = self._verify_password(row["password_hash"], password)
-        token = secrets.token_urlsafe(32) if valid else None
-        failure_count: int | None = None
-        lock_until: str | None = None
-        with self.database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            current = connection.execute(
-                "SELECT password_hash, failed_attempts, locked_until "
-                "FROM owner_credentials WHERE singleton_id=1"
-            ).fetchone()
-            if current is None or current["password_hash"] != row["password_hash"]:
-                return None
-            current_cooldown_active = bool(
-                current["locked_until"] and current["locked_until"] > now_stamp
-            )
-            if current_cooldown_active and not valid:
+        if not _AUTH_VERIFY_SLOTS.acquire(timeout=_AUTH_VERIFY_SLOT_WAIT_SECONDS):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        try:
+            valid = self._verify_password(row["password_hash"], password)
+            # Argon2 verification can take seconds. Refresh the wall clock after
+            # it completes so expired sessions do not consume the active-session cap.
+            now = _now()
+            now_stamp = _stamp(now)
+            token = secrets.token_urlsafe(32) if valid else None
+            failure_count: int | None = None
+            lock_until: str | None = None
+            with self.database.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                current = connection.execute(
+                    "SELECT password_hash, failed_attempts, locked_until "
+                    "FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
+                if current is None or current["password_hash"] != row["password_hash"]:
+                    return None
+                current_cooldown_active = bool(
+                    current["locked_until"] and current["locked_until"] > now_stamp
+                )
+                if current_cooldown_active and not valid:
+                    _LOGGER.warning(
+                        "owner_authentication_locked",
+                        extra={
+                            "event": "owner_authentication_locked",
+                            "failed_attempts": int(current["failed_attempts"]),
+                        },
+                    )
+                    return None
+
+                if valid:
+                    connection.execute(
+                        """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                           updated_at=? WHERE singleton_id=1""",
+                        (now_stamp,),
+                    )
+                    connection.execute(
+                        "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
+                        (now_stamp,),
+                    )
+                    active_count = int(connection.execute(
+                        "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                        (now_stamp,),
+                    ).fetchone()[0])
+                    if active_count >= _MAX_ACTIVE_SESSIONS:
+                        raise IdentitySessionLimitError(
+                            "Maximum active owner sessions reached"
+                        )
+                    connection.execute(
+                        "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
+                        "VALUES (?, ?, ?, ?)",
+                        (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
+                         _stamp(now + _SESSION_LIFETIME)),
+                    )
+                else:
+                    previous_failures = int(current["failed_attempts"])
+                    if current["locked_until"] and current["locked_until"] <= now_stamp:
+                        previous_failures = 0
+                    failures = min(previous_failures + 1, 5)
+                    lock_until = (
+                        _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
+                    )
+                    connection.execute(
+                        """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                           updated_at=? WHERE singleton_id=1""",
+                        (failures, lock_until, now_stamp),
+                    )
+                    failure_count = failures
+            if failure_count is not None:
                 _LOGGER.warning(
-                    "owner_authentication_locked",
+                    "owner_authentication_failed",
                     extra={
-                        "event": "owner_authentication_locked",
-                        "failed_attempts": int(current["failed_attempts"]),
+                        "event": "owner_authentication_failed",
+                        "failed_attempts": failure_count,
+                        "cooldown_started": lock_until is not None,
                     },
                 )
-                return None
-
-            if valid:
-                connection.execute(
-                    """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                       updated_at=? WHERE singleton_id=1""",
-                    (now_stamp,),
-                )
-                connection.execute(
-                    "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
-                    (now_stamp,),
-                )
-                active_count = int(connection.execute(
-                    "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
-                    (now_stamp,),
-                ).fetchone()[0])
-                if active_count >= _MAX_ACTIVE_SESSIONS:
-                    # Never revoke another live session to make room for a new
-                    # login: a lost login response followed by a retry must not
-                    # silently log out an already connected device.
-                    raise IdentitySessionLimitError(
-                        "Maximum active owner sessions reached"
-                    )
-                connection.execute(
-                    "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
-                    "VALUES (?, ?, ?, ?)",
-                    (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
-                     _stamp(now + _SESSION_LIFETIME)),
-                )
-            else:
-                # Start a fresh five-attempt window after each expired cooldown.
-                # This preserves a finite retry rate without permanently locking out
-                # the owner or allowing unlimited guesses after the first cooldown.
-                previous_failures = int(current["failed_attempts"])
-                if current["locked_until"] and current["locked_until"] <= now_stamp:
-                    previous_failures = 0
-                failures = min(previous_failures + 1, 5)
-                lock_until = (
-                    _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
-                )
-                connection.execute(
-                    """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                       updated_at=? WHERE singleton_id=1""",
-                    (failures, lock_until, now_stamp),
-                )
-                failure_count = failures
-        if failure_count is not None:
-            _LOGGER.warning(
-                "owner_authentication_failed",
-                extra={
-                    "event": "owner_authentication_failed",
-                    "failed_attempts": failure_count,
-                    "cooldown_started": lock_until is not None,
-                },
-            )
-        return token
+            return token
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
 
     def recover_sessions(self, password: str) -> int | None:
         """Revoke all active sessions after proving the owner's password."""
@@ -276,23 +275,25 @@ class IdentityStore:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
             return None
-        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
-            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-        try:
-            now = _now()
-            now_stamp = _stamp(now)
-            with self.database.connection() as connection:
+        now = _now()
+        now_stamp = _stamp(now)
+        with self.database.connection() as connection:
                 row = connection.execute(
                     "SELECT password_hash, failed_attempts, locked_until "
                     "FROM owner_credentials WHERE singleton_id=1"
                 ).fetchone()
-            if row is None:
-                return None
-            if row["locked_until"] and row["locked_until"] > now_stamp:
-                _reserve_cooldown_verify_slot()
-                now = _now()
-                now_stamp = _stamp(now)
+        if row is None:
+            return None
+        if row["locked_until"] and row["locked_until"] > now_stamp:
+            _reserve_cooldown_verify_slot()
+            now = _now()
+            now_stamp = _stamp(now)
+        if not _AUTH_VERIFY_SLOTS.acquire(timeout=_AUTH_VERIFY_SLOT_WAIT_SECONDS):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        try:
             valid = self._verify_password(row["password_hash"], password)
+            now = _now()
+            now_stamp = _stamp(now)
             failure_count: int | None = None
             lock_until: str | None = None
             revoked_count = 0
