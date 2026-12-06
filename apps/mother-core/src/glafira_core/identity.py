@@ -255,6 +255,10 @@ class IdentityPairingLimitError(IdentityError):
         super().__init__("Too many active pairing challenges")
 
 
+class IdentitySessionInvalidError(IdentityError):
+    """The owner session is no longer valid at the operation's commit boundary."""
+
+
 class IdentityStore:
     def __init__(self, database: Database) -> None:
         self.database = database
@@ -668,12 +672,36 @@ class IdentityStore:
             )
             return cursor.rowcount == 1
 
-    def start_pairing(self) -> dict[str, str]:
+    @staticmethod
+    def _require_active_owner_session(
+        connection, owner_session_token: str, operation_time: str
+    ) -> None:
+        if not isinstance(owner_session_token, str) or not _SESSION_TOKEN_RE.fullmatch(
+            owner_session_token
+        ):
+            raise IdentitySessionInvalidError("Owner session is invalid or expired")
+        session = connection.execute(
+            """SELECT expires_at, revoked_at FROM auth_sessions
+               WHERE token_hash=?""",
+            (_token_hash(owner_session_token),),
+        ).fetchone()
+        if (
+            session is None
+            or session["revoked_at"] is not None
+            or session["expires_at"] <= operation_time
+        ):
+            raise IdentitySessionInvalidError("Owner session is invalid or expired")
+
+    def start_pairing(self, owner_session_token: str) -> dict[str, str]:
         code = secrets.token_urlsafe(32)
         challenge = secrets.token_urlsafe(32)
-        now = _now()
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # The writer lock is the authorization linearization point: logout
+            # and session expiry cannot race past this pairing write.
+            now = _now()
+            now_stamp = _stamp(now)
+            self._require_active_owner_session(connection, owner_session_token, now_stamp)
             # Keep a consumed code's result available for bounded retries after a
             # response-loss window. Unconsumed expired codes are removed immediately;
             # consumed records are retained for 24 hours for idempotent claim replay.
@@ -681,13 +709,13 @@ class IdentityStore:
                 """DELETE FROM pairing_codes
                    WHERE (consumed_at IS NULL AND expires_at <= ?)
                       OR (consumed_at IS NOT NULL AND consumed_at <= ?)""",
-                (_stamp(now), _stamp(now - timedelta(hours=24))),
+                (now_stamp, _stamp(now - timedelta(hours=24))),
             )
             active = connection.execute(
                 """SELECT COUNT(*) AS active_count, MIN(expires_at) AS earliest_expiry
                    FROM pairing_codes
                    WHERE consumed_at IS NULL AND expires_at > ?""",
-                (_stamp(now),),
+                (now_stamp,),
             ).fetchone()
             if active["active_count"] >= _MAX_ACTIVE_PAIRING_CHALLENGES:
                 earliest = datetime.fromisoformat(
@@ -698,7 +726,7 @@ class IdentityStore:
             connection.execute(
                 """INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at)
                    VALUES (?, ?, ?, ?)""",
-                (_token_hash(code), challenge, _stamp(now), _stamp(now + _PAIRING_LIFETIME)),
+                (_token_hash(code), challenge, now_stamp, _stamp(now + _PAIRING_LIFETIME)),
             )
         return {"pairing_code": code, "challenge": challenge,
                 "expires_at": _stamp(now + _PAIRING_LIFETIME)}
@@ -805,11 +833,13 @@ class IdentityStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def approve_device(self, device_id: str) -> None:
+    def approve_device(self, device_id: str, owner_session_token: str) -> None:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            occurred_at = _stamp()
+            self._require_active_owner_session(connection, owner_session_token, occurred_at)
             row = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
             ).fetchone()
@@ -817,7 +847,6 @@ class IdentityStore:
                 raise IdentityError("Device not found or not pending")
             if row["status"] == "trusted":
                 return
-            occurred_at = _stamp()
             connection.execute(
                 """UPDATE trusted_devices SET status='trusted', approved_at=?
                    WHERE device_id=? AND status='pending'""",
@@ -829,11 +858,13 @@ class IdentityStore:
                 (device_id, occurred_at),
             )
 
-    def revoke_device(self, device_id: str) -> None:
+    def revoke_device(self, device_id: str, owner_session_token: str) -> None:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            occurred_at = _stamp()
+            self._require_active_owner_session(connection, owner_session_token, occurred_at)
             row = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
             ).fetchone()
@@ -841,7 +872,6 @@ class IdentityStore:
                 raise IdentityError("Device not found")
             if row["status"] == "revoked":
                 return
-            occurred_at = _stamp()
             connection.execute(
                 """UPDATE trusted_devices SET status='revoked', revoked_at=?
                    WHERE device_id=? AND status!='revoked'""",
