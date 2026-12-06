@@ -179,6 +179,19 @@ paths:
                     type: string
                     enum: [Local access only, Origin not allowed]
 components:
+  schemas:
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
   securitySchemes:
     bearerAuth:
       type: http
