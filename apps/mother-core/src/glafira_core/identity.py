@@ -863,24 +863,49 @@ class IdentityStore:
             )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
-    def list_devices(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
-        """Return a bounded, stable page of enrolled devices."""
+    def list_devices(
+        self,
+        owner_session_token: str,
+        limit: int = 50,
+        cursor: tuple[str, str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return a bounded keyset page after revalidating the owner session."""
         if (
             not isinstance(limit, int) or isinstance(limit, bool)
-            or not 1 <= limit <= 100
-            or not isinstance(offset, int) or isinstance(offset, bool)
-            or not 0 <= offset <= 10000
+            or not 1 <= limit <= 101
+            or (
+                cursor is not None
+                and (
+                    not isinstance(cursor, tuple)
+                    or len(cursor) != 2
+                    or not all(isinstance(value, str) for value in cursor)
+                    or not _DEVICE_ID_RE.fullmatch(cursor[1])
+                )
+            )
         ):
             raise ValueError("Device page is outside the allowed bounds")
         with self.database.connection() as connection:
-            rows = connection.execute(
-                """SELECT device_id, device_name, key_fingerprint, status, created_at,
-                          approved_at, revoked_at, last_seen_at
-                   FROM trusted_devices
-                   ORDER BY created_at, device_id
-                   LIMIT ? OFFSET ?""",
-                (limit, offset),
-            ).fetchall()
+            connection.execute("BEGIN")
+            self._require_active_owner_session(connection, owner_session_token, _stamp())
+            if cursor is None:
+                rows = connection.execute(
+                    """SELECT device_id, device_name, key_fingerprint, status, created_at,
+                              approved_at, revoked_at, last_seen_at
+                       FROM trusted_devices
+                       ORDER BY created_at, device_id
+                       LIMIT ?""",
+                    (limit,),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    """SELECT device_id, device_name, key_fingerprint, status, created_at,
+                              approved_at, revoked_at, last_seen_at
+                       FROM trusted_devices
+                       WHERE created_at > ? OR (created_at = ? AND device_id > ?)
+                       ORDER BY created_at, device_id
+                       LIMIT ?""",
+                    (cursor[0], cursor[0], cursor[1], limit),
+                ).fetchall()
         return [dict(row) for row in rows]
 
     def approve_device(self, device_id: str, owner_session_token: str) -> None:
@@ -933,10 +958,14 @@ class IdentityStore:
                 (device_id, occurred_at),
             )
 
-    def device_events(self, device_id: str) -> list[dict[str, Any]]:
+    def device_events(
+        self, device_id: str, owner_session_token: str
+    ) -> list[dict[str, Any]]:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
+            connection.execute("BEGIN")
+            self._require_active_owner_session(connection, owner_session_token, _stamp())
             device = connection.execute(
                 "SELECT 1 FROM trusted_devices WHERE device_id=?", (device_id,)
             ).fetchone()
