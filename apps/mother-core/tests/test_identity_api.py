@@ -1795,6 +1795,31 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 401,
             )
 
+    def test_invalid_pairing_proof_does_not_take_sqlite_writer_lock(self) -> None:
+        with self.client("k" * 48) as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            pairing = store.start_pairing(owner_token)
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            invalid_signature = base64.b64encode(b"\\x00" * 64).decode("ascii")
+
+            # A competing owner write holds SQLite's writer lock. Invalid proof
+            # must be rejected by the read/verification phase without waiting
+            # for that lock or delaying the owner's operation.
+            with client.app.state.database.connection() as writer:
+                writer.execute("BEGIN IMMEDIATE")
+                with self.assertRaises(IdentityError):
+                    store.claim_pairing(
+                        pairing_code=pairing["pairing_code"],
+                        device_name="Untrusted",
+                        public_key=base64.b64encode(public_key).decode("ascii"),
+                        signature=invalid_signature,
+                    )
+
     def test_device_owner_writes_revalidate_session_inside_transaction(self) -> None:
         secret = "h" * 48
         password = "a sufficiently long owner password"
