@@ -88,7 +88,8 @@ def create_app(
     async def sanitize_auth_validation_errors(
         request: Request, error: RequestValidationError
     ):
-        if request.url.path.startswith(("/auth/", "/devices/")):
+        path = request.url.path
+        if path == "/devices" or path.startswith(("/auth/", "/devices/")):
             # Pydantic's default validation payload includes the submitted
             # input. Never echo passwords or setup credentials in API errors.
             safe_errors = [
