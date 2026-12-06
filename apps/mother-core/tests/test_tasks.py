@@ -24,6 +24,7 @@ from glafira_core.tasks import (
     TaskNotFound,
     TaskRepository,
     TaskStatus,
+    RetryPolicy,
 )
 
 
@@ -1464,6 +1465,12 @@ class TaskRepositoryTests(unittest.TestCase):
                 task_id=sixth.task_id, lease_token=sixth.lease_token,
                 effect_id="effect-attempt-six",
             )
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=sixth.task_id, lease_token=sixth.lease_token,
+                effect_id="effect-attempt-six-new", idempotency_key="attempt-six-new-key",
+                effect_type="provider.write", request_fingerprint="a" * 64,
+            )
         failed = self.repository.fail(
             task_id=sixth.task_id, lease_token=sixth.lease_token,
             failure_code="provider.not_committed",
@@ -1513,6 +1520,78 @@ class TaskRepositoryTests(unittest.TestCase):
                 effect_id="effect-global-collision", idempotency_key="shared-key",
                 effect_type="provider.write", request_fingerprint="a" * 64,
             )
+
+
+    def test_retry_policy_overrides_are_selected_by_task_type(self) -> None:
+        policy = RetryPolicy(
+            max_attempts=2,
+            backoff_base_seconds=3.0,
+            backoff_max_seconds=12.0,
+        )
+        repository = TaskRepository(
+            self.database,
+            retry_policies={"mail.send": policy},
+        )
+        repository.create(
+            task_id="mail-task", idempotency_key="mail-idem",
+            task_type="mail.send", payload={"recipient": "opaque"},
+        )
+        first = repository.claim(worker_id="mail-worker-1", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        failed = repository.fail(
+            task_id=first.task_id, lease_token=first.lease_token,
+            failure_code="provider.timeout",
+        )
+        pending = repository.transition(
+            task_id=failed.task_id, expected_status=TaskStatus.FAILED,
+            new_status=TaskStatus.PENDING,
+        )
+        retry_delay = (
+            datetime.fromisoformat(pending.lease_expires_at.replace("Z", "+00:00"))
+            - datetime.fromisoformat(pending.updated_at.replace("Z", "+00:00"))
+        ).total_seconds()
+        self.assertAlmostEqual(retry_delay, 3.0, delta=0.1)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='mail-task'"
+            )
+        second = repository.claim(worker_id="mail-worker-2", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        self.assertEqual(second.attempt, 2)
+        failed_again = repository.fail(
+            task_id=second.task_id, lease_token=second.lease_token,
+            failure_code="provider.timeout",
+        )
+        with self.assertRaises(TaskConflict):
+            repository.transition(
+                task_id=failed_again.task_id, expected_status=TaskStatus.FAILED,
+                new_status=TaskStatus.PENDING,
+            )
+
+    def test_claim_bounds_exhausted_pending_scan_and_still_claims_ready_work(self) -> None:
+        for index in range(20):
+            task_id = f"exhausted-{index:02d}"
+            self.repository.create(
+                task_id=task_id, idempotency_key=f"exhausted-idem-{index:02d}",
+                task_type="chat.reply", payload={"index": index},
+            )
+        self.repository.create(
+            task_id="ready-task", idempotency_key="ready-idem",
+            task_type="chat.reply", payload={"message": "ready"},
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET attempt_count=5 WHERE task_id LIKE 'exhausted-%'"
+            )
+        claim = self.repository.claim(worker_id="ready-worker", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.task_id, "ready-task")
+        with self.database.connection() as connection:
+            failed_count = connection.execute(
+                "SELECT COUNT(*) FROM tasks WHERE task_id LIKE 'exhausted-%' AND status='failed'"
+            ).fetchone()[0]
+        self.assertEqual(failed_count, 16)
+
 
     def test_expired_lease_recovery_scan_is_bounded_per_claim(self) -> None:
         claims = []
