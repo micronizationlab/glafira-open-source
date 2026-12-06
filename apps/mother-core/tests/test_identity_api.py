@@ -1758,6 +1758,43 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             replacement = client.post("/devices/pairing", headers=headers)
             self.assertEqual(replacement.status_code, 201)
 
+    def test_owner_can_cancel_unconsumed_pairings_after_lost_response(self) -> None:
+        secret = "j" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            for _ in range(5):
+                self.assertEqual(
+                    client.post("/devices/pairing", headers=headers).status_code,
+                    201,
+                )
+
+            self.assertEqual(
+                client.post("/devices/pairing", headers=headers).status_code,
+                429,
+            )
+            cancelled = client.post("/devices/pairing/cancel", headers=headers)
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json(), {"cancelled": 5})
+            self.assertEqual(
+                client.post("/devices/pairing", headers=headers).status_code,
+                201,
+            )
+
+            self.assertEqual(
+                client.post("/devices/pairing/cancel").status_code,
+                401,
+            )
+
     def test_device_owner_writes_revalidate_session_inside_transaction(self) -> None:
         secret = "h" * 48
         password = "a sufficiently long owner password"
