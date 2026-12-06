@@ -20,7 +20,7 @@ const MAX_LOG_BYTES: u64 = 1024 * 1024;
 
 #[cfg(windows)]
 struct WindowsProcessJob {
-    handle: windows_sys::Win32::Foundation::HANDLE,
+    handle: usize,
 }
 
 #[cfg(windows)]
@@ -71,7 +71,7 @@ impl WindowsProcessJob {
             // The child does not create subprocesses during startup. Assign it
             // to the kill-on-close job immediately after spawn; do not attempt to
             // treat the process handle as a primary-thread handle.
-            Ok(Self { handle: job })
+            Ok(Self { handle: job as usize })
         }
     }
 }
@@ -80,7 +80,9 @@ impl WindowsProcessJob {
 impl Drop for WindowsProcessJob {
     fn drop(&mut self) {
         unsafe {
-            windows_sys::Win32::Foundation::CloseHandle(self.handle);
+            windows_sys::Win32::Foundation::CloseHandle(
+                self.handle as windows_sys::Win32::Foundation::HANDLE,
+            );
         }
     }
 }
