@@ -38,7 +38,7 @@ _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
 _COOLDOWN_ADMISSION_CONDITION = threading.Condition()
 _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
-_LAST_COOLDOWN_VERIFY_AT: float | None = None
+_LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
 
@@ -439,25 +439,27 @@ class IdentityStore:
         if cooldown_ticket is None:
             return verify()
 
-        global _LAST_COOLDOWN_VERIFY_AT
+        global _LAST_COOLDOWN_VERIFY_COMPLETED_AT
         with _COOLDOWN_ADMISSION_CONDITION:
-            last_start = _LAST_COOLDOWN_VERIFY_AT
+            last_completion = _LAST_COOLDOWN_VERIFY_COMPLETED_AT
             wait_seconds = (
-                0.0 if last_start is None
+                0.0 if last_completion is None
                 else max(
                     0.0,
                     _COOLDOWN_VERIFY_INTERVAL_SECONDS
-                    - (time.monotonic() - last_start),
+                    - (time.monotonic() - last_completion),
                 )
             )
             if wait_seconds:
                 time.sleep(wait_seconds)
-            # Keep the condition lock across the verifier invocation. This
-            # makes the timestamp correspond to the actual call boundary and
-            # prevents another worker from starting while this worker is paused
-            # between admission and entering Argon2.
-            _LAST_COOLDOWN_VERIFY_AT = time.monotonic()
-            return verify()
+            # Pace from completion, not an admission timestamp. Holding the
+            # FIFO lock until the check finishes guarantees the next verifier
+            # cannot start less than the configured interval after this one,
+            # even if this worker is paused before or after entering Argon2.
+            try:
+                return verify()
+            finally:
+                _LAST_COOLDOWN_VERIFY_COMPLETED_AT = time.monotonic()
 
     def session_is_valid(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
