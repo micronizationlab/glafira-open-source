@@ -141,7 +141,7 @@ def main() -> int:
                 raise RuntimeError(f"Core Lite emitted an invalid port; stderr={diagnostic}")
 
             url = f"http://127.0.0.1:{port}/health/ready"
-            opener = urllib.request.build_opener(RejectRedirects())
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), RejectRedirects())
             ready_deadline = time.monotonic() + 20
             last_error: Exception | None = None
             while time.monotonic() < ready_deadline:
