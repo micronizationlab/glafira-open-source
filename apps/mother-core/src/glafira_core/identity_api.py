@@ -1,7 +1,7 @@
-"""Owner authentication API for the loopback-only Core Lite profile.
+"""Owner authentication and loopback-only device management for Core Lite.
 
-Device enrollment data is prepared by the identity store, but LAN access and
-device-issued sessions remain disabled until the authenticated Bridge slice.
+Device enrollment is available to the local owner; LAN access and device-issued
+sessions remain disabled until the authenticated Bridge slice.
 """
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import sqlite3
 import threading
 import time
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
@@ -120,43 +120,70 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
-        elif path.startswith("/devices/") and path.endswith("/revoke"):
-            # Validate the bearer before consuming the reserved owner-revocation
-            # slot. The route repeats this check and the store revalidates inside
-            # BEGIN IMMEDIATE, so this is admission control, not final authority.
-            authorization = next(
-                (
-                    value.decode("latin-1")
-                    for name, value in scope.get("headers", [])
-                    if name.lower() == b"authorization"
-                ),
-                None,
-            )
+        elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
+            path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
+        ):
+            # Authenticate before reserving owner-only slots or buffering a
+            # request body. The lookup is offloaded and separately bounded, so
+            # unauthenticated callers cannot block the ASGI loop or fill the
+            # owner mutation lanes. Routes repeat the check; the store performs
+            # the authoritative check inside BEGIN IMMEDIATE.
+            authorization_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"authorization"
+            ]
+            if len(authorization_values) != 1:
+                await Response(status_code=401, content="Authentication required")(
+                    scope, receive, send
+                )
+                return
             try:
-                token = _bearer(authorization)
-                application = scope.get("app")
-                if application is None or not hasattr(application.state, "database"):
-                    raise HTTPException(status_code=503, detail="Core database is unavailable")
-                if not IdentityStore(application.state.database).session_is_valid(token):
-                    raise HTTPException(status_code=401, detail="Session is invalid or expired")
+                token = _bearer(authorization_values[0])
             except HTTPException as error:
                 await Response(status_code=error.status_code, content=error.detail)(
                     scope, receive, send
                 )
                 return
-            except sqlite3.OperationalError as error:
-                http_error = _sqlite_busy(error)
+            application = scope.get("app")
+            if application is None or not hasattr(application.state, "database"):
+                await Response(status_code=503, content="Core database is unavailable")(
+                    scope, receive, send
+                )
+                return
+            if not _AUTH_DEVICE_PREFLIGHT_SLOTS.acquire(blocking=False):
                 await Response(
-                    status_code=http_error.status_code,
-                    content=http_error.detail,
-                    headers=http_error.headers,
+                    status_code=429,
+                    content="Too many concurrent device authentication checks",
+                    headers={"Retry-After": "1"},
                 )(scope, receive, send)
                 return
-            request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
-        elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
-            path.startswith("/devices/") and path.endswith("/approve")
-        ):
-            request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
+            try:
+                try:
+                    is_valid = await _run_auth(
+                        _AUTH_DEVICE_PREFLIGHT_EXECUTOR,
+                        IdentityStore(application.state.database).session_is_valid,
+                        token,
+                    )
+                except sqlite3.OperationalError as error:
+                    http_error = _sqlite_busy(error)
+                    await Response(
+                        status_code=http_error.status_code,
+                        content=http_error.detail,
+                        headers=http_error.headers,
+                    )(scope, receive, send)
+                    return
+            finally:
+                _AUTH_DEVICE_PREFLIGHT_SLOTS.release()
+            if not is_valid:
+                await Response(status_code=401, content="Session is invalid or expired")(
+                    scope, receive, send
+                )
+                return
+            if path.startswith("/devices/") and path.endswith("/revoke"):
+                request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
+            else:
+                request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
         else:
             request_slots = _AUTH_REQUEST_SLOTS
 
@@ -509,16 +536,22 @@ def create_identity_router() -> APIRouter:
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=10000),
     ):
-        owner_token = await _require_owner_async(
+        await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
         try:
+            devices = await _run_auth(
+                _AUTH_DEVICE_READ_EXECUTOR, _store(request).list_devices, limit, offset
+            )
             return {
-                "devices": await _run_auth(
-                    _AUTH_DEVICE_READ_EXECUTOR, _store(request).list_devices
-                )
+                "devices": devices,
+                "limit": limit,
+                "offset": offset,
+                "next_offset": offset + len(devices) if len(devices) == limit else None,
             }
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
