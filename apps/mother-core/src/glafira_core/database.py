@@ -34,6 +34,7 @@ class Database:
         try:
             connection.row_factory = sqlite3.Row
             connection.execute("PRAGMA foreign_keys = ON")
+            connection.execute("PRAGMA recursive_triggers = ON")
             connection.execute(f"PRAGMA busy_timeout = {max(0, int(timeout * 1000))}")
             return connection
         except BaseException:
