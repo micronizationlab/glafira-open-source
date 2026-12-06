@@ -36,20 +36,27 @@ def main() -> int:
             env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
             bufsize=1,
         )
         output: queue.Queue[str | None] = queue.Queue()
+        stderr_lines: list[str] = []
 
         def read_startup_line() -> None:
             assert process.stdout is not None
             output.put(process.stdout.readline())
 
+        def read_stderr() -> None:
+            assert process.stderr is not None
+            stderr_lines.extend(process.stderr.readlines())
+
         reader = threading.Thread(target=read_startup_line, daemon=True)
+        stderr_reader = threading.Thread(target=read_stderr, daemon=True)
         reader.start()
+        stderr_reader.start()
         try:
             deadline = time.monotonic() + 20
             startup_line: str | None = None
@@ -62,7 +69,19 @@ def main() -> int:
                 except queue.Empty:
                     continue
             if not startup_line:
-                raise TimeoutError("Core Lite did not emit its bound-socket startup record")
+                if process.poll() is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+                stderr_reader.join(timeout=2)
+                diagnostic = "".join(stderr_lines[-30:])
+                raise TimeoutError(
+                    "Core Lite did not emit its bound-socket startup record; "
+                    f"exit={process.returncode}; stderr={diagnostic}"
+                )
             startup = json.loads(startup_line)
             if startup.get("event") != "mother_core_socket_bound":
                 raise RuntimeError("Core Lite emitted an unexpected startup event")
@@ -102,6 +121,9 @@ def main() -> int:
                     process.wait(timeout=5)
             if process.stdout is not None:
                 process.stdout.close()
+            if process.stderr is not None:
+                process.stderr.close()
+            stderr_reader.join(timeout=2)
 
 
 if __name__ == "__main__":
