@@ -42,6 +42,21 @@ fn bounded_diagnostic(diagnostic: &str) -> String {
     diagnostic.chars().take(500).collect()
 }
 
+fn core_status_from_probe(
+    running_before: bool,
+    ready: bool,
+    running_after: bool,
+    diagnostic: &str,
+) -> String {
+    if !running_before || !running_after {
+        "stopped".to_string()
+    } else if ready {
+        "ready".to_string()
+    } else {
+        format!("degraded: {}", bounded_diagnostic(diagnostic))
+    }
+}
+
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
     status_snapshot: Mutex<String>,
@@ -81,11 +96,15 @@ impl CoreState {
             supervisor.shutdown();
             return;
         }
-        let initial_status = if supervisor.is_ready() {
-            "ready".to_string()
-        } else {
-            format!("degraded: {}", bounded_diagnostic(&supervisor.diagnostic()))
-        };
+        let running_before = supervisor.is_running();
+        let ready = running_before && supervisor.is_ready();
+        let running_after = supervisor.is_running();
+        let initial_status = core_status_from_probe(
+            running_before,
+            ready,
+            running_after,
+            &supervisor.diagnostic(),
+        );
         *guard = Some(supervisor);
         *self
             .status_snapshot
@@ -146,13 +165,15 @@ impl CoreState {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
             if let Some(supervisor) = guard.as_mut() {
-                if !supervisor.is_running() {
-                    "stopped".to_string()
-                } else if supervisor.is_ready() {
-                    "ready".to_string()
-                } else {
-                    format!("degraded: {}", bounded_diagnostic(&supervisor.diagnostic()))
-                }
+                let running_before = supervisor.is_running();
+                let ready = running_before && supervisor.is_ready();
+                let running_after = supervisor.is_running();
+                core_status_from_probe(
+                    running_before,
+                    ready,
+                    running_after,
+                    &supervisor.diagnostic(),
+                )
             } else {
                 return;
             }
@@ -418,6 +439,26 @@ mod tests {
         assert_eq!(
             super::resolve_core_data_dir(None, None, Ok(fallback.clone())),
             Ok(fallback)
+        );
+    }
+
+    #[test]
+    fn core_status_checks_liveness_before_and_after_readiness() {
+        assert_eq!(
+            super::core_status_from_probe(false, false, false, "unavailable"),
+            "stopped"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, false, false, "exited during probe"),
+            "stopped"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, true, true, ""),
+            "ready"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, false, true, "not ready"),
+            "degraded: not ready"
         );
     }
 
