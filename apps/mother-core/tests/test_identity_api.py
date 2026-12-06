@@ -671,6 +671,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None
         ), patch.object(identity_module, "_UNPACED_VERIFY_COUNT", 0), patch.object(
             identity_module, "_COOLDOWN_TRANSITION_PENDING", False
+        ), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(3)
+        ), patch.object(
+            identity_module, "_acquire_unpaced_verification", track_unpaced_admission
         ):
             with ThreadPoolExecutor(max_workers=3) as executor:
                 inflight = executor.submit(store.authenticate, "inflight")
