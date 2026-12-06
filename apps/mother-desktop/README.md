@@ -47,6 +47,7 @@ From this directory, with a tested Core Lite artifact copied into `src-tauri/res
 
 ~~~powershell
 .\scripts\generate_windows_icon.ps1
+npm install --package-lock-only --ignore-scripts --no-audit --no-fund
 npm ci
 npm run typecheck
 npm test
