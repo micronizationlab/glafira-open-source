@@ -2010,18 +2010,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     claim_executor.submit(occupy_claim_worker)
                     for _ in range(2)
                 ]
-                self.assertTrue(claim_workers_started.wait(timeout=3))
+                caller = ThreadPoolExecutor(max_workers=1)
                 try:
+                    self.assertTrue(claim_workers_started.wait(timeout=3))
                     with patch.object(
                         identity_api_module,
                         "_AUTH_DEVICE_CLAIM_EXECUTOR",
                         claim_executor,
                     ):
-                        with ThreadPoolExecutor(max_workers=1) as caller:
-                            revoke_future = caller.submit(
-                                client.post, f"/devices/{device_id}/revoke", headers=headers
-                            )
-                            revoked = revoke_future.result(timeout=3)
+                        revoke_future = caller.submit(
+                            client.post, f"/devices/{device_id}/revoke", headers=headers
+                        )
+                        revoked = revoke_future.result(timeout=3)
                     self.assertEqual(revoked.status_code, 200)
                     self.assertEqual(revoked.json()["status"], "revoked")
                     self.assertEqual(revoke_slots.acquire_calls, 1)
@@ -2030,6 +2030,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     for blocker in blockers:
                         blocker.result(timeout=3)
                     claim_executor.shutdown(wait=True)
+                    caller.shutdown(wait=True)
 
     def test_device_read_routes_reject_excess_concurrency_before_queuing_work(self) -> None:
         secret = "g" * 48
