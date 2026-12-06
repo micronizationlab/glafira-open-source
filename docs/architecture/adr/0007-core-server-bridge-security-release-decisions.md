@@ -29,6 +29,10 @@ A client never becomes an alternative authoritative Mother Core during either ou
 
 Device-local vault access and Android phone operations use local owner unlock plus the relevant Android OS permission. They do not imply a server session or server privilege. Models never receive raw passwords, API keys, session tokens, private keys or recovery material. Secret use is mediated by a narrowly scoped trusted adapter and audited without logging secret values.
 
+### Idempotency and retry validity
+
+Contracts v1 remains the compatibility baseline. Contracts v2 requires Idempotency-Key on every mutating operation. A successful 202 response returns a durable operation receipt with operation_id and a Location; clients can recover a lost response by looking up the same idempotency_key. The initial retry-validity window is 90 days, aligned with the approved synchronization-journal retention. Server idempotency outcomes are retained for at least 90 days. After expiry, clients must not replay an uncertain operation automatically; they reconcile first and require owner review or an explicit new operation.
+
 ### Model and execution policy
 
 Qwen2.5-14B-Instruct is the primary general-purpose server model. Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are approved specialized profiles. Model Router is mandatory; Core does not call a model/provider directly. Owner-configurable specializations may be reassigned in settings. The server runtime must support at least two concurrent approved model workloads when host resources permit; more models may be installed and selected without an architecture-level fixed count. Ollama is the accepted server runtime; llama.cpp is the optional Android-local runtime. All enabled model artifacts require provenance, immutable revision/digest and license review. External APIs are disabled by default and require explicit owner enablement; no silent cloud fallback.

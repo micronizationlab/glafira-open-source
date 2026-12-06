@@ -18,6 +18,10 @@ The Android credential vault is a device-local owner domain, not a replicated se
 
 These local capabilities do not create a second Mother Core or transfer authority for server-owned tasks, identity, sessions, permissions, shared memory or audit.
 
+## Owner-approved retry validity window — 2026-12-06
+
+The initial maximum retry-validity window for a server-bound client operation is **90 days**. This aligns with the owner-approved 90-day full synchronization-journal retention. Mother retains idempotency outcomes for at least 90 days from operation creation. Android and Desktop preserve the original operation ID, idempotency key and request fingerprint for retries during that window. After 90 days without a durable terminal outcome, the outbox item becomes EXPIRED and must not be replayed automatically; owner review or explicit re-submission creates a new operation. An unknown outcome must first be reconciled by operation/idempotency lookup before any new side effect is created.
+
 ## 1. Separate synchronization concerns
 
 - **Domain/data contracts** define entity meaning, ownership, classification, provenance, retention, deletion and authority.
