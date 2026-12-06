@@ -77,6 +77,7 @@ class RequestBodyLimitMiddleware:
                 await Response(
                     status_code=429,
                     content="Too many concurrent device-management reads",
+                    headers={"Retry-After": "1"},
                 )(scope, receive, send)
                 return
             try:
@@ -409,12 +410,6 @@ def create_identity_router() -> APIRouter:
                     signature=body.signature,
                 ),
             )
-        except IdentityPairingLimitError as error:
-            raise HTTPException(
-                status_code=429,
-                detail="Too many active pairing challenges",
-                headers={"Retry-After": str(error.retry_after_seconds)},
-            ) from error
         except IdentityError as error:
             raise HTTPException(status_code=409, detail="Pairing claim is invalid or expired") from error
         except ValueError as error:
