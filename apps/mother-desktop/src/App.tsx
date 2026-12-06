@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import {
   getModuleGroups,
   getProductName,
@@ -57,36 +58,57 @@ function NavigationGroup({
   );
 }
 
-function StatusDot() {
-  return <span className="status-dot status-muted" aria-hidden="true" />;
+function StatusDot({ ready = false, warning = false }: { ready?: boolean; warning?: boolean }) {
+  const className = ready ? "status-ready" : warning ? "status-warning" : "status-muted";
+  return <span className={`status-dot ${className}`} aria-hidden="true" />;
 }
 
-function ServerOverview() {
+function coreStatusLabel(status: string): string {
+  if (status === "ready") return "Core Lite готов";
+  if (status === "starting" || status === "checking") return "Core Lite запускается";
+  if (status === "stopped" || status.startsWith("stopped:")) return "Core Lite остановлено";
+  if (status.startsWith("degraded:")) return "Core Lite работает, API не готово";
+  return "Core Lite недоступно";
+}
+
+function coreStatusDiagnostic(status: string): string {
+  const separator = status.indexOf(":");
+  return separator >= 0 ? status.slice(separator + 1).trim() : "";
+}
+
+function ServerOverview({ coreStatus }: { coreStatus: string }) {
+  const coreReady = coreStatus === "ready";
+  const coreWarning = coreStatus.startsWith("degraded:") || coreStatus.startsWith("stopped:");
+  const diagnostic = coreStatusDiagnostic(coreStatus);
+  const coreLabel = coreStatusLabel(coreStatus);
   return (
     <section className="server-dashboard" aria-label="Обзор GLAFIRA Server Desktop">
       <article className="panel welcome-panel server-welcome">
         <div className="panel-eyebrow">ЕДИНОЕ РАБОЧЕЕ ПРОСТРАНСТВО И УПРАВЛЕНИЕ СЕРВЕРОМ</div>
         <h2>Ваша GLAFIRA — в одном окне</h2>
         <p>
-          Общайтесь с Mother, управляйте проектами и агентами, работайте с моделями.
-          Здесь же находятся инструменты администрирования серверной инфраструктуры.
+          Windows Desktop запускает локальное Python Core Lite и хранит общую базу Stage 1.
+          Подключение Android по защищённому Bridge — следующий шаг интеграции.
         </p>
         <div className="notice-row">
-          <StatusDot />
+          <StatusDot ready={coreReady} warning={coreWarning} />
           <div>
-            <strong>Сервер GLAFIRA Mother не подключён</strong>
+            <strong>{coreLabel}</strong>
             <span>
-              Интерфейс подготовлен. Защищённое соединение, проверка идентичности сервера
-              и авторизация владельца будут подключены отдельным этапом.
+              {coreReady
+                ? "Python Core Lite работает на этом компьютере. Android Bridge ещё не подключён."
+                : diagnostic || (coreWarning
+                  ? "Процесс Core Lite запущен, но проверка готовности API не пройдена."
+                  : "Оболочка Desktop доступна, но локальное ядро не подтвердило готовность.")}
             </span>
           </div>
         </div>
       </article>
 
       <article className="panel service-card">
-        <div className="service-card-heading"><span className="panel-icon">✿</span><div><h3>GLAFIRA Mother</h3><span>Главное ядро на сервере</span></div></div>
-        <div className="service-card-state"><StatusDot /><strong>Нет соединения</strong></div>
-        <p>Состояние ядра будет показано после подтверждённого ответа сервера.</p>
+        <div className="service-card-heading"><span className="panel-icon">✿</span><div><h3>Mother Core</h3><span>Полная серверная платформа Stage 2</span></div></div>
+        <div className="service-card-state"><StatusDot /><strong>Отложено до Stage 2</strong></div>
+        <p>На первом этапе общую логику выполняет локальный Python Core Lite.</p>
       </article>
 
       <article className="panel service-card">
@@ -128,7 +150,7 @@ function SectionPlaceholder({ item }: { item: NavigationModule | undefined }) {
       <div className="notice-row placeholder-notice">
         <StatusDot />
         <div>
-          <strong>Модуль ожидает подключения GLAFIRA Mother</strong>
+          <strong>Модуль ещё не подключён к Core Lite API</strong>
           <span>Данные и действия появятся после реализации и проверки соответствующего API.</span>
         </div>
       </div>
@@ -138,6 +160,27 @@ function SectionPlaceholder({ item }: { item: NavigationModule | undefined }) {
 
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
+  const [coreStatus, setCoreStatus] = useState("checking");
+
+  useEffect(() => {
+    let active = true;
+    let latestRequestId = 0;
+    const refreshCoreStatus = async () => {
+      const requestId = ++latestRequestId;
+      try {
+        const status = await invoke<string>("core_status");
+        if (active && requestId === latestRequestId) setCoreStatus(status);
+      } catch {
+        if (active && requestId === latestRequestId) setCoreStatus("unavailable");
+      }
+    };
+    void refreshCoreStatus();
+    const timer = window.setInterval(() => void refreshCoreStatus(), 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
   const allModules = [...moduleGroups.common, ...moduleGroups.server];
   const activeModule = allModules.find((item) => item.id === activePage);
 
@@ -168,8 +211,8 @@ export default function App() {
         )}
 
         <div className="sidebar-footer">
-          <StatusDot />
-          <div><strong>Сервер не подключён</strong><span>Нет подтверждённой сессии</span></div>
+          <StatusDot ready={coreStatus === "ready"} warning={coreStatus.startsWith("degraded:")} />
+          <div><strong>{coreStatusLabel(coreStatus)}</strong><span>Локальное ядро Windows</span></div>
         </div>
       </aside>
 
@@ -177,7 +220,7 @@ export default function App() {
         <header className="topbar">
           <div className="breadcrumbs"><span>GLAFIRA</span><span className="crumb-separator">/</span><strong>{productName}</strong></div>
           <div className="topbar-right">
-            <span className="environment-pill"><StatusDot />Не подключено</span>
+            <span className="environment-pill"><StatusDot ready={coreStatus === "ready"} warning={coreStatus.startsWith("degraded:")} />{coreStatusLabel(coreStatus)}</span>
             <div className="avatar" aria-label="Владелец">В</div>
           </div>
         </header>
@@ -192,11 +235,11 @@ export default function App() {
             <span className="mode-chip">{productName}</span>
           </div>
 
-          {activePage === "overview" ? <ServerOverview /> : <SectionPlaceholder item={activeModule} />}
+          {activePage === "overview" ? <ServerOverview coreStatus={coreStatus} /> : <SectionPlaceholder item={activeModule} />}
         </div>
 
         <footer className="statusbar">
-          <span><StatusDot />Клиентский интерфейс · сервер не подключён</span>
+          <span><StatusDot ready={coreStatus === "ready"} warning={coreStatus.startsWith("degraded:")} />Desktop · {coreStatusLabel(coreStatus)}</span>
           <span>{productName} · 0.1.0</span>
         </footer>
       </section>

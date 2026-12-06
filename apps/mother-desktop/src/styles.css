@@ -173,3 +173,7 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   .server-dashboard { grid-template-columns: 1fr; }
   .server-dashboard .welcome-panel { grid-row: auto; min-height: 230px; }
 }
+
+.status-ready { background: #28b875; box-shadow: 0 0 0 3px #e3f5e9; }
+
+.status-warning { background: #d59a32; box-shadow: 0 0 0 3px #fbf0d8; }

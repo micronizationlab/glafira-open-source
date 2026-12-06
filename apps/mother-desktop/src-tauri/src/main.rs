@@ -1,9 +1,255 @@
+mod core_supervisor;
+
+use std::{
+    env,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread::{self, JoinHandle},
+    time::Duration,
+};
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
+    path::BaseDirectory,
     tray::TrayIconBuilder,
-    Manager,
+    Manager, RunEvent, State,
 };
+
+use core_supervisor::CoreSupervisor;
+
+fn resolve_core_data_dir(
+    local_app_data: Option<PathBuf>,
+    user_home: Option<PathBuf>,
+    fallback: Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    if let Some(path) = local_app_data.filter(|path| !path.as_os_str().is_empty()) {
+        return Ok(path.join("GLAFIRA").join("Mother"));
+    }
+    if let Some(home) = user_home.filter(|path| !path.as_os_str().is_empty()) {
+        return Ok(home
+            .join("AppData")
+            .join("Local")
+            .join("GLAFIRA")
+            .join("Mother"));
+    }
+    fallback
+}
+
+fn bounded_diagnostic(diagnostic: &str) -> String {
+    diagnostic.chars().take(500).collect()
+}
+
+fn core_status_from_probe(
+    running_before: bool,
+    ready: bool,
+    running_after: bool,
+    diagnostic: Option<&str>,
+) -> String {
+    if !running_before || !running_after {
+        "stopped".to_string()
+    } else if ready {
+        "ready".to_string()
+    } else {
+        format!(
+            "degraded: {}",
+            bounded_diagnostic(diagnostic.unwrap_or("Core Lite is not ready"))
+        )
+    }
+}
+
+struct CoreState {
+    supervisor: Mutex<Option<CoreSupervisor>>,
+    status_snapshot: Mutex<String>,
+    cancellation: Arc<AtomicBool>,
+    startup_worker: Mutex<Option<JoinHandle<()>>>,
+    status_worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self {
+            supervisor: Mutex::new(None),
+            status_snapshot: Mutex::new("starting".to_string()),
+            cancellation: Arc::new(AtomicBool::new(false)),
+            startup_worker: Mutex::new(None),
+            status_worker: Mutex::new(None),
+        }
+    }
+}
+
+impl CoreState {
+    fn set_starting(&self) {
+        if !self.cancellation.load(Ordering::Acquire) {
+            *self
+                .status_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = "starting".to_string();
+        }
+    }
+
+    fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
+        let mut guard = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            supervisor.shutdown();
+            return;
+        }
+        let running_before = supervisor.is_running();
+        let ready = running_before && supervisor.is_ready();
+        let running_after = supervisor.is_running();
+        let diagnostic = if running_before && running_after && !ready {
+            Some(supervisor.diagnostic())
+        } else {
+            None
+        };
+        let initial_status =
+            core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
+        *guard = Some(supervisor);
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = initial_status;
+    }
+
+    fn set_unavailable(&self, diagnostic: String) {
+        let status = if self.cancellation.load(Ordering::Acquire) {
+            "stopped".to_string()
+        } else {
+            format!("unavailable: {}", bounded_diagnostic(&diagnostic))
+        };
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = status;
+    }
+
+    fn set_stopped(&self, diagnostic: String) {
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            format!("stopped: {}", bounded_diagnostic(&diagnostic));
+    }
+
+    fn set_startup_worker(&self, worker: JoinHandle<()>) {
+        *self
+            .startup_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(worker);
+    }
+
+    fn start_status_monitor(&self, app: tauri::AppHandle) {
+        let cancellation = self.cancellation.clone();
+        let worker = thread::spawn(move || {
+            while !cancellation.load(Ordering::Acquire) {
+                app.state::<CoreState>().refresh_status();
+                for _ in 0..10 {
+                    if cancellation.load(Ordering::Acquire) {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(200));
+                }
+            }
+        });
+        *self
+            .status_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(worker);
+    }
+
+    fn refresh_status(&self) {
+        if self.cancellation.load(Ordering::Acquire) {
+            *self
+                .status_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
+            return;
+        }
+
+        let next = {
+            let mut guard = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(supervisor) = guard.as_mut() {
+                let running_before = supervisor.is_running();
+                let ready = running_before && supervisor.is_ready();
+                let running_after = supervisor.is_running();
+                let diagnostic = if running_before && running_after && !ready {
+                    Some(supervisor.diagnostic())
+                } else {
+                    None
+                };
+                core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
+            } else {
+                return;
+            }
+        };
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = next;
+    }
+
+    fn status(&self) -> String {
+        self.status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    fn shutdown(&self) {
+        self.cancellation.store(true, Ordering::Release);
+
+        // Join the monitor and startup workers before taking the supervisor.
+        // Startup may still own a just-spawned child and must reap it first.
+        if let Some(worker) = self
+            .status_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            let _ = worker.join();
+        }
+        if let Some(worker) = self
+            .startup_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            let _ = worker.join();
+        }
+
+        if let Some(mut supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            supervisor.shutdown();
+        }
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
+    }
+}
+
+impl Drop for CoreState {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
+#[tauri::command]
+fn core_status(state: State<'_, CoreState>) -> String {
+    state.status()
+}
 
 const ICON_SIZE: u32 = 32;
 
@@ -66,8 +312,14 @@ fn show_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .manage(CoreState::default())
         .setup(|app| {
+            let core_state = app.state::<CoreState>();
+            core_state.set_starting();
+
+            // Initialize the tray before starting Core. If tray setup fails,
+            // no background process has been created and left behind.
             let open = MenuItem::with_id(
                 app,
                 "open",
@@ -90,6 +342,53 @@ fn main() {
                 })
                 .build(app)?;
 
+            let cancellation = core_state.cancellation.clone();
+            let core_handle = app.handle().clone();
+            let executable = app.path().resolve(
+                "resources/core-lite/GLAFIRA-Core-Lite.exe",
+                BaseDirectory::Resource,
+            );
+            let data_dir = resolve_core_data_dir(
+                env::var_os("LOCALAPPDATA").map(PathBuf::from),
+                env::var_os("USERPROFILE")
+                    .or_else(|| env::var_os("HOME"))
+                    .map(PathBuf::from),
+                app.path()
+                    .app_local_data_dir()
+                    .map_err(|error| error.to_string()),
+            );
+
+            let worker = thread::spawn(move || match (executable, data_dir) {
+                (Ok(executable), Ok(data_dir)) => {
+                    match CoreSupervisor::start(&executable, &data_dir, cancellation) {
+                        Ok(supervisor) => {
+                            core_handle.state::<CoreState>().set_supervisor(supervisor);
+                        }
+                        Err(error)
+                            if error.starts_with("Core Lite exited after bind announcement:") =>
+                        {
+                            eprintln!("GLAFIRA Core Lite stopped during startup: {error}");
+                            core_handle.state::<CoreState>().set_stopped(error);
+                        }
+                        Err(error) => {
+                            eprintln!("GLAFIRA Core Lite unavailable: {error}");
+                            core_handle.state::<CoreState>().set_unavailable(error);
+                        }
+                    }
+                }
+                (Err(error), _) => {
+                    let diagnostic = format!("Core Lite resource path unavailable: {error}");
+                    eprintln!("{diagnostic}");
+                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                }
+                (_, Err(error)) => {
+                    let diagnostic = format!("Core Lite data directory unavailable: {error}");
+                    eprintln!("{diagnostic}");
+                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                }
+            });
+            core_state.set_startup_worker(worker);
+            core_state.start_status_monitor(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -98,13 +397,106 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run GLAFIRA Server Desktop");
+        .invoke_handler(tauri::generate_handler![core_status])
+        .build(tauri::generate_context!())
+        .expect("failed to build GLAFIRA Server Desktop");
+
+    app.run(|app, event| {
+        if matches!(event, RunEvent::Exit) {
+            app.state::<CoreState>().shutdown();
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::{tray_action, TrayAction};
+    use std::path::PathBuf;
+
+    #[test]
+    fn core_uses_the_existing_documented_local_appdata_directory() {
+        let existing = PathBuf::from(r"C:\Users\Owner\AppData\Local");
+        let resolved = super::resolve_core_data_dir(
+            Some(existing.clone()),
+            None,
+            Err("fallback must not be used".to_string()),
+        )
+        .expect("LOCALAPPDATA is available");
+        assert_eq!(resolved, existing.join("GLAFIRA").join("Mother"));
+    }
+
+    #[test]
+    fn core_uses_the_documented_home_directory_fallback() {
+        let home = PathBuf::from(r"C:\Users\Owner");
+        let resolved = super::resolve_core_data_dir(
+            None,
+            Some(home.clone()),
+            Err("fallback must not be used".to_string()),
+        )
+        .expect("home directory is available");
+        assert_eq!(
+            resolved,
+            home.join("AppData")
+                .join("Local")
+                .join("GLAFIRA")
+                .join("Mother")
+        );
+    }
+
+    #[test]
+    fn core_uses_tauri_fallback_when_local_appdata_is_missing() {
+        let fallback = PathBuf::from(r"C:\fallback\GLAFIRA");
+        assert_eq!(
+            super::resolve_core_data_dir(None, None, Ok(fallback.clone())),
+            Ok(fallback)
+        );
+    }
+
+    #[test]
+    fn core_status_checks_liveness_before_and_after_readiness() {
+        assert_eq!(
+            super::core_status_from_probe(false, false, false, None),
+            "stopped"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, false, false, None),
+            "stopped"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, true, true, None),
+            "ready"
+        );
+        assert_eq!(
+            super::core_status_from_probe(true, false, true, Some("not ready")),
+            "degraded: not ready"
+        );
+    }
+
+    #[test]
+    fn stopped_core_status_preserves_a_bounded_startup_diagnostic() {
+        let state = super::CoreState::default();
+        state.set_stopped(
+            "Core Lite exited after bind announcement: exit code 1; stderr: startup failed"
+                .to_string(),
+        );
+        let status = state
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(status.starts_with("stopped: "));
+        assert!(status.contains("exit code 1"));
+        assert!(status.contains("startup failed"));
+
+        state.set_stopped("x".repeat(600));
+        let bounded = state
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        assert!(bounded.starts_with("stopped: "));
+        assert!(bounded.len() <= "stopped: ".len() + 500);
+    }
 
     #[test]
     fn tray_exposes_only_open_and_exit_actions() {
