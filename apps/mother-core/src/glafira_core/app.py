@@ -86,6 +86,10 @@ def create_app(
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
 
+    # Register the body guard inside CORS so trusted origins receive a proper
+    # CORS response even when a request is rejected for exceeding the limit.
+    app.add_middleware(RequestBodyLimitMiddleware)
+
     # Register CORS first. The local-boundary middleware below is then the
     # outermost user middleware and rejects untrusted preflights before CORS
     # can short-circuit the request.
@@ -128,7 +132,6 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-    app.add_middleware(RequestBodyLimitMiddleware)
     app.include_router(create_identity_router())
 
     return app
