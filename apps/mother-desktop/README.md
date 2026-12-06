@@ -15,31 +15,38 @@ The current Stage 1 build defaults to the Server Desktop profile. A later ordina
 
 ## Current implementation boundary
 
-This milestone implements the Tauri 2 shell, Russian-first navigation, the shared/server module registry, the Server Desktop product identity, the simplified tray menu and explicit unavailable states.
+The Stage 1 Windows Desktop bundle now contains two separate processes:
 
-It does **not** yet implement:
-- server discovery, TLS transport, authentication or owner sessions;
-- live Mother health, model status, container/workspace status or storage metrics;
-- chat, project/memory persistence, task execution or agent orchestration;
-- model management, container lifecycle, backup/restore or server security operations;
-- Android pairing, synchronization or updater.
+1. **Tauri 2 + React/TypeScript shell** — presentation, navigation, tray and narrow operating-system integration. It does not own domain/business rules.
+2. **Python Core Lite** — packaged Windows executable built from the existing FastAPI Core. It owns the local SQLite store and is started by Tauri during application setup.
 
-No server request or credential prompt is made in this milestone. The UI must not display a healthy connection or operational state without a verified backend response.
+Tauri resolves the bundled resource at `resources/core-lite/GLAFIRA-Core-Lite.exe`, starts it with a minimal environment, requires an explicit loopback bind announcement, and verifies `/health/ready` before reporting `Core Lite ready`. The Core process reuses the existing `%LOCALAPPDATA%\\GLAFIRA\\Mother` data directory (and therefore does not hide an existing SQLite journal in a new app-specific folder). Its stderr log is size-bounded and rotated. Tauri joins the startup worker and stops/reaps the child on normal application exit. A live process whose readiness probe fails is shown as degraded, not stopped; startup diagnostics are visible in the UI. The UI polls the process status; it does not infer readiness from the presence of the executable alone.
+
+The Core is bound to `127.0.0.1`; this PR does **not** expose a LAN listener or complete Android Bridge. It does not yet implement:
+- Android QR pairing, device/session authorization or Bridge transport;
+- offline operation sync, durable ACK reconciliation or conflict handling;
+- chat, project/memory domain persistence, task execution or agent orchestration;
+- Model Router adapters or local/server model execution;
+- Stage 2 Mother Core, PostgreSQL, Redis/Valkey, central identity or server operations;
+- updater, backup/restore or recovery workflows.
+
+A missing or unhealthy Core does not prevent the shell from opening; the UI displays an unavailable state. No credentials or arbitrary desktop environment variables are passed to the child process.
 
 ## Requirements
 
-- Node.js 22.12 or newer.
-- Rust 1.90 or newer and the Windows MSVC build toolchain.
+- Node.js 22.12.0 for building the frontend.
+- Rust 1.92.0 and the Windows MSVC build toolchain for building Tauri.
 - WebView2 Runtime on the target Windows installation.
+- The target PC does **not** need a separate Python installation: the Core Lite Python runtime is bundled in the Windows artifact.
 
-The supported Windows 10 build matrix is not established by this scaffold. Do not treat a successful frontend build as Windows installer compatibility evidence.
+The supported Windows 10 build matrix is not yet established. The Windows CI installer build is the compatibility evidence for the tested runner, not a blanket guarantee for every Windows 10 configuration.
 
 ## Development
 
-From this directory:
+From this directory, with a tested Core Lite artifact copied into `src-tauri/resources/core-lite/`:
 
 ~~~powershell
-npm install
+npm ci
 npm run typecheck
 npm test
 npm run tauri dev
@@ -48,13 +55,13 @@ npm run tauri dev
 Production Windows bundles:
 
 ~~~powershell
-npm install
+npm ci
 npm run tauri build
 ~~~
 
-The future ordinary Desktop profile is selected at build time with `VITE_GLAFIRA_PRODUCT_VARIANT=desktop`; omit it (or use `server`) for the Stage 1 Server Desktop. No runtime UI toggle is provided.
+The Windows workflow builds Core Lite first, places that exact artifact in the Tauri resource directory, tests the Rust supervisor against the packaged executable, and then builds the NSIS/MSI installers. It also uploads generated lockfiles during initial lockfile bootstrapping; those lockfiles are committed before release qualification.
 
-Direct dependencies are pinned to exact versions in package.json. A generated npm lockfile is not yet included; lockfile generation and hash-verified dependency workflow are required before release qualification.
+The future ordinary Desktop profile is selected at build time with `VITE_GLAFIRA_PRODUCT_VARIANT=desktop`; omit it (or use `server`) for the Stage 1 Server Desktop. No runtime UI toggle is provided.
 
 ## Direct dependency review
 

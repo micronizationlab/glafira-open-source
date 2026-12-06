@@ -1,9 +1,136 @@
+mod core_supervisor;
+
+use std::{
+    env,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
+    thread::{self, JoinHandle},
+};
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
+    path::BaseDirectory,
     tray::TrayIconBuilder,
-    Manager,
+    Manager, RunEvent, State,
 };
+
+use core_supervisor::CoreSupervisor;
+
+fn resolve_core_data_dir(
+    local_app_data: Option<PathBuf>,
+    fallback: Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
+    match local_app_data {
+        Some(path) if !path.as_os_str().is_empty() => {
+            Ok(path.join("GLAFIRA").join("Mother"))
+        }
+        _ => fallback,
+    }
+}
+
+struct CoreState {
+    supervisor: Mutex<Option<CoreSupervisor>>,
+    unavailable_status: Mutex<String>,
+    cancellation: Arc<AtomicBool>,
+    startup_worker: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self {
+            supervisor: Mutex::new(None),
+            unavailable_status: Mutex::new("starting".to_string()),
+            cancellation: Arc::new(AtomicBool::new(false)),
+            startup_worker: Mutex::new(None),
+        }
+    }
+}
+
+impl CoreState {
+    fn set_starting(&self) {
+        if !self.cancellation.load(Ordering::Acquire) {
+            *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) =
+                "starting".to_string();
+        }
+    }
+
+    fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
+        let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            supervisor.shutdown();
+            return;
+        }
+        *guard = Some(supervisor);
+        *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) =
+            "ready".to_string();
+    }
+
+    fn set_unavailable(&self, diagnostic: String) {
+        let status = if self.cancellation.load(Ordering::Acquire) {
+            "stopped".to_string()
+        } else {
+            format!("unavailable: {}", diagnostic.chars().take(500).collect::<String>())
+        };
+        *self.unavailable_status.lock().unwrap_or_else(|error| error.into_inner()) = status;
+    }
+
+    fn set_startup_worker(&self, worker: JoinHandle<()>) {
+        *self.startup_worker.lock().unwrap_or_else(|error| error.into_inner()) = Some(worker);
+    }
+
+    fn status(&self) -> String {
+        if self.cancellation.load(Ordering::Acquire) {
+            return "stopped".to_string();
+        }
+        let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
+        if let Some(supervisor) = guard.as_mut() {
+            if !supervisor.is_running() {
+                "stopped".to_string()
+            } else if supervisor.is_ready() {
+                "ready".to_string()
+            } else {
+                format!("degraded: {}", supervisor.diagnostic())
+            }
+        } else {
+            self.unavailable_status
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone()
+        }
+    }
+
+    fn shutdown(&self) {
+        self.cancellation.store(true, Ordering::Release);
+
+        // Join startup before taking the supervisor. The worker may still own a
+        // just-spawned child; cancellation makes it terminate and reap that child.
+        if let Some(worker) = self
+            .startup_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            let _ = worker.join();
+        }
+
+        if let Some(mut supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            supervisor.shutdown();
+        }
+    }
+}
+
+#[tauri::command]
+fn core_status(state: State<'_, CoreState>) -> String {
+    state.status()
+}
 
 const ICON_SIZE: u32 = 32;
 
@@ -66,8 +193,48 @@ fn show_window(app: &tauri::AppHandle) {
 }
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
+        .manage(CoreState::default())
         .setup(|app| {
+            let core_state = app.state::<CoreState>();
+            core_state.set_starting();
+            let cancellation = core_state.cancellation.clone();
+            let core_handle = app.handle().clone();
+            let executable = app.path().resolve(
+                "resources/core-lite/GLAFIRA-Core-Lite.exe",
+                BaseDirectory::Resource,
+            );
+            let data_dir = resolve_core_data_dir(
+                env::var_os("LOCALAPPDATA").map(PathBuf::from),
+                app.path().app_local_data_dir().map_err(|error| error.to_string()),
+            );
+
+            let worker = thread::spawn(move || match (executable, data_dir) {
+                (Ok(executable), Ok(data_dir)) => {
+                    match CoreSupervisor::start(&executable, &data_dir, cancellation) {
+                        Ok(supervisor) => {
+                            eprintln!("GLAFIRA Core Lite ready at {}", supervisor.endpoint());
+                            core_handle.state::<CoreState>().set_supervisor(supervisor);
+                        }
+                        Err(error) => {
+                            eprintln!("GLAFIRA Core Lite unavailable: {error}");
+                            core_handle.state::<CoreState>().set_unavailable(error);
+                        }
+                    }
+                }
+                (Err(error), _) => {
+                    let diagnostic = format!("Core Lite resource path unavailable: {error}");
+                    eprintln!("{diagnostic}");
+                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                }
+                (_, Err(error)) => {
+                    let diagnostic = format!("Core Lite data directory unavailable: {error}");
+                    eprintln!("{diagnostic}");
+                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                }
+            });
+            core_state.set_startup_worker(worker);
+
             let open = MenuItem::with_id(
                 app,
                 "open",
@@ -98,13 +265,40 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
-        .expect("failed to run GLAFIRA Server Desktop");
+        .invoke_handler(tauri::generate_handler![core_status])
+        .build(tauri::generate_context!())
+        .expect("failed to build GLAFIRA Server Desktop");
+
+    app.run(|app, event| {
+        if matches!(event, RunEvent::Exit) {
+            app.state::<CoreState>().shutdown();
+        }
+    });
 }
 
 #[cfg(test)]
 mod tests {
     use super::{tray_action, TrayAction};
+
+    #[test]
+    fn core_uses_the_existing_documented_local_appdata_directory() {
+        let existing = PathBuf::from(r"C:\Users\Owner\AppData\Local");
+        let resolved = super::resolve_core_data_dir(
+            Some(existing.clone()),
+            Err("fallback must not be used".to_string()),
+        )
+        .expect("LOCALAPPDATA is available");
+        assert_eq!(resolved, existing.join("GLAFIRA").join("Mother"));
+    }
+
+    #[test]
+    fn core_uses_tauri_fallback_when_local_appdata_is_missing() {
+        let fallback = PathBuf::from(r"C:\fallback\GLAFIRA");
+        assert_eq!(
+            super::resolve_core_data_dir(None, Ok(fallback.clone())),
+            Ok(fallback)
+        );
+    }
 
     #[test]
     fn tray_exposes_only_open_and_exit_actions() {

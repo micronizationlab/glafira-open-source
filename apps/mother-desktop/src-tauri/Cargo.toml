@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Unified GLAFIRA Desktop and Server management application"
 authors = ["GLAFIRA contributors"]
 edition = "2021"
+rust-version = "1.92"
 
 [build-dependencies]
 tauri-build = { version = "=2.8.0" }

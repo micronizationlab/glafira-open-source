@@ -85,19 +85,10 @@ def main() -> int:
 
         def read_startup_line() -> None:
             assert process.stdout is not None
-            first_line = True
             try:
-                # Capture the startup record, then keep draining stdout until EOF.
-                # Otherwise a verbose child can fill the pipe and block before readiness.
-                for line in process.stdout:
-                    if first_line:
-                        output.put(line)
-                        first_line = False
-                if first_line:
-                    output.put(None)
+                output.put(process.stdout.readline())
             except (OSError, ValueError):
-                if first_line:
-                    output.put(None)
+                output.put(None)
 
         def read_stderr() -> None:
             assert process.stderr is not None
@@ -145,7 +136,7 @@ def main() -> int:
                 diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"Core Lite attempted to bind outside loopback; stderr={diagnostic}")
             port = startup.get("port")
-            if type(port) is not int or not 1 <= port <= 65535:
+            if not isinstance(port, int) or not 1 <= port <= 65535:
                 diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                 raise RuntimeError(f"Core Lite emitted an invalid port; stderr={diagnostic}")
 

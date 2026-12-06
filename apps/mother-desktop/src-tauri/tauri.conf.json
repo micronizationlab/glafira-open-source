@@ -28,6 +28,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"]
+    "targets": ["nsis", "msi"],
+    "resources": ["resources/core-lite/**/*"]
   }
 }
