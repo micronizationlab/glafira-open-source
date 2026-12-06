@@ -771,7 +771,7 @@ class IdentityStore:
         # writer lock. Invalid or random local claims must not block owner writes.
         with self.database.connection() as connection:
             snapshot = connection.execute(
-                """SELECT challenge, expires_at, consumed_at
+                """SELECT challenge, expires_at, consumed_at, claimed_device_id
                    FROM pairing_codes WHERE code_hash=?""",
                 (code_hash,),
             ).fetchone()
@@ -792,6 +792,24 @@ class IdentityStore:
             raise IdentityError("Device proof of possession failed") from error
 
         fingerprint = hashlib.sha256(key_bytes).hexdigest()
+        if snapshot["consumed_at"] is not None:
+            # A committed claim is immutable. Resolve an idempotent retry using
+            # a read-only lookup so a lost-response replay cannot take SQLite's
+            # writer lock ahead of owner revocation or pairing cancellation.
+            with self.database.connection() as connection:
+                existing = connection.execute(
+                    """SELECT device_id, status, key_fingerprint
+                       FROM trusted_devices WHERE device_id=?""",
+                    (snapshot["claimed_device_id"],),
+                ).fetchone() if snapshot["claimed_device_id"] else None
+            if existing is None or existing["key_fingerprint"] != fingerprint:
+                raise IdentityError("Pairing code is invalid or already claimed")
+            return {
+                "device_id": existing["device_id"],
+                "status": existing["status"],
+                "key_fingerprint": existing["key_fingerprint"],
+            }
+
         with self.database.connection() as connection:
             # Re-read all mutable pairing state after acquiring the writer lock.
             # Cancellation, expiry, and competing claims remain authoritative.
