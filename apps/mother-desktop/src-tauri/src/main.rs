@@ -97,10 +97,7 @@ impl CoreState {
         let status = if self.cancellation.load(Ordering::Acquire) {
             "stopped".to_string()
         } else {
-            format!(
-                "unavailable: {}",
-                bounded_diagnostic(&diagnostic)
-            )
+            format!("unavailable: {}", bounded_diagnostic(&diagnostic))
         };
         *self
             .status_snapshot
