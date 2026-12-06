@@ -37,6 +37,7 @@ class OperationJournalTests(unittest.TestCase):
             "schema_version": 1,
             "payload": {"text": "hello", "labels": ["work"]},
             "base_version": 0,
+            "device_sequence": 1,
         }
         values.update(overrides)
         return self.journal.record(**values)
@@ -61,12 +62,17 @@ class OperationJournalTests(unittest.TestCase):
 
     def test_idempotent_replay_returns_original(self) -> None:
         first = self.record()
-        second = self.record(operation_id="op-retry")
+        second = self.record()
         self.assertEqual(first.operation_id, second.operation_id)
         with self.database.connection() as connection:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM operation_log").fetchone()[0], 1
             )
+
+    def test_different_operation_id_for_same_key_conflicts(self) -> None:
+        self.record()
+        with self.assertRaises(OperationConflict):
+            self.record(operation_id="op-retry")
 
     def test_changed_content_for_same_key_conflicts(self) -> None:
         self.record()
@@ -75,7 +81,7 @@ class OperationJournalTests(unittest.TestCase):
 
     def test_idempotent_retry_survives_session_renewal(self) -> None:
         first = self.record()
-        replay = self.record(operation_id="op-retry", session_id="session-renewed")
+        replay = self.record(session_id="session-renewed")
         self.assertEqual(replay.operation_id, first.operation_id)
         self.assertEqual(replay.session_id, "session-1")
 
@@ -101,6 +107,18 @@ class OperationJournalTests(unittest.TestCase):
         self.assertEqual(applied.status, "applied")
         self.assertEqual(applied.result, {"note_id": "note-1", "version": 1})
         self.assertIsNotNone(applied.committed_at)
+        with self.database.connection() as connection:
+            note = connection.execute(
+                "SELECT body FROM notes WHERE note_id='note-1'"
+            ).fetchone()
+            receipt = connection.execute(
+                "SELECT status, result_json, committed_at FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()
+        self.assertEqual(note["body"], "hello")
+        self.assertEqual(receipt["status"], "applied")
+        self.assertIsNotNone(receipt["result_json"])
+        self.assertIsNotNone(receipt["committed_at"])
 
     def test_apply_replay_does_not_repeat_handler(self) -> None:
         operation = self.record()
@@ -137,16 +155,26 @@ class OperationJournalTests(unittest.TestCase):
         operation = self.record(operation_type="note.delete")
 
         def delete(connection, record):
-            OperationJournal.add_tombstone(
-                connection,
-                domain=record.domain,
-                aggregate_id=record.aggregate_id,
-                operation_id=record.operation_id,
-            )
+            OperationJournal.add_tombstone(connection, record)
             return {"deleted": True}
 
-        self.journal.apply(operation.operation_id, delete)
+        applied = self.journal.apply(operation.operation_id, delete)
+        self.assertEqual(applied.status, "applied")
         self.assertTrue(self.journal.is_tombstoned(domain="notes", aggregate_id="note-1"))
+        with self.database.connection() as connection:
+            tombstone = connection.execute(
+                "SELECT operation_id, base_version, device_sequence FROM operation_tombstones "
+                "WHERE domain='notes' AND aggregate_id='note-1'"
+            ).fetchone()
+            receipt = connection.execute(
+                "SELECT status, committed_at FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()
+        self.assertEqual(tombstone["operation_id"], operation.operation_id)
+        self.assertEqual(tombstone["base_version"], operation.base_version)
+        self.assertEqual(tombstone["device_sequence"], operation.device_sequence)
+        self.assertEqual(receipt["status"], "applied")
+        self.assertIsNotNone(receipt["committed_at"])
 
     def test_quarantine_is_terminal(self) -> None:
         operation = self.record()
@@ -164,6 +192,84 @@ class OperationJournalTests(unittest.TestCase):
             self.record(payload={"n": float("nan")})
         with self.assertRaises(ValueError):
             self.record(payload={"x": "x" * (64 * 1024)})
+
+    def test_secret_bearing_payload_fields_are_rejected(self) -> None:
+        for payload in (
+            {"access_token": "secret-value"},
+            {"nested": {"privateKey": "secret-value"}},
+            {"Authorization": "Bearer secret-value"},
+        ):
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                self.record(payload=payload)
+
+    def test_causal_metadata_is_required_and_validated(self) -> None:
+        with self.assertRaises(ValueError):
+            self.record(device_sequence=0)
+        with self.assertRaises(ValueError):
+            self.record(base_version=-1)
+
+    def test_valid_payload_near_64_kib_is_not_rejected_by_fingerprint_metadata(self) -> None:
+        from glafira_core.operations import MAX_OPERATION_PAYLOAD_BYTES
+
+        payload_size = MAX_OPERATION_PAYLOAD_BYTES - len(b'{"blob":""}')
+        operation = self.record(payload={"blob": "x" * payload_size})
+        self.assertEqual(operation.status, "pending")
+
+    def test_tombstone_quarantines_stale_operation_inside_apply_transaction(self) -> None:
+        deletion = self.record(operation_type="note.delete")
+
+        def delete(connection, record):
+            OperationJournal.add_tombstone(connection, record)
+            return {"deleted": True}
+
+        self.journal.apply(deletion.operation_id, delete)
+        stale = self.record(
+            operation_id="op-stale",
+            idempotency_key="idem-stale",
+            operation_type="note.update",
+            base_version=0,
+            device_sequence=2,
+        )
+        handler_calls = []
+
+        def stale_write(connection, record):
+            handler_calls.append(record.operation_id)
+            return {"updated": True}
+
+        result = self.journal.apply(stale.operation_id, stale_write)
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "aggregate_tombstoned")
+        self.assertEqual(handler_calls, [])
+
+    def test_get_marks_expired_pending_operation_terminal(self) -> None:
+        operation = self.record()
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE operation_log SET expires_at='2000-01-01T00:00:00.000Z' WHERE operation_id=?",
+                (operation.operation_id,),
+            )
+        expired = self.journal.get(operation.operation_id)
+        self.assertEqual(expired.status, "expired")
+        with self.assertRaises(OperationNotReplayable):
+            self.journal.apply(operation.operation_id, lambda connection, record: {})
+
+    def test_cleanup_removes_expired_receipts_but_preserves_tombstones(self) -> None:
+        operation = self.record(operation_type="note.delete")
+
+        def delete(connection, record):
+            OperationJournal.add_tombstone(connection, record)
+            return {"deleted": True}
+
+        self.journal.apply(operation.operation_id, delete)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE operation_log SET expires_at='2000-01-01T00:00:00.000Z' WHERE operation_id=?",
+                (operation.operation_id,),
+            )
+        self.assertEqual(self.journal.cleanup_expired(), 1)
+        with self.assertRaises(OperationNotFound):
+            self.journal.get(operation.operation_id)
+        self.assertTrue(self.journal.is_tombstoned(domain="notes", aggregate_id="note-1"))
 
 
 if __name__ == "__main__":
