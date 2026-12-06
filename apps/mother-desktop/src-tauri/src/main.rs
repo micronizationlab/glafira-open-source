@@ -452,10 +452,7 @@ mod tests {
             super::core_status_from_probe(true, false, false, "exited during probe"),
             "stopped"
         );
-        assert_eq!(
-            super::core_status_from_probe(true, true, true, ""),
-            "ready"
-        );
+        assert_eq!(super::core_status_from_probe(true, true, true, ""), "ready");
         assert_eq!(
             super::core_status_from_probe(true, false, true, "not ready"),
             "degraded: not ready"
