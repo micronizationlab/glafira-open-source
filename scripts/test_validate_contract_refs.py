@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from validate_contract_refs import validate_contracts, validate_ref
+from validate_contract_refs import validate_contracts, validate_mutating_idempotency, validate_ref
 
 
 class ContractReferenceValidationTests(unittest.TestCase):
@@ -50,6 +50,33 @@ class ContractReferenceValidationTests(unittest.TestCase):
         )
         errors = validate_contracts(self.root)
         self.assertTrue(any("missing local $ref target" in item for item in errors))
+
+    def test_v2_mutation_requires_idempotency_header(self):
+        contracts_root = self.contracts
+        source = contracts_root / "v2" / "openapi.yaml"
+        source.parent.mkdir(parents=True)
+        document = {"openapi": "3.1.0", "paths": {"/v2/intents": {"post": {"parameters": []}}}}
+        errors = validate_mutating_idempotency(document, source, contracts_root)
+        self.assertTrue(any("must require Idempotency-Key header" in item for item in errors))
+
+    def test_v2_mutation_accepts_required_component_header(self):
+        contracts_root = self.contracts
+        source = contracts_root / "v2" / "openapi.yaml"
+        source.parent.mkdir(parents=True)
+        document = {
+            "openapi": "3.1.0",
+            "components": {"parameters": {"IdempotencyKey": {"name": "Idempotency-Key", "in": "header", "required": True}}},
+            "paths": {"/v2/intents": {"post": {"parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}]}}},
+        }
+        self.assertEqual([], validate_mutating_idempotency(document, source, contracts_root))
+
+    def test_v1_compatibility_baseline_is_not_retroactively_restricted(self):
+        source = self.contracts / "v1" / "openapi.yaml"
+        source.parent.mkdir(parents=True)
+        document = {"openapi": "3.1.0", "paths": {"/v1/intents": {"post": {"parameters": []}}}}
+        self.assertEqual([], validate_mutating_idempotency(document, source, self.contracts))
+
+    def test_internal_pointer_is_allowed(self):
 
     def test_internal_pointer_is_allowed(self):
         self.write_yaml("schema:\n  $ref: '#/components/schemas/Task'\n")

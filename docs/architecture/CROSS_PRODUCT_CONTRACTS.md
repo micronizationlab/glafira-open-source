@@ -83,6 +83,21 @@ A timeout after a side effect is an **unknown outcome**, not proof of failure. Q
 - WS07 Device Bridge & Network: owns pairing transport, authenticated delivery, sync cursors, change propagation, conflict metadata and reconnect reconciliation. It does not define backup retention or recovery point objectives.
 - WS08 Data & Backup: owns authoritative persistence/migrations, backup manifests, encryption-at-rest/export, retention, integrity, restore and restore verification. It does not perform continuous synchronization or decide memory semantics.
 
+## Stage 1 module ownership matrix
+
+| Module / boundary | Canonical owner | Owns authoritative data and decisions | Explicitly does not own |
+|---|---|---|---|
+| Identity & Device | WS06 / Mother Core | Owner, device enrollment/revocation, sessions, permissions, credential metadata and authorization decisions | Client-local vault contents, transport cursors, model output |
+| Task & Event Engine | WS04 / Mother Core | Durable task state machine, attempts, dependencies, retries, deadlines, idempotent operation outcomes and task events | Device pairing transport, model-provider internals |
+| Memory & Knowledge | WS03 / Mother Core | Source memory records, provenance, classification, retention/deletion semantics and retrieval policy | Sync transport, backup retention, vector index as source of truth |
+| Model Router | WS01 / Mother Core | Approved model registry, task-to-model routing, specialization mapping, context/budget policy and provider-neutral execution contract | Identity/permission grants, raw secret storage, durable task lifecycle |
+| Server Bridge / Sync | WS07 / Mother Core boundary | Device transport, authenticated delivery, operation cursors, durable ACK exchange, tombstones and reconnect reconciliation | Domain authority, task state, memory semantics, backup policy |
+| Data & Backup | WS08 / Mother Core | PostgreSQL persistence/migrations, backup manifests, encryption/export, retention, integrity and restore verification | Continuous synchronization protocol, memory meaning |
+| Android local credential vault | Android device-local security boundary | Owner-only passwords, API keys and key references protected by Android Keystore; local access and explicit encrypted export | Automatic server sync, shared/team access, model-context disclosure |
+| Server Desktop | Desktop client boundary | Owner-facing presentation and scoped administrative requests | Hosting/supervising Mother Core, direct database writes or self-granted privileges |
+
+The table is a Stage 1 ownership contract. Each module accesses another module's data only through its published interface; cross-module table writes are prohibited. Server-owned domains remain in PostgreSQL. Android local vault data remains device-local by default. The Model Router receives only policy-approved context and secret handles, never raw credentials.
+
 ## Product-specific boundaries
 
 - For Stage 1, Mother Console administration is integrated into GLAFIRA Server Desktop; it is not a separately shipped application and has no separate app ID, signing identity, credential store or update channel. The privileged administration API remains a distinct server-side authorization boundary with narrowly scoped permissions and fresh step-up authentication for critical operations. If a standalone Mother Console is explicitly approved in a later scope, it must use separate app IDs, signing identities, credential stores, scopes and update channels.

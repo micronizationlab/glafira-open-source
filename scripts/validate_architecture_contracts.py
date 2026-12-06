@@ -199,14 +199,21 @@ STAGE1_OWNER_BASELINE = {
         "RTO ≤8 hours",
         "vector indexes",
     ],
-    "contracts/v1/openapi.yaml": [
+    "contracts/v2/openapi.yaml": [
         "Idempotency-Key",
+        "required: [idempotency_key]",
         "const: server",
         "const: postgresql",
     ],
     "contracts/v1/README.md": [
         "Event schema versions are independent from REST API versions",
-        "Every mutating operation requires an Idempotency-Key header",
+        "Contracts v1 remains the compatibility baseline",
+        "Contracts v2 is the Stage 1 server-facing baseline",
+    ],
+    "docs/architecture/CROSS_PRODUCT_CONTRACTS.md": [
+        "Stage 1 module ownership matrix",
+        "Model Router",
+        "local credential vault",
     ],
 }
 

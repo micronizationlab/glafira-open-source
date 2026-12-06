@@ -52,6 +52,43 @@ def validate_ref(value: str, source: Path, contracts_root: Path) -> str | None:
     return None
 
 
+
+def validate_mutating_idempotency(document, source: Path, contracts_root: Path) -> list[str]:
+    """Require a mandatory Idempotency-Key header for every mutating v2 operation."""
+    try:
+        relative = source.relative_to(contracts_root)
+    except ValueError:
+        return []
+    if not relative.parts or relative.parts[0] != "v2" or not isinstance(document, dict):
+        return []
+    errors = []
+    path_items = document.get("paths", {})
+    if not isinstance(path_items, dict):
+        return ["v2 OpenAPI paths must be an object"]
+    component_parameters = document.get("components", {}).get("parameters", {})
+    for route, path_item in path_items.items():
+        if not isinstance(path_item, dict):
+            continue
+        for method in ("post", "put", "patch", "delete"):
+            operation = path_item.get(method)
+            if not isinstance(operation, dict):
+                continue
+            all_parameters = list(path_item.get("parameters", [])) + list(operation.get("parameters", []))
+            valid = False
+            for parameter in all_parameters:
+                if not isinstance(parameter, dict):
+                    continue
+                if parameter.get("$ref") == "#/components/parameters/IdempotencyKey":
+                    definition = component_parameters.get("IdempotencyKey", {})
+                    valid = definition.get("name") == "Idempotency-Key" and definition.get("in") == "header" and definition.get("required") is True
+                elif parameter.get("name") == "Idempotency-Key" and parameter.get("in") == "header" and parameter.get("required") is True:
+                    valid = True
+            if not valid:
+                errors.append(f"{relative}: {method.upper()} {route} must require Idempotency-Key header")
+    return errors
+
+
+
 def validate_contracts(root: Path = ROOT) -> list[str]:
     contracts_root = root / "contracts"
     errors: list[str] = []
@@ -77,6 +114,10 @@ def validate_contracts(root: Path = ROOT) -> list[str]:
                 error = validate_ref(ref, path, contracts_root)
                 if error:
                     errors.append(f"{path.relative_to(root)}: {error}")
+            errors.extend(
+                f"{path.relative_to(root)}: {error}"
+                for error in validate_mutating_idempotency(document, path, contracts_root)
+            )
     return errors
 
 
