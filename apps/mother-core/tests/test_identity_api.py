@@ -401,6 +401,74 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         finally:
             slots.release()
 
+    def test_argon_resource_errors_return_retryable_capacity_failure(self) -> None:
+        database = Database(Path(self.directory.name) / "argon-resource.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+
+        class ResourceFailingHasher:
+            def hash(self, candidate: str) -> str:
+                raise identity_module.HashingError("Memory allocation error")
+
+            def verify(self, encoded: str, candidate: str) -> bool:
+                raise identity_module.VerificationError("Memory allocation error")
+
+        with database.connection() as connection:
+            before = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()[0]
+        with patch.object(identity_module, "_PASSWORDS", ResourceFailingHasher()):
+            with self.assertRaises(IdentityBusyError):
+                store.authenticate(password)
+            fresh = Database(Path(self.directory.name) / "argon-setup.sqlite3")
+            fresh.initialize()
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(1)):
+                with self.assertRaises(IdentityBusyError):
+                    IdentityStore(fresh).setup_owner(password)
+        with database.connection() as connection:
+            after = connection.execute(
+                "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()[0]
+        self.assertEqual(after, before)
+
+    def test_session_and_logout_sqlite_busy_errors_return_retryable_503(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post("/auth/login", json={"password": password}).json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            with patch.object(
+                IdentityStore, "session_is_valid",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                session = client.get("/auth/session", headers=headers)
+            self.assertEqual(session.status_code, 503)
+            self.assertEqual(session.headers.get("retry-after"), "1")
+            with patch.object(IdentityStore, "session_is_valid", return_value=True), patch.object(
+                IdentityStore, "session_remaining_seconds",
+                side_effect=sqlite3.OperationalError("database is busy"),
+            ):
+                session = client.get("/auth/session", headers=headers)
+            self.assertEqual(session.status_code, 503)
+            self.assertEqual(session.headers.get("retry-after"), "1")
+            with patch.object(IdentityStore, "session_is_valid", return_value=True), patch.object(
+                IdentityStore, "revoke_session",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                logout = client.post("/auth/logout", headers=headers)
+            self.assertEqual(logout.status_code, 503)
+            self.assertEqual(logout.headers.get("retry-after"), "1")
+
     def test_auth_capacity_returns_retryable_503_for_setup_and_login(self) -> None:
         import threading
 
@@ -693,6 +761,58 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
         with self.assertRaises(IdentityError):
             store.claim_pairing(**claim)
+
+    def test_device_ids_reject_non_strings_and_transition_timestamps_match_audit(self) -> None:
+        database = Database(Path(self.directory.name) / "device-timestamps.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        for invalid in (None, [], {}, 42):
+            with self.subTest(device_id=invalid):
+                with self.assertRaises(IdentityError):
+                    store.approve_device(invalid)
+                with self.assertRaises(IdentityError):
+                    store.revoke_device(invalid)
+                with self.assertRaises(IdentityError):
+                    store.device_events(invalid)
+
+        pairing = store.start_pairing()
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            encoding=serialization.Encoding.Raw,
+            format=serialization.PublicFormat.Raw,
+        )
+        claim = store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        device_id = claim["device_id"]
+        store.approve_device(device_id)
+        with database.connection() as connection:
+            approved_at = connection.execute(
+                "SELECT approved_at FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+            approved_event_at = connection.execute(
+                "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_approved'",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertEqual(approved_at, approved_event_at)
+
+        store.revoke_device(device_id)
+        with database.connection() as connection:
+            revoked_at = connection.execute(
+                "SELECT revoked_at FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()[0]
+            revoked_event_at = connection.execute(
+                "SELECT occurred_at FROM identity_events WHERE device_id=? AND event_type='device_revoked'",
+                (device_id,),
+            ).fetchone()[0]
+        self.assertEqual(revoked_at, revoked_event_at)
 
     def test_identity_events_cannot_be_replaced(self) -> None:
         database = Database(Path(self.directory.name) / "identity-events.sqlite3")
