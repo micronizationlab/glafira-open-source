@@ -1493,7 +1493,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
 
     def test_effect_id_collision_across_tasks_is_a_domain_conflict(self) -> None:
-        first = self._create()
+        self._create()
         claim_a = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
         assert isinstance(claim_a, Claimed)
         self.repository.prepare_effect(
