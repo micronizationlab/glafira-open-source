@@ -64,11 +64,11 @@ Build tooling is isolated in packaging-requirements.lock and installed with SHA-
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause | Windows API compatibility layer used by PyInstaller; build-only |
 | setuptools | 80.9.0 | MIT | Build backend dependency; already pinned by the Core build environment |
 
-The exact versions and hashes are checked by the repository's License and Provenance workflow. PyInstaller is actively maintained and the 6.22.3 release supports the Python version used by this Windows build. The generated executable contains the PyInstaller bootloader and Core runtime dependencies, not the Python packaging toolchain itself.
+The exact versions and SHA-256 hash sets are recorded in docs/dependencies/dependency-ledger.csv. The License and Provenance workflow parses packaging-requirements.lock, checks exact pins and hashes, and requires the lock and ledger to match. PyInstaller is actively maintained and the 6.22.3 release supports the Python version used by this Windows build. The generated executable contains the PyInstaller bootloader and Core runtime dependencies, not the Python packaging toolchain itself.
 
 **Supply-chain boundary:** the build downloads only hash-pinned packages. The pefile 2024.8.26 PyPI files do not publish provenance attestations; the accepted residual risk is limited to this build-only PE inspection tool and mitigated by the committed SHA-256 hashes. No packaging tool is downloaded or executed on the owner's target PC. The smoke test launches a fixed executable path with a minimal environment allowlist; GitHub runner tokens and arbitrary environment variables are not inherited.
 
-The Windows CI starts the frozen executable with a temporary data directory, reads its loopback bind announcement, rejects redirects, polls /health/ready, and terminates the process. The resulting directory is uploaded as the seven-day GitHub Actions artifact GLAFIRA-Core-Lite-windows-x64.
+The Windows packaging script serializes concurrent invocations with a named mutex before cleaning shared build outputs. CI starts the frozen executable with a temporary data directory, reads its loopback bind announcement, rejects redirects and proxies, polls /health/ready, and terminates the process. The resulting directory is uploaded as the seven-day GitHub Actions artifact GLAFIRA-Core-Lite-windows-x64.
 
 This artifact proves the Python Core can be packaged and run independently. It is not yet embedded in the Tauri installer and does not enable the Android LAN Bridge.
 
