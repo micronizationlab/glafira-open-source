@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -220,6 +220,39 @@ class Database:
         connection.execute("PRAGMA user_version = 7")
 
 
+
+    @staticmethod
+    def _migrate_v7_to_v8(connection: sqlite3.Connection) -> None:
+        # Cancellation requests are durable state events even when the task can
+        # be finalized as cancelled in the same transaction.
+        connection.execute(
+            """CREATE TABLE task_state_events_v8 (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                from_status TEXT
+                    CHECK (from_status IS NULL OR from_status IN
+                        ('pending', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
+                to_status TEXT NOT NULL
+                    CHECK (to_status IN
+                        ('pending', 'running', 'cancel_requested', 'completed', 'failed', 'cancelled')),
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            """INSERT INTO task_state_events_v8(
+                event_id, task_id, from_status, to_status, occurred_at
+            )
+            SELECT event_id, task_id, from_status, to_status, occurred_at
+            FROM task_state_events"""
+        )
+        connection.execute("DROP TABLE task_state_events")
+        connection.execute("ALTER TABLE task_state_events_v8 RENAME TO task_state_events")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "8"),
+        )
+        connection.execute("PRAGMA user_version = 8")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -292,6 +325,9 @@ class Database:
                         current_version = 6
                     if current_version == 6:
                         self._migrate_v6_to_v7(connection)
+                        current_version = 7
+                    if current_version == 7:
+                        self._migrate_v7_to_v8(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
