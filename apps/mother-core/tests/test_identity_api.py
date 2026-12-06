@@ -1924,8 +1924,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 200,
             )
 
-            # Exhaust the unauthenticated claim lane. Revocation must still have
-            # independent admission and executor capacity.
+            # Exhaust unauthenticated claim admission; this must not consume
+            # the authenticated owner's reserved revocation capacity.
             exhausted_claim_slots = identity_api_module.threading.BoundedSemaphore(0)
             with patch.object(
                 identity_api_module,
@@ -1942,11 +1942,69 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     },
                 )
                 self.assertEqual(rejected_claim.status_code, 429)
-                revoked = client.post(
-                    f"/devices/{device_id}/revoke", headers=headers
-                )
-            self.assertEqual(revoked.status_code, 200)
-            self.assertEqual(revoked.json()["status"], "revoked")
+
+            class RecordingSemaphore:
+                def __init__(self) -> None:
+                    self.delegate = identity_api_module.threading.BoundedSemaphore(1)
+                    self.acquire_calls = 0
+
+                def acquire(self, blocking: bool = True) -> bool:
+                    self.acquire_calls += 1
+                    return self.delegate.acquire(blocking=blocking)
+
+                def release(self) -> None:
+                    self.delegate.release()
+
+            revoke_slots = RecordingSemaphore()
+            with patch.object(
+                identity_api_module, "_AUTH_DEVICE_REVOKE_REQUEST_SLOTS", revoke_slots
+            ):
+                # Invalid callers are rejected before they can occupy the reserved
+                # owner revocation slot.
+                unauthenticated = client.post(f"/devices/{device_id}/revoke")
+                self.assertEqual(unauthenticated.status_code, 401)
+                self.assertEqual(revoke_slots.acquire_calls, 0)
+
+                # Occupy every claim worker. Owner revocation must still finish
+                # on its separate executor before those workers are released.
+                claim_executor = ThreadPoolExecutor(max_workers=2)
+                release_claim_workers = Event()
+                claim_workers_started = Event()
+                started_lock = Lock()
+                started_count = 0
+
+                def occupy_claim_worker() -> None:
+                    nonlocal started_count
+                    with started_lock:
+                        started_count += 1
+                        if started_count == 2:
+                            claim_workers_started.set()
+                    release_claim_workers.wait(timeout=10)
+
+                blockers = [
+                    claim_executor.submit(occupy_claim_worker)
+                    for _ in range(2)
+                ]
+                self.assertTrue(claim_workers_started.wait(timeout=3))
+                try:
+                    with patch.object(
+                        identity_api_module,
+                        "_AUTH_DEVICE_CLAIM_EXECUTOR",
+                        claim_executor,
+                    ):
+                        with ThreadPoolExecutor(max_workers=1) as caller:
+                            revoke_future = caller.submit(
+                                client.post, f"/devices/{device_id}/revoke", headers=headers
+                            )
+                            revoked = revoke_future.result(timeout=3)
+                    self.assertEqual(revoked.status_code, 200)
+                    self.assertEqual(revoked.json()["status"], "revoked")
+                    self.assertEqual(revoke_slots.acquire_calls, 1)
+                finally:
+                    release_claim_workers.set()
+                    for blocker in blockers:
+                        blocker.result(timeout=3)
+                    claim_executor.shutdown(wait=True)
 
     def test_device_read_routes_reject_excess_concurrency_before_queuing_work(self) -> None:
         secret = "g" * 48
