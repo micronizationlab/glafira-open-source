@@ -143,7 +143,6 @@ class IdentityStore:
                 extra={"event": "owner_authentication_uninitialized"},
             )
             return None
-        cooldown_active = bool(row["locked_until"] and row["locked_until"] > now_stamp)
         # The cooldown slows failed guesses but must never lock the legitimate
         # owner out: a correct password is still verified and may establish a
         # session. The shared semaphore bounds this expensive verification.
@@ -223,14 +222,6 @@ class IdentityStore:
                     "event": "owner_authentication_failed",
                     "failed_attempts": failure_count,
                     "cooldown_started": lock_until is not None,
-                },
-            )
-        elif cooldown_active and not valid:
-            _LOGGER.warning(
-                "owner_authentication_locked",
-                extra={
-                    "event": "owner_authentication_locked",
-                    "failed_attempts": int(row["failed_attempts"]),
                 },
             )
         return token
