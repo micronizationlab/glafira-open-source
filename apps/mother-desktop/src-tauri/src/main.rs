@@ -77,11 +77,16 @@ impl CoreState {
             supervisor.shutdown();
             return;
         }
+        let initial_status = if supervisor.is_ready() {
+            "ready".to_string()
+        } else {
+            format!("degraded: {}", supervisor.diagnostic())
+        };
         *guard = Some(supervisor);
         *self
             .status_snapshot
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = "ready".to_string();
+            .unwrap_or_else(|error| error.into_inner()) = initial_status;
     }
 
     fn set_unavailable(&self, diagnostic: String) {
