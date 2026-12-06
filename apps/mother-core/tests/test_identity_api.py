@@ -36,9 +36,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.directory.cleanup()
 
-    def client(self, setup_token: str = "") -> TestClient:
+    def client(self, setup_token: str = "", *, settings: Settings | None = None) -> TestClient:
         with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": setup_token}):
-            app = create_app(settings=self.settings)
+            app = create_app(settings=settings if settings is not None else self.settings)
         return TestClient(
             app,
             base_url="http://127.0.0.1",
@@ -314,20 +314,31 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             finally:
                 slots.release()
 
-        with self.client(secret) as client:
-            slots = threading.BoundedSemaphore(1)
-            slots.acquire()
-            try:
-                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
-                    setup = client.post(
-                        "/auth/setup",
-                        json={"password": password},
-                        headers={"X-GLAFIRA-Setup-Token": secret},
-                    )
-                    self.assertEqual(setup.status_code, 503)
-                    self.assertEqual(setup.headers.get("retry-after"), "1")
-            finally:
-                slots.release()
+        fresh_directory = tempfile.TemporaryDirectory()
+        fresh_settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(fresh_directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        try:
+            with self.client(secret, settings=fresh_settings) as client:
+                slots = threading.BoundedSemaphore(1)
+                slots.acquire()
+                try:
+                    with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                        setup = client.post(
+                            "/auth/setup",
+                            json={"password": password},
+                            headers={"X-GLAFIRA-Setup-Token": secret},
+                        )
+                        self.assertEqual(setup.status_code, 503)
+                        self.assertEqual(setup.headers.get("retry-after"), "1")
+                finally:
+                    slots.release()
+        finally:
+            fresh_directory.cleanup()
 
     def test_invalid_login_never_returns_session(self) -> None:
         secret = "d" * 48
@@ -499,7 +510,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     for _ in range(2)
                 ]
                 self.assertTrue(both_started.wait(timeout=5))
-                self.assertIsNone(store.authenticate("incorrect password"))
+                with self.assertRaises(IdentityBusyError):
+                    store.authenticate("incorrect password")
                 release.set()
                 self.assertEqual([future.result(timeout=5) for future in futures], [None, None])
 
