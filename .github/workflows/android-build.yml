@@ -59,18 +59,14 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Resolve dependencies and generate candidate lock metadata
+      - name: Generate candidate locks and build APKs
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:dependencies
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Enforce reviewed Gradle dependency baseline
+      - name: Enforce reviewed Gradle dependency baseline before publishing
         working-directory: apps/android
         shell: bash
         run: sha256sum --check gradle/dependency-metadata.sha256
-
-      - name: Build APKs using the verified dependency baseline
-        working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Upload generated Gradle dependency lock metadata for review
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
