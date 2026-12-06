@@ -280,7 +280,16 @@ impl CoreSupervisor {
     }
 
     pub fn is_ready(&mut self) -> bool {
-        self.is_running() && health_ready(self.address)
+        if !self.is_running() {
+            return false;
+        }
+        let ready = health_ready(self.address);
+        if ready {
+            // A successful probe supersedes the initial startup deadline. If a
+            // later probe fails, report degraded rather than "still initializing".
+            self.readiness_deadline_elapsed = false;
+        }
+        ready
     }
 
     pub fn shutdown(&mut self) {
@@ -463,7 +472,8 @@ fn health_ready(address: SocketAddr) -> bool {
 }
 
 fn with_log(message: String, log_path: &Path) -> String {
-    let log = fs::read_to_string(log_path).unwrap_or_default();
+    let log_bytes = fs::read(log_path).unwrap_or_default();
+    let log = String::from_utf8_lossy(&log_bytes);
     let tail = log.lines().rev().take(20).collect::<Vec<_>>();
     if tail.is_empty() {
         message
