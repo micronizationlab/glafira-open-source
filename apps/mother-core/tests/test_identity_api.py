@@ -1805,7 +1805,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 encoding=serialization.Encoding.Raw,
                 format=serialization.PublicFormat.Raw,
             )
-            invalid_signature = base64.b64encode(b"\\x00" * 64).decode("ascii")
+            invalid_signature = base64.b64encode(b"\x00" * 64).decode("ascii")
 
             # A competing owner write holds SQLite's writer lock. Invalid proof
             # must be rejected by the read/verification phase without waiting
