@@ -72,9 +72,9 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 - AGP 8.7.3, Kotlin Android plugin 2.0.21, Java 17, compileSdk 35, minSdk 26, targetSdk 35.
 - Android UI пока использует platform Views, а не Jetpack Compose.
 - В `apps/android` отсутствует Gradle Wrapper (`gradlew`, `gradle/wrapper`).
-- В текущем наборе workflows нет отдельного Android build/instrumentation pipeline.
+- Исходники instrumentation-тестов launcher/low-battery/persisted-state существуют в `app/src/androidTest`, но активного GitHub Actions workflow, который собирает Android APK или запускает эти тесты, сейчас нет. README уточнён, чтобы не выдавать тестовые исходники за выполненные CI jobs.
 - `apps/android/instrumentation-readiness.json` остаётся `blocked`: обязательные продуктовые функции и owner attestation не представлены.
-- Текущий counter smoke shell не подтверждает сборку/работу полноценного Android клиента на Realme 8i.
+- Текущий counter shell и test sources не подтверждают сборку/работу полноценного Android клиента на Realme 8i.
 
 До заявления Android build-ready необходимо добавить воспроизводимую Gradle entry point и CI APK build; затем реализовать минимальный authenticated pairing/Bridge flow и покрыть его feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
 
@@ -95,11 +95,11 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 - domain/application service interfaces и Model Router interface;
 - typed Bridge/client contracts и security semantics.
 
-Меняемые Stage 1 adapters:
-- SQLite → PostgreSQL;
-- local task/operation persistence → authoritative Mother persistence (Redis/Valkey — только ephemeral coordination, не durable truth);
-- local owner/device registry → central Mother identity;
-- local Bridge transport/bootstrap → Stage 2 Bridge/API deployment.
+Меняемые или планируемые Stage 1 adapters:
+- **SQLite → PostgreSQL:** SQLite persistence adapter уже используется Core Lite; Stage 2 заменяет его на PostgreSQL.
+- **Local task/operation persistence → authoritative Mother persistence:** SQLite-backed task/effect records и Core-side operation journal существуют; Stage 2 переносит durable truth в Mother/PostgreSQL. Redis/Valkey остаётся только ephemeral coordination, не durable truth.
+- **Local owner/device registry → central Mother identity:** planned Stage 1 adapter; локальный owner/device registry и pairing ещё не реализованы и должны быть построены до такой миграции.
+- **Local Bridge transport/bootstrap → Stage 2 Bridge/API deployment:** planned Stage 1 adapter; authenticated LAN Bridge и Android client ещё не реализованы и должны быть построены до такой миграции.
 
 Stage 2 migration требует export/import rehearsal, сверки counts/hashes/receipts/tombstones/cursors и доказательства отсутствия повторных side effects. Не переносить private keys или bearer session tokens как постоянную identity.
 
