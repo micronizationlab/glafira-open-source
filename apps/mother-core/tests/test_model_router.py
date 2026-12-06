@@ -9,7 +9,8 @@ from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.model_router import (
     DisabledModelRouter,
-    MAX_RESPONSE_BYTES,\n    ModelAdapterFailure,
+    MAX_RESPONSE_BYTES,
+    ModelAdapterFailure,
     ModelErrorCode,
     ModelMessage,
     ModelPolicyDenied,
