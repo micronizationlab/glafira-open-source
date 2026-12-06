@@ -196,7 +196,7 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     return token
 
 
-def _run_auth(executor: ThreadPoolExecutor, operation, *args):
+async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     """Run blocking identity work outside the shared ASGI worker pool."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(executor, partial(operation, *args))
