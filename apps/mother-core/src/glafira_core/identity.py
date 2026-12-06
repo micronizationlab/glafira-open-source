@@ -42,6 +42,7 @@ _COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
 _COOLDOWN_NEXT_TICKET = 0
 _LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
 _COOLDOWN_TRANSITION_PENDING = False
+_UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
 
@@ -98,7 +99,8 @@ def _release_cooldown_admission(ticket: int) -> None:
 
 
 def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
-    """Check cooldown behind the transition gate before starting an unpaced hash."""
+    """Register pre-cooldown work so paced checks wait for it to finish."""
+    global _UNPACED_VERIFY_COUNT
     with _COOLDOWN_ADMISSION_CONDITION:
         while _COOLDOWN_TRANSITION_PENDING:
             remaining = deadline - time.monotonic()
@@ -110,11 +112,23 @@ def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
         cooldown_active = _owner_cooldown_active(database)
         if time.monotonic() >= deadline:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-        return not cooldown_active
+        if cooldown_active:
+            return False
+        _UNPACED_VERIFY_COUNT += 1
+        return True
+
+
+def _release_unpaced_verification() -> None:
+    global _UNPACED_VERIFY_COUNT, _COOLDOWN_TRANSITION_PENDING
+    with _COOLDOWN_ADMISSION_CONDITION:
+        _UNPACED_VERIFY_COUNT = max(0, _UNPACED_VERIFY_COUNT - 1)
+        if _UNPACED_VERIFY_COUNT == 0 and _COOLDOWN_TRANSITION_PENDING:
+            _COOLDOWN_TRANSITION_PENDING = False
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
 
 
 def _begin_cooldown_transition() -> None:
-    """Briefly gate new unpaced starts while the cooldown commit becomes visible."""
+    """Gate new unpaced starts while the cooldown write becomes visible."""
     global _COOLDOWN_TRANSITION_PENDING
     with _COOLDOWN_ADMISSION_CONDITION:
         while _COOLDOWN_TRANSITION_PENDING:
@@ -122,11 +136,12 @@ def _begin_cooldown_transition() -> None:
         _COOLDOWN_TRANSITION_PENDING = True
 
 
-
 def _end_cooldown_transition() -> None:
+    """Keep the gate closed until every pre-commit verifier has finished."""
     global _COOLDOWN_TRANSITION_PENDING
     with _COOLDOWN_ADMISSION_CONDITION:
-        _COOLDOWN_TRANSITION_PENDING = False
+        if _UNPACED_VERIFY_COUNT == 0:
+            _COOLDOWN_TRANSITION_PENDING = False
         _COOLDOWN_ADMISSION_CONDITION.notify_all()
 
 
@@ -538,7 +553,10 @@ class IdentityStore:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
             unpaced = _acquire_unpaced_verification(database, deadline)
             if unpaced:
-                return verify()
+                try:
+                    return verify()
+                finally:
+                    _release_unpaced_verification()
             # Cooldown may have started after the initial semaphore check.
             # This fallback acquires its own ticket and must release it here;
             # callers only own tickets returned by _acquire_verification_slot.
@@ -550,6 +568,16 @@ class IdentityStore:
         global _LAST_COOLDOWN_VERIFY_COMPLETED_AT
         lock_acquired = False
         try:
+            # Do not start paced work until every verifier admitted before the
+            # cooldown commit has finished.
+            with _COOLDOWN_ADMISSION_CONDITION:
+                while _COOLDOWN_TRANSITION_PENDING:
+                    remaining = deadline - time.monotonic()
+                    if remaining <= 0:
+                        raise IdentityBusyError(
+                            "Authentication capacity is temporarily exhausted"
+                        )
+                    _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
             remaining = deadline - time.monotonic()
             if remaining <= 0 or not _COOLDOWN_VERIFY_START_LOCK.acquire(timeout=remaining):
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
