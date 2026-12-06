@@ -363,7 +363,9 @@ fn main() {
                         Ok(supervisor) => {
                             core_handle.state::<CoreState>().set_supervisor(supervisor);
                         }
-                        Err(error) if error.starts_with("Core Lite exited after bind announcement:") => {
+                        Err(error)
+                            if error.starts_with("Core Lite exited after bind announcement:") =>
+                        {
                             eprintln!("GLAFIRA Core Lite stopped during startup: {error}");
                             core_handle.state::<CoreState>().set_stopped();
                         }
