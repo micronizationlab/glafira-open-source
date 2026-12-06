@@ -129,9 +129,70 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT token_hash FROM auth_sessions"
                 ).fetchone()
             self.assertTrue(owner["password_hash"].startswith("$argon2id$"))
-            self.assertNotEqual(owner["password_hash"], password)
-            self.assertNotEqual(session["token_hash"], token)
-            self.assertEqual(len(session["token_hash"]), 64)
+            self.assertNotIn(password, owner["password_hash"])
+            self.assertTrue(identity_module._PASSWORDS.verify(owner["password_hash"], password))
+            self.assertNotIn(token, session["token_hash"])
+            self.assertEqual(session["token_hash"], hashlib.sha256(token.encode("utf-8")).hexdigest())
+
+    def test_repeated_setup_rejects_before_argon2_hashing(self) -> None:
+        database = Database(Path(self.directory.name) / "setup-once.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with patch.object(identity_module._PASSWORDS, "hash", side_effect=AssertionError("must not hash")) as hasher:
+            with self.assertRaises(IdentityError):
+                store.setup_owner(password)
+        hasher.assert_not_called()
+
+    def test_setup_hashing_uses_shared_argon2_concurrency_bound(self) -> None:
+        database = Database(Path(self.directory.name) / "setup-bound.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        slots = threading.BoundedSemaphore(1)
+        with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+            self.assertTrue(slots.acquire(blocking=False))
+            try:
+                with patch.object(identity_module._PASSWORDS, "hash", side_effect=AssertionError("must not hash")) as hasher:
+                    with self.assertRaises(IdentityError):
+                        store.setup_owner("a sufficiently long owner password")
+                hasher.assert_not_called()
+            finally:
+                slots.release()
+
+    def test_login_caps_active_sessions_and_revokes_oldest(self) -> None:
+        database = Database(Path(self.directory.name) / "session-cap.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with patch.object(identity_module._PASSWORDS, "verify", return_value=True):
+            tokens = [store.authenticate(password) for _ in range(12)]
+        self.assertTrue(all(tokens))
+        with database.connection() as connection:
+            active = connection.execute(
+                "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL"
+            ).fetchone()[0]
+        self.assertEqual(active, 10)
+        self.assertFalse(store.session_is_valid(tokens[0]))
+        self.assertTrue(store.session_is_valid(tokens[-1]))
+
+    def test_locked_login_skips_argon2_and_emits_privacy_safe_event(self) -> None:
+        database = Database(Path(self.directory.name) / "locked-login.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                ("2026-12-06T23:59:00.000Z",),
+            )
+        with patch.object(identity_module._PASSWORDS, "verify", side_effect=AssertionError("must not verify")) as verifier:
+            with self.assertLogs("glafira.auth", level="WARNING") as captured:
+                self.assertIsNone(store.authenticate("a sufficiently long owner password"))
+        verifier.assert_not_called()
+        self.assertIn("owner_authentication_locked", captured.output[0])
+        self.assertNotIn("sufficiently long owner password", captured.output[0])
 
     def test_persisted_login_cooldown_blocks_correct_password_until_expiry(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown.sqlite3")
@@ -225,6 +286,56 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         start = next(item for item in sent if item["type"] == "http.response.start")
         self.assertEqual(start["status"], 413)
         self.assertFalse(downstream_called)
+
+    def test_slow_auth_body_times_out_before_route_execution(self) -> None:
+        import asyncio
+
+        sent = []
+        downstream_called = False
+
+        async def receive():
+            await asyncio.sleep(1)
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        async def downstream(scope, receive, send):
+            nonlocal downstream_called
+            downstream_called = True
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {"type": "http", "method": "POST", "path": "/auth/login", "headers": []}
+        with patch("glafira_core.identity_api._BODY_READ_TIMEOUT_SECONDS", 0.01), patch(
+            "glafira_core.identity_api._BODY_CHUNK_TIMEOUT_SECONDS", 0.01
+        ):
+            asyncio.run(middleware(scope, receive, send))
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 408)
+        self.assertFalse(downstream_called)
+
+    def test_auth_middleware_rejects_excess_concurrent_requests(self) -> None:
+        import asyncio
+        import threading
+
+        sent = []
+        semaphore = threading.BoundedSemaphore(1)
+        semaphore.acquire()
+        async def receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+        async def send(message):
+            sent.append(message)
+        async def downstream(scope, receive, send):
+            raise AssertionError("downstream must not run")
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {"type": "http", "method": "POST", "path": "/auth/login", "headers": []}
+        try:
+            with patch("glafira_core.identity_api._AUTH_REQUEST_SLOTS", semaphore):
+                asyncio.run(middleware(scope, receive, send))
+        finally:
+            semaphore.release()
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 429)
 
     def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
         with self.client("я" * 48) as client:
