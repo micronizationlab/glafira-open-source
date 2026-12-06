@@ -9,10 +9,10 @@
 - SQLite in the configured owner-local data directory, with transactional schema migrations.
 - Task retry policy: per-task-type RetryPolicy overrides with an explicit default of five attempts and capped exponential backoff.
 - Loopback-only liveness and database-readiness endpoints.
-- SQLite schema v9 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, per-device sequence and base-version causal metadata, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones. Secret-bearing payload fields are rejected; expired receipts/payloads are purged at Core startup and on new operation intake.
+- SQLite schema v10 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, per-device sequence and base-version causal metadata, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones. Secret-bearing payload fields are rejected; expired receipts/payloads are purged at Core startup and on new operation intake.
 - No PostgreSQL, Redis/Valkey, Docker, cloud dependency or model required.
 
-The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. Core Lite does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup or model inference. Process supervision is implemented by the separate Tauri shell in `apps/mother-desktop/src-tauri/src/core_supervisor.rs`; it is not part of this Python package. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
+The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice implements local owner authentication only. `POST /auth/setup` is gated by `GLAFIRA_OWNER_SETUP_TOKEN`; `POST /auth/login`, `GET /auth/session`, `POST /auth/logout` and `POST /auth/sessions/recover` provide local owner session lifecycle and password-authenticated recovery for lost/orphaned sessions. Failed-password cooldowns slow guesses but never prevent the correct owner password from establishing a session; repeated failed attempts during an active cooldown do not extend it. The Argon2 semaphore is shared by setup, login and recovery; verifications during an active cooldown are serialized to at most one per second, with callers waiting for their slot rather than receiving a cooldown 503 before their password can be checked. Capacity exhaustion and transient SQLite busy/locked errors return retryable HTTP 503 with `Retry-After: 1`. Login is not idempotent: clients must not automatically retry after a lost response. At most ten sessions may be active; a new login at the cap returns HTTP 409 and does not revoke any existing session. The owner can reclaim all sessions with the password-authenticated `/auth/sessions/recover` endpoint. Recovery is non-idempotent too: clients must not automatically retry it after a lost response. Expired/revoked rows are cleaned on a successful login. These are private Stage 1 Core Lite loopback endpoints and do not alter frozen Contracts v1 or the Stage 2 server-facing Contracts v2. The packaged Tauri supervisor does not yet hand off the one-time setup token and the Desktop UI does not yet provide the owner setup/login flow. Device enrollment methods are not yet exposed as API routes; device-issued sessions, QR UI, protected Android key storage, authenticated LAN transport, Android Bridge and offline sync are not implemented. Task execution, agent orchestration, memory, backup and model inference are also outside this slice. Keep the listener loopback-only; do not enable remote access until the complete ADR-0013 security boundary and Bridge are implemented and tested.
 
 ## Database migration and process ownership
 
@@ -40,17 +40,33 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `GET /health/live` — process liveness only.
 - `GET /health/ready` — readiness after the SQLite schema has been initialized and queried successfully.
 
-Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET requests only.
+Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET and POST. Authentication preflights allow only Authorization, Content-Type and X-GLAFIRA-Setup-Token; authentication and device request bodies are capped at 16 KiB, have a bounded read deadline and are subject to a bounded concurrent-request limit. Slow bodies receive 408; excess concurrent auth requests receive 429.
 
 ## Data
 
-The migration chain currently creates schema version 9. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
+The migration chain currently creates schema version 10. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
+
+## Migration rollback boundary
+
+SQLite migrations are forward-only. Reverting the executable does not remove owner credentials, session hashes or device-trust records, and an older Core version that does not understand schema v10 must not be started against the upgraded database. Before upgrading a real owner data directory, stop Core and preserve a consistent database backup. If a binary rollback is required, restore the pre-upgrade database snapshot while Core is stopped; never attempt to downgrade by dropping identity tables or editing `user_version` manually. Automated backup/restore packaging is a separate Stage 1/Stage 2 task and is not claimed by this PR.
 
 ## Windows executable packaging
 
 The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.12 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
 
-Build tooling is isolated in packaging-requirements.lock and installed with SHA-256 hash verification. It is build-only and is not a Core runtime dependency.
+Windows bundling uses `packaging-requirements.lock`, installed with SHA-256 hash verification. It contains both build-only PyInstaller tooling and the exact identity runtime libraries that PyInstaller must collect into the executable; the latter are also pinned in `requirements.lock`.
+
+### Identity runtime dependency review (2026-12-06)
+
+| Package | Locked version | License | Role and review |
+|---|---:|---|---|
+| argon2-cffi | 25.1.0 | MIT | Argon2id password hashing; direct runtime dependency |
+| argon2-cffi-bindings | 25.1.0 | MIT | Native Argon2 bindings; transitive runtime dependency |
+| cryptography | 46.0.3 | Apache-2.0 OR BSD-3-Clause | Ed25519 proof-of-possession verification; direct runtime dependency |
+| cffi | 2.1.1 | MIT | Native interface required by cryptography/Argon2 bindings |
+| pycparser | 2.23 | BSD-3-Clause | cffi parser dependency |
+
+These exact pins and hashes are present in both the Core runtime lock and the Windows frozen-bundle lock. The frozen build collects their modules/native libraries explicitly. License metadata and source evidence are recorded in the dependency ledger; this is a metadata review, not legal advice or a claim of independent security certification.
 
 ### Exact build-tool review (2026-12-06)
 
