@@ -714,9 +714,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         new_started = threading.Event()
         third_admission_entered = threading.Event()
         release_inflight = threading.Event()
+        transition_committed = threading.Event()
+        release_transition = threading.Event()
         admission_calls = 0
         admission_lock = threading.Lock()
         original_admission = identity_module._acquire_unpaced_verification
+        original_end_transition = identity_module._end_cooldown_transition
+
+        def hold_transition_end():
+            transition_committed.set()
+            release_transition.wait(timeout=3)
+            original_end_transition()
 
         def track_unpaced_admission(database, deadline):
             nonlocal admission_calls
@@ -746,6 +754,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(3)
         ), patch.object(
             identity_module, "_acquire_unpaced_verification", track_unpaced_admission
+        ), patch.object(
+            identity_module, "_end_cooldown_transition", hold_transition_end
         ):
             with ThreadPoolExecutor(max_workers=3) as executor:
                 inflight = executor.submit(store.authenticate, "inflight")
@@ -753,27 +763,22 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 trigger = executor.submit(store.authenticate, "trigger")
                 self.assertTrue(trigger_started.wait(timeout=2))
 
-                deadline = time.monotonic() + 2
-                while time.monotonic() < deadline:
-                    with identity_module._COOLDOWN_ADMISSION_CONDITION:
-                        pending = identity_module._COOLDOWN_TRANSITION_PENDING
-                    if pending:
-                        break
-                    time.sleep(0.005)
-                self.assertTrue(pending, "fifth failure must reserve the cooldown transition")
-
+                self.assertTrue(
+                    transition_committed.wait(timeout=2),
+                    "fifth failure must commit the cooldown before releasing the gate",
+                )
                 queued = executor.submit(store.authenticate, "new")
                 self.assertTrue(
                     third_admission_entered.wait(timeout=2),
                     "the third request must reach the transition admission guard",
                 )
                 self.assertFalse(new_started.wait(timeout=0.05))
-                # The fifth failure must commit its cooldown without waiting
-                # for an already-admitted verifier or holding SQLite's writer lock.
-                self.assertIsNone(trigger.result(timeout=2))
+                # The fifth failure commits while the pre-existing verifier is
+                # still blocked; the new request waits at the short transition gate.
                 self.assertFalse(inflight.done())
-                with identity_module._COOLDOWN_ADMISSION_CONDITION:
-                    self.assertFalse(identity_module._COOLDOWN_TRANSITION_PENDING)
+                release_transition.set()
+                self.assertIsNone(trigger.result(timeout=2))
+                self.assertFalse(new_started.wait(timeout=0.05))
                 release_inflight.set()
                 self.assertIsNone(inflight.result(timeout=3))
                 self.assertIsNone(queued.result(timeout=3))
