@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -211,7 +212,14 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.database.connection() as connection:
             stored = connection.execute("SELECT lease_token_hash FROM tasks WHERE task_id='task-001'").fetchone()["lease_token_hash"]
         self.assertNotEqual(stored, claim.lease_token)
+        self.assertEqual(stored, hashlib.sha256(claim.lease_token.encode("utf-8")).hexdigest())
         self.assertEqual(len(stored), 64)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(task_id=claim.task_id, lease_token=claim.lease_token + "-wrong")
+        renewed = self.repository.heartbeat(
+            task_id=claim.task_id, lease_token=claim.lease_token, lease_duration_seconds=45
+        )
+        self.assertEqual(renewed.generation, 1)
 
     def test_claim_returns_no_work_for_empty_or_unexpired_queue(self) -> None:
         self.assertIsInstance(self.repository.claim(worker_id="worker-a"), NoWork)
