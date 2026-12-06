@@ -13,10 +13,95 @@ use std::{
     time::{Duration, Instant},
 };
 
-const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
-const READINESS_TIMEOUT: Duration = Duration::from_secs(20);
+const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
+const READINESS_TIMEOUT: Duration = Duration::from_secs(90);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
+
+#[cfg(windows)]
+struct WindowsProcessJob {
+    handle: windows_sys::Win32::Foundation::HANDLE,
+}
+
+#[cfg(windows)]
+impl WindowsProcessJob {
+    fn assign_suspended(child: &Child) -> Result<Self, String> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::{
+            Foundation::{CloseHandle, GetLastError, HANDLE},
+            System::JobObjects::{
+                AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject,
+                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+            },
+            System::Threading::{
+                GetThreadId, OpenThread, ResumeThread, THREAD_SUSPEND_RESUME,
+            },
+        };
+
+        unsafe {
+            let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+            if job.is_null() {
+                return Err(format!(
+                    "cannot create Core Lite Windows job object: {}",
+                    GetLastError()
+                ));
+            }
+
+            let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+            limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let configured = SetInformationJobObject(
+                job,
+                JobObjectExtendedLimitInformation,
+                &limits as *const _ as *const std::ffi::c_void,
+                std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            );
+            if configured == 0 {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("cannot configure Core Lite job object: {error}"));
+            }
+
+            let process = child.as_raw_handle() as HANDLE;
+            if AssignProcessToJobObject(job, process) == 0 {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("cannot assign Core Lite to its job object: {error}"));
+            }
+
+            let thread_id = GetThreadId(process);
+            if thread_id == 0 {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("cannot identify suspended Core Lite thread: {error}"));
+            }
+            let thread = OpenThread(THREAD_SUSPEND_RESUME, 0, thread_id);
+            if thread.is_null() {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("cannot open suspended Core Lite thread: {error}"));
+            }
+            let resumed = ResumeThread(thread);
+            CloseHandle(thread);
+            if resumed == u32::MAX {
+                let error = GetLastError();
+                CloseHandle(job);
+                return Err(format!("cannot resume Core Lite process: {error}"));
+            }
+
+            Ok(Self { handle: job })
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for WindowsProcessJob {
+    fn drop(&mut self) {
+        unsafe {
+            windows_sys::Win32::Foundation::CloseHandle(self.handle);
+        }
+    }
+}
 
 pub struct CoreSupervisor {
     child: Child,
@@ -25,6 +110,8 @@ pub struct CoreSupervisor {
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
     log_path: PathBuf,
+    #[cfg(windows)]
+    _process_job: WindowsProcessJob,
 }
 
 impl CoreSupervisor {
@@ -72,12 +159,24 @@ impl CoreSupervisor {
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+            command.creation_flags(
+                0x08000000 | windows_sys::Win32::System::Threading::CREATE_SUSPENDED,
+            ); // CREATE_NO_WINDOW | CREATE_SUSPENDED
         }
 
         let mut child = command
             .spawn()
             .map_err(|error| format!("cannot start Core Lite: {error}"))?;
+
+        #[cfg(windows)]
+        let process_job = match WindowsProcessJob::assign_suspended(&child) {
+            Ok(job) => job,
+            Err(error) => {
+                terminate(&mut child);
+                return Err(error);
+            }
+        };
+
         let stdout = match child.stdout.take() {
             Some(stdout) => stdout,
             None => {
@@ -178,6 +277,8 @@ impl CoreSupervisor {
             stdout_reader,
             stderr_reader,
             log_path,
+            #[cfg(windows)]
+            _process_job: process_job,
         })
     }
 
