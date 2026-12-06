@@ -313,16 +313,42 @@ class TaskRepository:
             recovery_scan_count = 0
             while True:
                 if recovery_scan_count >= MAX_EXPIRED_LEASE_RECOVERY_SCAN:
-                    return NoWork(retry_after=max(0.05, deferred_retry_after or 0.05))
-                row = connection.execute(
-                    """SELECT * FROM tasks
-                       WHERE (status='pending' AND
-                              (lease_expires_at IS NULL OR lease_expires_at <= ?))
-                          OR (status='running' AND lease_expires_at IS NOT NULL
-                              AND lease_expires_at <= ?)
-                       ORDER BY updated_at, created_at, task_id LIMIT 1""",
-                    (now, now),
-                ).fetchone()
+                    row = connection.execute(
+                        """SELECT * FROM tasks
+                           WHERE status='pending'
+                             AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
+                           ORDER BY updated_at, created_at, task_id LIMIT 1""",
+                        (now,),
+                    ).fetchone()
+                    if row is None:
+                        future = connection.execute(
+                            """SELECT MIN(lease_expires_at) FROM tasks
+                               WHERE lease_expires_at > ?
+                                 AND (status='pending' OR
+                                      (status='running' AND lease_token_hash IS NULL))""",
+                            (now,),
+                        ).fetchone()[0]
+                        retry_after = deferred_retry_after
+                        if future is not None:
+                            future_dt = datetime.fromisoformat(future.replace("Z", "+00:00"))
+                            remaining = max(
+                                0.05, (future_dt - datetime.now(timezone.utc)).total_seconds()
+                            )
+                            retry_after = (
+                                remaining if retry_after is None
+                                else min(retry_after, remaining)
+                            )
+                        return NoWork(retry_after=retry_after or 1.0)
+                else:
+                    row = connection.execute(
+                        """SELECT * FROM tasks
+                           WHERE (status='pending' AND
+                                  (lease_expires_at IS NULL OR lease_expires_at <= ?))
+                              OR (status='running' AND lease_expires_at IS NOT NULL
+                                  AND lease_expires_at <= ?)
+                           ORDER BY updated_at, created_at, task_id LIMIT 1""",
+                        (now, now),
+                    ).fetchone()
                 if row is None:
                     future = connection.execute(
                         """SELECT MIN(lease_expires_at) FROM tasks
@@ -633,10 +659,13 @@ class TaskRepository:
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
             duplicate_id = connection.execute(
-                "SELECT idempotency_key FROM task_effects WHERE effect_id = ?",
+                "SELECT task_id, idempotency_key FROM task_effects WHERE effect_id = ?",
                 (effect_id,),
             ).fetchone()
-            if duplicate_id is not None and duplicate_id["idempotency_key"] != idempotency_key:
+            if duplicate_id is not None and (
+                duplicate_id["task_id"] != task_id
+                or duplicate_id["idempotency_key"] != idempotency_key
+            ):
                 raise TaskConflict("effect_id already exists")
             existing = connection.execute(
                 "SELECT * FROM task_effects WHERE task_id = ? AND idempotency_key = ?",
@@ -834,10 +863,15 @@ class TaskRepository:
             lease = self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
+            blocked_statuses = (
+                ("IN_FLIGHT", "OUTCOME_UNKNOWN", "NOT_COMMITTED")
+                if new_status is TaskStatus.COMPLETED
+                else ("IN_FLIGHT", "OUTCOME_UNKNOWN")
+            )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
-                (task_id,),
+                   AND status IN (?, ?, ?) LIMIT 1""",
+                (task_id, *blocked_statuses),
             ).fetchone()
             if unresolved is not None:
                 raise TaskConflict("task has an external effect requiring reconciliation")
