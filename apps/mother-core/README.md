@@ -63,7 +63,7 @@ Windows bundling uses `packaging-requirements.lock`, installed with SHA-256 hash
 | argon2-cffi | 25.1.0 | MIT | Argon2id password hashing; direct runtime dependency |
 | argon2-cffi-bindings | 25.1.0 | MIT | Native Argon2 bindings; transitive runtime dependency |
 | cryptography | 46.0.3 | Apache-2.0 OR BSD-3-Clause | Ed25519 proof-of-possession verification; direct runtime dependency |
-| cffi | 2.1.1 | MIT | Native interface required by cryptography/Argon2 bindings |
+| cffi | 2.1.1 | MIT-0 | Native interface required by cryptography/Argon2 bindings; upstream LICENSE says MIT No Attribution |
 | pycparser | 2.23 | BSD-3-Clause | cffi parser dependency |
 
 These exact pins and hashes are present in both the Core runtime lock and the Windows frozen-bundle lock. The frozen build collects their modules/native libraries explicitly. License metadata and source evidence are recorded in the dependency ledger; this is a metadata review, not legal advice or a claim of independent security certification.
