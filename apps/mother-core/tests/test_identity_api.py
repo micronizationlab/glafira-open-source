@@ -1573,5 +1573,135 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(tombstone["base_version"], 3)
 
 
+
+    def test_device_management_api_requires_owner_and_tracks_pairing_transitions(self) -> None:
+        secret = "d" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(client.get("/devices").status_code, 401)
+            self.assertEqual(client.post("/devices/pairing").status_code, 401)
+            self.assertEqual(
+                client.post("/devices/example-device/approve").status_code, 401
+            )
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201)
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            owner_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            pairing_response = client.post(
+                "/devices/pairing", headers=owner_headers
+            )
+            self.assertEqual(pairing_response.status_code, 201)
+            self.assertEqual(pairing_response.headers.get("cache-control"), "no-store")
+            pairing = pairing_response.json()
+            self.assertTrue(pairing["pairing_code"])
+            self.assertTrue(pairing["challenge"])
+            self.assertTrue(pairing["expires_at"])
+
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim_body = {
+                "pairing_code": pairing["pairing_code"],
+                "device_name": "Realme 8i",
+                "public_key": base64.b64encode(public_key).decode("ascii"),
+                "signature": base64.b64encode(
+                    private_key.sign(pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            }
+            claimed = client.post("/devices/claim", json=claim_body)
+            self.assertEqual(claimed.status_code, 202)
+            claim = claimed.json()
+            self.assertEqual(claim["status"], "pending")
+            device_id = claim["device_id"]
+
+            # A lost response can be retried with the same pairing code and key.
+            replay = client.post("/devices/claim", json=claim_body)
+            self.assertEqual(replay.status_code, 202)
+            self.assertEqual(replay.json()["device_id"], device_id)
+
+            devices = client.get("/devices", headers=owner_headers)
+            self.assertEqual(devices.status_code, 200)
+            self.assertEqual(devices.headers.get("cache-control"), "no-store")
+            self.assertEqual(devices.json()["devices"][0]["status"], "pending")
+            self.assertNotIn("public_key", devices.json()["devices"][0])
+
+            approved = client.post(
+                f"/devices/{device_id}/approve", headers=owner_headers
+            )
+            self.assertEqual(approved.status_code, 200)
+            self.assertEqual(approved.json()["status"], "trusted")
+
+            events = client.get(
+                f"/devices/{device_id}/events", headers=owner_headers
+            )
+            self.assertEqual(events.status_code, 200)
+            self.assertEqual(
+                [event["event_type"] for event in events.json()["events"]],
+                ["device_claimed", "device_approved"],
+            )
+
+            revoked = client.post(
+                f"/devices/{device_id}/revoke", headers=owner_headers
+            )
+            self.assertEqual(revoked.status_code, 200)
+            self.assertEqual(revoked.json()["status"], "revoked")
+            final_devices = client.get("/devices", headers=owner_headers)
+            self.assertEqual(final_devices.json()["devices"][0]["status"], "revoked")
+
+    def test_device_claim_rejects_bad_proof_and_redacts_validation_input(self) -> None:
+        secret = "e" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            owner = client.post("/auth/login", json={"password": password}).json()
+            headers = {"Authorization": f"Bearer {owner['access_token']}"}
+            pairing = client.post("/devices/pairing", headers=headers).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            invalid_proof = {
+                "pairing_code": pairing["pairing_code"],
+                "device_name": "Android",
+                "public_key": base64.b64encode(public_key).decode("ascii"),
+                "signature": base64.b64encode(b"invalid-signature").decode("ascii"),
+            }
+            rejected = client.post("/devices/claim", json=invalid_proof)
+            self.assertEqual(rejected.status_code, 409)
+
+            malformed = client.post(
+                "/devices/claim",
+                json={**invalid_proof, "untrusted_field": "do-not-echo-this"},
+            )
+            self.assertEqual(malformed.status_code, 422)
+            self.assertNotIn("do-not-echo-this", malformed.text)
+            self.assertNotIn(pairing["pairing_code"], malformed.text)
+
+            # Failed proof does not consume the one-time pairing code.
+            valid_proof = {
+                **invalid_proof,
+                "signature": base64.b64encode(
+                    private_key.sign(pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            }
+            accepted = client.post("/devices/claim", json=valid_proof)
+            self.assertEqual(accepted.status_code, 202)
+
 if __name__ == "__main__":
     unittest.main()
