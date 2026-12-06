@@ -696,7 +696,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 store.authenticate("incorrect password")
         self.assertEqual(verifier_calls, [])
 
-    def test_cooldown_transition_drains_old_checks_before_new_unpaced_start(self) -> None:
+    def test_cooldown_transition_commits_without_draining_existing_checks(self) -> None:
         import threading
         import time
 
@@ -712,27 +712,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         inflight_started = threading.Event()
         trigger_started = threading.Event()
         new_started = threading.Event()
-        third_admission_entered = threading.Event()
         release_inflight = threading.Event()
         transition_committed = threading.Event()
         release_transition = threading.Event()
-        admission_calls = 0
-        admission_lock = threading.Lock()
-        original_admission = identity_module._acquire_unpaced_verification
         original_end_transition = identity_module._end_cooldown_transition
 
         def hold_transition_end():
             transition_committed.set()
             release_transition.wait(timeout=3)
             original_end_transition()
-
-        def track_unpaced_admission(database, deadline):
-            nonlocal admission_calls
-            with admission_lock:
-                admission_calls += 1
-                if admission_calls == 3:
-                    third_admission_entered.set()
-            return original_admission(database, deadline)
 
         class ConcurrentVerifier:
             def verify(self, encoded: str, candidate: str) -> bool:
@@ -742,6 +730,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 elif candidate == "trigger":
                     trigger_started.set()
                 elif candidate == "new":
+                    if not identity_module._owner_cooldown_active(database):
+                        raise AssertionError("new verifier started before cooldown was committed")
                     new_started.set()
                 return False
 
@@ -752,8 +742,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         ), patch.object(identity_module, "_COOLDOWN_TRANSITION_PENDING", False
         ), patch.object(
             identity_module, "_AUTH_VERIFY_SLOTS", threading.BoundedSemaphore(3)
-        ), patch.object(
-            identity_module, "_acquire_unpaced_verification", track_unpaced_admission
         ), patch.object(
             identity_module, "_end_cooldown_transition", hold_transition_end
         ):
@@ -768,10 +756,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "fifth failure must commit the cooldown before releasing the gate",
                 )
                 queued = executor.submit(store.authenticate, "new")
-                self.assertTrue(
-                    third_admission_entered.wait(timeout=2),
-                    "the third request must reach the transition admission guard",
-                )
                 self.assertFalse(new_started.wait(timeout=0.05))
                 # The fifth failure commits while the pre-existing verifier is
                 # still blocked; the new request waits at the short transition gate.
