@@ -14,7 +14,7 @@ foreach ($Line in Get-Content -LiteralPath $PropertiesPath) {
 }
 
 $DistributionUrl = $Properties["distributionUrl"]
-$ExpectedSha256 = $Properties["distributionSha256Sum"]
+$ExpectedSha256 = ([string]$Properties["distributionSha256Sum"]).ToLowerInvariant()
 if ($DistributionUrl -notmatch "^https://services\.gradle\.org/distributions/gradle-([0-9][0-9.]*)-bin\.zip$") {
     throw "Refusing untrusted Gradle distribution URL: $DistributionUrl"
 }
