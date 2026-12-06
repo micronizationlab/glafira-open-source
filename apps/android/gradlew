@@ -45,12 +45,14 @@ while [ ! -x "$gradle_executable" ]; do
   fi
 
   owner_pid=$(readlink "$lock_file" 2>/dev/null || true)
-  if [ -n "$owner_pid" ] && [ "$owner_pid" -eq "$owner_pid" ] 2>/dev/null && ! kill -0 "$owner_pid" 2>/dev/null; then
+  case "$owner_pid" in ''|*[!0-9]*) owner_pid= ;; esac
+  if [ -n "$owner_pid" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
     # Serialize stale-lock reclamation, then re-read the owner. Another
     # launcher may have replaced the lock since this process first observed it.
     if mkdir "$reclaim_lock" 2>/dev/null; then
       current_owner=$(readlink "$lock_file" 2>/dev/null || true)
-      if [ -n "$current_owner" ] && [ "$current_owner" -eq "$current_owner" ] 2>/dev/null && ! kill -0 "$current_owner" 2>/dev/null; then
+      case "$current_owner" in ''|*[!0-9]*) current_owner= ;; esac
+      if [ -n "$current_owner" ] && ! kill -0 "$current_owner" 2>/dev/null; then
         rm -f "$lock_file"
       fi
       rmdir "$reclaim_lock"
