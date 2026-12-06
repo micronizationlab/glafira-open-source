@@ -293,7 +293,9 @@ class Database:
                 schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
                 payload_json TEXT NOT NULL,
                 payload_sha256 TEXT NOT NULL,
-                base_version INTEGER CHECK (base_version IS NULL OR base_version >= 0),
+                base_version INTEGER NOT NULL CHECK (base_version >= 0),
+                device_sequence INTEGER NOT NULL CHECK (device_sequence >= 1),
+                causal_parent_id TEXT,
                 status TEXT NOT NULL CHECK (status IN
                     ('pending', 'applied', 'quarantined', 'expired')),
                 result_json TEXT,
@@ -308,10 +310,15 @@ class Database:
         connection.execute("CREATE INDEX idx_operation_log_status_created ON operation_log(status, created_at)")
         connection.execute("CREATE INDEX idx_operation_log_expiry ON operation_log(status, expires_at)")
         connection.execute(
+            "CREATE UNIQUE INDEX idx_operation_log_device_sequence ON operation_log(device_id, device_sequence)"
+        )
+        connection.execute(
             """CREATE TABLE operation_tombstones (
                 domain TEXT NOT NULL,
                 aggregate_id TEXT NOT NULL,
-                operation_id TEXT NOT NULL REFERENCES operation_log(operation_id) ON DELETE RESTRICT,
+                operation_id TEXT NOT NULL,
+                base_version INTEGER NOT NULL CHECK (base_version >= 0),
+                device_sequence INTEGER NOT NULL CHECK (device_sequence >= 1),
                 created_at TEXT NOT NULL,
                 PRIMARY KEY(domain, aggregate_id)
             )"""
