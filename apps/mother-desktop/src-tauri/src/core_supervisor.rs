@@ -71,7 +71,9 @@ impl WindowsProcessJob {
             // The child does not create subprocesses during startup. Assign it
             // to the kill-on-close job immediately after spawn; do not attempt to
             // treat the process handle as a primary-thread handle.
-            Ok(Self { handle: job as usize })
+            Ok(Self {
+                handle: job as usize,
+            })
         }
     }
 }
