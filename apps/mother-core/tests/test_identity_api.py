@@ -2297,6 +2297,58 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     claim_executor.shutdown(wait=True)
                     caller.shutdown(wait=True)
 
+    def test_recently_validated_owner_has_reserved_revocation_preflight(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            pairing = client.post("/devices/pairing", headers=headers).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = client.post(
+                "/devices/claim",
+                json={
+                    "pairing_code": pairing["pairing_code"],
+                    "device_name": "Android",
+                    "public_key": base64.b64encode(public_key).decode("ascii"),
+                    "signature": base64.b64encode(
+                        private_key.sign(pairing["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                },
+            )
+            self.assertEqual(claim.status_code, 202)
+            device_id = claim.json()["device_id"]
+            self.assertEqual(
+                client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
+                200,
+            )
+
+            # The login has already validated this token. Saturating the
+            # untrusted preflight lane must not block its owner revocation.
+            with patch.object(
+                identity_api_module,
+                "_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS",
+                identity_api_module.threading.BoundedSemaphore(0),
+            ):
+                revoked = client.post(
+                    f"/devices/{device_id}/revoke", headers=headers
+                )
+            self.assertEqual(revoked.status_code, 200)
+            self.assertEqual(revoked.json()["status"], "revoked")
+
     def test_unauthenticated_device_reads_do_not_consume_owner_read_slots(self) -> None:
         class RecordingSemaphore:
             def __init__(self) -> None:
