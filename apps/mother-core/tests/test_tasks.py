@@ -1202,7 +1202,12 @@ class TaskRepositoryTests(unittest.TestCase):
                 no_work = self.repository.claim(worker_id="poller")
                 self.assertIsInstance(no_work, NoWork)
                 assert isinstance(no_work, NoWork)
-                self.assertAlmostEqual(no_work.retry_after, expected_delay, delta=0.1)
+                elapsed = (
+                    datetime.now(timezone.utc)
+                    - datetime.fromisoformat(pending.updated_at.replace("Z", "+00:00"))
+                ).total_seconds()
+                expected_remaining = max(0.0, expected_delay - elapsed)
+                self.assertAlmostEqual(no_work.retry_after, expected_remaining, delta=0.1)
                 with self.database.connection() as connection:
                     connection.execute(
                         "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
