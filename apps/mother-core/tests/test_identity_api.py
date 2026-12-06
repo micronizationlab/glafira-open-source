@@ -1677,7 +1677,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 first_page.json()["devices"][0]["device_id"],
                 second_page.json()["devices"][0]["device_id"],
             )
-            self.assertIsNone(second_page.json()["next_cursor"])
+            self.assertNotIn("next_cursor", second_page.json())
             invalid_page = client.get(
                 "/devices?limit=sentinel-invalid", headers=owner_headers
             )
@@ -1709,7 +1709,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")
             final_devices = client.get("/devices", headers=owner_headers)
-            self.assertEqual(final_devices.json()["devices"][0]["status"], "revoked")
+            final_device = next(
+                item for item in final_devices.json()["devices"]
+                if item["device_id"] == device_id
+            )
+            self.assertEqual(final_device["status"], "revoked")
 
     def test_device_claim_rejects_bad_proof_and_redacts_validation_input(self) -> None:
         secret = "e" * 48
