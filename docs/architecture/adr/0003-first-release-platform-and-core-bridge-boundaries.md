@@ -6,6 +6,10 @@
 - **Related decisions:** Q84 (recorded in PR #52); owner survey decisions Q85–Q86; ADR-0001; ADR-0002
 - **Scope:** GLAFIRA Open Source repository only
 
+## Owner clarification — initial server host (2026-12-06)
+
+The Stage 1 server runs on the owner's own computer. This resolves physical ownership/placement but does not select an operating system, process supervisor or hardware capacity. The server-hosted Mother Core, PostgreSQL and Ollama runtime remain separate processes from the Server Desktop client, even if they run on the same physical computer.
+
 ## Context and requirements
 
 The owner supplied follow-up answers to the GLAFIRA Open Source architecture survey. The decisions must be recorded without importing architecture, code, dependencies or assumptions from the separate legacy `glafira-ai-hub` project.
@@ -19,7 +23,7 @@ The first release must work without mandatory cloud infrastructure. Its supporte
 The owner selected **option 2** for the first-release platform set:
 - Stage 1 user-facing applications: **GLAFIRA Android and GLAFIRA Server Desktop (Windows)**.
 - Android and Server Desktop are authenticated clients of the server-hosted GLAFIRA Mother main Core under the owner-approved 2026-12-05 topology.
-- The server is runtime infrastructure, not a third user-facing application. Server physical placement, ownership, operating system, hardware and provider remain deployment decisions; no paid hosting provider or public-cloud service is selected by this ADR.
+- The server is runtime infrastructure, not a third user-facing application. **The owner's own computer is the initial physical server node**; no rented server or paid cloud is required. Exact OS, CPU/GPU/RAM/storage and process supervisor remain inventory and validation details, not owner-decision blockers.
 - **iOS, ordinary GLAFIRA Desktop as a separate Stage 1 application, Windows Agent and Web** are not Stage 1 user-facing application deliverables. Ordinary GLAFIRA Desktop is a later profile of the shared modular desktop codebase; Agent is subordinate execution infrastructure.
 - The Stage 1 topology does not authorize local authoritative Mother cores on Android or Windows, a local Mother sidecar in Server Desktop, or automatic client authority failover.
 

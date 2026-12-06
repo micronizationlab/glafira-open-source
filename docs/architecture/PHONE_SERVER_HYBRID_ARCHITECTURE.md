@@ -1,10 +1,16 @@
 # GLAFIRA Phone + Server Architecture
 
-**Status:** architecture specification aligned with the owner-approved Stage 1 topology (2026-12-05). This document supersedes its earlier local-first/two-Core and optional-server deployment descriptions wherever they conflict with the canonical topology.
+**Status:** architecture specification aligned with the owner-approved Stage 1 topology (2026-12-05) and autonomy/model/recovery clarifications (2026-12-06). This document supersedes its earlier local-first/two-Core and optional-server deployment descriptions wherever they conflict with the canonical topology.
 
 **Normative references:** P0_1_CANONICAL_ADR_AND_TOPOLOGY.md; PRODUCT_TOPOLOGY.md; ADR-0001 through ADR-0009, subject to the precedence and supersession rules in the canonical baseline.
 
 > **STAGE 1 — OWNER-APPROVED.** Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. Both are authenticated clients of the server-hosted **GLAFIRA Mother main Core**. The server hosts the Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. The server is infrastructure, not a third user-facing application. There is no authoritative local Mother Core on Android or Windows, no local Mother sidecar in Server Desktop and no automatic authority failover to a client.
+
+## Owner-approved connectivity and execution clarification — 2026-12-06
+
+The owner-operated personal computer is the initial server host for Mother Core, PostgreSQL and Ollama. Server Desktop is a separate client process, even when running on the same PC. Bridge is a logical API/synchronization boundary within the FastAPI modular monolith; it is not a required separate microservice.
+
+Android tracks internet availability and Mother-server reachability independently. If the internet is available but the owner's computer/server is unreachable—or if both are unavailable—the phone still provides the owner-only local credential vault, local settings, notes/drafts, permitted files, Android OS-authorized phone operations and optional local llama.cpp inference. These capabilities do not transfer server authority. External model APIs are disabled by default; Qwen2.5-14B-Instruct is the primary self-hosted server model, with configurable Qwen coder specializations and concurrent model execution when host resources permit.
 
 ## 1. Purpose and terminology
 
@@ -45,9 +51,9 @@ Workload placement is a server policy decision, not an independent authority spl
 - Server Desktop provides the Windows user experience and approved administrative controls through authenticated server contracts.
 - Agent workers execute only scoped, expiring, policy-approved work in isolated workspaces. They do not own identity, policy, task truth or ledger state.
 
-ADR-0001 defines the accepted server Ollama baseline and its current general/coding model profiles. The canonical baseline still tracks U-03 for final approval of the exact three autonomous model identities, production revisions, licenses, quantization, resource allocation and lifecycle. Until U-03 is explicitly closed, use only the accepted ADR-0001 baseline for controlled development; do not claim the final three-model production profile is approved, and do not select substitute identities ad hoc. No model output authorizes a side effect.
+Model identities are owner-approved: Qwen2.5-14B-Instruct is the primary general model; Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are specialized profiles. Model-to-task specialization is owner-configurable. Model Router supports at least two concurrent approved models when the owner's computer has measured capacity; exact revisions, licenses, quantization, resource admission and lifecycle tests remain evidence gates. No model output authorizes a side effect.
 
-ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. This capability is part of the v0.1 Android client scope, but actual inference may be deferred by the resource governor under low memory, thermal pressure or low battery. It does not create a local Mother Core, grant server permissions or become an offline authority. There is no silent cloud fallback; remote inference remains explicit and task-scoped.
+ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. Compact models around 1B parameters are the target; the 1.5B artifact is a conditional exception requiring minimum-device benchmarks. Local inference may serve explicitly local tasks when Mother is unreachable; it does not create a local Mother Core, grant server permissions or execute server-owned tasks. No silent cloud fallback.
 
 ## 4. Request and execution flow
 
@@ -168,13 +174,13 @@ Retain no legacy requirement solely because it appeared in an earlier draft. If 
 ## 12. Open implementation details
 
 This document intentionally does not decide:
-- physical server placement, provider, hardware, OS or process supervisor;
-- exact three model identities/revisions and inference routing;
+- exact server OS, hardware capacity, GPU/CPU allocation or process supervisor; the initial host is the owner's own computer and no rented server is required;
+- immutable model revisions/digests, license evidence, measured concurrency limits and resource-admission thresholds; model identities and specializations are approved;
 - API/Bridge endpoint paths, wire schemas and event protocol;
 - task scheduler and worker deployment details;
 - data-classification matrix, cache TTLs and Server Desktop outbox capacity. Android's configurable 1 MiB initial limit and queue-full behavior are settled in [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md);
 - encryption/key custody/rotation details;
-- backup destination, retention and disaster-recovery objectives;
+- backup destination, retention and restore-drill implementation; initial recovery targets RPO ≤24 hours and RTO ≤8 hours are owner-approved and require measured evidence;
 - CI architecture checks and Server Desktop privilege matrix.
 
 These details must be resolved in their owning specifications before implementation depends on them.

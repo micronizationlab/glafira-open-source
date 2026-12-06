@@ -6,6 +6,22 @@
 
 > **STAGE 1 TOPOLOGY.** GLAFIRA Android and GLAFIRA Server Desktop are authenticated clients of the server-hosted Mother Core. The server is the authority for server-owned/shared state. Neither client contains an independent authoritative Mother Core. Client cache, drafts and outbox entries are not competing sources of truth. There is no automatic authority failover while the server is unavailable.
 
+## Owner-approved three-state connectivity and local capability boundary — 2026-12-06
+
+The client tracks internet availability separately from Mother-server reachability:
+
+1. **Server reachable:** authenticated synchronization and server-authoritative tasks are available.
+2. **Internet available, owner server unreachable:** Android can use the owner-only local credential vault, local settings, notes/drafts, permitted files and Android OS-authorized phone operations. Optional installed llama.cpp inference is device-local only. Cached server data is read-only; server-dependent operations remain pending.
+3. **No internet and no owner server:** the same permitted local capabilities remain available; queued server operations are retained for later reconciliation.
+
+The Android credential vault is a device-local owner domain, not a replicated server secret store. Passwords, API keys and key material are never synchronized automatically, inserted into model context or persisted in ordinary operation logs. Any future cross-device vault transfer requires explicit owner opt-in and an end-to-end encrypted design. Local phone actions are executed through typed Android capabilities and OS permissions; they are not server operations and do not require the server to be online.
+
+These local capabilities do not create a second Mother Core or transfer authority for server-owned tasks, identity, sessions, permissions, shared memory or audit.
+
+## Owner-approved retry validity window — 2026-12-06
+
+The initial maximum retry-validity window for a server-bound client operation is **90 days**. This aligns with the owner-approved 90-day full synchronization-journal retention. Mother retains idempotency outcomes for at least 90 days from operation creation. Android and Desktop preserve the original operation ID, idempotency key and request fingerprint for retries during that window. After 90 days without a durable terminal outcome, the outbox item becomes EXPIRED and must not be replayed automatically; owner review or explicit re-submission creates a new operation. An unknown outcome must first be reconciled by operation/idempotency lookup before any new side effect is created.
+
 ## 1. Separate synchronization concerns
 
 - **Domain/data contracts** define entity meaning, ownership, classification, provenance, retention, deletion and authority.
@@ -61,12 +77,14 @@ No universal conflict algorithm is approved. CRDT is deferred unless a later dom
 
 ## 5. Offline and reconnect behavior
 
-When the server is unavailable, a client may continue only work that does not require server authority:
+When the server is unavailable, a client may continue permitted device-local work without server authority:
 
-1. retain permitted UI/navigation state;
-2. read explicitly permitted, freshness-bounded cache;
-3. create/edit local drafts;
-4. queue only operations whose contracts define bounded durable storage, expiry, replay safety and revalidation.
+1. retain permitted UI/navigation state and read freshness-bounded cached server data;
+2. use the owner-only local credential vault and local settings;
+3. create/edit local notes, drafts and permitted local files;
+4. execute typed personal-device capabilities only under local owner unlock and Android OS permissions;
+5. run an already installed local model for explicitly local tasks when resource checks pass;
+6. queue only server-bound operations whose contracts define bounded durable storage, expiry, replay safety and authorization revalidation.
 
 Server-owned tasks, policy decisions, model orchestration, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. The client must not report them as completed.
 

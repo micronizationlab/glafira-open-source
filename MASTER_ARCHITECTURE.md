@@ -119,11 +119,11 @@ The internal workforce proposal now defines a provisional dynamic Trust Score (0
 
 Trust Score and XP are separate. Network type is a routing attribute, not a trust bonus; IP/location changes and root/emulator signals are not automatic fraud findings. No single control-task failure or behavioral anomaly automatically zeros a score or freezes an account. Quarantine is proportionate, reviewable and appealable.
 
-Heartbeat cadence (including the suggested five-minute interval), FastAPI and PostgreSQL remain unselected candidates. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
+FastAPI and PostgreSQL are selected Stage 1 technologies. Heartbeat cadence remains an implementation parameter to be measured; Android WorkManager does not guarantee immediate background execution. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
 
 ### WS14–WS15 data model
 
-The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract are consolidated in [WS14–WS15 Data Model and PostgreSQL Schema Proposal](docs/architecture/WORKFORCE_DATABASE_SCHEMA.md). The schema is provisional: PostgreSQL is not selected, no migration is approved, user balances are derived from postings, and WS14 may only publish verified idempotent reward events to WS15.
+The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract remain a separate domain proposal. PostgreSQL is the selected Stage 1 authoritative store; individual workforce and ledger migrations remain gated by their own scope/ADR decisions. User balances are derived from immutable postings, and WS14 may only publish verified idempotent reward events to WS15.
 
 
 ### WS14 cross-validation and consensus contract
@@ -137,13 +137,13 @@ WS16 provides tenant onboarding, campaign intake/import, quotes and budget reser
 
 ## Optimization baseline — modular monolith first
 
-The default first deployment topology is a **local-first modular monolith**, not a microservice fleet. The workstreams in this repository define responsibility and review ownership; they do not imply one independently deployed service per workstream.
+The Stage 1 deployment topology is a **server-hosted modular monolith with local-first clients**, not a microservice fleet. The workstreams in this repository define responsibility and review ownership; they do not imply one independently deployed service per workstream.
 
 The initial Core process may host task lifecycle, orchestration, provider routing, policy checks, tool invocation, local memory, audit records and backup coordination behind explicit module contracts. Keep platform UI, model runtimes, provider APIs, storage, transports and external integrations replaceable through adapters.
 
-A separate bridge/server is introduced only when multi-device remote access or a distinct trust boundary requires it. Additional services require an ADR with a measurable trigger: independent scaling/availability, privileged execution isolation, legal/trust separation, independent release cadence, or a demonstrated resource bottleneck. The ADR must account for deployment, authentication, retries, schema evolution, observability, backup and incident-response overhead.
+The Bridge is a required logical transport/synchronization and trust boundary in Stage 1, implemented within the FastAPI modular monolith; it is not a separate microservice by default. Additional deployable services require an ADR with a measurable trigger: independent scaling/availability, privileged execution isolation, legal/trust separation, independent release cadence, or a demonstrated resource bottleneck. The ADR must account for deployment, authentication, retries, schema evolution, observability, backup and incident-response overhead.
 
-For the first vertical slice, prefer SQLite + FTS5 and portable encrypted backup semantics. Add vector retrieval, distributed brokers, workflow engines, graph storage or server databases only after a representative benchmark or product requirement demonstrates that the simpler baseline is insufficient. Keep this as a recommendation, not an owner-approved technology selection.
+For Stage 1, PostgreSQL is the authoritative server database; SQLite is limited to client-local cache, drafts, settings and durable outbox. Add vector retrieval only as a rebuildable index over authoritative source records. Redis/Valkey is optional ephemeral coordination, never the source of truth. These are owner-approved Stage 1 decisions, not merely candidates.
 
 AI planning (WS01) and durable workflow execution (WS04) must have separate contracts: the planner proposes steps; the workflow layer owns persisted state, retries, cancellation and recovery. Integration protocols (WS05) never own authorization. Synchronization (WS07) never substitutes for backup/recovery (WS08). WS13–WS16 remain independently gated product tracks and do not block the personal assistant vertical slice by default.
 
@@ -205,6 +205,14 @@ Before Agent implementation, follow [Agent Security and Lifecycle](docs/architec
 
 
 
+## Owner-approved Stage 1 deployment amendment — 2026-12-06
+
+This amendment is the current Stage 1 owner-approved baseline and supersedes earlier candidate-only deployment and storage suggestions in this document where they conflict. The initial physical server is the owner's own computer; it hosts the Python 3.12/FastAPI modular-monolith Mother Core, the logical Bridge/Sync API boundary, PostgreSQL and self-hosted Ollama. No rented server or paid cloud is a Stage 1 dependency. The server OS and hardware are not assumed; they must be inventoried and benchmarked.
+
+Android and Server Desktop are authenticated clients. Server Desktop remains a separate client process even when installed on the server computer. Bridge is a required logical trust/transport boundary inside the modular-monolith deployment, not a mandatory independent microservice. Android separately tracks internet availability and Mother-server reachability and retains its owner-only local credential vault, local settings/notes/drafts, permitted files, OS-authorized phone capabilities and optional local llama.cpp inference when the owner computer is unreachable. These device-local functions never become shared Mother authority.
+
+PostgreSQL is the authoritative server store; SQLite is for device-local cache, drafts, settings and durable outbox. Redis/Valkey is optional transient coordination only. Qwen2.5-14B-Instruct is the primary self-hosted server model, with configurable Qwen coder profiles; the Model Router supports at least two concurrent models when measured host resources permit. External model APIs are disabled by default. The deterministic Core skeleton works without an LLM. Initial recovery targets are RPO ≤24 hours and RTO ≤8 hours, subject to clean restore-drill evidence. See ADR-0001, ADR-0006, ADR-0007 and ADR-0008 for normative detail.
+
 ## Five logical architecture planes and owner requirements
 
 The canonical system planes are GLAFIRA Core (brain/policies), Bridge (secure device/server exchange), thin clients (Android/Desktop/iOS), Intelligence Center (models/knowledge/quality evaluation) and Commercial Network (tokens/VPN/billing/B2B). These are logical boundaries, not five mandatory deployable services. Product identities and Mother Console boundaries remain as defined in Product Topology.
@@ -260,7 +268,7 @@ Mother may prepare documents, calculations, correspondence and proposals for gov
 
 - Target a self-hosted server as the stable foundation, with free cloud resources considered only as optional backup/extension after privacy, security, availability, portability and license review. No mandatory paid infrastructure, API, model or compute dependency is assumed.
 - Mother may place workloads across the owner server, approved local devices and approved free resources according to task needs, privacy, capacity and performance. Resource scheduling cannot override device-owner consent, isolation, quotas or revocation.
-- Model routing may select an appropriate approved model by task and device capability, with a manual override. External model use is allowed only under the owner's data-sharing policy, data minimization and applicable law/service terms. Passwords, secret keys and critical credentials must never be disclosed to external models.
+- Model routing may select an owner-approved self-hosted model by task and device capability, with a manual override and owner-configurable specializations. External model APIs are disabled by default and require explicit owner enablement plus data-sharing consent, minimization and budget policy. Passwords, secret keys and critical credentials are never disclosed to models.
 - Token/GCU and the wider internal economy remain future architecture concerns until their separate legal, economic and scope gates are accepted; these requirements do not expand ADR-0001 v0.1.
 
 ### Audit, safety and recovery

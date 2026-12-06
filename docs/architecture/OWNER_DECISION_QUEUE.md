@@ -13,7 +13,7 @@
 3. **Minimum reference profile resolved by owner decision Q86:** the owner's weakest Android device, Realme 8i (RMX3151), 4 GB RAM, 128 GB storage, Android 13 / realme UI. CPU/SoC-specific limits and thermal/battery benchmark thresholds still require measurement. See ADR-0003.
 
 ### Gate 2 — Core architecture
-4. **Historical decision superseded for Stage 1 by owner-approved topology 2026-12-05:** Mother main Core is server-hosted. Android and Server Desktop are authenticated clients. The physical server placement/provider and paid-hosting choice remain open; do not interpret “no mandatory paid cloud provider” as “no server runtime.”
+4. **Resolved by owner decision 2026-12-06:** the owner's own computer is the initial physical server node for Mother Core, PostgreSQL and self-hosted Ollama. No rented server or paid cloud is required. Exact host OS/hardware/process supervisor remain evidence gates; Android and Server Desktop are clients, not Core hosts.
 5. **Resolved by ADR-0006 decision 23:** each external-provider action requires separate explicit owner approval in MVP; persistent standing provider policies are deferred.
 6. **Topology superseded:** the former Android ↔ local Mother Desktop Core replication design is not the Stage 1 topology. Client/server synchronization is required under server authority; exact API/Bridge and per-entity rules remain to be specified.
 7. **Refined by ADR-0009 and P0.1-G:** use versioned operation log + tombstones for applicable user-owned data with domain-specific merge rules; CRDT is deferred. Data sharing remains task-scoped and subject to privacy/consent policy.
@@ -27,12 +27,12 @@
 11. **Deferred/resolved by ADR-0006 decision 46:** if iOS is reopened after Android/Core stabilization, use KMP domain logic + native SwiftUI. iOS is frozen for the current stage.
 12. **Resolved:** Tauri 2 + Rust is accepted for GLAFIRA Server Desktop; React + TypeScript + Vite is the accepted frontend direction. Exact dependency versions remain subject to review. See ADR-0006/0009 and GLAFIRA Server Desktop specification.
 13. **Refined by ADR-0001 and canonical topology:** PostgreSQL is authoritative server persistence; Redis is transient only. Client-side SQLite, if used for permitted cache/drafts/outbox, is not an authoritative Core. No separate vector database in v0.1; vector retrieval requires measured justification.
-14. **Refined by canonical topology:** Android is a client, not a local Mother authority. Server Mother hosts the three owner-selected autonomous models and orchestrates approved workloads. Exact model identities/routing and provider fallback remain governed by their owner-approved model decision and API/policy contracts; no silent external-provider fallback.
+14. **Resolved by ADR-0001/0007 and owner clarification 2026-12-06:** Qwen2.5-14B-Instruct is the primary server model; Qwen2.5-Coder-14B/7B are specialized profiles. Model Router supports multiple concurrent approved models when resources permit and owner-configurable specialization. Android may use optional local llama.cpp for device-local tasks. External APIs are disabled by default; no silent fallback.
 15. **Resolved by ADR-0006 decisions 24–28:** voice is out of MVP; later begin with local push-to-talk, not wake word/background listening.
 16. **Resolved by ADR-0007 decision 27:** typed internal tool contract first; MCP may be added later as an adapter.
 
 ### Gate 5 — Distribution and governance
-17. **Partially resolved / deployment details open:** Android distribution and Server Desktop signed update requirements remain governed by ADR-0007/0008/0009. Server OS, hardware and process supervisor are not selected by the canonical topology and must not be assumed Linux or Windows without a deployment decision.
+17. **Partially resolved / deployment details open:** Android distribution and Server Desktop signed update requirements remain governed by ADR-0007/0008/0009. The server is the owner's own computer; its actual OS, hardware capacity and process supervisor still require inventory and validation.
 18. **Resolved by ADR-0007 decision 39:** Apache-2.0 selected as project-level license direction, subject to dependency compatibility and notices audit before publishing the LICENSE file.
 19. **Resolved by ADR-0008 decision 51:** system/project-owned assets preferred; third-party assets require provenance and license records in ASSETS_LEDGER.md and the machine-readable asset ledger. Model weights remain separately governed by MODEL_LICENSE_LEDGER.md.
 
@@ -148,9 +148,9 @@ Recorded in [ADR-0003](adr/0003-first-release-platform-and-core-bridge-boundarie
 
 The following entries are retained for audit traceability only. They describe the former two-local-Core test configuration and are not current implementation requirements where they conflict with the server-hosted topology.
 
-- **20 — Android autonomy:** Android continues operating with its own mobile core and local SQLite while the laptop/Mother Desktop is unavailable; synchronization resumes automatically after reconnection. Offline AI is limited to locally available models/services.
+- **20 — Android autonomy (partially superseded):** the historical independent local Mother Core is not Stage 1 authority. The 2026-12-06 owner decision explicitly preserves autonomous device-local capabilities (owner-only credential vault, local settings/notes/drafts, OS-authorized phone operations and optional installed local inference) when the owner's computer/server is unreachable. Shared/server authority remains on Mother Core.
 - **21 — conflict authority:** historical answer refined by ADR-0007 decisions 4 and 7. Apply CRDT merge first for compatible user-owned data; use domain-specific authority for unresolved conflicts; never silently overwrite Android concurrent changes.
-- **22 — offline changes:** Android retains outbound changes locally and synchronizes them after reconnection.
+- **22 — offline changes:** Android retains permitted server-bound operations in its durable outbox and synchronizes them after reconnection under the accepted idempotency, durable ACK, tombstone and conflict protocol. Device-local vault and phone operations are not automatically synchronized.
 - **23 — synchronization journal:** full history is stored only on Mother Desktop; Android keeps only operational queue/retry state.
 - **24 — retention:** Mother Desktop keeps the synchronization history for 90 days.
 - **25 — expiry:** records older than 90 days are deleted automatically without archive.

@@ -5,6 +5,16 @@
 - **Decision owner:** @micronizationlab
 - **Scope:** v0.1 stack baseline within the owner-approved Stage 1 server-hosted topology. The server Python/FastAPI Core, PostgreSQL authority, Redis transient coordination and Ollama inference run in server infrastructure. Android is a Kotlin client with an optional bounded llama.cpp local-inference adapter. Client-side SQLite, if used, is limited to permitted cache/drafts/outbox and is not a local Mother Core. Server deployment details are further specified by ADR-0007 and the P0.1 canonical baseline.
 
+## Owner-approved Stage 1 model capacity and routing clarification — 2026-12-06
+
+- **Primary model:** Qwen2.5-14B-Instruct Q4_K_M remains the default general-purpose model for server-hosted Mother.
+- **Specialized profiles:** Qwen2.5-Coder-14B and Qwen2.5-Coder-7B remain approved coding profiles. Model-to-task specialization is configurable by the owner and may be reassigned without changing Core.
+- **Concurrent execution:** the server Model Router must support multiple approved model runtimes and at least two concurrent model workloads when the owner's computer has sufficient measured RAM/VRAM and CPU/GPU capacity. The architecture does not impose a fixed maximum model count; admission and concurrency are resource-governed.
+- **Runtime boundary:** Ollama is the accepted self-hosted server inference runtime; llama.cpp remains the optional Android-local inference adapter. Core depends only on the mandatory provider-neutral Model Router contract, never directly on Ollama or a model.
+- **Model policy:** owner-approved open-source/open-weight models run on owner-controlled hardware by default. External model APIs are disabled by default and may be enabled only by an explicit owner decision with visible data-sharing and budget controls. No silent external fallback.
+- **Deterministic Core:** the base Core must start and execute deterministic workflows without an LLM. Model availability improves capabilities but is not a prerequisite for Core startup, identity, task-state transitions, authorization, audit or recovery.
+- **Android-local inference:** keep the device model optional and resource-governed. Compact models around 1B parameters are the target; the already selected Qwen2.5-1.5B artifact is a conditional exception that remains enabled only if it passes the minimum-device memory, thermal, battery and stability gates.
+
 ## Accepted stack
 
 ### Server

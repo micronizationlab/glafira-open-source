@@ -40,7 +40,9 @@ Tauri 2 + Rust is accepted for **GLAFIRA Server Desktop**; ordinary GLAFIRA Desk
 
 ### 3. Mother server and client connectivity
 
-Stage 1 Mother Core is server-hosted. Android and Server Desktop are authenticated clients using explicit service boundaries. Local-only and local-LAN two-Core profiles are not Stage 1 deployment modes. Server physical placement, OS, hardware, hosting provider and process supervisor remain open deployment decisions; no paid provider or public-cloud service is selected by this ADR. Public-internet remote access beyond the approved authenticated service boundary and distributed/federated networking require separate security and owner gates.
+Stage 1 Mother Core is hosted on the owner's **own computer**, which is the initial physical server node. A rented VPS, paid GPU service or public-cloud host is not required or selected. The computer may also run the Server Desktop client, but the server runtime and desktop client remain separate processes and security identities. The server's exact OS, CPU/GPU/RAM/storage and process supervisor remain subject to inventory and reproducible capacity tests; do not infer an OS or hardware profile.
+
+Android and Server Desktop are authenticated clients of the owner-operated server through the Bridge/API boundary. The Bridge is a distinct logical transport/synchronization layer inside the FastAPI modular-monolith deployment for Stage 1, not a separately required microservice. Public-internet exposure remains disabled by default; local-network access is the initial connection path, and remote access requires the explicit ADR-0008 opt-in/security checklist.
 
 ### 4. Multi-computer synchronization and data authority
 
@@ -88,13 +90,17 @@ MVP roles are fixed: **coder, tester and reviewer**. Orchestrator is an internal
 
 ## III. Security and personal data
 
-### 13. Password manager
+### 13. Owner-only local credential vault
 
-A general-purpose password manager is not MVP. Store GLAFIRA device tokens, API keys and session secrets using platform secure storage: Android Keystore, Windows Credential Manager/DPAPI, macOS Keychain and Linux Secret Service/libsecret or KDE Wallet as appropriate. Do not turn GLAFIRA into a user password vault in this phase.
+The owner approves an owner-only personal credential vault as an Android Stage 1 local capability. It may manage passwords, API keys, tokens and cryptographic key references without a connection to Mother Core or to the public internet. The vault is device-local by default and is not automatically synchronized to the server or other devices.
+
+Protect vault records with full-database encryption (SQLCipher target) and Android Keystore-backed key protection; biometric unlock is a convenience mechanism, not the only recovery method. A separately generated recovery mechanism and explicit encrypted export are required. Never store raw secrets in ordinary memory, project context, prompts, model context, logs, analytics or synchronization payloads. The Model Router may receive a narrowly scoped secret handle only where a trusted adapter must use a credential; raw secret material is never passed to a model.
+
+This decision supersedes the earlier statement that GLAFIRA must not provide a personal password vault in MVP. It does not approve shared/team/family vault access, remote administration of vault secrets, or automatic cloud backup.
 
 ### 14. Vault ownership boundary
 
-If a separate password vault is approved later, access is owner-only until a separately reviewed corporate product exists. No shared/team/family access or administrator override is implied.
+The local credential vault is controlled only by the owner on the enrolled device. No shared/team/family access, administrator override or server-side plaintext copy is implied. Cross-device vault synchronization is off by default and requires a separately reviewed end-to-end encrypted protocol and explicit owner opt-in.
 
 ### 15. Android-to-Mother data transfer
 

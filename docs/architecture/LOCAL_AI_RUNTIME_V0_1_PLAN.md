@@ -4,6 +4,12 @@
 
 > **Scope and authority note:** This document specifies only the Android-local inference/runtime slice. Stage 1 has two user-facing clients—GLAFIRA Android and GLAFIRA Server Desktop—and a server-hosted Mother main Core. Android-local inference may support explicitly approved lightweight/device-local functions; it is not a local Mother Core, server fallback authority, task scheduler or substitute for server-side policy, shared memory or orchestration. Server Mother remains authoritative whether or not Android local inference is available.
 
+## Owner-approved model boundary clarification — 2026-12-06
+
+Server inference is self-hosted on the owner's computer through the Ollama runtime selected in ADR-0001. Qwen2.5-14B-Instruct is the primary general model; the Qwen2.5-Coder profiles are specialized models. The server Model Router may dispatch to multiple approved models concurrently when host resources permit. This Android plan covers only the optional device-local llama.cpp adapter; it does not create a local Mother Core or server-authority fallback.
+
+Android local models target compact sizes around 1B parameters. The already selected Qwen2.5-1.5B GGUF remains a conditional exception and must pass real-device RAM, thermal, battery and stability tests. No local model is required for app startup or deterministic local operations.
+
 ## 1. Goal and scope
 
 Prove one useful local-first AI vertical slice on a real Android device before expanding the platform or ecosystem. v0.1 is a single-device Android proof of capability, not a complete five-product ecosystem.

@@ -1,11 +1,11 @@
 # ADR-0009 — Desktop client, synchronization, encryption and worker refinements
 
 - **Status:** Accepted with explicit Stage 1 topology supersession
-- **Date:** 2026-12-04; topology reconciliation: 2026-12-05
+- **Date:** 2026-12-04; topology reconciliation: 2026-12-05; owner autonomy/model/recovery clarification: 2026-12-06
 - **Decision owner:** Repository owner
 - **Scope:** GLAFIRA Stage 1 desktop/mobile clients and server execution boundary
 
-This ADR is incorporated as a dated normative refinement in ADR-0007. The owner-approved Stage 1 topology and P0.1 canonical ADR/topology baseline take precedence wherever the original 2026-12-04 local-sidecar design conflicts with the 2026-12-05 server-hosted Mother topology.
+This ADR is incorporated as a dated normative refinement in ADR-0007. The owner-approved Stage 1 topology and P0.1 canonical ADR/topology baseline take precedence wherever the original 2026-12-04 local-sidecar design conflicts with the 2026-12-05/2026-12-06 server-hosted Mother and Android autonomy decisions. The initial server is the owner's own computer; Android retains an owner-only local credential vault and OS-authorized phone capabilities during both server-outage states; Qwen is the primary self-hosted server model; RPO/RTO targets are 24/8 hours.
 
 The decisions below are classified so that compatible requirements remain in force without preserving an obsolete runtime topology.
 

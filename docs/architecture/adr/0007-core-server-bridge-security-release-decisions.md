@@ -1,6 +1,48 @@
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
 
 
+## Owner-approved Stage 1 autonomy and deployment clarification — 2026-12-06
+
+This latest owner decision supersedes conflicting physical-hosting, outage, local credential-vault, model-routing and recovery-objective statements in this ADR and related ADRs/specifications. Historical text remains for traceability only.
+
+### Initial physical deployment
+
+The initial Stage 1 server node is the owner's own computer. It hosts the server-side Python 3.12/FastAPI Mother Core, the logical Server Bridge/Sync API boundary, PostgreSQL, the self-hosted Ollama model runtime, approved model weights, server memory and isolated worker workspaces. Redis/Valkey is optional and ephemeral; it is not required for the initial single-computer deployment and never owns durable state. The Server Desktop client may run on the same computer but is a separate client process; it does not host or supervise Mother Core. No rented server or paid cloud/GPU service is a Stage 1 dependency. Exact host OS, hardware capacity and process supervisor remain measurement/configuration gates, not assumptions.
+
+### Three connectivity states
+
+Connectivity is represented by two independent signals: internet availability and Mother-server reachability. The application must not collapse them into one generic online/offline flag.
+
+1. **Mother server reachable:** authenticated Bridge access is available; server-authoritative tasks, shared memory, project state, policy and multi-model inference may run on the owner's computer.
+2. **Internet available, Mother server unreachable:** Android remains useful through local capabilities: owner-only credential vault, local settings, notes/drafts, permitted local files and Android OS-authorized personal-device operations. A locally installed llama.cpp model may perform explicitly local tasks. Cached server data is read-only and freshness-labelled; server-dependent operations remain pending in the durable outbox.
+3. **No internet and no Mother server:** the same permitted local capabilities remain available; local inference works only if its model is already installed and device resources permit it. Pending server operations are retained for later reconciliation.
+
+A client never becomes an alternative authoritative Mother Core during either outage state. Local device operations and local vault changes are authoritative only within their device-local domain; they do not mutate server-owned identity, permissions, task lifecycle, shared memory or audit.
+
+### Owner → Device → Session → Permission → Operation
+
+- **Owner:** the root personal account and final authority for enrollment, revocation and privileged policy.
+- **Device:** a registered device with a random installation identity and device keypair; hardware identifiers are not used as persistent identity. Enrollment requires owner authorization.
+- **Session:** short-lived, revocable, bound to owner + device + issued scope and expiry. Refresh/revocation is server-controlled.
+- **Permission:** explicit action/resource/scope with expiry and risk class. Default deny; revocation and expiry block future server operations.
+- **Operation:** typed, schema-versioned, bounded and idempotent; it carries stable operation and idempotency identifiers. Server authorization is rechecked at execution/commit time, not only when the client queues the operation.
+
+Device-local vault access and Android phone operations use local owner unlock plus the relevant Android OS permission. They do not imply a server session or server privilege. Models never receive raw passwords, API keys, session tokens, private keys or recovery material. Secret use is mediated by a narrowly scoped trusted adapter and audited without logging secret values.
+
+### Idempotency and retry validity
+
+Contracts v1 remains the compatibility baseline. Contracts v2 requires Idempotency-Key on every mutating operation. A successful 202 response returns a durable operation receipt with operation_id and a Location; clients can recover a lost response by looking up the same idempotency_key. The initial retry-validity window is 90 days, aligned with the approved synchronization-journal retention. Server idempotency outcomes are retained for at least 90 days. After expiry, clients must not replay an uncertain operation automatically; they reconcile first and require owner review or an explicit new operation.
+
+### Model and execution policy
+
+Qwen2.5-14B-Instruct is the primary general-purpose server model. Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are approved specialized profiles. Model Router is mandatory; Core does not call a model/provider directly. Owner-configurable specializations may be reassigned in settings. The server runtime must support at least two concurrent approved model workloads when host resources permit; more models may be installed and selected without an architecture-level fixed count. Ollama is the accepted server runtime; llama.cpp is the optional Android-local runtime. All enabled model artifacts require provenance, immutable revision/digest and license review. External APIs are disabled by default and require explicit owner enablement; no silent cloud fallback.
+
+The deterministic Core skeleton must operate without LLM availability. Vector indexes are rebuildable derived data; source records remain authoritative. Redis/Valkey remains transient-only. The Core remains a modular monolith with explicit module data ownership and interfaces; microservices are not introduced without measured need.
+
+### Recovery and Android lifecycle
+
+Initial recovery objectives are **RPO ≤24 hours** and **RTO ≤8 hours** for the owner-operated server. These are approved engineering targets, not proven service guarantees; restore drills must measure and report actual recovery point/time before production claims. Android background work scheduled through WorkManager is best-effort and may be delayed by Android/Doze/OEM policies. A qualifying long-running, user-visible transfer or operation may use a Foreground Service with its required notification and stop/cancel behavior; this is not a general bypass of background restrictions.
+
 ## Owner-approved Stage 1 topology supersession — 2026-12-05
 
 This section is the current owner-approved topology and supersedes conflicting statements in this ADR and its incorporated ADR-0009 refinements:
@@ -9,9 +51,9 @@ This section is the current owner-approved topology and supersedes conflicting s
 - **Server runtime:** GLAFIRA Mother main Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run on the server.
 - **Server Desktop:** a full desktop client with every ordinary GLAFIRA Desktop user-facing capability plus additional server-administration modules and interfaces.
 - **Future ordinary Desktop:** a build/profile from the same modular codebase with server-administration modules excluded. It is not a separate Stage 1 app.
-- **No local Mother sidecar:** the main Mother Core is not hosted inside the Server Desktop process or on the owner's desktop computer. The server is execution infrastructure, not a third client application.
+- **No client-hosted Mother sidecar:** the owner's own computer is the initial physical server node and hosts Mother Core as a separate server process. Mother Core is not hosted inside the Server Desktop client process. The server is execution infrastructure, not a third user-facing application.
 
-The following earlier details are therefore superseded unless a new owner-approved decision restores them: Mother Desktop supervising a local Python/FastAPI Core sidecar; Windows Job Object ownership of the main Mother process; the local Mother Core as the default execution point; two independent local authoritative cores; and model placement that treats a separately deployed Server as a future optional heavy-execution profile. Do not reinterpret these as implementation tasks for Stage 1.
+The following earlier details are therefore superseded unless a new owner-approved decision restores them: Mother Desktop supervising a local Python/FastAPI Core sidecar; Windows Job Object ownership by the Server Desktop client; two independent client-local authoritative cores; and model placement that treats the owner's computer as merely a client rather than the initial server node. The owner's computer runs the server role as a separate process; Android and Server Desktop do not host Mother Core.
 
 The server-hosted Mother must be the authoritative execution and policy boundary for server-side tasks. Android and Server Desktop are clients and must not make themselves authoritative by UI state. Authentication, device trust, scoped authorization, encrypted transport, audit, server process supervision, durable storage, model lifecycle, container/workspace isolation, Bridge contracts and offline behavior require explicit server-compatible implementation specifications and tests. In particular, do not infer that the old loopback-only sidecar transport is suitable for Android-to-server or Desktop-to-server connectivity.
 
@@ -36,9 +78,9 @@ The three apparent answer differences are resolved as follows:
 
 ### 1. Server-hosted Mother Core (Stage 1)
 
-The authoritative GLAFIRA Mother main Core runs on the server. It is not launched, supervised or hosted as a sidecar by GLAFIRA Server Desktop, and it is not an authoritative process on the owner's Windows computer.
+The authoritative GLAFIRA Mother main Core runs on the owner's own computer in its server role. It is a separate server process, not launched, supervised or hosted as a sidecar by the GLAFIRA Server Desktop client. The owner may run both processes on the same physical computer without merging their identities or responsibilities.
 
-The server owns the execution lifecycle, policy boundary, durable task state and server-side service availability. Server process supervision, deployment topology, operating system, packaging and recovery procedure require their own implementation specification and reproducible operational tests. Tauri does not supervise the Stage 1 Mother Core.
+The owner-operated computer owns the execution lifecycle, policy boundary, durable task state and server-side service availability. The exact OS, hardware capacity and process supervisor require inventory and reproducible operational tests. Tauri does not supervise the Stage 1 Mother Core.
 
 The earlier local user-session sidecar design below is retained only as historical design context and is superseded for Stage 1. It must not be implemented as a Stage 1 dependency.
 
@@ -46,23 +88,21 @@ The earlier local user-session sidecar design below is retained only as historic
 
 Stage 1 has one authoritative server-hosted Mother Core. Android and GLAFIRA Server Desktop connect to it as authenticated clients through an explicitly specified remote service boundary.
 
-Do not treat `local`, `lan` and `server` as interchangeable Stage 1 execution profiles. A later local-only Core profile may be evaluated as a separate future decision, but it is deferred and is not required for either Stage 1 client. Do not create independent authoritative Core instances in Android or Server Desktop.
+The owner's computer is the initial server host. Android and Server Desktop connect to that server as authenticated clients. Do not create independent client-local authoritative Mother Core instances or silently fail over server authority. Local Android capabilities—including the owner-only credential vault, OS-authorized phone operations, local settings and local inference—remain available when the server is unreachable, but they do not become shared/server authority.
 
 ### 3. Server platform
 
-The server is execution infrastructure for Stage 1, not a third user-facing application. The production operating system, hardware, process supervisor, container runtime and deployment topology are not selected by this ADR's topology clarification; they require a separately reviewed deployment decision and reproducible validation.
+The server is execution infrastructure for Stage 1, not a third user-facing application. The initial physical ownership/location is resolved as the owner's own computer. Its exact OS, CPU/GPU/RAM/storage, container runtime and process supervisor remain subject to inventory, compatibility tests and reproducible validation.
 
 ### 4. Data authority
 
 The server-hosted Mother Core is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, memory and project data, agent execution, audit and other domain state assigned to the server. Security- and economic-critical records use authorized append-only/idempotent domain transitions and explicit compensating events where correction is required; they are never generic client-side CRDT/LWW data.
 
-Android and Server Desktop own only client-local presentation state and explicitly designated offline drafts/cache/outbox records. Such local state does not become authoritative merely because the server is unavailable. Every synchronized domain must declare its server authority, client write permissions, conflict policy and offline behavior.
+Android and Server Desktop own client-local presentation state, drafts, bounded outbox records and explicitly local device domains. Android additionally owns its local credential vault and local phone-operation state; these remain device-local and are not automatically synchronized. Server-owned identity, device registry, sessions, permissions, task lifecycle, shared memory/project state, model orchestration and audit remain authoritative only on Mother Core. Every synchronized domain declares its owner, permitted client writes, conflict policy and offline behavior.
 
 ### 5. Client behavior during Server outage
 
-If the server is unavailable, Android and Server Desktop may preserve local UI state, cached read-only data and permitted unsent drafts/operations. They must not start a local authoritative Mother Core, silently switch authority to a client, or claim that server-side tasks have executed.
-
-Operations requiring the server remain visibly pending or unavailable until the authoritative Core is reachable. Reconnection must be authenticated, idempotent and must not duplicate side effects.
+When Mother Core is unreachable, clients distinguish (a) internet available but owner server unreachable and (b) both internet and owner server unavailable. In both states Android may use its owner-only local credential vault, local settings, notes/drafts, permitted local files and Android OS-authorized phone capabilities; an installed local llama.cpp model may perform explicitly local work. Cached server data is read-only and freshness-labelled. Server-owned tasks, shared memory mutations, identity/session/permission administration, server inference and other server-authoritative operations remain pending or unavailable. Clients never claim server completion and never promote local state to shared authority. On reconnection, clients reauthenticate, revalidate device/session/permissions and reconcile queued operations idempotently.
 
 ## II. Bridge and synchronization
 
@@ -130,6 +170,12 @@ Each device has its own device keypair and revocable identity. Use controlled pa
 
 Require app-level GLAFIRA authentication in addition to OS login: PIN/password with biometric convenience unlock where supported. Include rate limiting, lockout policy, explicit logout, session revocation and recovery-key-based recovery. Biometrics may unlock a locally protected key but do not replace recovery material.
 
+### 17.1. Owner–device–session–permission–operation chain
+
+The security model is explicitly ordered as **Owner → Device → Session → Permission → Operation**. Owner enrollment is the root trust decision. A Device is enrolled with a random installation identity and device keypair after owner authorization; do not use IMEI, serial number, MAC address or other hardware-derived identifiers. A Session is short-lived, revocable and bound to the owner, device, scopes and expiry. A Permission grants only an explicit action/resource/scope and expires or is revoked independently. An Operation is typed, schema-versioned, bounded and idempotent, with stable operation and idempotency identifiers.
+
+The server revalidates session, device trust, permission and domain invariants at operation execution/commit time. Queuing while offline does not grant permission; revocation/expiry causes rejection on reconnect. Android-local vault access and OS-authorized phone operations require local owner unlock and Android OS permission, not a server session. Model output cannot grant permission. Models never receive raw passwords, API keys, session tokens, private keys or recovery material; secret use is mediated by a narrowly scoped trusted adapter.
+
 ### 18. Android–Mother pairing
 
 Use QR-based pairing with a short-lived, single-use pairing code as the primary MVP flow. Establish mutual authentication, register the Android device key, require owner consent on Mother, and record pairing/revocation audit events. Manual entry may remain as an accessibility fallback. Remote/LAN transport must use authenticated encrypted channels; certificate pinning is a separately evaluated defense, not a substitute for sound authentication and rotation.
@@ -152,19 +198,19 @@ Historical baseline refined by ADR-0008: MVP retains 14 automatic daily snapshot
 
 ### 22. Recovery objectives
 
-Instrument backup size, creation duration, restore duration, failure rate, integrity/corruption detection and network dependence before setting binding RPO/RTO. Initial engineering targets may be RPO ≤24 hours for local mode and RTO ≤1 hour for basic restore, but these remain provisional until demonstrated by repeatable tests.
+The owner-approved initial server recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. These are engineering targets, not claims of demonstrated availability. Instrument backup size, creation duration, restore duration, failure rate, integrity/corruption detection, key-recovery behavior and network dependence. Repeated clean-environment restore drills must measure actual RPO/RTO; production readiness cannot be claimed from target values alone.
 
 ## VI. AI, models and tools
 
-### 23. Model placement
+### 23. Model placement and routing
 
-All three owner-selected autonomous language models for Stage 1 execute on the server alongside the authoritative Mother Core. The server-side model router selects among them according to explicit task policy, permissions and resource availability.
+The owner's computer hosts the self-hosted Ollama runtime and approved Qwen model profiles alongside Mother Core. Qwen2.5-14B-Instruct is the primary general-purpose model; Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are specialized coding profiles. Model Router selects by task, owner-configured specialization, privacy policy and measured resource availability. It supports at least two concurrent model workloads when host capacity permits and does not impose a fixed architecture-level model count. The owner may reassign model specializations in settings. Each enabled model has a pinned revision/digest, provenance and license record.
 
-Android and Server Desktop are clients; neither hosts a replacement authoritative model runtime or silently routes owner data to an unrelated external provider. Client-side offline behavior may use cached information and queued work, but a local model fallback is not a Stage 1 dependency. Exact model identities, revisions, licenses, server hardware and runtime configuration must be taken from the owner's recorded selections and verified deployment manifests; this ADR does not rename or guess them.
+Core uses only the provider-neutral Model Router contract. The deterministic Core skeleton starts and operates without any model. External model APIs are disabled by default; no silent provider fallback or prompt egress is allowed. An external adapter may be enabled only by explicit owner decision with task-scoped data-sharing, secret isolation, budget and audit controls.
 
-### 24. Android model insufficiency
+### 24. Android model insufficiency and local inference
 
-Do not silently send Android content to an external provider. Queue for Server/Mother, defer the task or show a degraded-mode explanation. External provider use requires separate explicit approval, context minimization/PII masking, budget check and audit record.
+Android may use the optional llama.cpp runtime for explicitly device-local tasks when the model is installed and resource checks pass. Compact models around 1B parameters are the target; the already selected Qwen2.5-1.5B artifact is a conditional exception requiring passing memory, thermal, battery and stability tests on the minimum Realme 8i profile. Android local inference is not a local Mother Core and cannot execute or confirm server-owned tasks. When a task requires the server model set and the server is unreachable, preserve it as pending or explain the degraded mode. Never silently send Android content to an external provider.
 
 ### 25. Model distribution
 
