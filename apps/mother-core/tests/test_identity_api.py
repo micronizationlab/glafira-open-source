@@ -17,7 +17,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
-from glafira_core.identity import IdentityError, IdentityStore
+from glafira_core.identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
 from glafira_core.identity_api import RequestBodyLimitMiddleware
 import glafira_core.identity as identity_module
 
@@ -171,63 +171,140 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             finally:
                 slots.release()
 
-    def test_login_caps_active_sessions_and_revokes_oldest(self) -> None:
+    def test_login_session_cap_preserves_existing_sessions(self) -> None:
         database = Database(Path(self.directory.name) / "session-cap.sqlite3")
         database.initialize()
         store = IdentityStore(database)
         password = "a sufficiently long owner password"
         store.setup_owner(password)
+
         class AlwaysVerify:
             def verify(self, encoded: str, candidate: str) -> bool:
                 return True
-        with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()):
-            tokens = [store.authenticate(password) for _ in range(12)]
-        self.assertTrue(all(tokens))
+
+        with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()), patch.object(
+            identity_module, "_MAX_ACTIVE_SESSIONS", 2
+        ):
+            tokens = [store.authenticate(password) for _ in range(2)]
+            with self.assertRaises(IdentitySessionLimitError):
+                store.authenticate(password)
+
         with database.connection() as connection:
             active = connection.execute(
                 "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL"
             ).fetchone()[0]
-        self.assertEqual(active, 10)
-        self.assertFalse(store.session_is_valid(tokens[0]))
-        self.assertTrue(store.session_is_valid(tokens[-1]))
+        self.assertEqual(active, 2)
+        self.assertTrue(all(store.session_is_valid(token) for token in tokens))
 
-    def test_locked_login_skips_argon2_and_emits_privacy_safe_event(self) -> None:
+    def test_cooldown_does_not_lock_owner_out_and_failed_attempts_do_not_extend_it(self) -> None:
         database = Database(Path(self.directory.name) / "locked-login.sqlite3")
         database.initialize()
         store = IdentityStore(database)
-        store.setup_owner("a sufficiently long owner password")
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        start = datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc)
+        expiry = identity_module._stamp(start + timedelta(minutes=5))
         with database.connection() as connection:
             connection.execute(
                 "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
-                ("2026-12-06T23:59:00.000Z",),
+                (expiry,),
             )
-        verify_calls = []
-        class VerifyForbidden:
-            def verify(self, encoded: str, candidate: str) -> bool:
-                verify_calls.append(candidate)
-                raise AssertionError("must not verify")
-        with patch.object(identity_module, "_PASSWORDS", VerifyForbidden()):
-            with self.assertLogs("glafira.auth", level="WARNING") as captured:
-                self.assertIsNone(store.authenticate("a sufficiently long owner password"))
-        self.assertEqual(verify_calls, [])
-        self.assertIn("owner_authentication_locked", captured.output[0])
-        self.assertNotIn("sufficiently long owner password", captured.output[0])
 
-    def test_persisted_login_cooldown_blocks_correct_password_until_expiry(self) -> None:
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return False
+
+        with patch("glafira_core.identity._now", return_value=start), patch.object(
+            identity_module, "_PASSWORDS", RejectVerify()
+        ):
+            with self.assertLogs("glafira.auth", level="WARNING") as captured:
+                self.assertIsNone(store.authenticate("incorrect password"))
+        self.assertIn("owner_authentication_locked", captured.output[0])
+        with database.connection() as connection:
+            persisted = connection.execute(
+                "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()["locked_until"]
+        self.assertEqual(persisted, expiry)
+
+        class AcceptVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return candidate == password
+
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=1)), patch.object(
+            identity_module, "_PASSWORDS", AcceptVerify()
+        ):
+            self.assertIsNotNone(store.authenticate(password))
+
+    def test_persisted_login_cooldown_allows_correct_password_before_expiry(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown.sqlite3")
         database.initialize()
         store = IdentityStore(database)
         password = "a sufficiently long owner password"
         store.setup_owner(password)
-        from datetime import datetime, timedelta, timezone
         start = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc)
         with patch("glafira_core.identity._now", return_value=start):
             for _ in range(5):
                 self.assertIsNone(store.authenticate("incorrect password"))
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=4)):
-            self.assertIsNone(store.authenticate(password))
+            self.assertIsNotNone(store.authenticate(password))
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
             self.assertIsNotNone(store.authenticate(password))
+
+    def test_argon_capacity_errors_are_distinct_from_invalid_credentials(self) -> None:
+        import threading
+
+        database = Database(Path(self.directory.name) / "capacity.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        slots = threading.BoundedSemaphore(1)
+        slots.acquire()
+        try:
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                with self.assertRaises(IdentityBusyError):
+                    store.authenticate("a sufficiently long owner password")
+                with self.assertRaises(IdentityBusyError):
+                    store.setup_owner("a sufficiently long owner password")
+        finally:
+            slots.release()
+
+    def test_auth_capacity_returns_retryable_503_for_setup_and_login(self) -> None:
+        import threading
+
+        secret = "j" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            slots = threading.BoundedSemaphore(1)
+            slots.acquire()
+            try:
+                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                    login = client.post("/auth/login", json={"password": password})
+                    self.assertEqual(login.status_code, 503)
+                    self.assertEqual(login.headers.get("retry-after"), "1")
+            finally:
+                slots.release()
+
+        with self.client(secret) as client:
+            slots = threading.BoundedSemaphore(1)
+            slots.acquire()
+            try:
+                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                    setup = client.post(
+                        "/auth/setup",
+                        json={"password": password},
+                        headers={"X-GLAFIRA-Setup-Token": secret},
+                    )
+                    self.assertEqual(setup.status_code, 503)
+                    self.assertEqual(setup.headers.get("retry-after"), "1")
+            finally:
+                slots.release()
 
     def test_invalid_login_never_returns_session(self) -> None:
         secret = "d" * 48
