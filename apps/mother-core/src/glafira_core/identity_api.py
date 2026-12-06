@@ -501,7 +501,9 @@ def create_identity_router() -> APIRouter:
         request: Request,
         authorization: str | None = Header(default=None),
     ):
-        owner_token = await _require_owner_async(request, authorization)
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+        )
         try:
             await _run_auth(
                 _AUTH_DEVICE_REVOKE_EXECUTOR,
