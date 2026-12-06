@@ -73,6 +73,12 @@ class OperationJournalTests(unittest.TestCase):
         with self.assertRaises(OperationConflict):
             self.record(operation_id="op-2", payload={"text": "changed"})
 
+    def test_idempotent_retry_survives_session_renewal(self) -> None:
+        first = self.record()
+        replay = self.record(operation_id="op-retry", session_id="session-renewed")
+        self.assertEqual(replay.operation_id, first.operation_id)
+        self.assertEqual(replay.session_id, "session-1")
+
     def test_operation_id_cannot_be_reassigned(self) -> None:
         self.record()
         with self.assertRaises(OperationConflict):
