@@ -1112,6 +1112,54 @@ class TaskRepositoryTests(unittest.TestCase):
                 ).fetchone()
             )
 
+
+    def test_v7_migration_preserves_event_id_sequence_high_water_mark(self) -> None:
+        path = Path(self.directory.name) / "legacy-v7.sqlite3"
+        with closing(sqlite3.connect(path)) as connection:
+            connection.execute(
+                "CREATE TABLE core_metadata (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+            )
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES ('schema_version', '7')"
+            )
+            connection.execute("PRAGMA user_version = 7")
+            connection.execute(
+                "CREATE TABLE tasks (task_id TEXT PRIMARY KEY)"
+            )
+            connection.execute(
+                """CREATE TABLE task_state_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    task_id TEXT NOT NULL REFERENCES tasks(task_id) ON DELETE RESTRICT,
+                    from_status TEXT,
+                    to_status TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL
+                )"""
+            )
+            connection.execute("INSERT INTO tasks(task_id) VALUES ('legacy-task')")
+            connection.execute(
+                """INSERT INTO task_state_events(
+                    event_id, task_id, from_status, to_status, occurred_at
+                ) VALUES (1, 'legacy-task', NULL, 'pending', '2026-01-01T00:00:00Z')"""
+            )
+            connection.execute(
+                "UPDATE sqlite_sequence SET seq=99 WHERE name='task_state_events'"
+            )
+            connection.commit()
+
+        migrated = Database(path)
+        migrated.initialize()
+        with migrated.connection() as connection:
+            connection.execute(
+                """INSERT INTO task_state_events(
+                    task_id, from_status, to_status, occurred_at
+                ) VALUES ('legacy-task', 'running', 'cancel_requested', '2026-01-02T00:00:00Z')"""
+            )
+            next_id = connection.execute(
+                "SELECT MAX(event_id) FROM task_state_events"
+            ).fetchone()[0]
+        self.assertEqual(next_id, 100)
+
+
     def test_migration_preserves_existing_task_table_on_reinitialize(self) -> None:
         task = self._create()
         self.database.initialize()
