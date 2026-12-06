@@ -422,6 +422,102 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
 
 
+    def test_retry_clears_stale_reconciliation_metadata(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", idempotency_key="stale-evidence-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence",
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.absent:old-ref",
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE task_effects SET provider_reference=? WHERE effect_id=?",
+                ("stale-provider-ref", "effect-stale-evidence"),
+            )
+        retried = self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence",
+        )
+        self.assertEqual(retried.status, EffectState.IN_FLIGHT)
+        self.assertIsNone(retried.provider_reference)
+        self.assertIsNone(retried.reconciliation_evidence)
+
+    def test_legacy_effect_without_fingerprint_cannot_start(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-legacy", idempotency_key="legacy-key",
+            effect_type="provider.write", request_fingerprint="e" * 64,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE task_effects SET request_fingerprint=NULL WHERE effect_id=?",
+                ("effect-legacy",),
+            )
+        with self.assertRaisesRegex(TaskConflict, "no request fingerprint"):
+            self.repository.start_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-legacy",
+            )
+
+    def test_claimed_repr_redacts_lease_token(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        rendered = repr(claim)
+        self.assertNotIn(claim.lease_token, rendered)
+        self.assertIn("<redacted>", rendered)
+
+    def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        cancelled = self.repository.cancel_running(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+        events = self.repository.events(claim.task_id)
+        self.assertEqual(events[-1].to_status, TaskStatus.CANCELLED)
+
+    def test_running_task_with_unresolved_effect_cannot_be_cancelled(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-cancel-block", idempotency_key="cancel-block-key",
+            effect_type="provider.write", request_fingerprint="f" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-cancel-block",
+        )
+        with self.assertRaisesRegex(TaskConflict, "requiring reconciliation"):
+            self.repository.cancel_running(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+
     def test_confirmed_non_commit_can_retry_same_idempotent_effect(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
