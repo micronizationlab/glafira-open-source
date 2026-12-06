@@ -18,8 +18,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # PR updates supersede older PR builds. Main pushes use unique run IDs so
+  # overlapping pushes cannot cancel a build before its APK artifact uploads.
+  group: android-build-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android-debug-apks:
