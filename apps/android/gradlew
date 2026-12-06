@@ -35,6 +35,31 @@ gradle_executable="$gradle_home/bin/gradle"
 lock_file="$distribution_dir/.bootstrap.lock"
 reclaim_lock="$distribution_dir/.bootstrap-reclaim"
 
+verification_archive="$APP_HOME/gradle/verification-metadata.xml.gz"
+lock_archive="$APP_HOME/app/gradle.lockfile.gz"
+verification_file="$APP_HOME/gradle/verification-metadata.xml"
+lock_state_file="$APP_HOME/app/gradle.lockfile"
+
+for archive_path in "$verification_archive" "$lock_archive"; do
+  [ -s "$archive_path" ] || {
+    echo "Committed Android dependency baseline is missing: $archive_path" >&2
+    exit 1
+  }
+done
+command -v gzip >/dev/null 2>&1 || {
+  echo "gzip is required to expand the committed Android dependency baseline" >&2
+  exit 1
+}
+gzip -dc "$verification_archive" > "$verification_file"
+gzip -dc "$lock_archive" > "$lock_state_file"
+
+update_baseline=0
+for argument in "$@"; do
+  case "$argument" in
+    --write-locks|--write-verification-metadata) update_baseline=1 ;;
+  esac
+done
+
 mkdir -p "$distribution_dir"
 lock_owned=0
 attempt=0
@@ -114,4 +139,17 @@ if [ ! -x "$gradle_executable" ]; then
   fi
 fi
 
-exec "$gradle_executable" "$@"
+set +e
+"$gradle_executable" "$@"
+gradle_status=$?
+set -e
+
+if [ "$gradle_status" -eq 0 ] && [ "$update_baseline" -eq 1 ]; then
+  gzip -c "$verification_file" > "$verification_archive.tmp"
+  mv "$verification_archive.tmp" "$verification_archive"
+  gzip -c "$lock_state_file" > "$lock_archive.tmp"
+  mv "$lock_archive.tmp" "$lock_archive"
+fi
+
+rm -f "$verification_file" "$lock_state_file"
+exit "$gradle_status"
