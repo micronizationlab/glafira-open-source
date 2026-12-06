@@ -36,14 +36,16 @@ class TaskStatus(str, Enum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
+    CANCEL_REQUESTED = "cancel_requested"
     CANCELLED = "cancelled"
 
 
 _ALLOWED_TRANSITIONS = {
     TaskStatus.PENDING: frozenset({TaskStatus.RUNNING, TaskStatus.CANCELLED}),
     TaskStatus.RUNNING: frozenset(
-        {TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
+        {TaskStatus.CANCEL_REQUESTED, TaskStatus.COMPLETED, TaskStatus.FAILED, TaskStatus.CANCELLED}
     ),
+    TaskStatus.CANCEL_REQUESTED: frozenset({TaskStatus.CANCELLED}),
     TaskStatus.FAILED: frozenset({TaskStatus.PENDING}),
     TaskStatus.COMPLETED: frozenset(),
     TaskStatus.CANCELLED: frozenset(),
@@ -105,6 +107,14 @@ def _lease_token_digest(token: str) -> str:
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _retry_backoff_seconds(attempt_count: int) -> float:
+    exponent = min(max(0, attempt_count - 1), 6)
+    return min(
+        RETRY_BACKOFF_BASE_SECONDS * (2 ** exponent),
+        RETRY_BACKOFF_MAX_SECONDS,
+    )
 
 
 def _required_text(value: str, field: str, maximum: int) -> str:
@@ -207,7 +217,7 @@ class Claimed:
             "Claimed("
             f"task_id={self.task_id!r}, lease_token=<redacted>, "
             f"lease_expires_at={self.lease_expires_at!r}, attempt={self.attempt!r}, "
-            f"checkpoint={self.checkpoint!r}, "
+            "checkpoint=<redacted>, "
             f"checkpoint_revision={self.checkpoint_revision!r})"
         )
 
@@ -399,14 +409,7 @@ class TaskRepository:
                     # Confirmed NOT_COMMITTED effects are known outcomes, not
                     # unknown external effects; only OUTCOME_UNKNOWN bypasses
                     # the normal attempt ceiling for reconciliation.
-                    exponent = min(max(0, attempts - 2), 6)
-                    delay = (
-                        min(
-                            RETRY_BACKOFF_BASE_SECONDS * (2 ** exponent),
-                            RETRY_BACKOFF_MAX_SECONDS,
-                        )
-                        if attempts >= 2 else 0.0
-                    )
+                    delay = _retry_backoff_seconds(attempts) if attempts >= 2 else 0.0
                     if delay and row["lease_token_hash"] is not None:
                         retry_at = (
                             defer_now_dt + timedelta(seconds=delay)
@@ -896,8 +899,9 @@ class TaskRepository:
             if unresolved is not None:
                 raise TaskConflict("task has an external effect requiring reconciliation")
             cursor = connection.execute(
-                """UPDATE tasks SET status='cancelled', lease_token_hash=NULL,
-                   lease_expires_at=NULL, worker_id=NULL, failure_code=NULL, updated_at=?
+                """UPDATE tasks SET status='cancelled', lease_generation=lease_generation+1,
+                   lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                   failure_code=NULL, updated_at=?
                    WHERE task_id=? AND status='running' AND lease_generation=?
                      AND lease_token_hash=? AND lease_expires_at > ?""",
                 (now, task_id, lease["lease_generation"], lease["lease_token_hash"], now),
@@ -906,7 +910,12 @@ class TaskRepository:
                 raise TaskLeaseLost("worker lease changed while cancelling task")
             connection.execute(
                 """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
-                   VALUES (?, 'running', 'cancelled', ?)""",
+                   VALUES (?, 'running', 'cancel_requested', ?)""",
+                (task_id, now),
+            )
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'cancel_requested', 'cancelled', ?)""",
                 (task_id, now),
             )
             row = connection.execute(
@@ -967,12 +976,7 @@ class TaskRepository:
             attempt_increment = 1 if new_status is TaskStatus.RUNNING else 0
             retry_at = None
             if expected_status is TaskStatus.FAILED and new_status is TaskStatus.PENDING:
-                delay = min(
-                    RETRY_BACKOFF_BASE_SECONDS * (
-                        2 ** min(max(0, int(row["attempt_count"]) - 1), 6)
-                    ),
-                    RETRY_BACKOFF_MAX_SECONDS,
-                )
+                delay = _retry_backoff_seconds(int(row["attempt_count"]))
                 retry_at = (
                     now_dt + timedelta(seconds=delay)
                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
