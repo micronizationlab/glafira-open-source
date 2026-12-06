@@ -8,5 +8,6 @@ plugins {
 allprojects {
     dependencyLocking {
         lockAllConfigurations()
+        lockMode = org.gradle.api.artifacts.dsl.LockMode.STRICT
     }
 }
