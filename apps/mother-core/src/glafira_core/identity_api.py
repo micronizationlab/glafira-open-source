@@ -14,6 +14,75 @@ from pydantic import BaseModel, ConfigDict, Field
 from .identity import IdentityError, IdentityStore
 
 
+class RequestBodyLimitMiddleware:
+    """Bound auth/pairing request bodies before FastAPI parses JSON."""
+
+    def __init__(self, app, max_body_bytes: int = 16 * 1024) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if (
+            scope.get("type") != "http"
+            or scope.get("method") not in {"POST", "PUT", "PATCH"}
+            or not (
+                str(scope.get("path", "")).startswith("/auth/")
+                or str(scope.get("path", "")).startswith("/devices/")
+            )
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        lengths = [
+            value for name, value in scope.get("headers", [])
+            if name.lower() == b"content-length"
+        ]
+        if len(lengths) > 1:
+            await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+            return
+        if lengths:
+            try:
+                declared = int(lengths[0])
+            except (TypeError, ValueError):
+                await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                return
+            if declared < 0:
+                await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                return
+            if declared > self.max_body_bytes:
+                await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                return
+
+        chunks: list[bytes] = []
+        total = 0
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body", b"")
+            total += len(chunk)
+            if total > self.max_body_bytes:
+                await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+
+        body = b"".join(chunks)
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay_receive, send)
+
+
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
@@ -51,7 +120,12 @@ def create_identity_router() -> APIRouter:
     ):
         if len(configured_setup_token) < 32:
             raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
-        if not isinstance(setup_token, str) or not hmac.compare_digest(setup_token, configured_setup_token):
+        try:
+            provided_token = setup_token.encode("ascii") if isinstance(setup_token, str) else b""
+            expected_token = configured_setup_token.encode("ascii")
+        except UnicodeEncodeError:
+            raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
+        if not hmac.compare_digest(provided_token, expected_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
             _store(request).setup_owner(body.password)
