@@ -66,7 +66,7 @@ function StatusDot({ ready = false, warning = false }: { ready?: boolean; warnin
 function coreStatusLabel(status: string): string {
   if (status === "ready") return "Core Lite готов";
   if (status === "starting" || status === "checking") return "Core Lite запускается";
-  if (status === "stopped") return "Core Lite остановлено";
+  if (status === "stopped" || status.startsWith("stopped:")) return "Core Lite остановлено";
   if (status.startsWith("degraded:")) return "Core Lite работает, API не готово";
   return "Core Lite недоступно";
 }
@@ -78,7 +78,7 @@ function coreStatusDiagnostic(status: string): string {
 
 function ServerOverview({ coreStatus }: { coreStatus: string }) {
   const coreReady = coreStatus === "ready";
-  const coreWarning = coreStatus.startsWith("degraded:");
+  const coreWarning = coreStatus.startsWith("degraded:") || coreStatus.startsWith("stopped:");
   const diagnostic = coreStatusDiagnostic(coreStatus);
   const coreLabel = coreStatusLabel(coreStatus);
   return (
