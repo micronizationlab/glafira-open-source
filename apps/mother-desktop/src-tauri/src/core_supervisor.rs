@@ -439,7 +439,7 @@ fn health_ready(address: SocketAddr) -> bool {
         return false;
     };
     let request = format!(
-        "GET /health/ready HTTP/1.1\\r\\nHost: {}:{}\\r\\nConnection: close\\r\\n\\r\\n",
+        "GET /health/ready HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
         LOOPBACK_HOST,
         address.port()
     );
@@ -462,7 +462,7 @@ fn health_ready(address: SocketAddr) -> bool {
         if header_bytes > MAX_HEADER_BYTES {
             return false;
         }
-        if line == b"\\r\\n" {
+        if line == b"\r\n" {
             break;
         }
         let Ok(header) = std::str::from_utf8(&line) else {
@@ -539,7 +539,7 @@ fn read_http_line(
         if line.len() > max_bytes {
             return None;
         }
-        if line.ends_with(b"\\r\\n") {
+        if line.ends_with(b"\r\n") {
             return Some(line);
         }
     }
