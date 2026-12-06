@@ -168,15 +168,27 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     (expires_at, token_hash),
                 )
 
+            stamp_sampled = Event()
+            original_stamp = identity_module._stamp
+
+            def observe_stamp(value=None):
+                stamp_sampled.set()
+                return original_stamp(value)
+
             with client.app.state.database.connection() as blocker:
                 blocker.execute("BEGIN IMMEDIATE")
-                with ThreadPoolExecutor(max_workers=1) as executor:
-                    pending_revoke = executor.submit(
-                        IdentityStore(client.app.state.database).revoke_session, token
-                    )
-                    time.sleep(0.7)
-                    blocker.rollback()
-                    self.assertFalse(pending_revoke.result(timeout=4))
+                with patch.object(identity_module, "_stamp", observe_stamp):
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        pending_revoke = executor.submit(
+                            IdentityStore(client.app.state.database).revoke_session, token
+                        )
+                        # A revocation waiting for the writer lock must not
+                        # sample expiry until the lock is actually acquired.
+                        self.assertFalse(stamp_sampled.wait(timeout=0.1))
+                        time.sleep(0.7)
+                        blocker.rollback()
+                        self.assertTrue(stamp_sampled.wait(timeout=2))
+                        self.assertFalse(pending_revoke.result(timeout=4))
 
             with client.app.state.database.connection() as connection:
                 revoked_at = connection.execute(
