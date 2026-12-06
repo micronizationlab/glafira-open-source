@@ -181,12 +181,7 @@ impl CoreState {
                 } else {
                     None
                 };
-                core_status_from_probe(
-                    running_before,
-                    ready,
-                    running_after,
-                    diagnostic.as_deref(),
-                )
+                core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
                 return;
             }
@@ -465,7 +460,10 @@ mod tests {
             super::core_status_from_probe(true, false, false, None),
             "stopped"
         );
-        assert_eq!(super::core_status_from_probe(true, true, true, None), "ready");
+        assert_eq!(
+            super::core_status_from_probe(true, true, true, None),
+            "ready"
+        );
         assert_eq!(
             super::core_status_from_probe(true, false, true, Some("not ready")),
             "degraded: not ready"
