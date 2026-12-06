@@ -1961,6 +1961,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             check_entered = Event()
             release_check = Event()
+            revoke_started = Event()
             revoke_finished = Event()
             original_check = IdentityStore._require_active_owner_session
 
@@ -1971,6 +1972,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 return original_check(connection, owner_session_token, operation_time)
 
             def revoke_owner_session():
+                revoke_started.set()
                 result = store.revoke_session(token)
                 revoke_finished.set()
                 return result
@@ -1985,6 +1987,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                         approval = pool.submit(store.approve_device, device_id, token)
                         self.assertTrue(check_entered.wait(3))
                         revocation = pool.submit(revoke_owner_session)
+                        self.assertTrue(revoke_started.wait(2))
                         # BEGIN IMMEDIATE must already hold the writer lock when
                         # the transaction-time session check is reached. A competing
                         # logout cannot commit until approval commits or rolls back.
@@ -1996,6 +1999,32 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 release_check.set()
 
             self.assertEqual(store.list_devices()[0]["status"], "trusted")
+
+    def test_unauthenticated_device_mutations_do_not_consume_owner_slots(self) -> None:
+        with self.client() as client:
+            with (
+                patch.object(
+                    identity_api_module,
+                    "_AUTH_DEVICE_OWNER_REQUEST_SLOTS",
+                    identity_api_module.threading.BoundedSemaphore(0),
+                ),
+                patch.object(
+                    identity_api_module,
+                    "_AUTH_DEVICE_REVOKE_REQUEST_SLOTS",
+                    identity_api_module.threading.BoundedSemaphore(0),
+                ),
+            ):
+                for path in (
+                    "/devices/pairing",
+                    "/devices/pairing/cancel",
+                    "/devices/example-device/approve",
+                    "/devices/example-device/revoke",
+                ):
+                    with self.subTest(path=path):
+                        response = client.post(
+                            path, headers={"Authorization": "Bearer invalid-session-token"}
+                        )
+                        self.assertEqual(response.status_code, 401)
 
     def test_untrusted_claim_admission_cannot_starve_owner_device_revocation(self) -> None:
         secret = "i" * 48
