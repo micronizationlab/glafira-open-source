@@ -41,6 +41,7 @@ def _require_owner(request: Request, authorization: str | None) -> str:
 
 def create_identity_router() -> APIRouter:
     router = APIRouter()
+    configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
 
     @router.post("/auth/setup", status_code=201)
     def setup_owner(
@@ -48,10 +49,9 @@ def create_identity_router() -> APIRouter:
         request: Request,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
-        configured = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
-        if len(configured) < 32:
+        if len(configured_setup_token) < 32:
             raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
-        if not isinstance(setup_token, str) or not hmac.compare_digest(setup_token, configured):
+        if not isinstance(setup_token, str) or not hmac.compare_digest(setup_token, configured_setup_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
             _store(request).setup_owner(body.password)
