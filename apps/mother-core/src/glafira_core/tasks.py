@@ -866,7 +866,7 @@ class TaskRepository:
             blocked_statuses = (
                 ("IN_FLIGHT", "OUTCOME_UNKNOWN", "NOT_COMMITTED")
                 if new_status is TaskStatus.COMPLETED
-                else ("IN_FLIGHT", "OUTCOME_UNKNOWN")
+                else ("IN_FLIGHT", "OUTCOME_UNKNOWN", None)
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
