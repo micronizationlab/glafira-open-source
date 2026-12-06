@@ -8,6 +8,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -15,6 +17,7 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
+from .identity_api import RequestBodyLimitMiddleware, create_identity_router
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -81,9 +84,37 @@ def create_app(
         lifespan=lifespan,
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
+    @app.exception_handler(RequestValidationError)
+    async def sanitize_auth_validation_errors(
+        request: Request, error: RequestValidationError
+    ):
+        if request.url.path.startswith("/auth/"):
+            # Pydantic's default validation payload includes the submitted
+            # input. Never echo passwords or setup credentials in API errors.
+            safe_errors = [
+                {
+                    # Only schema-owned location segments are safe to echo.
+                    # Pydantic uses the submitted property name for extra_forbidden.
+                    "loc": [
+                        part if part in {"body", "password"} or isinstance(part, int)
+                        else "[redacted]"
+                        for part in item.get("loc", ())
+                    ],
+                    "msg": item.get("msg", "Invalid request"),
+                    "type": item.get("type", "value_error"),
+                }
+                for item in error.errors()
+            ]
+            return JSONResponse(status_code=422, content={"detail": safe_errors})
+        return await request_validation_exception_handler(request, error)
+
     app.state.database = database
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
+
+    # Register the body guard inside CORS so trusted origins receive a proper
+    # CORS response even when a request is rejected for exceeding the limit.
+    app.add_middleware(RequestBodyLimitMiddleware)
 
     # Register CORS first. The local-boundary middleware below is then the
     # outermost user middleware and rejects untrusted preflights before CORS
@@ -91,8 +122,8 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
-        allow_methods=["GET"],
-        allow_headers=[],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
     )
 
     @app.middleware("http")
@@ -126,5 +157,7 @@ def create_app(
         if not ready or not database.check_ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
+
+    app.include_router(create_identity_router())
 
     return app
