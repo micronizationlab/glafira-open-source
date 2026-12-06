@@ -241,7 +241,12 @@ class Database:
         existing_events = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='task_state_events'"
         ).fetchone()
+        previous_sequence = None
         if existing_events is not None:
+            sequence = connection.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name='task_state_events'"
+            ).fetchone()
+            previous_sequence = int(sequence["seq"]) if sequence is not None else None
             connection.execute(
                 """INSERT INTO task_state_events_v8(
                     event_id, task_id, from_status, to_status, occurred_at
@@ -251,6 +256,20 @@ class Database:
             )
             connection.execute("DROP TABLE task_state_events")
         connection.execute("ALTER TABLE task_state_events_v8 RENAME TO task_state_events")
+        if previous_sequence is not None:
+            current_sequence = connection.execute(
+                "SELECT seq FROM sqlite_sequence WHERE name='task_state_events'"
+            ).fetchone()
+            if current_sequence is None:
+                connection.execute(
+                    "INSERT INTO sqlite_sequence(name, seq) VALUES ('task_state_events', ?)",
+                    (previous_sequence,),
+                )
+            elif int(current_sequence["seq"]) < previous_sequence:
+                connection.execute(
+                    "UPDATE sqlite_sequence SET seq=? WHERE name='task_state_events'",
+                    (previous_sequence,),
+                )
         connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
             ("schema_version", "8"),
