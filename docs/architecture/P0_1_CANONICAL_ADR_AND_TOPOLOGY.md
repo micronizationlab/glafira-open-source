@@ -10,18 +10,18 @@
 
 ## 1. Executive result
 
-The three architecture audits converge on a contract-first, policy-controlled architecture and staged delivery. The blocking inconsistency is no longer a lack of an owner decision: the owner-approved topology supersession sections in ADR-0005, ADR-0006 and ADR-0007 are dated 2026-12-05. The original ADR approval metadata for ADR-0005 and ADR-0006 remains 2026-12-04; ADR-0007 is dated 2026-12-05. These supersession sections select a server-hosted Mother for Stage 1, while several older specifications still describe a local Mother Core sidecar inside Mother Desktop and two independent local authoritative cores.
+The three architecture audits converge on a contract-first, policy-controlled architecture and staged delivery. The owner-approved server-hosted topology was recorded on 2026-12-05 and clarified on 2026-12-06: the owner's own computer is the initial physical server node, Android has three connectivity states and an owner-only local credential vault, Qwen is the primary self-hosted model, and the initial RPO/RTO targets are 24/8 hours. The original ADR approval metadata remains unchanged. Older local-Core and optional-server descriptions are historical where they conflict with these later owner decisions.
 
-**For Stage 1, the controlling topology is the owner-approved supersession section dated 2026-12-05 in ADR-0007, read together with the matching topology supersession sections in ADR-0005 and ADR-0006. Their original ADR approval metadata dates are preserved and are not changed by the later supersession:**
+**For Stage 1, the controlling baseline is the latest owner-approved clarification dated 2026-12-06 in ADR-0007, read together with ADR-0001, ADR-0006 and ADR-0008. The 2026-12-05 topology supersession sections remain in force where compatible; original ADR approval metadata is preserved:**
 
 - Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
-- The **GLAFIRA Mother main Core** runs on the server, alongside the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
+- The **GLAFIRA Mother main Core** runs on the owner's own computer as the initial server node, alongside PostgreSQL, self-hosted Ollama and owner-approved model profiles. The host's exact OS/hardware remains to be inventoried.
 - **GLAFIRA Server Desktop** is a full desktop client: it includes ordinary Desktop user functionality plus server-administration modules.
 - The later ordinary **GLAFIRA Desktop** is a build/profile from the same modular codebase with server-administration modules excluded. It is not a separate Stage 1 application.
 - The server is execution infrastructure for Mother, not a third user-facing application.
 - There is **no local Mother Core sidecar hosted by Server Desktop** in Stage 1.
 - Android and Server Desktop are authenticated clients of the server-hosted Mother. Neither client becomes authoritative when the server is unavailable.
-- During a server outage, clients may retain presentation state, permitted cached read-only data and unsent drafts/operations. Server-dependent work remains pending/unavailable; clients must not silently start a local authoritative Mother Core.
+- During a server outage, Android retains its owner-only local credential vault, settings, notes/drafts, permitted files, OS-authorized phone operations and optional installed local inference, whether or not internet access exists. Server-dependent work remains pending/unavailable; clients never become shared Mother authority.
 
 This supersedes the earlier Stage 1 arrangement of Android + Mother Desktop with a local sidecar, independent local cores and synchronization authority tied to the laptop. Do not combine the two arrangements into a hybrid unless a later owner-approved ADR explicitly defines such a topology.
 
@@ -68,7 +68,7 @@ A later dated supersession is not permission to silently rewrite the historical 
        It is not a third Stage 1 application.
 ```
 
-The diagram records logical responsibilities only. It does not select the physical server location, operating system, hardware, hosting provider, network exposure, process supervisor, container runtime or deployment packaging. Those are separate unresolved deployment decisions.
+The diagram records logical responsibilities. Physical ownership is resolved: the owner's own computer is the initial server host, with no rented server or paid cloud dependency. Exact OS, hardware capacity, network exposure, process supervisor, container runtime and deployment packaging remain evidence/deployment details.
 
 ### 3.1 Product and runtime boundaries
 
@@ -88,11 +88,11 @@ The diagram records logical responsibilities only. It does not select the physic
 
 - Mother server is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, server memory/project data, agent execution and audit, as assigned by domain contracts.
 - Security/economic records use their designated authoritative domain transitions. They are not generic client-side CRDT or last-write-wins data.
-- Android and Server Desktop own presentation state and explicitly permitted local drafts/cache/outbox records only. Local persistence does not confer server authority.
+- Android owns its device-local credential vault, local settings, permitted phone-operation state, drafts/cache/outbox and presentation state. Server Desktop owns its permitted local presentation state/cache/drafts. These local domains do not confer server authority; shared identity, tasks, permissions, memory and audit remain Mother-owned.
 - A client must not execute a server-only task, mutate authoritative state, or claim successful completion while the server is unavailable.
 - Reconnection must authenticate again, enforce revocation/expiry, apply idempotency and reconcile unknown outcomes without duplicating side effects.
 - Bridge transports and validates versioned operations; it does not grant identity, permissions, entitlements, task authority or ledger authority.
-- The exact server-authoritative Bridge protocol, client queue semantics, acknowledgements, retention, conflict policy and offline write catalogue must be specified for this topology before implementation.
+- The synchronization principles are accepted: versioned operation log, idempotency, durable ACK after commit, tombstones, anti-resurrection and domain-specific conflict handling. Exact wire schemas/cursors, TLS/device enrollment, retry/dead-letter implementation and per-domain offline write catalogue remain to be specified.
 
 ## 4. ADR register — current normative reading
 
@@ -174,7 +174,7 @@ The topology decision itself is treated as resolved. The following are not resol
 
 ## 8. P0.1 correction execution order
 
-Corrections are separate work units, one document per change:
+The 2026-12-06 owner-approved architecture reconciliation is one cohesive change across existing canonical ADRs, contracts and supporting specifications; it creates no redundant architecture documents. Remaining P0.1 corrections are separate only where they represent independent implementation tasks:
 
 1. **P0.1-A — Canonical baseline:** this document; establishes precedence, topology and contradiction register.
 2. **P0.1-B — Product topology:** correct `PRODUCT_TOPOLOGY.md` and reconcile product names/roles.

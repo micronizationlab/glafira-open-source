@@ -30,7 +30,7 @@ The product family contains five logical product groups. The table does not mean
 
 | Product group | Form / Stage 1 status | Primary responsibility | Does not own |
 |---|---|---|---|
-| GLAFIRA Mobile | Android Stage 1; iOS later/frozen | Mobile interaction, device permissions, presentation state, permitted cache/drafts and authenticated client requests | Shared server identity, global task truth, policy authority or Agent host privileges |
+| GLAFIRA Mobile | Android Stage 1; iOS later/frozen | Mobile interaction, owner-only local credential vault, Android OS-authorized phone operations, device permissions, presentation state, permitted cache/drafts and authenticated client requests | Shared server identity, global task truth, policy authority or Agent host privileges |
 | GLAFIRA Desktop | Windows client codebase; Stage 1 ships as Server Desktop | Desktop interaction, local files/workflows, user-level views, permitted local cache and drafts; Server Desktop additionally exposes authorized server administration | Mother Core execution or independent server authority |
 | GLAFIRA Mother | Server-hosted runtime in Stage 1 | Shared orchestration, durable task lifecycle, device registry, policy enforcement, server model/tool adapters and authoritative domain services | User-facing Windows GUI administration; arbitrary client-side authority |
 | GLAFIRA Mother Console | Not a separate Stage 1 application; its approved administration functions are integrated into Server Desktop | Historical product concept for privileged configuration, monitoring, backup/restore, deployment and Agent inventory. Stage 1 uses the Server Desktop application identity with a separately authenticated administrator session and narrowly scoped server-side permissions; no separate Console app ID, signing identity, credential store or update channel is shipped. | Ordinary user chat or independent authority outside server policy |
@@ -51,7 +51,7 @@ The product family contains five logical product groups. The table does not mean
 2. Mother is the server-side policy, execution and durable-state authority. Bridge is a transport/synchronization boundary, not an authorization authority.
 3. Mother owns server-side identity, device trust, credentials, permissions, task lifecycle, server memory/project data, agent execution and audit as assigned by domain contracts.
 4. Security/economic records use their designated authoritative domain transitions; they are not generic client-side CRDT or last-write-wins data.
-5. Clients own presentation state and explicitly designated local drafts/cache/outbox records only. Local persistence does not confer server authority.
+5. Android additionally owns its owner-only local credential vault, local settings, permitted phone-operation state and explicitly local device data. Android and Server Desktop own their permitted presentation state, drafts/cache/outbox. These local domains do not confer server authority.
 6. Every synchronized domain must specify server authority, client write permissions, conflict policy, deletion behavior and offline semantics.
 7. Agent, if introduced, enrolls with a distinct node identity. Mother assigns signed, scoped and expiring task manifests; Agent validates signature, local policy, consent and resource budget before execution.
 8. Agent reports results idempotently. A revoked, expired or disconnected Agent cannot accept new privileged work; running-work cancellation and reconciliation require explicit policy.
@@ -99,11 +99,11 @@ WS13–WS16 remain frozen until v1.0. Archived specifications do not authorize i
 The topology is decided; these implementation/deployment details are not selected merely by this document:
 
 - Exact server OS, CPU/GPU/RAM/storage and process supervisor. Physical location/ownership is resolved: the owner's own computer is the initial Stage 1 server node.
-- Exact identities/revisions/licenses/hardware profiles of the three owner-selected models and their server runtime/routing.
-- Server API and Bridge contract: authentication, device identity, TLS, schema/versioning, idempotency, ACK, tombstones, retries, conflict policy, offline drafts and retention.
+- Model identities and specialization are owner-approved (Qwen2.5-14B-Instruct primary; Qwen2.5-Coder-14B/7B specialized). Exact revisions/digests/licenses, hardware profiles and measured concurrency limits remain evidence gates.
+- Server API and Bridge contract: authentication, device identity, TLS, event schema/versioning, idempotency, durable ACK, tombstones, retries, conflict policy and offline write catalogue. Contracts v1 remains frozen; Contracts v2 defines the server-facing idempotency baseline.
 - Server persistence schema and division between authoritative PostgreSQL data and client-local SQLite/cache/drafts.
 - Durable task scheduler, cancellation, restart recovery, concurrency and resource budgets.
-- Server backup/restore destinations, encryption/key lifecycle, retention, integrity and tested recovery.
+- Server backup/restore destination, encryption/key lifecycle, retention, integrity and tested recovery. Initial RPO ≤24h / RTO ≤8h targets are approved; restore-drill evidence remains open.
 - Server Desktop administration privilege matrix remains to be specified. Fresh step-up authentication for critical administrative operations remains mandatory under ADR-0008 and is not an open decision.
 
 Do not infer exact hardware capacity, server OS or process supervisor before inventory and tests. The initial host is the owner's own computer; no paid hosting is required. Public network exposure remains disabled by default and remote access is opt-in under ADR-0008.

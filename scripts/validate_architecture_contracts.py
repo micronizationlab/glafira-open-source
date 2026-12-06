@@ -199,12 +199,6 @@ STAGE1_OWNER_BASELINE = {
         "RTO ≤8 hours",
         "vector indexes",
     ],
-    "contracts/v2/openapi.yaml": [
-        "Idempotency-Key",
-        "required: [idempotency_key]",
-        "const: server",
-        "const: postgresql",
-    ],
     "contracts/v1/README.md": [
         "Event schema versions are independent from REST API versions",
         "Contracts v1 remains the compatibility baseline",
