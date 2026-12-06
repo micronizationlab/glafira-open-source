@@ -9,6 +9,7 @@ import base64
 import hashlib
 import re
 import secrets
+import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -27,6 +28,7 @@ _SESSION_LIFETIME = timedelta(hours=12)
 _DUMMY_PASSWORD_HASH = _PASSWORDS.hash("GLAFIRA dummy credential; never a valid owner password")
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+_AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
 
 
 def _now() -> datetime:
@@ -89,6 +91,17 @@ class IdentityStore:
             raise
 
     def authenticate(self, password: str) -> str | None:
+        # Argon2id uses 64 MiB per verification. Bound concurrent work and fail
+        # closed under bursts rather than allowing unauthenticated callers to
+        # exhaust the Core process memory.
+        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
+            return None
+        try:
+            return self._authenticate(password)
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+
+    def _authenticate(self, password: str) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
             return None
         try:
