@@ -13,6 +13,7 @@ from pathlib import Path
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
+    MAX_TASK_ATTEMPTS,
     Claimed,
     EffectState,
     NoWork,
@@ -623,6 +624,42 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskConflict):
             self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
 
+    def test_failed_task_retries_use_backoff_and_stop_at_maximum_attempts(self) -> None:
+        self._create()
+        for expected_attempt in range(1, MAX_TASK_ATTEMPTS + 1):
+            claim = self.repository.claim(worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30)
+            assert isinstance(claim, Claimed)
+            self.assertEqual(claim.attempt, expected_attempt)
+            failed = self.repository.fail(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                failure_code="provider.timeout",
+            )
+            if expected_attempt < MAX_TASK_ATTEMPTS:
+                pending = self.repository.transition(
+                    task_id=failed.task_id, expected_status=TaskStatus.FAILED,
+                    new_status=TaskStatus.PENDING,
+                )
+                with self.database.connection() as connection:
+                    retry_at = connection.execute(
+                        "SELECT lease_expires_at FROM tasks WHERE task_id=?",
+                        (pending.task_id,),
+                    ).fetchone()["lease_expires_at"]
+                    connection.execute(
+                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                        (pending.task_id,),
+                    )
+                self.assertGreater(retry_at, pending.updated_at)
+            else:
+                with self.assertRaises(TaskConflict):
+                    self.repository.transition(
+                        task_id=failed.task_id, expected_status=TaskStatus.FAILED,
+                        new_status=TaskStatus.PENDING,
+                    )
+        final = self.repository.get("task-001")
+        self.assertEqual(final.status, TaskStatus.FAILED)
+        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
+        self.assertEqual(final.failure_code, "provider.timeout")
+
     def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
         self._create()
         first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -649,6 +686,13 @@ class TaskRepositoryTests(unittest.TestCase):
         next_claim = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
         assert isinstance(next_claim, Claimed)
         self.assertEqual(next_claim.task_id, "task-002")
+        with self.database.connection() as connection:
+            deferred = connection.execute(
+                "SELECT lease_token_hash, lease_expires_at FROM tasks WHERE task_id=?",
+                (first.task_id,),
+            ).fetchone()
+        self.assertIsNone(deferred["lease_token_hash"])
+        self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
 
     def test_expired_lease_reclaim_marks_in_flight_effect_unknown_and_lists_it(self) -> None:
         self._create()
