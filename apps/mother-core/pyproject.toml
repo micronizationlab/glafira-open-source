@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Local-first Python Core for GLAFIRA Mother"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+  "argon2-cffi==25.1.0",
+  "cryptography==46.0.3",
   "fastapi==0.165.1",
   "uvicorn==0.55.0",
 ]
