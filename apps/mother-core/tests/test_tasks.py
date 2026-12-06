@@ -623,6 +623,24 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskConflict):
             self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
 
+    def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.create(
+            task_id="task-002", idempotency_key="idem-002",
+            task_type="chat.reply", payload={"message": "newer pending work"},
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
+                "WHERE task_id=?",
+                (first.task_id,),
+            )
+        next_claim = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(next_claim, Claimed)
+        self.assertEqual(next_claim.task_id, "task-002")
+
     def test_expired_lease_reclaim_marks_in_flight_effect_unknown_and_lists_it(self) -> None:
         self._create()
         first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
