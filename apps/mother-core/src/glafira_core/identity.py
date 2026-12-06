@@ -270,6 +270,11 @@ class IdentityStore:
 
             if pairing["consumed_at"] is None and pairing["expires_at"] <= _stamp():
                 raise IdentityError("Pairing code is invalid or expired")
+            if (
+                pairing["consumed_at"] is not None
+                and pairing["consumed_at"] <= _stamp(_now() - timedelta(hours=24))
+            ):
+                raise IdentityError("Pairing code is invalid or expired")
 
             try:
                 key.verify(signature_bytes, pairing["challenge"].encode("utf-8"))
