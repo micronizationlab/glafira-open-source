@@ -1,18 +1,18 @@
-# GLAFIRA Mother Core — local foundation
+# GLAFIRA Mother Core — Stage 1 Core Lite foundation
 
-**Status: executable foundation in progress.** This package is the local deployment profile of the single Python Core described by ADR-0007. It is not a separate product or a Windows Service.
+**Status: executable Core Lite persistence foundation.** Windows Desktop is the Stage 1 host: Tauri is the UI shell, this separate Python process owns shared business logic and SQLite, and Android will be an authenticated client. This package is not a second product or a Rust business core.
 
-## Scope of this first slice
+## Current executable slice
 
 - Python 3.12 + FastAPI.
-- Local profile only.
-- SQLite in the configured owner-local data directory.
-- Task retry policy: per-task-type `RetryPolicy` overrides with an explicit default of five attempts and capped exponential backoff. Tasks with unresolved external effects remain recoverable for reconciliation beyond the normal attempt limit; reconciliation-only attempts cannot prepare or start new external effects.
-- Loopback-only HTTP listener.
-- Liveness and database-readiness endpoints.
-- No PostgreSQL, Redis, Docker, cloud dependency or model required.
+- Windows-hosted Core Lite process profile; the HTTP listener remains loopback-only until device/session security is implemented.
+- SQLite in the configured owner-local data directory, with transactional schema migrations.
+- Task retry policy: per-task-type RetryPolicy overrides with an explicit default of five attempts and capped exponential backoff.
+- Loopback-only liveness and database-readiness endpoints.
+- SQLite schema v9 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, per-device sequence and base-version causal metadata, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones. Secret-bearing payload fields are rejected; expired receipts/payloads are purged at Core startup and on new operation intake.
+- No PostgreSQL, Redis/Valkey, Docker, cloud dependency or model required.
 
-This slice does **not** implement authentication/session issuance, durable task execution, agent orchestration, memory, Bridge, synchronization, backup, model inference or the Mother Desktop shell. Those are separate milestones and must not be inferred from a healthy process.
+The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup, model inference or Tauri process supervision. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
 
 ## Database migration and process ownership
 
@@ -44,7 +44,7 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 ## Data
 
-The migration chain currently creates schema version 8. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata and an effect journal. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Task and effect records remain a local foundation and are not the authoritative Stage 1 server runtime.
+The migration chain currently creates schema version 9. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
 
 ## Tests
 

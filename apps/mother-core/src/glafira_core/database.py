@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 8
+SCHEMA_VERSION = 9
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -276,6 +276,56 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 8")
 
+
+    @staticmethod
+    def _migrate_v8_to_v9(connection: sqlite3.Connection) -> None:
+        connection.execute(
+            """CREATE TABLE operation_log (
+                operation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL UNIQUE,
+                request_fingerprint TEXT NOT NULL,
+                owner_id TEXT NOT NULL,
+                device_id TEXT NOT NULL,
+                session_id TEXT NOT NULL,
+                domain TEXT NOT NULL,
+                aggregate_id TEXT NOT NULL,
+                operation_type TEXT NOT NULL,
+                schema_version INTEGER NOT NULL CHECK (schema_version >= 1),
+                payload_json TEXT NOT NULL,
+                payload_sha256 TEXT NOT NULL,
+                base_version INTEGER NOT NULL CHECK (base_version >= 0),
+                device_sequence INTEGER NOT NULL CHECK (device_sequence >= 1),
+                causal_parent_id TEXT,
+                status TEXT NOT NULL CHECK (status IN
+                    ('pending', 'applied', 'quarantined', 'expired')),
+                result_json TEXT,
+                failure_code TEXT,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                committed_at TEXT,
+                CHECK ((status = 'applied' AND result_json IS NOT NULL AND committed_at IS NOT NULL)
+                    OR status != 'applied')
+            )"""
+        )
+        connection.execute("CREATE INDEX idx_operation_log_status_created ON operation_log(status, created_at)")
+        connection.execute("CREATE INDEX idx_operation_log_expiry ON operation_log(status, expires_at)")
+        connection.execute(
+            "CREATE UNIQUE INDEX idx_operation_log_device_sequence ON operation_log(device_id, device_sequence)"
+        )
+        connection.execute(
+            """CREATE TABLE operation_tombstones (
+                domain TEXT NOT NULL,
+                aggregate_id TEXT NOT NULL,
+                operation_id TEXT NOT NULL,
+                base_version INTEGER NOT NULL CHECK (base_version >= 0),
+                device_sequence INTEGER NOT NULL CHECK (device_sequence >= 1),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(domain, aggregate_id)
+            )"""
+        )
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "9"))
+        connection.execute("PRAGMA user_version = 9")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -351,6 +401,9 @@ class Database:
                         current_version = 7
                     if current_version == 7:
                         self._migrate_v7_to_v8(connection)
+                        current_version = 8
+                    if current_version == 8:
+                        self._migrate_v8_to_v9(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

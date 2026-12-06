@@ -13,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from .config import Settings, load_settings
 from .database import Database
+from .operations import OperationJournal
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -62,6 +63,7 @@ def create_app(
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
+        OperationJournal(database).cleanup_expired()
         ready = True
         try:
             yield
