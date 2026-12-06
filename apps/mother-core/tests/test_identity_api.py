@@ -240,7 +240,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
         with patch("glafira_core.identity._now", return_value=start), patch.object(
             identity_module, "_PASSWORDS", RejectVerify()
-        ):
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
             with self.assertLogs("glafira.auth", level="WARNING") as captured:
                 self.assertIsNone(store.authenticate("incorrect password"))
         self.assertIn("owner_authentication_locked", captured.output[0])
@@ -256,7 +256,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=1)), patch.object(
             identity_module, "_PASSWORDS", AcceptVerify()
-        ):
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
             self.assertIsNotNone(store.authenticate(password))
 
     def test_persisted_login_cooldown_allows_correct_password_before_expiry(self) -> None:
@@ -269,7 +269,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with patch("glafira_core.identity._now", return_value=start):
             for _ in range(5):
                 self.assertIsNone(store.authenticate("incorrect password"))
-        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=4)):
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=4)), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ):
             self.assertIsNotNone(store.authenticate(password))
         with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
             self.assertIsNotNone(store.authenticate(password))
