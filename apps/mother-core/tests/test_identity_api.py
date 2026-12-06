@@ -428,6 +428,105 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 identity_module._acquire_cooldown_admission(time.monotonic() + 4.0)
         self.assertEqual(len(delayed_queue), 5)
 
+    def test_cooldown_queue_reserves_one_slot_for_session_recovery(self) -> None:
+        import time
+        import threading
+        from collections import deque
+
+        queue = deque(range(identity_module._MAX_COOLDOWN_ADMISSION_QUEUE - 1))
+        admitted = threading.Event()
+        result = []
+
+        def admit_recovery() -> None:
+            ticket = identity_module._acquire_cooldown_admission(
+                time.monotonic() + 2.0, reserve_recovery_slot=True
+            )
+            result.append(ticket)
+            admitted.set()
+
+        with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", queue), patch.object(
+            identity_module, "_COOLDOWN_NEXT_TICKET", 100
+        ):
+            with self.assertRaises(IdentityBusyError):
+                identity_module._acquire_cooldown_admission(time.monotonic() + 2.0)
+            worker = threading.Thread(target=admit_recovery)
+            worker.start()
+            deadline = time.monotonic() + 1.0
+            while len(queue) < identity_module._MAX_COOLDOWN_ADMISSION_QUEUE and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertEqual(len(queue), identity_module._MAX_COOLDOWN_ADMISSION_QUEUE)
+            with identity_module._COOLDOWN_ADMISSION_CONDITION:
+                for _ in range(identity_module._MAX_COOLDOWN_ADMISSION_QUEUE - 1):
+                    queue.popleft()
+                identity_module._COOLDOWN_ADMISSION_CONDITION.notify_all()
+            self.assertTrue(admitted.wait(timeout=1.0))
+            identity_module._release_cooldown_admission(result[0])
+            worker.join(timeout=1.0)
+            self.assertFalse(worker.is_alive())
+
+    def test_cooldown_verifier_does_not_hold_admission_condition_during_argon2(self) -> None:
+        import threading
+
+        database = Database(Path(self.directory.name) / "cooldown-condition.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+        started = threading.Event()
+        release = threading.Event()
+
+        class BlockingVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                started.set()
+                release.wait(timeout=3)
+                return False
+
+        with patch.object(identity_module, "_PASSWORDS", BlockingVerifier()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None):
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                future = executor.submit(store.authenticate, "incorrect password")
+                self.assertTrue(started.wait(timeout=2))
+                acquired = identity_module._COOLDOWN_ADMISSION_CONDITION.acquire(timeout=0.2)
+                self.assertTrue(acquired, "Argon2 must not hold the admission condition lock")
+                if acquired:
+                    identity_module._COOLDOWN_ADMISSION_CONDITION.release()
+                release.set()
+                self.assertIsNone(future.result(timeout=3))
+
+    def test_cooldown_pacing_expires_before_argon2_without_starting_verifier(self) -> None:
+        import time
+
+        database = Database(Path(self.directory.name) / "cooldown-deadline.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        store.setup_owner("a sufficiently long owner password")
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+        verifier_calls = []
+
+        class NeverStartVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                verifier_calls.append(candidate)
+                return False
+
+        with patch.object(identity_module, "_PASSWORDS", NeverStartVerifier()), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.02
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0), patch.object(
+            identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", time.monotonic()
+        ):
+            with self.assertRaises(IdentityBusyError):
+                store.authenticate("incorrect password")
+        self.assertEqual(verifier_calls, [])
+
     def test_cooldown_verifier_start_spacing_is_enforced_at_actual_invocation(self) -> None:
         import time
         import threading
