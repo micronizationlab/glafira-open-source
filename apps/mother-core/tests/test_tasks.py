@@ -971,6 +971,14 @@ class TaskRepositoryTests(unittest.TestCase):
             self.assertEqual(
                 connection.execute("PRAGMA foreign_key_check").fetchall(), []
             )
+            foreign_keys = connection.execute(
+                "PRAGMA foreign_key_list(task_effects)"
+            ).fetchall()
+            self.assertTrue(
+                any(row["table"] == "tasks" and row["from"] == "task_id"
+                    and row["to"] == "task_id" for row in foreign_keys),
+                "task_effects.task_id must declare a foreign key to tasks.task_id",
+            )
 
 
     def test_checkpoint_revision_prevents_out_of_order_overwrite(self) -> None:
