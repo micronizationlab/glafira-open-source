@@ -18,9 +18,9 @@ permissions:
   contents: read
 
 concurrency:
-  # A first-attempt PR update supersedes the prior revision. Reruns of an older
-  # attempt do not cancel a newer commit; non-PR runs have unique groups.
-  group: android-build-${{ github.event.pull_request.number || github.run_id }}
+  # Only first-attempt PR revisions share a group. A rerun has its own group,
+  # so an old rerun cannot replace a newer pending revision.
+  group: android-build-${{ github.event_name == 'pull_request' && github.run_attempt == 1 && format('pr-{0}', github.event.pull_request.number) || format('run-{0}-attempt-{1}', github.run_id, github.run_attempt) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.run_attempt == 1 }}
 
 jobs:
@@ -59,20 +59,9 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate dependency locks and SHA-256 verification metadata
+      - name: Build APKs with committed dependency locks and strict checksum verification
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Upload generated Gradle dependency lock metadata for review
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: GLAFIRA-Android-Gradle-Locks
-          path: |
-            apps/android/gradle/verification-metadata.xml
-            apps/android/gradle.lockfile
-            apps/android/app/gradle.lockfile
-          if-no-files-found: error
-          retention-days: 7
+        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Verify generated APKs
         working-directory: apps/android
