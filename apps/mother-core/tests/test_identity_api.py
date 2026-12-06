@@ -664,7 +664,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
     def test_auth_validation_errors_never_echo_password_or_setup_token(self) -> None:
         secret = "q" * 48
-        rejected_password = "short"
+        rejected_password = "wrongpw"
         with self.client(secret) as client:
             setup = client.post(
                 "/auth/setup",
