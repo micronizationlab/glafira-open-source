@@ -189,7 +189,7 @@ class TaskEffect:
     updated_at: str
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True, slots=True, repr=False)
 class Claimed:
     task_id: str
     lease_token: str
@@ -197,6 +197,15 @@ class Claimed:
     attempt: int
     checkpoint: dict[str, Any] | None = None
     checkpoint_revision: int = 0
+
+    def __repr__(self) -> str:
+        return (
+            "Claimed("
+            f"task_id={self.task_id!r}, lease_token=<redacted>, "
+            f"lease_expires_at={self.lease_expires_at!r}, attempt={self.attempt!r}, "
+            f"checkpoint={self.checkpoint!r}, "
+            f"checkpoint_revision={self.checkpoint_revision!r})"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -538,12 +547,24 @@ class TaskRepository:
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
             cursor = connection.execute(
-                """UPDATE task_effects SET status='IN_FLIGHT', updated_at=?
-                   WHERE effect_id=? AND task_id=? AND status IN ('PREPARED', 'NOT_COMMITTED')""",
+                """UPDATE task_effects
+                   SET status='IN_FLIGHT', provider_reference=NULL,
+                       reconciliation_evidence=NULL, updated_at=?
+                   WHERE effect_id=? AND task_id=?
+                     AND status IN ('PREPARED', 'NOT_COMMITTED')
+                     AND request_fingerprint IS NOT NULL""",
                 (now, effect_id, task_id),
             )
             if cursor.rowcount != 1:
-                raise TaskConflict("effect is missing or is not in PREPARED state")
+                legacy = connection.execute(
+                    "SELECT request_fingerprint FROM task_effects "
+                    "WHERE effect_id=? AND task_id=?", (effect_id, task_id)
+                ).fetchone()
+                if legacy is not None and legacy["request_fingerprint"] is None:
+                    raise TaskConflict(
+                        "legacy effect has no request fingerprint and cannot be retried safely"
+                    )
+                raise TaskConflict("effect is missing or is not in a retryable state")
             row = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id=?", (effect_id,)
             ).fetchone()
@@ -718,6 +739,43 @@ class TaskRepository:
             task_id=task_id, lease_token=lease_token,
             new_status=TaskStatus.FAILED, failure_code=failure_code,
         )
+
+    def cancel_running(
+        self, *, task_id: str, lease_token: str
+    ) -> TaskRecord:
+        """Cancel a running task only under its active lease and without unresolved effects."""
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
+            lease = self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now
+            )
+            unresolved = connection.execute(
+                """SELECT 1 FROM task_effects WHERE task_id = ?
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                (task_id,),
+            ).fetchone()
+            if unresolved is not None:
+                raise TaskConflict("task has an external effect requiring reconciliation")
+            cursor = connection.execute(
+                """UPDATE tasks SET status='cancelled', lease_token_hash=NULL,
+                   lease_expires_at=NULL, worker_id=NULL, failure_code=NULL, updated_at=?
+                   WHERE task_id=? AND status='running' AND lease_generation=?
+                     AND lease_token_hash=? AND lease_expires_at > ?""",
+                (now, task_id, lease["lease_generation"], lease["lease_token_hash"], now),
+            )
+            if cursor.rowcount != 1:
+                raise TaskLeaseLost("worker lease changed while cancelling task")
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'running', 'cancelled', ?)""",
+                (task_id, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            assert row is not None
+            return _to_record(row)
 
     def transition(
         self,
