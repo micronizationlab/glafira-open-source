@@ -1511,7 +1511,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 10)
+        self.assertEqual(SCHEMA_VERSION, 11)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -1663,7 +1663,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(devices.json()["devices"][0]["status"], "pending")
             self.assertNotIn("public_key", devices.json()["devices"][0])
             self.assertEqual(devices.json()["limit"], 50)
-            self.assertIsNone(devices.json()["next_cursor"])
+            self.assertNotIn("next_cursor", devices.json())
             first_page = client.get("/devices?limit=1", headers=owner_headers)
             self.assertEqual(first_page.status_code, 200)
             next_cursor = first_page.json()["next_cursor"]
