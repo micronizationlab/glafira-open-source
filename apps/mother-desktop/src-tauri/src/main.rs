@@ -61,33 +61,49 @@ impl Default for CoreState {
 impl CoreState {
     fn set_starting(&self) {
         if !self.cancellation.load(Ordering::Acquire) {
-            *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
-                "starting".to_string();
+            *self
+                .status_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = "starting".to_string();
         }
     }
 
     fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
-        let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
+        let mut guard = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if self.cancellation.load(Ordering::Acquire) {
             supervisor.shutdown();
             return;
         }
         *guard = Some(supervisor);
-        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
-            "ready".to_string();
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = "ready".to_string();
     }
 
     fn set_unavailable(&self, diagnostic: String) {
         let status = if self.cancellation.load(Ordering::Acquire) {
             "stopped".to_string()
         } else {
-            format!("unavailable: {}", diagnostic.chars().take(500).collect::<String>())
+            format!(
+                "unavailable: {}",
+                diagnostic.chars().take(500).collect::<String>()
+            )
         };
-        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) = status;
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = status;
     }
 
     fn set_startup_worker(&self, worker: JoinHandle<()>) {
-        *self.startup_worker.lock().unwrap_or_else(|error| error.into_inner()) = Some(worker);
+        *self
+            .startup_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(worker);
     }
 
     fn start_status_monitor(&self, app: tauri::AppHandle) {
@@ -103,18 +119,26 @@ impl CoreState {
                 }
             }
         });
-        *self.status_worker.lock().unwrap_or_else(|error| error.into_inner()) = Some(worker);
+        *self
+            .status_worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(worker);
     }
 
     fn refresh_status(&self) {
         if self.cancellation.load(Ordering::Acquire) {
-            *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
-                "stopped".to_string();
+            *self
+                .status_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
             return;
         }
 
         let next = {
-            let mut guard = self.supervisor.lock().unwrap_or_else(|error| error.into_inner());
+            let mut guard = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             if let Some(supervisor) = guard.as_mut() {
                 if !supervisor.is_running() {
                     "stopped".to_string()
@@ -127,7 +151,10 @@ impl CoreState {
                 return;
             }
         };
-        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) = next;
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = next;
     }
 
     fn status(&self) -> String {
@@ -167,8 +194,10 @@ impl CoreState {
         {
             supervisor.shutdown();
         }
-        *self.status_snapshot.lock().unwrap_or_else(|error| error.into_inner()) =
-            "stopped".to_string();
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
     }
 }
 
@@ -285,7 +314,9 @@ fn main() {
                 env::var_os("USERPROFILE")
                     .or_else(|| env::var_os("HOME"))
                     .map(PathBuf::from),
-                app.path().app_local_data_dir().map_err(|error| error.to_string()),
+                app.path()
+                    .app_local_data_dir()
+                    .map_err(|error| error.to_string()),
             );
 
             let worker = thread::spawn(move || match (executable, data_dir) {
@@ -361,7 +392,10 @@ mod tests {
         .expect("home directory is available");
         assert_eq!(
             resolved,
-            home.join("AppData").join("Local").join("GLAFIRA").join("Mother")
+            home.join("AppData")
+                .join("Local")
+                .join("GLAFIRA")
+                .join("Mother")
         );
     }
 
