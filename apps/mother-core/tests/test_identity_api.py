@@ -21,6 +21,7 @@ from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
 from glafira_core.identity_api import RequestBodyLimitMiddleware
 import glafira_core.identity as identity_module
+import glafira_core.identity_api as identity_api_module
 
 
 class OwnerAuthenticationApiTests(unittest.TestCase):
@@ -427,6 +428,86 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             with self.assertRaises(IdentityBusyError):
                 identity_module._acquire_cooldown_admission(time.monotonic() + 4.0)
         self.assertEqual(len(delayed_queue), 5)
+
+    def test_locally_acquired_cooldown_ticket_is_released_on_every_exit(self) -> None:
+        import time
+        from collections import deque
+
+        database = Database(Path(self.directory.name) / "local-cooldown-ticket.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            encoded = connection.execute(
+                "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()[0]
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+
+        timeout_queue = deque()
+        with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", timeout_queue), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
+        ), patch.object(
+            identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", time.monotonic()
+        ):
+            with self.assertRaises(IdentityBusyError):
+                IdentityStore._verify_password(
+                    encoded, "incorrect password", None, time.monotonic() + 0.05, database
+                )
+        self.assertEqual(len(timeout_queue), 0, "a timed-out local ticket must be released")
+
+        success_queue = deque()
+        with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", success_queue), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None):
+            self.assertTrue(
+                IdentityStore._verify_password(
+                    encoded, password, None, time.monotonic() + 3.0, database
+                )
+            )
+        self.assertEqual(len(success_queue), 0, "a successful local ticket must be released")
+
+    def test_session_checks_use_reserved_executor_when_general_auth_pool_is_saturated(self) -> None:
+        import threading
+
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201)
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            token = login.json()["access_token"]
+
+            general_executor = ThreadPoolExecutor(max_workers=1)
+            release_worker = threading.Event()
+            worker_started = threading.Event()
+
+            def occupy_general_worker() -> None:
+                worker_started.set()
+                release_worker.wait(timeout=3)
+
+            blocked = general_executor.submit(occupy_general_worker)
+            self.assertTrue(worker_started.wait(timeout=1))
+            try:
+                with patch.object(identity_api_module, "_AUTH_GENERAL_EXECUTOR", general_executor):
+                    response = client.get(
+                        "/auth/session",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(response.json()["authenticated"])
+            finally:
+                release_worker.set()
+                blocked.result(timeout=2)
+                general_executor.shutdown(wait=True)
 
     def test_cooldown_queue_reserves_one_slot_for_session_recovery(self) -> None:
         import time
