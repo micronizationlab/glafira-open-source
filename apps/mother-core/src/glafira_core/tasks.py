@@ -24,6 +24,7 @@ _FINGERPRINT = re.compile(r"^[a-f0-9]{64}$")
 _SAFE_EVIDENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 64 * 1024
 MAX_TASK_ATTEMPTS = 5
+MAX_EXPIRED_LEASE_RECOVERY_SCAN = 16
 RETRY_BACKOFF_BASE_SECONDS = 1.0
 RETRY_BACKOFF_MAX_SECONDS = 60.0
 _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -299,7 +300,10 @@ class TaskRepository:
             now_dt = datetime.now(timezone.utc)
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             deferred_retry_after: float | None = None
+            recovery_scan_count = 0
             while True:
+                if recovery_scan_count >= MAX_EXPIRED_LEASE_RECOVERY_SCAN:
+                    return NoWork(retry_after=max(0.05, deferred_retry_after or 0.05))
                 row = connection.execute(
                     """SELECT * FROM tasks
                        WHERE (status='pending' AND
@@ -330,6 +334,8 @@ class TaskRepository:
                     return NoWork(retry_after=retry_after or 1.0)
 
                 previous_status = TaskStatus(row["status"])
+                if previous_status is TaskStatus.RUNNING:
+                    recovery_scan_count += 1
                 if previous_status is TaskStatus.PENDING:
                     attempts = int(row["attempt_count"])
                     if attempts >= MAX_TASK_ATTEMPTS:
@@ -623,6 +629,12 @@ class TaskRepository:
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
+            duplicate_id = connection.execute(
+                "SELECT idempotency_key FROM task_effects WHERE effect_id = ?",
+                (effect_id,),
+            ).fetchone()
+            if duplicate_id is not None and duplicate_id["idempotency_key"] != idempotency_key:
+                raise TaskConflict("effect_id already exists")
             existing = connection.execute(
                 "SELECT * FROM task_effects WHERE task_id = ? AND idempotency_key = ?",
                 (task_id, idempotency_key),
@@ -637,11 +649,6 @@ class TaskRepository:
                     # same request; return the original journal record unchanged.
                     return self._effect_from_row(existing)
                 raise TaskConflict("effect idempotency key was reused with different effect content")
-            duplicate_id = connection.execute(
-                "SELECT 1 FROM task_effects WHERE effect_id = ?", (effect_id,)
-            ).fetchone()
-            if duplicate_id is not None:
-                raise TaskConflict("effect_id already exists")
             connection.execute(
                 """INSERT INTO task_effects(
                     effect_id, task_id, idempotency_key, effect_type, request_fingerprint,
@@ -666,6 +673,11 @@ class TaskRepository:
             self._require_active_lease(
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
+            task = connection.execute(
+                "SELECT attempt_count FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if task is not None and int(task["attempt_count"]) > MAX_TASK_ATTEMPTS:
+                raise TaskConflict("task exceeded its maximum attempt count; external effects cannot be started")
             cursor = connection.execute(
                 """UPDATE task_effects
                    SET status='IN_FLIGHT', provider_reference=NULL,
