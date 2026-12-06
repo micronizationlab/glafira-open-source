@@ -379,6 +379,12 @@ def create_identity_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         try:
             return await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).start_pairing)
+        except IdentityPairingLimitError as error:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many active pairing challenges",
+                headers={"Retry-After": str(error.retry_after_seconds)},
+            ) from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
