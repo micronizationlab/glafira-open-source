@@ -120,6 +120,39 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
+        elif path.startswith("/devices/") and path.endswith("/revoke"):
+            # Validate the bearer before consuming the reserved owner-revocation
+            # slot. The route repeats this check and the store revalidates inside
+            # BEGIN IMMEDIATE, so this is admission control, not final authority.
+            authorization = next(
+                (
+                    value.decode("latin-1")
+                    for name, value in scope.get("headers", [])
+                    if name.lower() == b"authorization"
+                ),
+                None,
+            )
+            try:
+                token = _bearer(authorization)
+                application = scope.get("app")
+                if application is None or not hasattr(application.state, "database"):
+                    raise HTTPException(status_code=503, detail="Core database is unavailable")
+                if not IdentityStore(application.state.database).session_is_valid(token):
+                    raise HTTPException(status_code=401, detail="Session is invalid or expired")
+            except HTTPException as error:
+                await Response(status_code=error.status_code, content=error.detail)(
+                    scope, receive, send
+                )
+                return
+            except sqlite3.OperationalError as error:
+                http_error = _sqlite_busy(error)
+                await Response(
+                    status_code=http_error.status_code,
+                    content=http_error.detail,
+                    headers=http_error.headers,
+                )(scope, receive, send)
+                return
+            request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith("/approve")
         ):
@@ -523,28 +556,19 @@ def create_identity_router() -> APIRouter:
         owner_token = await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
         )
-        # Reserve revocation capacity only after the bearer has been validated.
-        # Unauthenticated loopback traffic cannot occupy the owner's revoke lane.
-        if not _AUTH_DEVICE_REVOKE_REQUEST_SLOTS.acquire(blocking=False):
-            raise HTTPException(status_code=429, detail="Device revocation is busy")
         try:
-            try:
-                await _run_auth(
-                    _AUTH_DEVICE_REVOKE_EXECUTOR,
-                    _store(request).revoke_device,
-                    device_id,
-                    owner_token,
-                )
-            except IdentitySessionInvalidError as error:
-                raise HTTPException(
-                    status_code=401, detail="Session is invalid or expired"
-                ) from error
-            except IdentityError as error:
-                raise HTTPException(status_code=404, detail="Device not found") from error
-            except sqlite3.OperationalError as error:
-                raise _sqlite_busy(error) from error
-        finally:
-            _AUTH_DEVICE_REVOKE_REQUEST_SLOTS.release()
+            await _run_auth(
+                _AUTH_DEVICE_REVOKE_EXECUTOR,
+                _store(request).revoke_device,
+                device_id,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
         return {"device_id": device_id, "status": "revoked"}
 
     @router.get("/devices/{device_id}/events")
