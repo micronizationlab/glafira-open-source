@@ -122,7 +122,7 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path.startswith("/devices/") and path.endswith("/revoke"):
             request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
-        elif path == "/devices/pairing" or (
+        elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith("/approve")
         ):
             request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
@@ -423,6 +423,27 @@ def create_identity_router() -> APIRouter:
             ) from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
+
+    @router.post("/devices/pairing/cancel")
+    async def cancel_device_pairing(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        """Retire unconsumed challenges when a pairing response was lost."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        try:
+            cancelled = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).cancel_active_pairings,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"cancelled": cancelled}
 
     @router.post("/devices/claim", status_code=202)
     async def claim_device(
