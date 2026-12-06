@@ -15,6 +15,11 @@ from .database import Database
 MAX_OPERATION_PAYLOAD_BYTES = 64 * 1024
 IDEMPOTENCY_HORIZON_DAYS = 90
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_SECRET_KEY_PARTS = (
+    "password", "passwd", "secret", "token", "apikey", "privatekey",
+    "credential", "authorization", "bearer", "recovery", "mnemonic",
+    "seedphrase", "signingkey", "encryptionkey",
+)
 
 
 class OperationConflict(RuntimeError):
@@ -42,7 +47,9 @@ class OperationRecord:
     schema_version: int
     payload: dict[str, Any]
     payload_sha256: str
-    base_version: int | None
+    base_version: int
+    device_sequence: int
+    causal_parent_id: str | None
     status: str
     result: dict[str, Any] | None
     failure_code: str | None
@@ -77,15 +84,18 @@ def _validate_json(value: Any) -> None:
             _validate_json(item)
         return
     if isinstance(value, dict):
-        if any(not isinstance(key, str) for key in value):
-            raise ValueError("JSON object keys must be strings")
-        for item in value.values():
+        for key, item in value.items():
+            if not isinstance(key, str):
+                raise ValueError("JSON object keys must be strings")
+            normalized = re.sub(r"[^a-z0-9]", "", key.lower())
+            if any(part in normalized for part in _SECRET_KEY_PARTS):
+                raise ValueError("secret-bearing fields must use protected secret references, not payload values")
             _validate_json(item)
         return
     raise ValueError("value is not representable as JSON")
 
 
-def _json(value: Mapping[str, Any]) -> str:
+def _json(value: Mapping[str, Any], *, enforce_payload_limit: bool = True) -> str:
     if not isinstance(value, Mapping):
         raise ValueError("value must be a JSON object")
     plain = dict(value)
@@ -93,7 +103,7 @@ def _json(value: Mapping[str, Any]) -> str:
     encoded = json.dumps(
         plain, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False
     )
-    if len(encoded.encode("utf-8")) > MAX_OPERATION_PAYLOAD_BYTES:
+    if enforce_payload_limit and len(encoded.encode("utf-8")) > MAX_OPERATION_PAYLOAD_BYTES:
         raise ValueError("JSON object exceeds the 64 KiB limit")
     return encoded
 
@@ -111,7 +121,9 @@ def _record(row: sqlite3.Row) -> OperationRecord:
         schema_version=int(row["schema_version"]),
         payload=json.loads(row["payload_json"]),
         payload_sha256=row["payload_sha256"],
-        base_version=row["base_version"],
+        base_version=int(row["base_version"]),
+        device_sequence=int(row["device_sequence"]),
+        causal_parent_id=row["causal_parent_id"],
         status=row["status"],
         result=json.loads(row["result_json"]) if row["result_json"] is not None else None,
         failure_code=row["failure_code"],
@@ -127,10 +139,33 @@ class OperationJournal:
     def __init__(self, database: Database) -> None:
         self.database = database
 
+    @staticmethod
+    def _cleanup_expired(connection: sqlite3.Connection, now: datetime) -> int:
+        now_text = _stamp(now)
+        connection.execute(
+            """UPDATE operation_log
+               SET status='expired', failure_code='idempotency_expired'
+               WHERE status='pending' AND expires_at <= ?""",
+            (now_text,),
+        )
+        cursor = connection.execute(
+            """DELETE FROM operation_log
+               WHERE expires_at <= ? AND status IN ('applied', 'quarantined', 'expired')""",
+            (now_text,),
+        )
+        return cursor.rowcount
+
+    def cleanup_expired(self) -> int:
+        """Purge operation payloads/receipts after the 90-day horizon; retain tombstones."""
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            return self._cleanup_expired(connection, _now())
+
     def record(
         self, *, operation_id: str, idempotency_key: str, owner_id: str, device_id: str,
         session_id: str, domain: str, aggregate_id: str, operation_type: str,
-        schema_version: int, payload: Mapping[str, Any], base_version: int | None = None,
+        schema_version: int, payload: Mapping[str, Any], base_version: int,
+        device_sequence: int, causal_parent_id: str | None = None,
     ) -> OperationRecord:
         fields = {
             key: _identifier(value, key)
@@ -140,36 +175,41 @@ class OperationJournal:
                 "domain": domain, "aggregate_id": aggregate_id, "operation_type": operation_type,
             }.items()
         }
+        if causal_parent_id is not None:
+            causal_parent_id = _identifier(causal_parent_id, "causal_parent_id")
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version < 1:
             raise ValueError("schema_version must be a positive integer")
-        if base_version is not None and (
-            isinstance(base_version, bool) or not isinstance(base_version, int) or base_version < 0
-        ):
-            raise ValueError("base_version must be a non-negative integer or None")
+        if isinstance(base_version, bool) or not isinstance(base_version, int) or base_version < 0:
+            raise ValueError("base_version must be a non-negative integer")
+        if isinstance(device_sequence, bool) or not isinstance(device_sequence, int) or device_sequence < 1:
+            raise ValueError("device_sequence must be a positive integer")
 
         payload_json = _json(payload)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
-        fingerprint_data = {
-            key: value for key, value in fields.items()
-            if key not in {"operation_id", "session_id"}
-        }
+        fingerprint_data = dict(fields)
+        fingerprint_data.pop("session_id")
         fingerprint_data.update(
-            schema_version=schema_version, payload=json.loads(payload_json), base_version=base_version
+            schema_version=schema_version, payload=json.loads(payload_json),
+            base_version=base_version, device_sequence=device_sequence,
+            causal_parent_id=causal_parent_id,
         )
-        fingerprint = hashlib.sha256(_json(fingerprint_data).encode("utf-8")).hexdigest()
+        fingerprint = hashlib.sha256(
+            _json(fingerprint_data, enforce_payload_limit=False).encode("utf-8")
+        ).hexdigest()
         now = _now()
         created_at = _stamp(now)
         expires_at = _stamp(now + timedelta(days=IDEMPOTENCY_HORIZON_DAYS))
 
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            self._cleanup_expired(connection, now)
             existing = connection.execute(
                 "SELECT * FROM operation_log WHERE idempotency_key = ?",
                 (idempotency_key,),
             ).fetchone()
             if existing is not None:
                 if existing["request_fingerprint"] != fingerprint:
-                    raise OperationConflict("idempotency key reused with different content")
+                    raise OperationConflict("idempotency key reused with different operation identity or content")
                 return _record(existing)
             if connection.execute(
                 "SELECT 1 FROM operation_log WHERE operation_id = ?", (operation_id,)
@@ -180,13 +220,15 @@ class OperationJournal:
                 """INSERT INTO operation_log(
                     operation_id, idempotency_key, request_fingerprint, owner_id, device_id,
                     session_id, domain, aggregate_id, operation_type, schema_version,
-                    payload_json, payload_sha256, base_version, status, created_at, expires_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
+                    payload_json, payload_sha256, base_version, device_sequence, causal_parent_id,
+                    status, created_at, expires_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)""",
                 (
                     fields["operation_id"], fields["idempotency_key"], fingerprint,
                     fields["owner_id"], fields["device_id"], fields["session_id"],
                     fields["domain"], fields["aggregate_id"], fields["operation_type"],
-                    schema_version, payload_json, payload_hash, base_version, created_at, expires_at,
+                    schema_version, payload_json, payload_hash, base_version, device_sequence,
+                    causal_parent_id, created_at, expires_at,
                 ),
             )
             row = connection.execute(
@@ -197,12 +239,21 @@ class OperationJournal:
     def get(self, operation_id: str) -> OperationRecord:
         operation_id = _identifier(operation_id, "operation_id")
         with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT * FROM operation_log WHERE operation_id = ?", (operation_id,)
             ).fetchone()
-        if row is None:
-            raise OperationNotFound(operation_id)
-        return _record(row)
+            if row is None:
+                raise OperationNotFound(operation_id)
+            if row["status"] == "pending" and row["expires_at"] <= _stamp(_now()):
+                connection.execute(
+                    "UPDATE operation_log SET status='expired', failure_code='idempotency_expired' WHERE operation_id=?",
+                    (operation_id,),
+                )
+                row = connection.execute(
+                    "SELECT * FROM operation_log WHERE operation_id = ?", (operation_id,)
+                ).fetchone()
+            return _record(row)
 
     def apply(
         self,
@@ -233,7 +284,29 @@ class OperationJournal:
                 ).fetchone()
                 return _record(expired)
 
+            # This check is inside the same write transaction as the domain handler.
+            tombstone = connection.execute(
+                "SELECT 1 FROM operation_tombstones WHERE domain=? AND aggregate_id=?",
+                (operation.domain, operation.aggregate_id),
+            ).fetchone()
+            if tombstone is not None:
+                connection.execute(
+                    "UPDATE operation_log SET status='quarantined', failure_code='aggregate_tombstoned' WHERE operation_id=?",
+                    (operation_id,),
+                )
+                quarantined = connection.execute(
+                    "SELECT * FROM operation_log WHERE operation_id = ?", (operation_id,)
+                ).fetchone()
+                return _record(quarantined)
+
             result_json = _json(handler(connection, operation))
+            if operation.operation_type.endswith(".delete"):
+                deleted = connection.execute(
+                    "SELECT 1 FROM operation_tombstones WHERE domain=? AND aggregate_id=? AND operation_id=?",
+                    (operation.domain, operation.aggregate_id, operation.operation_id),
+                ).fetchone()
+                if deleted is None:
+                    raise RuntimeError("delete handlers must write their matching tombstone in the same transaction")
             committed_at = _stamp(_now())
             connection.execute(
                 """UPDATE operation_log SET status='applied', result_json=?, committed_at=?
@@ -267,16 +340,18 @@ class OperationJournal:
             return _record(updated)
 
     @staticmethod
-    def add_tombstone(
-        connection: sqlite3.Connection, *, domain: str, aggregate_id: str, operation_id: str
-    ) -> None:
-        """Call inside the apply handler's transaction."""
+    def add_tombstone(connection: sqlite3.Connection, operation: OperationRecord) -> None:
+        """Derive tombstone identity and causal metadata from the delete operation itself."""
+        if not operation.operation_type.endswith(".delete"):
+            raise ValueError("only delete operations may create tombstones")
         connection.execute(
-            """INSERT INTO operation_tombstones(domain, aggregate_id, operation_id, created_at)
-               VALUES (?, ?, ?, ?) ON CONFLICT(domain, aggregate_id) DO NOTHING""",
+            """INSERT INTO operation_tombstones(
+                   domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+               ) VALUES (?, ?, ?, ?, ?, ?)
+               ON CONFLICT(domain, aggregate_id) DO NOTHING""",
             (
-                _identifier(domain, "domain"), _identifier(aggregate_id, "aggregate_id"),
-                _identifier(operation_id, "operation_id"), _stamp(_now()),
+                operation.domain, operation.aggregate_id, operation.operation_id,
+                operation.base_version, operation.device_sequence, _stamp(_now()),
             ),
         )
 
