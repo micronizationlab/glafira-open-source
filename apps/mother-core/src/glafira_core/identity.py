@@ -109,10 +109,23 @@ def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
             _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
         if time.monotonic() >= deadline:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-        if _owner_cooldown_active(database):
-            return False
+
+        # Register before the final SQLite read. A concurrent cooldown transition
+        # must either wait for this check to finish or prevent it from starting.
         _UNPACED_VERIFY_COUNT += 1
-        return True
+        try:
+            cooldown_active = _owner_cooldown_active(database)
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            if cooldown_active:
+                _UNPACED_VERIFY_COUNT -= 1
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                return False
+            return True
+        except BaseException:
+            _UNPACED_VERIFY_COUNT -= 1
+            _COOLDOWN_ADMISSION_CONDITION.notify_all()
+            raise
 
 
 def _release_unpaced_verification() -> None:
