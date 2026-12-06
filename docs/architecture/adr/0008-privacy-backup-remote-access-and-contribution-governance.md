@@ -78,11 +78,15 @@ Show a clear warning and checklist before activation, including: “You are expo
 
 Stage 1 uses the owner-approved server-hosted Mother topology. The Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run in the server environment. GLAFIRA Android and GLAFIRA Server Desktop are authenticated clients; neither hosts an authoritative local Mother Core.
 
-The server's physical placement, ownership model, operating system, hardware, hosting provider and process supervisor remain deployment decisions to be recorded in the deployment specification. Do not treat Windows Server Desktop as the server runtime: Server Desktop is a client/administration interface, while Mother is server-side runtime infrastructure.
+The initial server's physical placement and ownership are resolved: **the owner's own computer is the Stage 1 server node**. It hosts Mother Core, PostgreSQL, Ollama and approved model profiles. Server Desktop remains a separate client/administration process, even when installed on the same computer. Exact OS, CPU/GPU/RAM/storage and process supervisor remain subject to inventory and reproducible validation. No rented VPS/GPU service or paid cloud is a Stage 1 dependency.
 
-A paid VPS/GPU service is not a mandatory product dependency. Any rented or third-party hosting requires a separate owner decision covering cost, privacy, security, data location and operational control. Documentation and onboarding must not imply that a paid provider is required or already selected.
+Remote access remains disabled by default and follows the staged local-only → trusted-LAN → explicit remote opt-in policy above. A reachable internet connection does not imply that the owner-operated server is reachable.
 
 ## IV. Mother Core runtime and owner security
+
+### 47.1. Owner-approved recovery objectives
+
+Initial server recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. These are targets to be verified by clean-environment restore drills, not demonstrated guarantees. Backups include PostgreSQL authoritative records, server operation/audit journals, memory source records, versioned configuration and model manifests. Vector indexes are derived and rebuilt from source records. Model weights may be re-downloaded from allowlisted sources and verified by immutable digest rather than copied into every backup. Device-local credential vaults are not automatically copied to the server; any vault export is owner-initiated, encrypted and separately recoverable.
 
 ### 48. Server-side Python Core runtime
 

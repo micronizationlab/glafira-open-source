@@ -6,6 +6,12 @@
 
 > **STAGE 1 — OWNER-APPROVED.** Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. Both are authenticated clients of the server-hosted **GLAFIRA Mother main Core**. The server hosts the Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. The server is infrastructure, not a third user-facing application. There is no authoritative local Mother Core on Android or Windows, no local Mother sidecar in Server Desktop and no automatic authority failover to a client.
 
+## Owner-approved connectivity and execution clarification — 2026-12-06
+
+The owner-operated personal computer is the initial server host for Mother Core, PostgreSQL and Ollama. Server Desktop is a separate client process, even when running on the same PC. Bridge is a logical API/synchronization boundary within the FastAPI modular monolith; it is not a required separate microservice.
+
+Android tracks internet availability and Mother-server reachability independently. If the internet is available but the owner's computer/server is unreachable—or if both are unavailable—the phone still provides the owner-only local credential vault, local settings, notes/drafts, permitted files, Android OS-authorized phone operations and optional local llama.cpp inference. These capabilities do not transfer server authority. External model APIs are disabled by default; Qwen2.5-14B-Instruct is the primary self-hosted server model, with configurable Qwen coder specializations and concurrent model execution when host resources permit.
+
 ## 1. Purpose and terminology
 
 This document describes the relationship between mobile clients, desktop clients and the server execution environment. “Phone/server hybrid” describes client/server workload placement; it does not authorize two independent authoritative cores or a local-first authority model.
@@ -47,7 +53,7 @@ Workload placement is a server policy decision, not an independent authority spl
 
 ADR-0001 defines the accepted server Ollama baseline and its current general/coding model profiles. The canonical baseline still tracks U-03 for final approval of the exact three autonomous model identities, production revisions, licenses, quantization, resource allocation and lifecycle. Until U-03 is explicitly closed, use only the accepted ADR-0001 baseline for controlled development; do not claim the final three-model production profile is approved, and do not select substitute identities ad hoc. No model output authorizes a side effect.
 
-ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. This capability is part of the v0.1 Android client scope, but actual inference may be deferred by the resource governor under low memory, thermal pressure or low battery. It does not create a local Mother Core, grant server permissions or become an offline authority. There is no silent cloud fallback; remote inference remains explicit and task-scoped.
+ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. Compact models around 1B parameters are the target; the 1.5B artifact is a conditional exception requiring minimum-device benchmarks. Local inference may serve explicitly local tasks when Mother is unreachable; it does not create a local Mother Core, grant server permissions or execute server-owned tasks. No silent cloud fallback.
 
 ## 4. Request and execution flow
 

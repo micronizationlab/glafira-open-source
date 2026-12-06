@@ -44,6 +44,12 @@ The server hosts the Python/FastAPI Mother Core and authoritative persistence. I
 - Heartbeats and telemetry never contain secrets, full private prompts or unrestricted personal memory.
 - Exact choice and use of transport per operation is determined by the accepted API/Bridge contract, not by this general list.
 
+## Owner-approved local autonomy clarification — 2026-12-06
+
+Internet access and Mother-server connectivity are separate states. Android must remain useful when the internet works but the owner's computer/server is switched off, unreachable or disconnected. The device-local owner credential vault, local settings, notes/drafts, permitted files and Android OS-authorized personal-phone capabilities do not require Mother Core. These operations require local owner unlock and the relevant Android permission; they do not grant server permissions or create a local Mother Core. Secrets remain device-local by default and are excluded from model context, logs and synchronization.
+
+A locally installed llama.cpp model may execute explicitly local tasks. Server-only orchestration and shared-state operations remain pending until the owner-operated server is reachable.
+
 ## 4. Android lifecycle and device capabilities
 
 ### VPN
@@ -64,7 +70,9 @@ Use supported battery/thermal signals, including PowerManager and thermal status
 
 ### Heartbeat and background work
 
-Heartbeat is bounded liveness, not a permanent service. Use WorkManager or platform push/scheduling mechanisms appropriate to freshness and Android version. Distinguish offline, delayed, expired and revoked states. Do not promise fixed intervals Android cannot guarantee under Doze/OEM restrictions.
+Heartbeat is bounded liveness, not a permanent service. WorkManager is best-effort: Android does not guarantee immediate execution, and Doze, battery optimization, network state and OEM policies may delay or stop scheduled work. The outbox and retry protocol must tolerate delayed execution and process death. Distinguish server-unreachable, internet-unavailable, delayed, expired and revoked states. Do not promise fixed intervals.
+
+For a qualifying long-running, user-visible operation (for example, a user-started transfer), use a Foreground Service only where current Android rules permit it, with the required service type, visible notification and stop/cancel control. A Foreground Service is not a universal workaround for background restrictions and must not keep generic idle work alive.
 
 ### Native device capabilities
 
@@ -76,12 +84,7 @@ Payment confirmation binds to exact quote, amount, currency, payee and expiry. S
 
 ## 5. Offline and reconnect behavior
 
-When the server is unavailable, Android may continue only those functions that do not require server authority:
-
-- render the application and retain permitted UI/navigation state;
-- access explicitly permitted, freshness-bounded read-only cache;
-- create and edit local drafts;
-- retain bounded pending outbound operations only where the API contract defines safe queuing and replay.
+When Mother Core is unavailable, Android distinguishes internet availability from server reachability. In both outage cases (internet available/server unreachable, or both unavailable), it may use the owner-only local credential vault, local settings, notes/drafts, permitted files, Android OS-authorized phone operations and an installed local model for explicitly local tasks. It may also read freshness-bounded server cache and retain bounded server-bound operations under the synchronization contract. It must not report server tasks, shared-memory writes, permission changes or other server-owned operations as completed.
 
 Server-owned tasks, model inference, policy decisions, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. Android must not claim they completed.
 

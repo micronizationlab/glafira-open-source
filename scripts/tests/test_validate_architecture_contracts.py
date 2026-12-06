@@ -96,5 +96,34 @@ class ClientDependencyIsolationTests(unittest.TestCase):
         self.assertTrue(any("missing manifest" in error for error in errors))
 
 
+
+
+class Stage1OwnerBaselineTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp_dir.name)
+        for relative_path, phrases in validator.STAGE1_OWNER_BASELINE.items():
+            path = self.root / relative_path
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(phrases), encoding="utf-8")
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_complete_owner_baseline_passes(self):
+        self.assertEqual([], validator.validate_stage1_owner_baseline(self.root))
+
+    def test_missing_owner_invariant_fails_closed(self):
+        path = self.root / "contracts/v1/openapi.yaml"
+        path.write_text("const: server\nconst: postgresql\n", encoding="utf-8")
+        errors = validator.validate_stage1_owner_baseline(self.root)
+        self.assertTrue(any("Idempotency-Key" in error for error in errors))
+
+    def test_missing_canonical_file_fails_closed(self):
+        (self.root / "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md").unlink()
+        errors = validator.validate_stage1_owner_baseline(self.root)
+        self.assertTrue(any("missing docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md" in error for error in errors))
+
+
 if __name__ == "__main__":
     unittest.main()

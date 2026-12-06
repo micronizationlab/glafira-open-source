@@ -53,7 +53,7 @@ A successful upload is not a successful backup until inventory, hashes and compl
 
 ## Metrics and exit gates
 
-Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Define RPO/RTO only after representative data volumes and hardware are measured. Do not claim a backup is valid based only on file existence or successful upload.
+The owner-approved initial server recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. They are engineering targets, not verified guarantees. Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Representative data volumes and the owner's actual computer must be used in clean-environment restore drills; record achieved values and any gap against target. Do not claim a backup is valid based only on file existence or successful upload.
 
 Each supported product/domain needs automated fixtures plus a documented clean-environment restore drill before production status.
 
@@ -73,6 +73,15 @@ Additional requirements:
 - Ledger recovery verifies immutable postings, idempotency uniqueness, accounting invariants and rebuilt balance projections; restoring a balance value alone is insufficient.
 
 See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md for the reconciled P0 sequence and domain authority.
+
+## Owner-approved Stage 1 recovery inventory — 2026-12-06
+
+- Back up authoritative PostgreSQL records, server operation/audit journals, memory source records, versioned configuration, module manifests and model configuration/manifests.
+- Treat embeddings and vector indexes as rebuildable derived data; restore source records first and rebuild indexes afterward.
+- Keep model weights out of routine backups by default; re-download only from allowlisted sources and verify immutable digests/licenses.
+- Keep Android's local credential vault device-local. A vault export is a separate owner-initiated encrypted export with its own recovery material; never copy raw passwords or private keys into the server backup.
+- Preserve pending client outbox operations on their originating device until durable ACK or terminal rejection. After device restore, reauthenticate and reconcile by operation ID/idempotency key before retrying any side effect.
+- The initial RPO/RTO targets are RPO ≤24 hours and RTO ≤8 hours for the owner-operated server; only measured restore drills can establish achieved performance.
 
 ## Owner-approved backup coverage and cadence
 

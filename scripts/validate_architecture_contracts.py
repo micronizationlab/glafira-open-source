@@ -168,6 +168,65 @@ def find_forbidden_client_dependencies(root: Path = ROOT) -> list[str]:
 def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
+
+STAGE1_OWNER_BASELINE = {
+    "docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md": [
+        "owner's own computer",
+        "Owner → Device → Session → Permission → Operation",
+        "at least two concurrent model workloads",
+        "RPO ≤24 hours",
+        "RTO ≤8 hours",
+    ],
+    "docs/architecture/adr/0006-consolidated-owner-decisions-and-v1-scope.md": [
+        "owner-only personal credential vault",
+        "not automatically synchronized",
+    ],
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md": [
+        "Internet available, owner server unreachable",
+        "owner-only local credential vault",
+    ],
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md": [
+        "WorkManager is best-effort",
+        "Foreground Service",
+        "Android OS-authorized personal-phone capabilities",
+    ],
+    "docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md": [
+        "around 1B parameters",
+        "Qwen2.5-1.5B",
+    ],
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md": [
+        "RPO ≤24 hours",
+        "RTO ≤8 hours",
+        "vector indexes",
+    ],
+    "contracts/v1/openapi.yaml": [
+        "Idempotency-Key",
+        "const: server",
+        "const: postgresql",
+    ],
+    "contracts/v1/README.md": [
+        "Event schema versions are independent from REST API versions",
+        "Every mutating operation requires an Idempotency-Key header",
+    ],
+}
+
+
+def validate_stage1_owner_baseline(root: Path = ROOT) -> list[str]:
+    """Fail closed when canonical Stage 1 owner decisions drift or disappear."""
+    errors = []
+    for relative_path, required_phrases in STAGE1_OWNER_BASELINE.items():
+        path = root / relative_path
+        if not path.is_file():
+            errors.append(f"Stage 1 owner baseline cannot be verified: missing {relative_path}")
+            continue
+        content = path.read_text(encoding="utf-8")
+        for phrase in required_phrases:
+            if phrase.casefold() not in content.casefold():
+                errors.append(f"{relative_path} missing owner-approved Stage 1 invariant: {phrase}")
+    return errors
+
+
+
 def main() -> int:
     errors = []
     for path in REQUIRED_FILES:
@@ -191,6 +250,7 @@ def main() -> int:
                 errors.append(f"{path} missing required boundary/evidence phrase: {phrase}")
 
     errors.extend(find_forbidden_client_dependencies())
+    errors.extend(validate_stage1_owner_baseline())
 
     contracts = read("docs/architecture/CROSS_PRODUCT_CONTRACTS.md")
     if "does not own durable task status" not in contracts:
