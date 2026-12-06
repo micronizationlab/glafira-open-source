@@ -1703,5 +1703,72 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             accepted = client.post("/devices/claim", json=valid_proof)
             self.assertEqual(accepted.status_code, 202)
 
+
+    def test_active_pairing_challenges_are_bounded_and_released_after_claim(self) -> None:
+        secret = "f" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            owner = client.post("/auth/login", json={"password": password}).json()
+            headers = {"Authorization": f"Bearer {owner['access_token']}"}
+            pairings = []
+            for _ in range(5):
+                response = client.post("/devices/pairing", headers=headers)
+                self.assertEqual(response.status_code, 201)
+                pairings.append(response.json())
+
+            limited = client.post("/devices/pairing", headers=headers)
+            self.assertEqual(limited.status_code, 429)
+            self.assertGreaterEqual(int(limited.headers["retry-after"]), 1)
+
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = client.post(
+                "/devices/claim",
+                json={
+                    "pairing_code": pairings[0]["pairing_code"],
+                    "device_name": "Android",
+                    "public_key": base64.b64encode(public_key).decode("ascii"),
+                    "signature": base64.b64encode(
+                        private_key.sign(pairings[0]["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                },
+            )
+            self.assertEqual(claim.status_code, 202)
+            replacement = client.post("/devices/pairing", headers=headers)
+            self.assertEqual(replacement.status_code, 201)
+
+    def test_device_read_routes_reject_excess_concurrency_before_queuing_work(self) -> None:
+        secret = "g" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            owner = client.post("/auth/login", json={"password": password}).json()
+            headers = {"Authorization": f"Bearer {owner['access_token']}"}
+            blocked = identity_api_module.threading.BoundedSemaphore(0)
+            with patch.object(identity_api_module, "_AUTH_DEVICE_READ_REQUEST_SLOTS", blocked):
+                self.assertEqual(client.get("/devices", headers=headers).status_code, 429)
+                self.assertEqual(
+                    client.get("/devices/example-device/events", headers=headers).status_code,
+                    429,
+                )
+
 if __name__ == "__main__":
     unittest.main()
