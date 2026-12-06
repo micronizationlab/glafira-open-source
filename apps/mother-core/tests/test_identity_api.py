@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Barrier, Event
+from threading import Event
 from pathlib import Path
 from unittest.mock import patch
 
@@ -243,7 +243,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         release = Event()
         both_started = Event()
         started = 0
-        started_lock = Event()
 
         def slow_verify(encoded: str, password: str) -> bool:
             nonlocal started
