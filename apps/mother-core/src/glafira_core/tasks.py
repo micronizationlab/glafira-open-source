@@ -309,7 +309,8 @@ class TaskRepository:
                               (lease_expires_at IS NULL OR lease_expires_at <= ?))
                           OR (status='running' AND lease_expires_at IS NOT NULL
                               AND lease_expires_at <= ?)
-                       ORDER BY updated_at, created_at, task_id LIMIT 1""",
+                       ORDER BY CASE WHEN status='running' THEN 0 ELSE 1 END,
+                                updated_at, created_at, task_id LIMIT 1""",
                     (now, now),
                 ).fetchone()
                 if row is None:
