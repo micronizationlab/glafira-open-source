@@ -637,7 +637,16 @@ class TaskRepositoryTests(unittest.TestCase):
                 "WHERE task_id=?",
                 (first.task_id,),
             )
-        next_claim = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        reclaimed = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(reclaimed, Claimed)
+        self.assertEqual(reclaimed.task_id, first.task_id)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
+                "WHERE task_id=?",
+                (reclaimed.task_id,),
+            )
+        next_claim = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
         assert isinstance(next_claim, Claimed)
         self.assertEqual(next_claim.task_id, "task-002")
 
