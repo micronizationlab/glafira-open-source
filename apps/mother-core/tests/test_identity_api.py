@@ -109,7 +109,39 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(session_status.status_code, 200)
             self.assertEqual(session_status.headers.get("cache-control"), "no-store")
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
+            # A replayed or concurrent logout cannot report a second success.
+            self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_logout_rejects_an_expired_session_without_revoking_it(self) -> None:
+        secret = "x" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post("/auth/login", json={"password": password}).json()["access_token"]
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE auth_sessions SET expires_at=? WHERE token_hash=?",
+                    ("2000-01-01T00:00:00Z", token_hash),
+                )
+            self.assertEqual(
+                client.post("/auth/logout", headers={"Authorization": f"Bearer {token}"}).status_code,
+                401,
+            )
+            with client.app.state.database.connection() as connection:
+                revoked_at = connection.execute(
+                    "SELECT revoked_at FROM auth_sessions WHERE token_hash=?",
+                    (token_hash,),
+                ).fetchone()["revoked_at"]
+            self.assertIsNone(revoked_at)
 
     def test_password_and_bearer_tokens_are_never_stored_in_plaintext(self) -> None:
         secret = "e" * 48
@@ -1090,6 +1122,29 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         asyncio.run(middleware(scope, receive, send))
         start = next(item for item in sent if item["type"] == "http.response.start")
         self.assertEqual(start["status"], 413)
+        self.assertFalse(downstream_called)
+
+    def test_disconnected_auth_upload_completes_middleware_response(self) -> None:
+        import asyncio
+
+        sent = []
+        downstream_called = False
+
+        async def receive():
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            sent.append(message)
+
+        async def downstream(scope, receive, send):
+            nonlocal downstream_called
+            downstream_called = True
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {"type": "http", "method": "POST", "path": "/auth/login", "headers": []}
+        asyncio.run(middleware(scope, receive, send))
+        start = next(item for item in sent if item["type"] == "http.response.start")
+        self.assertEqual(start["status"], 400)
         self.assertFalse(downstream_called)
 
     def test_slow_auth_body_times_out_before_route_execution(self) -> None:
