@@ -1,8 +1,8 @@
 # GLAFIRA Server Desktop
 
-The Stage 1 Windows desktop application is **GLAFIRA Server Desktop**: one complete desktop client with all common GLAFIRA user-facing functions plus additional server-administration modules.
+The Stage 1 Windows desktop application is **GLAFIRA Server Desktop**. In Stage 1, Windows Desktop is also the host for the only shared business Core: a separate Python Core Lite process with SQLite. Android connects to this host as an authenticated client once the Bridge and pairing flow are implemented.
 
-It is not a pair of Desktop/Server modes and does not launch a second application. The server is a separate execution environment hosting GLAFIRA Mother, its selected language models, persistent storage, bot containers and isolated workspaces. Server Desktop is the user and administration interface for that infrastructure.
+The product name **Server Desktop** describes the Stage 1 host/admin build profile; it does not mean that a separate remote server is required. Stage 2 moves shared authority to the full Mother Core and PostgreSQL. Tauri remains a client/UI shell and does not become a second business Core.
 
 ## Shared product architecture
 
