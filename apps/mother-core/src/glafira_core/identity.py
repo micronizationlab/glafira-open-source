@@ -34,7 +34,7 @@ _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
 _COOLDOWN_VERIFY_LOCK = threading.Lock()
-_LAST_COOLDOWN_VERIFY_AT = 0.0
+_LAST_COOLDOWN_VERIFY_AT: float | None = None
 
 
 def _reserve_cooldown_verify_slot() -> None:
@@ -42,7 +42,10 @@ def _reserve_cooldown_verify_slot() -> None:
     global _LAST_COOLDOWN_VERIFY_AT
     with _COOLDOWN_VERIFY_LOCK:
         now = time.monotonic()
-        if now - _LAST_COOLDOWN_VERIFY_AT < _COOLDOWN_VERIFY_INTERVAL_SECONDS:
+        if (
+            _LAST_COOLDOWN_VERIFY_AT is not None
+            and now - _LAST_COOLDOWN_VERIFY_AT < _COOLDOWN_VERIFY_INTERVAL_SECONDS
+        ):
             raise IdentityBusyError("Authentication cooldown is rate-limited")
         _LAST_COOLDOWN_VERIFY_AT = now
 
