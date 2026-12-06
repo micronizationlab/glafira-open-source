@@ -52,6 +52,21 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertIsNone(events[0].from_status)
         self.assertEqual(events[0].to_status, TaskStatus.PENDING)
 
+    def test_unicode_payload_replay_is_canonical_across_mapping_order(self) -> None:
+        first = self.repository.create(
+            task_id="task-unicode-1", idempotency_key="idem-unicode",
+            task_type="chat.reply",
+            payload={"message": "Привет, мир 🌍", "metadata": {"город": "Санкт-Петербург", "язык": "русский"}},
+        )
+        replay = self.repository.create(
+            task_id="new-unicode-id", idempotency_key="idem-unicode",
+            task_type="chat.reply",
+            payload={"metadata": {"язык": "русский", "город": "Санкт-Петербург"}, "message": "Привет, мир 🌍"},
+        )
+        self.assertEqual(replay, first)
+        self.assertEqual(replay.payload["message"], "Привет, мир 🌍")
+        self.assertEqual(len(self.repository.events(first.task_id)), 1)
+
     def test_create_is_idempotent_for_same_key_and_same_content(self) -> None:
         first = self._create()
         second = self._create()
