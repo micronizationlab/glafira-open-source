@@ -23,6 +23,7 @@ from glafira_core.tasks import (
     TaskNotFound,
     TaskRepository,
     TaskStatus,
+    _retry_backoff_seconds,
 )
 
 
@@ -1230,6 +1231,90 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(replay, first)
         self.assertEqual(replay.payload["message"], "Привет, мир 🌍")
         self.assertEqual(len(self.repository.events(first.task_id)), 1)
+
+    def test_retry_backoff_is_exponential_and_capped(self) -> None:
+        self.assertEqual(
+            [_retry_backoff_seconds(attempt) for attempt in range(1, 8)],
+            [1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 60.0],
+        )
+        self.assertEqual(_retry_backoff_seconds(10_000), 60.0)
+
+    def test_committed_effect_remains_recoverable_after_task_attempt_limit(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-committed-recovery", idempotency_key="committed-recovery-key",
+            effect_type="provider.write", request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-committed-recovery",
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-committed-recovery", outcome=EffectState.COMMITTED,
+            provider_reference="provider-committed-1",
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET attempt_count=?, lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                (MAX_TASK_ATTEMPTS, claim.task_id),
+            )
+        deferred = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        self.assertIsInstance(deferred, NoWork)
+        self.assertEqual(self.repository.get(claim.task_id).status, TaskStatus.RUNNING)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                (claim.task_id,),
+            )
+        recovered = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
+        assert isinstance(recovered, Claimed)
+        completed = self.repository.complete(
+            task_id=recovered.task_id, lease_token=recovered.lease_token
+        )
+        self.assertEqual(completed.status, TaskStatus.COMPLETED)
+
+    def test_confirmed_non_commit_allows_running_task_cancellation(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-not-committed", idempotency_key="not-committed-key",
+            effect_type="provider.write", request_fingerprint="a" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-not-committed",
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-not-committed", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-not-committed", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.absent:ref-88",
+        )
+        with self.database.connection() as connection:
+            before = connection.execute(
+                "SELECT lease_generation FROM tasks WHERE task_id=?",
+                (claim.task_id,),
+            ).fetchone()["lease_generation"]
+        cancelled = self.repository.cancel_running(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+        with self.database.connection() as connection:
+            after = connection.execute(
+                "SELECT lease_generation FROM tasks WHERE task_id=?",
+                (claim.task_id,),
+            ).fetchone()["lease_generation"]
+        self.assertEqual(after, before + 1)
+
 
 if __name__ == "__main__":
     unittest.main()
