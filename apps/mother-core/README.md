@@ -46,6 +46,32 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 The migration chain currently creates schema version 9. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
 
+## Windows executable packaging
+
+The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.12 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
+
+Build tooling is isolated in packaging-requirements.lock and installed with SHA-256 hash verification. It is build-only and is not a Core runtime dependency.
+
+### Exact build-tool review (2026-12-06)
+
+| Package | Locked version | License | Role and review |
+|---|---:|---|---|
+| PyInstaller | 6.22.3 | GPL-2.0-or-later WITH Bootloader-exception; a small subset of files is Apache-2.0 | Mature Windows/Python 3.12 bundler; upstream supports Python 3.8–3.15. Its bootloader exception permits distributing generated executables under the application's license, subject to bundled runtime dependency licenses. [License](https://pyinstaller.org/en/stable/license.html) · [6.22.3 changelog](https://pyinstaller.org/en/stable/CHANGES.html) |
+| altgraph | 0.17.5 | MIT | PyInstaller dependency-graph helper; build-only |
+| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | Version/specifier parsing used by PyInstaller; build-only |
+| pefile | 2024.8.26 | MIT | Windows PE inspection used during packaging; PyPI metadata declares no runtime dependencies; build-only |
+| pyinstaller-hooks-contrib | 2026.10 | Apache-2.0 OR MIT | Maintained collection hooks; version satisfies PyInstaller's declared minimum |
+| pywin32-ctypes | 0.2.3 | BSD-3-Clause | Windows API compatibility layer used by PyInstaller; build-only |
+| setuptools | 80.9.0 | MIT | Build backend dependency; already pinned by the Core build environment |
+
+The exact versions and SHA-256 hash sets are recorded in docs/dependencies/dependency-ledger.csv. The License and Provenance workflow parses packaging-requirements.lock, checks exact pins and hashes, and requires the lock and ledger to match. PyInstaller is actively maintained and the 6.22.3 release supports the Python version used by this Windows build. The generated executable contains the PyInstaller bootloader and Core runtime dependencies, not the Python packaging toolchain itself.
+
+**Supply-chain boundary:** the build downloads only hash-pinned packages. The pefile 2024.8.26 PyPI files do not publish provenance attestations; the accepted residual risk is limited to this build-only PE inspection tool and mitigated by the committed SHA-256 hashes. No packaging tool is downloaded or executed on the owner's target PC. The smoke test launches a fixed executable path with a minimal environment allowlist; GitHub runner tokens and arbitrary environment variables are not inherited.
+
+The Windows packaging script serializes concurrent invocations with a named mutex before cleaning shared build outputs. CI starts the frozen executable with a temporary data directory, reads its loopback bind announcement, rejects redirects and proxies, polls /health/ready, and terminates the process. The resulting directory is uploaded as the seven-day GitHub Actions artifact GLAFIRA-Core-Lite-windows-x64.
+
+This artifact proves the Python Core can be packaged and run independently. It is not yet embedded in the Tauri installer and does not enable the Android LAN Bridge.
+
 ## Tests
 
 ```powershell
