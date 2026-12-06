@@ -164,6 +164,15 @@ def check_packaging_lock(
             errors.append(f"packaging lock: {name} license evidence must be HTTPS")
         if "build-time only" not in (row.get("distribution_mode") or "").lower():
             errors.append(f"packaging lock: {name} must be recorded as build-time only")
+        recorded_hashes = {
+            value.strip()
+            for value in (row.get("sha256_hashes") or "").split(";")
+            if value.strip()
+        }
+        if not recorded_hashes or any(not SHA256_PATTERN.fullmatch(value) for value in recorded_hashes):
+            errors.append(f"packaging lock: {name} has missing or invalid SHA-256 hashes in dependency ledger")
+        elif recorded_hashes != set(item["hashes"]):
+            errors.append(f"packaging lock: {name} hashes do not match dependency ledger")
 
     for name in sorted(set(ledger_packages) - lock_names):
         errors.append(f"dependency ledger: PyPI package {name} is not present in packaging-requirements.lock")
