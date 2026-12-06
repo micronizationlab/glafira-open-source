@@ -24,8 +24,8 @@ case "$version" in
   *[!0-9.]*|'') echo "Could not determine pinned Gradle version" >&2; exit 1 ;;
 esac
 
-if printenv GRADLE_USER_HOME >/dev/null 2>&1; then
-  gradle_user_home=$(printenv GRADLE_USER_HOME)
+if [ -n "${GRADLE_USER_HOME:-}" ]; then
+  gradle_user_home=$GRADLE_USER_HOME
 else
   gradle_user_home="$HOME/.gradle"
 fi
