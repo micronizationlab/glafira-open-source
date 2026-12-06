@@ -15,6 +15,7 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
+from .identity_api import create_identity_router
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -126,5 +127,7 @@ def create_app(
         if not ready or not database.check_ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
+
+    app.include_router(create_identity_router())
 
     return app
