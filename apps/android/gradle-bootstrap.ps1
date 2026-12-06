@@ -31,46 +31,65 @@ if ($env:GRADLE_USER_HOME) {
 $DistributionDir = Join-Path $GradleUserHome "wrapper\dists\glafira-gradle-$Version"
 $GradleHome = Join-Path $DistributionDir "gradle-$Version"
 $GradleExecutable = Join-Path $GradleHome "bin\gradle.bat"
+$Mutex = [System.Threading.Mutex]::new($false, "Local\GLAFIRA-Gradle-bootstrap-$Version")
+$MutexHeld = $false
 
-if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
-    New-Item -ItemType Directory -Path $DistributionDir -Force | Out-Null
-
-    # Never extract directly into the final version directory. A cancelled or
-    # interrupted extraction must not leave a directory that looks installed.
-    if (Test-Path -LiteralPath $GradleHome) {
-        Remove-Item -LiteralPath $GradleHome -Recurse -Force
-    }
-    $StagingDir = Join-Path $DistributionDir (".bootstrap-" + [Guid]::NewGuid().ToString("N"))
-    New-Item -ItemType Directory -Path $StagingDir -Force | Out-Null
-    $Archive = Join-Path $StagingDir "gradle-$Version-bin.zip"
-
+try {
     try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-        Invoke-WebRequest -Uri $DistributionUrl -OutFile $Archive -UseBasicParsing
+        $MutexHeld = $Mutex.WaitOne([TimeSpan]::FromMinutes(5))
+    }
+    catch [System.Threading.AbandonedMutexException] {
+        # The previous bootstrap was interrupted. An abandoned mutex is now owned.
+        $MutexHeld = $true
+    }
+    if (-not $MutexHeld) {
+        throw "Timed out waiting for the Gradle bootstrap mutex"
+    }
 
-        $ActualSha256 = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
-        if ($ActualSha256 -ne $ExpectedSha256) {
-            throw "Gradle distribution checksum mismatch: expected $ExpectedSha256, got $ActualSha256"
+    # Recheck after acquiring the per-version lock. Never delete a distribution
+    # that another process has just installed.
+    if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
+        New-Item -ItemType Directory -Path $DistributionDir -Force | Out-Null
+        if (Test-Path -LiteralPath $GradleHome) {
+            Remove-Item -LiteralPath $GradleHome -Recurse -Force
         }
+        $StagingDir = Join-Path $DistributionDir (".bootstrap-" + [Guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $StagingDir -Force | Out-Null
+        $Archive = Join-Path $StagingDir "gradle-$Version-bin.zip"
 
-        Expand-Archive -LiteralPath $Archive -DestinationPath $StagingDir -Force
-        $StagedGradleHome = Join-Path $StagingDir "gradle-$Version"
-        $StagedExecutable = Join-Path $StagedGradleHome "bin\gradle.bat"
-        if (-not (Test-Path -LiteralPath $StagedExecutable -PathType Leaf)) {
-            throw "Gradle archive did not contain the expected executable: $StagedExecutable"
+        try {
+            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+            Invoke-WebRequest -Uri $DistributionUrl -OutFile $Archive -UseBasicParsing
+
+            $ActualSha256 = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($ActualSha256 -ne $ExpectedSha256) {
+                throw "Gradle distribution checksum mismatch: expected $ExpectedSha256, got $ActualSha256"
+            }
+
+            Expand-Archive -LiteralPath $Archive -DestinationPath $StagingDir -Force
+            $StagedGradleHome = Join-Path $StagingDir "gradle-$Version"
+            $StagedExecutable = Join-Path $StagedGradleHome "bin\gradle.bat"
+            if (-not (Test-Path -LiteralPath $StagedExecutable -PathType Leaf)) {
+                throw "Gradle archive did not contain the expected executable: $StagedExecutable"
+            }
+
+            Move-Item -LiteralPath $StagedGradleHome -Destination $GradleHome
+            if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
+                throw "Gradle distribution was not installed correctly: $GradleExecutable"
+            }
         }
-
-        # Publish the verified distribution only after extraction has completed.
-        Move-Item -LiteralPath $StagedGradleHome -Destination $GradleHome
-        if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
-            throw "Gradle distribution was not installed correctly: $GradleExecutable"
+        finally {
+            if (Test-Path -LiteralPath $StagingDir) {
+                Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+            }
         }
     }
-    finally {
-        if (Test-Path -LiteralPath $StagingDir) {
-            Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
-        }
+}
+finally {
+    if ($MutexHeld) {
+        $Mutex.ReleaseMutex()
     }
+    $Mutex.Dispose()
 }
 
 & $GradleExecutable @args
