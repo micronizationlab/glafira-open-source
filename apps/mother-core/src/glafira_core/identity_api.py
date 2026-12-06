@@ -17,7 +17,7 @@ import time
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
+from .identity import (\n    IdentityBusyError, IdentityError, IdentityPairingLimitError,\n    IdentitySessionLimitError, IdentityStore,\n)
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
@@ -26,6 +26,7 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+_AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
@@ -63,6 +64,24 @@ class RequestBodyLimitMiddleware:
                 await self.app(scope, receive, send)
             finally:
                 _AUTH_SESSION_REQUEST_SLOTS.release()
+            return
+
+        if method == "GET" and (
+            path == "/devices"
+            or (path.startswith("/devices/") and path.endswith("/events"))
+        ):
+            if not _AUTH_DEVICE_READ_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent device-management reads",
+                )(scope, receive, send)
+                return
+            try:
+                # Bound read admission before session checks or executor submission;
+                # this prevents GET floods from queueing unbounded identity work.
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
             return
 
         if (
@@ -361,12 +380,15 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
 
     @router.post("/devices/claim", status_code=202)
-    async def claim_device(body: DeviceClaimBody, request: Request):
+    async def claim_device(
+        body: DeviceClaimBody, request: Request, response: Response
+    ):
         """Register a signed device claim as pending owner approval.
 
         This endpoint remains protected by the loopback-only Core boundary.
         It is not the Android LAN Bridge and must not be exposed remotely yet.
         """
+        response.headers["Cache-Control"] = "no-store"
         try:
             return await _run_auth(
                 _AUTH_GENERAL_EXECUTOR,
@@ -378,6 +400,12 @@ def create_identity_router() -> APIRouter:
                     signature=body.signature,
                 ),
             )
+        except IdentityPairingLimitError as error:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many active pairing challenges",
+                headers={"Retry-After": str(error.retry_after_seconds)},
+            ) from error
         except IdentityError as error:
             raise HTTPException(status_code=409, detail="Pairing claim is invalid or expired") from error
         except ValueError as error:
