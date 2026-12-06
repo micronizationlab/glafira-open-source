@@ -126,6 +126,12 @@ class TaskRepositoryTests(unittest.TestCase):
             new_status=TaskStatus.PENDING,
         )
         self.assertIsNone(task.failure_code)
+        # Advance the persisted retry deadline; backoff itself is covered separately.
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                (task.task_id,),
+            )
 
         second_claim = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
         assert isinstance(second_claim, Claimed)
@@ -136,6 +142,8 @@ class TaskRepositoryTests(unittest.TestCase):
         )
         self.assertEqual(task.status, TaskStatus.COMPLETED)
         self.assertEqual(len(self.repository.events(task.task_id)), 6)
+
+
 
     def test_stale_expected_status_is_rejected_without_event(self) -> None:
         task = self._create()
@@ -633,11 +641,17 @@ class TaskRepositoryTests(unittest.TestCase):
             effect_id="effect-1", idempotency_key="same-key", effect_type="mail.send",
             request_fingerprint="a" * 64,
         )
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
+            request_fingerprint="a" * 64,
+        )
+        self.assertEqual(replay.effect_id, "effect-1")
         with self.assertRaises(TaskConflict):
             self.repository.prepare_effect(
                 task_id=claim.task_id, lease_token=claim.lease_token,
-                effect_id="effect-2", idempotency_key="same-key", effect_type="mail.send",
-            request_fingerprint="a" * 64,
+                effect_id="effect-3", idempotency_key="same-key", effect_type="mail.send",
+                request_fingerprint="b" * 64,
             )
         with self.assertRaises(TaskConflict):
             self.repository.reconcile_effect(
@@ -645,6 +659,8 @@ class TaskRepositoryTests(unittest.TestCase):
                 effect_id="effect-1", outcome=EffectState.COMPENSATED,
                 evidence="provider.lookup.not-started",
             )
+
+
 
     def test_stale_worker_cannot_change_effect_journal(self) -> None:
         self._create()
@@ -1139,6 +1155,12 @@ class TaskRepositoryTests(unittest.TestCase):
                 assert isinstance(reclaimed, NoWork)
                 self.assertGreaterEqual(reclaimed.retry_after, 1.0)
                 with self.database.connection() as connection:
+                    deferred = connection.execute(
+                        "SELECT lease_token_hash, lease_expires_at FROM tasks WHERE task_id='task-001'"
+                    ).fetchone()
+                self.assertIsNone(deferred["lease_token_hash"])
+                self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
+                with self.database.connection() as connection:
                     connection.execute(
                         "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
                     )
@@ -1158,6 +1180,8 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(final.status, TaskStatus.FAILED)
         self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
         self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
+
+
 
     def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
         self._create()
@@ -1192,6 +1216,8 @@ class TaskRepositoryTests(unittest.TestCase):
             ).fetchone()
         self.assertIsNone(deferred["lease_token_hash"])
         self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
+
+
 
     def test_effect_replay_returns_original_record_with_new_effect_id(self) -> None:
         self._create()
