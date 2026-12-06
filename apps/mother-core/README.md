@@ -7,6 +7,7 @@
 - Python 3.12 + FastAPI.
 - Local profile only.
 - SQLite in the configured owner-local data directory.
+- Task retry policy: five normal attempts, with capped exponential backoff for failed retries and repeated expired-lease recovery. Tasks with unresolved external effects remain recoverable for reconciliation beyond the normal attempt limit.
 - Loopback-only HTTP listener.
 - Liveness and database-readiness endpoints.
 - No PostgreSQL, Redis, Docker, cloud dependency or model required.
@@ -43,7 +44,7 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 ## Data
 
-The initial migration creates only a schema metadata table and sets SQLite `user_version=1`. It does not yet store chat history, general memory or tasks. Those domains will receive separate schemas and retention/authority contracts.
+The migration chain currently creates schema version 7. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata and an effect journal. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Task and effect records remain a local foundation and are not the authoritative Stage 1 server runtime.
 
 ## Tests
 
