@@ -240,7 +240,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database.initialize()
         store = IdentityStore(database)
         store.setup_owner("a sufficiently long owner password")
-        entered = Barrier(2)
+        entered = Barrier(3)
         release = Event()
 
         def slow_verify(encoded: str, password: str) -> bool:
