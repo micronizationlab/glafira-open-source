@@ -42,14 +42,14 @@ class OperationJournalTests(unittest.TestCase):
         values.update(overrides)
         return self.journal.record(**values)
 
-    def test_schema_v9(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 9)
+    def test_schema_v10(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, 10)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
                 for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-        self.assertTrue({"operation_log", "operation_tombstones"} <= tables)
+        self.assertTrue({"operation_log", "operation_tombstones", "owner_credentials", "auth_sessions"} <= tables)
 
     def test_pending_record_and_payload_hash(self) -> None:
         operation = self.record()
