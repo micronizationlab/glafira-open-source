@@ -6,10 +6,14 @@ sessions remain disabled until the authenticated Bridge slice.
 from __future__ import annotations
 
 import asyncio
+import base64
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import json
 from functools import partial
 import hmac
 import os
+import re
 import sqlite3
 import threading
 import time
@@ -33,6 +37,7 @@ _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -56,6 +61,9 @@ _AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-preflight"
+)
+_AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-revoke-preflight"
 )
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
@@ -156,7 +164,16 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
-            if not _AUTH_DEVICE_PREFLIGHT_SLOTS.acquire(blocking=False):
+            is_revoke = path.startswith("/devices/") and path.endswith("/revoke")
+            preflight_slots = (
+                _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS
+                if is_revoke else _AUTH_DEVICE_PREFLIGHT_SLOTS
+            )
+            preflight_executor = (
+                _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR
+                if is_revoke else _AUTH_DEVICE_PREFLIGHT_EXECUTOR
+            )
+            if not preflight_slots.acquire(blocking=False):
                 await Response(
                     status_code=429,
                     content="Too many concurrent device authentication checks",
@@ -166,7 +183,7 @@ class RequestBodyLimitMiddleware:
             try:
                 try:
                     is_valid = await _run_auth(
-                        _AUTH_DEVICE_PREFLIGHT_EXECUTOR,
+                        preflight_executor,
                         IdentityStore(application.state.database).session_is_valid,
                         token,
                     )
@@ -179,7 +196,7 @@ class RequestBodyLimitMiddleware:
                     )(scope, receive, send)
                     return
             finally:
-                _AUTH_DEVICE_PREFLIGHT_SLOTS.release()
+                preflight_slots.release()
             if not is_valid:
                 await Response(status_code=401, content="Session is invalid or expired")(
                     scope, receive, send
@@ -346,6 +363,43 @@ async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     """Run blocking identity work outside the shared ASGI worker pool."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(executor, partial(operation, *args))
+
+
+_DEVICE_CURSOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+
+
+def _encode_device_cursor(device: dict[str, object]) -> str:
+    payload = json.dumps(
+        [device["created_at"], device["device_id"]],
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
+    if cursor is None:
+        return None
+    if not isinstance(cursor, str) or not cursor or len(cursor) > 512:
+        raise HTTPException(status_code=400, detail="Invalid device cursor")
+    if any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for character in cursor):
+        raise HTTPException(status_code=400, detail="Invalid device cursor")
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
+        values = json.loads(decoded.decode("utf-8"))
+        if (
+            not isinstance(values, list)
+            or len(values) != 2
+            or not isinstance(values[0], str)
+            or not isinstance(values[1], str)
+            or len(values[0]) > 40
+            or not _DEVICE_CURSOR_ID_RE.fullmatch(values[1])
+        ):
+            raise ValueError
+        datetime.fromisoformat(values[0].replace("Z", "+00:00"))
+        return values[0], values[1]
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=400, detail="Invalid device cursor") from error
 
 
 def create_identity_router() -> APIRouter:
@@ -542,22 +596,30 @@ def create_identity_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
         limit: int = Query(default=50, ge=1, le=100),
-        offset: int = Query(default=0, ge=0, le=10000),
+        cursor: str | None = Query(default=None, min_length=1, max_length=512),
     ):
-        await _require_owner_async(
+        owner_token = await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
         )
+        after = _decode_device_cursor(cursor)
         response.headers["Cache-Control"] = "no-store"
         try:
             devices = await _run_auth(
-                _AUTH_DEVICE_READ_EXECUTOR, _store(request).list_devices, limit, offset
+                _AUTH_DEVICE_READ_EXECUTOR,
+                _store(request).list_devices,
+                owner_token,
+                limit + 1,
+                after,
             )
+            has_more = len(devices) > limit
+            page = devices[:limit]
             return {
-                "devices": devices,
+                "devices": page,
                 "limit": limit,
-                "offset": offset,
-                "next_offset": offset + len(devices) if len(devices) == limit else None,
+                "next_cursor": _encode_device_cursor(page[-1]) if has_more and page else None,
             }
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
@@ -623,9 +685,14 @@ def create_identity_router() -> APIRouter:
         try:
             return {
                 "events": await _run_auth(
-                    _AUTH_DEVICE_READ_EXECUTOR, _store(request).device_events, device_id
+                    _AUTH_DEVICE_READ_EXECUTOR,
+                    _store(request).device_events,
+                    device_id,
+                    owner_token,
                 )
             }
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
         except IdentityError as error:
             raise HTTPException(status_code=404, detail="Device not found") from error
         except sqlite3.OperationalError as error:
