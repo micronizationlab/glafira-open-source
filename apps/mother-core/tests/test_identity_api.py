@@ -240,11 +240,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database.initialize()
         store = IdentityStore(database)
         store.setup_owner("a sufficiently long owner password")
-        entered = Barrier(3)
         release = Event()
+        both_started = Event()
+        started = 0
+        started_lock = Event()
 
         def slow_verify(encoded: str, password: str) -> bool:
-            entered.wait(timeout=5)
+            nonlocal started
+            # Both worker calls reach Argon2 before the third caller is attempted.
+            started += 1
+            if started >= 2:
+                both_started.set()
             release.wait(timeout=5)
             return False
 
@@ -254,7 +260,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     executor.submit(store.authenticate, "incorrect password")
                     for _ in range(2)
                 ]
-                entered.wait(timeout=5)
+                self.assertTrue(both_started.wait(timeout=5))
                 self.assertIsNone(store.authenticate("incorrect password"))
                 release.set()
                 self.assertEqual([future.result(timeout=5) for future in futures], [None, None])
