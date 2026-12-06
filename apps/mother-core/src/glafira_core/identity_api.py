@@ -34,6 +34,7 @@ _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
@@ -58,6 +59,9 @@ _AUTH_DEVICE_OWNER_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-read"
+)
+_AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read-preflight"
 )
 _AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-preflight"
@@ -102,6 +106,61 @@ class RequestBodyLimitMiddleware:
             path == "/devices"
             or (path.startswith("/devices/") and path.endswith("/events"))
         ):
+            # Authenticate before consuming the scarce read lane. Otherwise a
+            # loopback caller without an owner session can occupy every read
+            # slot and deny the owner the inventory needed to identify a device.
+            authorization_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"authorization"
+            ]
+            if len(authorization_values) != 1:
+                await Response(status_code=401, content="Authentication required")(
+                    scope, receive, send
+                )
+                return
+            try:
+                token = _bearer(authorization_values[0])
+            except HTTPException as error:
+                await Response(status_code=error.status_code, content=error.detail)(
+                    scope, receive, send
+                )
+                return
+            application = scope.get("app")
+            if application is None or not hasattr(application.state, "database"):
+                await Response(status_code=503, content="Core database is unavailable")(
+                    scope, receive, send
+                )
+                return
+            if not _AUTH_DEVICE_READ_PREFLIGHT_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent device authentication checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                try:
+                    is_valid = await _run_auth(
+                        _AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR,
+                        IdentityStore(application.state.database).session_is_valid,
+                        token,
+                    )
+                except sqlite3.OperationalError as error:
+                    http_error = _sqlite_busy(error)
+                    await Response(
+                        status_code=http_error.status_code,
+                        content=http_error.detail,
+                        headers=http_error.headers,
+                    )(scope, receive, send)
+                    return
+            finally:
+                _AUTH_DEVICE_READ_PREFLIGHT_SLOTS.release()
+            if not is_valid:
+                await Response(status_code=401, content="Session is invalid or expired")(
+                    scope, receive, send
+                )
+                return
             if not _AUTH_DEVICE_READ_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -110,8 +169,6 @@ class RequestBodyLimitMiddleware:
                 )(scope, receive, send)
                 return
             try:
-                # Bound read admission before session checks or executor submission;
-                # this prevents GET floods from queueing unbounded identity work.
                 await self.app(scope, receive, send)
             finally:
                 _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
