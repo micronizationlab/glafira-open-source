@@ -16,7 +16,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from argon2 import PasswordHasher, Type
-from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
+from argon2.exceptions import HashingError, InvalidHashError, VerificationError, VerifyMismatchError
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -38,16 +38,30 @@ _LAST_COOLDOWN_VERIFY_AT: float | None = None
 
 
 def _reserve_cooldown_verify_slot() -> None:
-    """Limit expensive failed guesses during cooldown while preserving owner login."""
+    """Serialize cooldown verifications without rejecting a valid owner password."""
     global _LAST_COOLDOWN_VERIFY_AT
-    with _COOLDOWN_VERIFY_LOCK:
-        now = time.monotonic()
-        if (
-            _LAST_COOLDOWN_VERIFY_AT is not None
-            and now - _LAST_COOLDOWN_VERIFY_AT < _COOLDOWN_VERIFY_INTERVAL_SECONDS
-        ):
-            raise IdentityBusyError("Authentication cooldown is rate-limited")
-        _LAST_COOLDOWN_VERIFY_AT = now
+    while True:
+        with _COOLDOWN_VERIFY_LOCK:
+            now = time.monotonic()
+            if (
+                _LAST_COOLDOWN_VERIFY_AT is None
+                or now - _LAST_COOLDOWN_VERIFY_AT >= _COOLDOWN_VERIFY_INTERVAL_SECONDS
+            ):
+                _LAST_COOLDOWN_VERIFY_AT = now
+                return
+            wait_seconds = _COOLDOWN_VERIFY_INTERVAL_SECONDS - (
+                now - _LAST_COOLDOWN_VERIFY_AT
+            )
+        # Wait outside the lock so other callers can reserve the next slot.
+        time.sleep(wait_seconds)
+
+
+def _is_argon2_resource_error(error: Exception) -> bool:
+    """Recognize the resource failures exposed by pinned argon2-cffi 25.1.0."""
+    return str(error).strip().casefold() in {
+        "memory allocation error",
+        "threading failure",
+    }
 
 
 def _now() -> datetime:
@@ -110,7 +124,14 @@ class IdentityStore:
         try:
             if self.owner_exists():
                 raise IdentityError("Owner credentials are already initialized")
-            encoded = _PASSWORDS.hash(password)
+            try:
+                encoded = _PASSWORDS.hash(password)
+            except HashingError as error:
+                if _is_argon2_resource_error(error):
+                    raise IdentityBusyError(
+                        "Owner setup is temporarily unavailable"
+                    ) from error
+                raise
             now = _stamp()
             with self.database.connection() as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -165,6 +186,8 @@ class IdentityStore:
         # globally rate-limited before the expensive hash check.
         if row["locked_until"] and row["locked_until"] > now_stamp:
             _reserve_cooldown_verify_slot()
+            now = _now()
+            now_stamp = _stamp(now)
         valid = self._verify_password(row["password_hash"], password)
         token = secrets.token_urlsafe(32) if valid else None
         failure_count: int | None = None
@@ -267,6 +290,8 @@ class IdentityStore:
                 return None
             if row["locked_until"] and row["locked_until"] > now_stamp:
                 _reserve_cooldown_verify_slot()
+                now = _now()
+                now_stamp = _stamp(now)
             valid = self._verify_password(row["password_hash"], password)
             failure_count: int | None = None
             lock_until: str | None = None
@@ -341,7 +366,13 @@ class IdentityStore:
     def _verify_password(encoded: str, password: str) -> bool:
         try:
             return _PASSWORDS.verify(encoded, password)
-        except (VerifyMismatchError, VerificationError, InvalidHashError):
+        except (VerifyMismatchError, InvalidHashError):
+            return False
+        except VerificationError as error:
+            if _is_argon2_resource_error(error):
+                raise IdentityBusyError(
+                    "Authentication capacity is temporarily exhausted"
+                ) from error
             return False
 
     def session_is_valid(self, token: str) -> bool:
@@ -504,7 +535,7 @@ class IdentityStore:
         return [dict(row) for row in rows]
 
     def approve_device(self, device_id: str) -> None:
-        if not _DEVICE_ID_RE.fullmatch(device_id):
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -515,15 +546,16 @@ class IdentityStore:
                 raise IdentityError("Device not found or not pending")
             if row["status"] == "trusted":
                 return
+            occurred_at = _stamp()
             connection.execute(
                 """UPDATE trusted_devices SET status='trusted', approved_at=?
                    WHERE device_id=? AND status='pending'""",
-                (_stamp(), device_id),
+                (occurred_at, device_id),
             )
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_approved', 'owner', ?, ?)""",
-                (device_id, _stamp()),
+                (device_id, occurred_at),
             )
 
     def revoke_device(self, device_id: str) -> None:
@@ -538,15 +570,16 @@ class IdentityStore:
                 raise IdentityError("Device not found")
             if row["status"] == "revoked":
                 return
+            occurred_at = _stamp()
             connection.execute(
                 """UPDATE trusted_devices SET status='revoked', revoked_at=?
                    WHERE device_id=? AND status!='revoked'""",
-                (_stamp(), device_id),
+                (occurred_at, device_id),
             )
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",
-                (device_id, _stamp()),
+                (device_id, occurred_at),
             )
 
     def device_events(self, device_id: str) -> list[dict[str, Any]]:
