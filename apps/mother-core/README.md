@@ -12,7 +12,7 @@
 - SQLite schema v9 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, per-device sequence and base-version causal metadata, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones. Secret-bearing payload fields are rejected; expired receipts/payloads are purged at Core startup and on new operation intake.
 - No PostgreSQL, Redis/Valkey, Docker, cloud dependency or model required.
 
-The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup, model inference or Tauri process supervision. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
+The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice implements local owner authentication only. `POST /auth/setup` is gated by `GLAFIRA_OWNER_SETUP_TOKEN`; `POST /auth/login`, `GET /auth/session` and `POST /auth/logout` provide a revocable local owner session. The packaged Tauri supervisor does not yet hand off the one-time setup token and the Desktop UI does not yet provide the owner setup/login flow. Device enrollment methods are not yet exposed as API routes; device-issued sessions, QR UI, protected Android key storage, authenticated LAN transport, Android Bridge and offline sync are not implemented. Task execution, agent orchestration, memory, backup and model inference are also outside this slice. Keep the listener loopback-only; do not enable remote access until the complete ADR-0013 security boundary and Bridge are implemented and tested.
 
 ## Database migration and process ownership
 
@@ -44,7 +44,7 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 ## Data
 
-The migration chain currently creates schema version 9. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
+The migration chain currently creates schema version 10. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
 
 ## Windows executable packaging
 
