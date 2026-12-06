@@ -644,14 +644,17 @@ class IdentityStore:
             return None
         return max(1, int(remaining + 0.999))
 
-    def revoke_session(self, token: str) -> None:
+    def revoke_session(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
-            return
+            return False
+        now = _stamp()
         with self.database.connection() as connection:
-            connection.execute(
-                "UPDATE auth_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
-                (_stamp(), _token_hash(token)),
+            cursor = connection.execute(
+                """UPDATE auth_sessions SET revoked_at=?
+                   WHERE token_hash=? AND revoked_at IS NULL AND expires_at > ?""",
+                (now, _token_hash(token), now),
             )
+            return cursor.rowcount == 1
 
     def start_pairing(self) -> dict[str, str]:
         code = secrets.token_urlsafe(32)
