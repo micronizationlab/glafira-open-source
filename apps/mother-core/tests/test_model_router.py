@@ -9,7 +9,7 @@ from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.model_router import (
     DisabledModelRouter,
-    ModelAdapterFailure,
+    MAX_RESPONSE_BYTES,\n    ModelAdapterFailure,
     ModelErrorCode,
     ModelMessage,
     ModelPolicyDenied,
@@ -75,6 +75,8 @@ class ModelRouterContractTests(unittest.TestCase):
             ModelMessage(role="user", content="x" * (64 * 1024 + 1))
         with self.assertRaisesRegex(ValueError, "64 KiB"):
             ModelMessage(role="user", content="я" * (64 * 1024))
+        with self.assertRaisesRegex(ValueError, "valid UTF-8"):
+            ModelMessage(role="user", content="\\ud800")
         with self.assertRaisesRegex(ValueError, "invalid message list"):
             ModelRequest(
                 purpose="chat",
@@ -114,6 +116,26 @@ class ModelRouterContractTests(unittest.TestCase):
                         model_id="test/fake",
                         **{field_name: True},
                     )
+
+    def test_model_result_enforces_utf8_byte_limit(self) -> None:
+        accepted = ModelResult(
+            content="x" * MAX_RESPONSE_BYTES,
+            profile="general",
+            model_id="fake",
+        )
+        self.assertEqual(len(accepted.content), MAX_RESPONSE_BYTES)
+        with self.assertRaisesRegex(ValueError, "1 MiB"):
+            ModelResult(
+                content="я" * (MAX_RESPONSE_BYTES // 2 + 1),
+                profile="general",
+                model_id="fake",
+            )
+        with self.assertRaisesRegex(ValueError, "valid UTF-8"):
+            ModelResult(
+                content="\\ud800",
+                profile="general",
+                model_id="fake",
+            )
 
     def test_model_result_rejects_empty_or_oversized_identity_fields(self) -> None:
         with self.assertRaisesRegex(ValueError, "content"):
