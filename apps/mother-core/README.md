@@ -50,7 +50,19 @@ The migration chain currently creates schema version 10. The SQLite schema store
 
 The Windows workflow creates a self-contained **onedir** Core Lite runtime with PyInstaller. It bundles the Python 3.12 interpreter and the locked FastAPI/Uvicorn runtime, so the target PC does not need a separately installed Python. The build is x64 Windows only at this stage.
 
-Build tooling is isolated in packaging-requirements.lock and installed with SHA-256 hash verification. It is build-only and is not a Core runtime dependency.
+Windows bundling uses `packaging-requirements.lock`, installed with SHA-256 hash verification. It contains both build-only PyInstaller tooling and the exact identity runtime libraries that PyInstaller must collect into the executable; the latter are also pinned in `requirements.lock`.
+
+### Identity runtime dependency review (2026-12-06)
+
+| Package | Locked version | License | Role and review |
+|---|---:|---|---|
+| argon2-cffi | 25.1.0 | MIT | Argon2id password hashing; direct runtime dependency |
+| argon2-cffi-bindings | 25.1.0 | MIT | Native Argon2 bindings; transitive runtime dependency |
+| cryptography | 46.0.3 | Apache-2.0 OR BSD-3-Clause | Ed25519 proof-of-possession verification; direct runtime dependency |
+| cffi | 2.1.1 | MIT | Native interface required by cryptography/Argon2 bindings |
+| pycparser | 2.23 | BSD-3-Clause | cffi parser dependency |
+
+These exact pins and hashes are present in both the Core runtime lock and the Windows frozen-bundle lock. The frozen build collects their modules/native libraries explicitly. License metadata and source evidence are recorded in the dependency ledger; this is a metadata review, not legal advice or a claim of independent security certification.
 
 ### Exact build-tool review (2026-12-06)
 
