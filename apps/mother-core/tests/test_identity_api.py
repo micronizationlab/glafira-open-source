@@ -574,6 +574,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         start = next(item for item in sent if item["type"] == "http.response.start")
         self.assertEqual(start["status"], 429)
 
+    def test_auth_validation_errors_never_echo_password_or_setup_token(self) -> None:
+        secret = "q" * 48
+        rejected_password = "short-secret"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": rejected_password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            login = client.post("/auth/login", json={"password": rejected_password})
+        self.assertEqual(setup.status_code, 422)
+        self.assertEqual(login.status_code, 422)
+        self.assertNotIn(rejected_password, setup.text)
+        self.assertNotIn(rejected_password, login.text)
+        self.assertNotIn(secret, setup.text)
+        self.assertNotIn(secret, login.text)
+
     def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
         with self.client("я" * 48) as client:
             response = client.post(
