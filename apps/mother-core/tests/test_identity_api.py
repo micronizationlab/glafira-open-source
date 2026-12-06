@@ -104,7 +104,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(payload["expires_in"], 43200)
             token = payload["access_token"]
             headers = {"Authorization": f"Bearer {token}"}
-            self.assertEqual(client.get("/auth/session", headers=headers).status_code, 200)
+            session_status = client.get("/auth/session", headers=headers)
+            self.assertEqual(session_status.status_code, 200)
+            self.assertEqual(session_status.headers.get("cache-control"), "no-store")
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
@@ -407,6 +409,24 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 (identity_module._stamp(),),
             ).fetchone()[0]
         self.assertEqual(active, 1)
+
+    def test_cooldown_admission_rejects_overloaded_or_impossible_queue_immediately(self) -> None:
+        import time
+        from collections import deque
+
+        full_queue = deque(range(identity_module._MAX_COOLDOWN_ADMISSION_QUEUE))
+        with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", full_queue):
+            with self.assertRaises(IdentityBusyError):
+                identity_module._acquire_cooldown_admission(time.monotonic() + 30.0)
+        self.assertEqual(len(full_queue), identity_module._MAX_COOLDOWN_ADMISSION_QUEUE)
+
+        delayed_queue = deque(range(5))
+        with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", delayed_queue), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
+        ):
+            with self.assertRaises(IdentityBusyError):
+                identity_module._acquire_cooldown_admission(time.monotonic() + 4.0)
+        self.assertEqual(len(delayed_queue), 5)
 
     def test_cooldown_verifier_start_spacing_is_enforced_at_actual_invocation(self) -> None:
         import time
@@ -807,11 +827,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         general_slots = threading.BoundedSemaphore(1)
         logout_slots = threading.BoundedSemaphore(1)
         recovery_slots = threading.BoundedSemaphore(1)
+        session_slots = threading.BoundedSemaphore(1)
         self.assertTrue(general_slots.acquire(blocking=False))
         try:
-            for path, body in (
-                ("/auth/logout", b""),
-                ("/auth/sessions/recover", b'{"password":"a sufficiently long password"}'),
+            for method, path, body in (
+                ("POST", "/auth/logout", b""),
+                ("POST", "/auth/sessions/recover", b'{"password":"a sufficiently long password"}'),
+                ("GET", "/auth/session", b""),
             ):
                 downstream_called = False
 
@@ -828,7 +850,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 middleware = RequestBodyLimitMiddleware(downstream)
                 scope = {
                     "type": "http",
-                    "method": "POST",
+                    "method": method,
                     "path": path,
                     "headers": [],
                 }
@@ -836,6 +858,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "glafira_core.identity_api._AUTH_LOGOUT_REQUEST_SLOTS", logout_slots
                 ), patch(
                     "glafira_core.identity_api._AUTH_RECOVERY_REQUEST_SLOTS", recovery_slots
+                ), patch(
+                    "glafira_core.identity_api._AUTH_SESSION_REQUEST_SLOTS", session_slots
                 ):
                     asyncio.run(middleware(scope, receive, send))
                 self.assertTrue(downstream_called, path)
