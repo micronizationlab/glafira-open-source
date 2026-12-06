@@ -1410,5 +1410,95 @@ class TaskRepositoryTests(unittest.TestCase):
         assert isinstance(result, NoWork)
         self.assertLess(result.retry_after, 2.0)
 
+
+    def test_attempt_six_can_reconcile_but_cannot_start_new_external_effect(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.prepare_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-attempt-six", idempotency_key="attempt-six-key",
+            effect_type="provider.write", request_fingerprint="f" * 64,
+        )
+        self.repository.start_effect(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-attempt-six",
+        )
+        self.repository.record_effect_outcome(
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-attempt-six", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                """UPDATE tasks SET status='pending', attempt_count=5,
+                   lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL
+                   WHERE task_id='task-001'"""
+            )
+        sixth = self.repository.claim(worker_id="worker-six", lease_duration_seconds=30)
+        assert isinstance(sixth, Claimed)
+        self.assertEqual(sixth.attempt, 6)
+        self.repository.reconcile_effect(
+            task_id=sixth.task_id, lease_token=sixth.lease_token,
+            effect_id="effect-attempt-six", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.not-committed",
+        )
+        with self.assertRaises(TaskConflict):
+            self.repository.start_effect(
+                task_id=sixth.task_id, lease_token=sixth.lease_token,
+                effect_id="effect-attempt-six",
+            )
+
+    def test_effect_replay_rejects_id_already_owned_by_another_effect(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-occupied-id", idempotency_key="effect-key-one",
+            effect_type="provider.write", request_fingerprint="1" * 64,
+        )
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-original-two", idempotency_key="effect-key-two",
+            effect_type="provider.write", request_fingerprint="2" * 64,
+        )
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-occupied-id", idempotency_key="effect-key-two",
+                effect_type="provider.write", request_fingerprint="2" * 64,
+            )
+
+    def test_expired_lease_recovery_scan_is_bounded_per_claim(self) -> None:
+        claims = []
+        for index in range(17):
+            task_id = f"task-batch-{index:02d}"
+            self.repository.create(
+                task_id=task_id, idempotency_key=f"idem-batch-{index:02d}",
+                task_type="chat.reply", payload={"index": index},
+            )
+            claim = self.repository.claim(
+                worker_id=f"worker-{index}", lease_duration_seconds=30
+            )
+            assert isinstance(claim, Claimed)
+            claims.append(claim)
+        with self.database.connection() as connection:
+            for claim in claims:
+                connection.execute(
+                    """UPDATE tasks SET attempt_count=2,
+                       lease_expires_at='2000-01-01T00:00:00.000Z'
+                       WHERE task_id=?""",
+                    (claim.task_id,),
+                )
+        result = self.repository.claim(worker_id="bounded-recovery")
+        self.assertIsInstance(result, NoWork)
+        with self.database.connection() as connection:
+            remaining = connection.execute(
+                """SELECT COUNT(*) FROM tasks
+                   WHERE status='running' AND lease_token_hash IS NOT NULL
+                     AND lease_expires_at <= '2000-01-01T00:00:00.000Z'"""
+            ).fetchone()[0]
+        self.assertEqual(remaining, 1)
+
 if __name__ == "__main__":
     unittest.main()
