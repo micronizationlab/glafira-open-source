@@ -559,7 +559,7 @@ class IdentityStore:
             )
 
     def revoke_device(self, device_id: str) -> None:
-        if not _DEVICE_ID_RE.fullmatch(device_id):
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -583,7 +583,7 @@ class IdentityStore:
             )
 
     def device_events(self, device_id: str) -> list[dict[str, Any]]:
-        if not _DEVICE_ID_RE.fullmatch(device_id):
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
         with self.database.connection() as connection:
             device = connection.execute(
