@@ -1779,8 +1779,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             original_require = identity_api_module._require_owner_async
 
-            async def revoke_after_preflight(request, authorization):
-                token = await original_require(request, authorization)
+            async def revoke_after_preflight(request, authorization, *, executor):
+                token = await original_require(
+                    request, authorization, executor=executor
+                )
                 self.assertTrue(IdentityStore(request.app.state.database).revoke_session(token))
                 return token
 
