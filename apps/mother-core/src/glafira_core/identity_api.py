@@ -148,7 +148,11 @@ def _bearer(authorization: str | None) -> str:
 
 def _require_owner(request: Request, authorization: str | None) -> str:
     token = _bearer(authorization)
-    if not _store(request).session_is_valid(token):
+    try:
+        is_valid = _store(request).session_is_valid(token)
+    except sqlite3.OperationalError as error:
+        raise _sqlite_busy(error) from error
+    if not is_valid:
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
     return token
 
@@ -215,7 +219,10 @@ def create_identity_router() -> APIRouter:
         authorization: str | None = Header(default=None),
     ):
         token = _require_owner(request, authorization)
-        remaining = _store(request).session_remaining_seconds(token)
+        try:
+            remaining = _store(request).session_remaining_seconds(token)
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
         if remaining is None:
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
         return {"authenticated": True, "expires_in": remaining}
@@ -244,7 +251,10 @@ def create_identity_router() -> APIRouter:
         authorization: str | None = Header(default=None),
     ):
         token = _require_owner(request, authorization)
-        _store(request).revoke_session(token)
+        try:
+            _store(request).revoke_session(token)
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
         response.status_code = 204
         return response
 
