@@ -107,12 +107,8 @@ impl CoreState {
         } else {
             None
         };
-        let initial_status = core_status_from_probe(
-            running_before,
-            ready,
-            running_after,
-            diagnostic.as_deref(),
-        );
+        let initial_status =
+            core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
         *guard = Some(supervisor);
         *self
             .status_snapshot
