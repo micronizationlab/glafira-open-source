@@ -31,6 +31,8 @@ _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+# Bounded async session preflight runs before owner-only request slots are held.
+_AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -51,6 +53,9 @@ _AUTH_DEVICE_OWNER_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-read"
+)
+_AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-preflight"
 )
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
