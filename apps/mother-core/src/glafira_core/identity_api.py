@@ -670,11 +670,10 @@ def create_identity_router() -> APIRouter:
             )
             has_more = len(devices) > limit
             page = devices[:limit]
-            return {
-                "devices": page,
-                "limit": limit,
-                "next_cursor": _encode_device_cursor(page[-1]) if has_more and page else None,
-            }
+            result = {"devices": page, "limit": limit}
+            if has_more and page:
+                result["next_cursor"] = _encode_device_cursor(page[-1])
+            return result
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
         except sqlite3.OperationalError as error:
