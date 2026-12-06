@@ -304,6 +304,13 @@ impl Drop for CoreSupervisor {
     }
 }
 
+fn terminate(child: &mut Child) {
+    if matches!(child.try_wait(), Ok(None) | Err(_)) {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
 fn stop_child(
     child: &mut Child,
     stdout_reader: &mut Option<JoinHandle<()>>,
