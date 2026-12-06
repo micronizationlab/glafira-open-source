@@ -4,8 +4,8 @@ set -eu
 APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 PROPERTIES="$APP_HOME/gradle/wrapper/gradle-wrapper.properties"
 
-distribution_url=$(sed -n 's/^distributionUrl=//p' "$PROPERTIES" | sed 's/\\:/:/g')
-distribution_sha=$(sed -n 's/^distributionSha256Sum=//p' "$PROPERTIES")
+distribution_url=$(sed -n 's/^distributionUrl=//p' "$PROPERTIES" | tr -d '\r' | sed 's/\\:/\:/g')
+distribution_sha=$(sed -n 's/^distributionSha256Sum=//p' "$PROPERTIES" | tr -d '\r')
 
 case "$distribution_url" in
   https://services.gradle.org/distributions/gradle-*-bin.zip) ;;
@@ -32,37 +32,72 @@ fi
 distribution_dir="$gradle_user_home/wrapper/dists/glafira-gradle-$version"
 gradle_home="$distribution_dir/gradle-$version"
 gradle_executable="$gradle_home/bin/gradle"
+lock_file="$distribution_dir/.bootstrap.lock"
 
-if [ ! -x "$gradle_executable" ]; then
-  mkdir -p "$distribution_dir"
-  rm -rf "$gradle_home"
-  temp_dir=$(mktemp -d "$distribution_dir/.bootstrap.XXXXXX")
-  trap 'rm -rf "$temp_dir"' EXIT HUP INT TERM
-
-  archive="$temp_dir/gradle-$version-bin.zip"
-  curl --fail --location --retry 3 --retry-delay 2 "$distribution_url" --output "$archive"
-
-  if command -v sha256sum >/dev/null 2>&1; then
-    printf '%s  %s\n' "$distribution_sha" "$archive" | sha256sum --check -
-  elif command -v shasum >/dev/null 2>&1; then
-    actual_sha=$(shasum -a 256 "$archive" | awk '{print $1}')
-    [ "$actual_sha" = "$distribution_sha" ] || {
-      echo "Gradle distribution checksum mismatch" >&2
-      exit 1
-    }
-  else
-    echo "Neither sha256sum nor shasum is available" >&2
-    exit 1
+mkdir -p "$distribution_dir"
+lock_owned=0
+attempt=0
+while [ ! -x "$gradle_executable" ]; do
+  if ln -s "$$" "$lock_file" 2>/dev/null; then
+    lock_owned=1
+    break
   fi
 
-  unzip -q "$archive" -d "$temp_dir"
-  [ -x "$temp_dir/gradle-$version/bin/gradle" ] || {
-    echo "Gradle archive did not contain the expected executable" >&2
+  owner_pid=$(readlink "$lock_file" 2>/dev/null || true)
+  if [ -n "$owner_pid" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
+    rm -f "$lock_file"
+    continue
+  fi
+
+  attempt=$((attempt + 1))
+  if [ "$attempt" -ge 3000 ]; then
+    echo "Timed out waiting for Gradle distribution bootstrap lock: $lock_file" >&2
+    exit 1
+  fi
+  sleep 0.1
+done
+
+if [ ! -x "$gradle_executable" ]; then
+  [ "$lock_owned" -eq 1 ] || {
+    echo "Gradle bootstrap lock was not acquired" >&2
     exit 1
   }
-  mv "$temp_dir/gradle-$version" "$gradle_home"
-  rm -rf "$temp_dir"
-  trap - EXIT HUP INT TERM
+
+  # Recheck under the lock before cleaning or publishing shared cache paths.
+  if [ ! -x "$gradle_executable" ]; then
+    temp_dir=$(mktemp -d "$distribution_dir/.bootstrap.XXXXXX")
+    trap 'rm -rf "$temp_dir"; rm -f "$lock_file"' EXIT HUP INT TERM
+
+    archive="$temp_dir/gradle-$version-bin.zip"
+    curl --fail --location --retry 3 --retry-delay 2 "$distribution_url" --output "$archive"
+
+    if command -v sha256sum >/dev/null 2>&1; then
+      printf '%s  %s\n' "$distribution_sha" "$archive" | sha256sum --check -
+    elif command -v shasum >/dev/null 2>&1; then
+      actual_sha=$(shasum -a 256 "$archive" | awk '{print $1}')
+      [ "$actual_sha" = "$distribution_sha" ] || {
+        echo "Gradle distribution checksum mismatch" >&2
+        exit 1
+      }
+    else
+      echo "Neither sha256sum nor shasum is available" >&2
+      exit 1
+    fi
+
+    unzip -q "$archive" -d "$temp_dir"
+    [ -x "$temp_dir/gradle-$version/bin/gradle" ] || {
+      echo "Gradle archive did not contain the expected executable" >&2
+      exit 1
+    }
+    mv "$temp_dir/gradle-$version" "$gradle_home"
+    [ -x "$gradle_executable" ] || {
+      echo "Gradle distribution was not published correctly" >&2
+      exit 1
+    }
+    rm -rf "$temp_dir"
+    rm -f "$lock_file"
+    trap - EXIT HUP INT TERM
+  fi
 fi
 
 exec "$gradle_executable" "$@"
