@@ -412,12 +412,24 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 verify_calls.append(candidate)
                 return candidate == password
 
-        monotonic_values = iter([100.0, 100.0, 101.0])
+        class FakeClock:
+            def __init__(self) -> None:
+                self.now = 100.0
+
+            def monotonic(self) -> float:
+                return self.now
+
+            def sleep(self, seconds: float) -> None:
+                self.now += seconds
+
+        clock = FakeClock()
         with patch.object(identity_module, "_PASSWORDS", PasswordVerifier()), patch.object(
             identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
         ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch(
-            "glafira_core.identity.time.monotonic", side_effect=lambda: next(monotonic_values)
-        ), patch("glafira_core.identity.time.sleep") as sleep:
+            "glafira_core.identity.time.monotonic", side_effect=clock.monotonic
+        ), patch(
+            "glafira_core.identity.time.sleep", side_effect=clock.sleep
+        ) as sleep:
             self.assertIsNone(store.authenticate("incorrect password"))
             token = store.authenticate(password)
         self.assertIsNotNone(token)
@@ -516,12 +528,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             headers = {"Authorization": f"Bearer {token}"}
             with patch.object(
                 IdentityStore, "session_is_valid",
-                side_effect=sqlite3.OperationalError("database is locked"),
-            ):
+                side_effect=AssertionError("session status must use one database lookup"),
+            ), patch.object(IdentityStore, "session_remaining_seconds", return_value=120):
                 session = client.get("/auth/session", headers=headers)
-            self.assertEqual(session.status_code, 503)
-            self.assertEqual(session.headers.get("retry-after"), "1")
-            with patch.object(IdentityStore, "session_is_valid", return_value=True), patch.object(
+            self.assertEqual(session.status_code, 200)
+            self.assertEqual(session.json(), {"authenticated": True, "expires_in": 120})
+            with patch.object(
                 IdentityStore, "session_remaining_seconds",
                 side_effect=sqlite3.OperationalError("database is busy"),
             ):
