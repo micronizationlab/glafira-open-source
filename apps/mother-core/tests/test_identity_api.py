@@ -345,19 +345,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
             )
         verify_calls = []
-        class RejectVerify:
+
+        class PasswordVerifier:
             def verify(self, encoded: str, candidate: str) -> bool:
                 verify_calls.append(candidate)
-                return False
-        with patch.object(identity_module, "_PASSWORDS", RejectVerify()), patch.object(
+                return candidate == password
+
+        monotonic_values = iter([100.0, 100.0, 101.0])
+        with patch.object(identity_module, "_PASSWORDS", PasswordVerifier()), patch.object(
             identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
         ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch(
-            "glafira_core.identity.time.monotonic", return_value=100.0
-        ):
+            "glafira_core.identity.time.monotonic", side_effect=lambda: next(monotonic_values)
+        ), patch("glafira_core.identity.time.sleep") as sleep:
             self.assertIsNone(store.authenticate("incorrect password"))
-            with self.assertRaises(IdentityBusyError):
-                store.authenticate("incorrect password")
-        self.assertEqual(verify_calls, ["incorrect password"])
+            token = store.authenticate(password)
+        self.assertIsNotNone(token)
+        sleep.assert_called_once_with(1.0)
+        self.assertEqual(verify_calls, ["incorrect password", password])
 
     def test_sqlite_busy_errors_map_to_retryable_503(self) -> None:
         secret = "p" * 48
@@ -476,9 +480,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertEqual(response.headers.get("access-control-allow-origin"), "http://tauri.localhost")
         self.assertIn("POST", response.headers.get("access-control-allow-methods", ""))
         allowed_headers = response.headers.get("access-control-allow-headers", "").lower()
-        self.assertIn("authorization", allowed_headers)
-        self.assertIn("content-type", allowed_headers)
-        self.assertIn("x-glafira-setup-token", allowed_headers)
+        self.assertEqual(
+            set(allowed_headers.split(", ")),
+            {
+                "accept", "accept-language", "authorization",
+                "content-language", "content-type", "x-glafira-setup-token",
+            },
+        )
+        with self.client("f" * 48) as client:
+            rejected = client.options(
+                "/auth/login",
+                headers={
+                    "Origin": "http://tauri.localhost",
+                    "Access-Control-Request-Method": "POST",
+                    "Access-Control-Request-Headers": "x-unapproved-secret",
+                },
+            )
+        self.assertEqual(rejected.status_code, 400)
 
     def test_oversized_auth_body_is_rejected_before_json_parsing(self) -> None:
         with self.client("g" * 48) as client:
@@ -576,11 +594,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
     def test_auth_validation_errors_never_echo_password_or_setup_token(self) -> None:
         secret = "q" * 48
-        rejected_password = "short-secret"
+        rejected_password = "short"
         with self.client(secret) as client:
             setup = client.post(
                 "/auth/setup",
-                json={"password": rejected_password},
+                json={
+                    "password": rejected_password,
+                    "secret-property-name": "must-not-echo",
+                },
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             login = client.post("/auth/login", json={"password": rejected_password})
@@ -590,6 +611,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertNotIn(rejected_password, login.text)
         self.assertNotIn(secret, setup.text)
         self.assertNotIn(secret, login.text)
+        self.assertNotIn("secret-property-name", setup.text)
 
     def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
         with self.client("я" * 48) as client:
