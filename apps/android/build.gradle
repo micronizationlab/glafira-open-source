@@ -3,8 +3,10 @@ plugins {
     id "org.jetbrains.kotlin.android" version "2.0.21" apply false
 }
 
-// Lock every resolvable project configuration so CI can enforce the reviewed
-// dependency graph for app, test, and future Android configurations.
+// Lock every resolvable project configuration. Android CI regenerates the
+// candidate locks and SHA-256 verification metadata, then checks both against
+// the reviewed fingerprints in gradle/dependency-metadata.sha256 before it
+// assembles or publishes either APK.
 allprojects {
     dependencyLocking {
         lockAllConfigurations()
