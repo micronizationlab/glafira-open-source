@@ -1464,6 +1464,11 @@ class TaskRepositoryTests(unittest.TestCase):
                 task_id=sixth.task_id, lease_token=sixth.lease_token,
                 effect_id="effect-attempt-six",
             )
+        failed = self.repository.fail(
+            task_id=sixth.task_id, lease_token=sixth.lease_token,
+            failure_code="provider.not_committed",
+        )
+        self.assertEqual(failed.status, TaskStatus.FAILED)
 
     def test_effect_replay_rejects_id_already_owned_by_another_effect(self) -> None:
         self._create()
@@ -1484,6 +1489,29 @@ class TaskRepositoryTests(unittest.TestCase):
                 task_id=claim.task_id, lease_token=claim.lease_token,
                 effect_id="effect-occupied-id", idempotency_key="effect-key-two",
                 effect_type="provider.write", request_fingerprint="2" * 64,
+            )
+
+
+    def test_effect_id_collision_across_tasks_is_a_domain_conflict(self) -> None:
+        first = self._create()
+        claim_a = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim_a, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim_a.task_id, lease_token=claim_a.lease_token,
+            effect_id="effect-global-collision", idempotency_key="shared-key",
+            effect_type="provider.write", request_fingerprint="a" * 64,
+        )
+        self.repository.create(
+            task_id="task-002", idempotency_key="idem-002",
+            task_type="chat.reply", payload={"message": "second task"},
+        )
+        claim_b = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(claim_b, Claimed)
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=claim_b.task_id, lease_token=claim_b.lease_token,
+                effect_id="effect-global-collision", idempotency_key="shared-key",
+                effect_type="provider.write", request_fingerprint="a" * 64,
             )
 
     def test_expired_lease_recovery_scan_is_bounded_per_claim(self) -> None:
