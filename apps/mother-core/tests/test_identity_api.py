@@ -47,6 +47,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             client=("127.0.0.1", 12345),
         )
 
+    def _owner_session(self, store: IdentityStore) -> str:
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        token = store.authenticate(password)
+        self.assertIsNotNone(token)
+        return token
+
     def test_setup_fails_closed_without_supervisor_token(self) -> None:
         with self.client() as client:
             response = client.post(
@@ -1380,7 +1387,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database = Database(Path(self.directory.name) / "pairing.sqlite3")
         database.initialize()
         store = IdentityStore(database)
-        pairing = store.start_pairing()
+        owner_token = self._owner_session(store)
+        pairing = store.start_pairing(owner_token)
         private_key = Ed25519PrivateKey.generate()
         public_key = private_key.public_key().public_bytes(
             encoding=serialization.Encoding.Raw,
@@ -1413,16 +1421,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database = Database(Path(self.directory.name) / "device-timestamps.sqlite3")
         database.initialize()
         store = IdentityStore(database)
+        owner_token = self._owner_session(store)
         for invalid in (None, [], {}, 42):
             with self.subTest(device_id=invalid):
                 with self.assertRaises(IdentityError):
-                    store.approve_device(invalid)
+                    store.approve_device(invalid, owner_token)
                 with self.assertRaises(IdentityError):
-                    store.revoke_device(invalid)
+                    store.revoke_device(invalid, owner_token)
                 with self.assertRaises(IdentityError):
                     store.device_events(invalid)
 
-        pairing = store.start_pairing()
+        pairing = store.start_pairing(owner_token)
         private_key = Ed25519PrivateKey.generate()
         public_key = private_key.public_key().public_bytes(
             encoding=serialization.Encoding.Raw,
@@ -1437,7 +1446,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).decode("ascii"),
         )
         device_id = claim["device_id"]
-        store.approve_device(device_id)
+        store.approve_device(device_id, owner_token)
         with database.connection() as connection:
             approved_at = connection.execute(
                 "SELECT approved_at FROM trusted_devices WHERE device_id=?",
@@ -1449,7 +1458,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(approved_at, approved_event_at)
 
-        store.revoke_device(device_id)
+        store.revoke_device(device_id, owner_token)
         with database.connection() as connection:
             revoked_at = connection.execute(
                 "SELECT revoked_at FROM trusted_devices WHERE device_id=?",
@@ -1465,7 +1474,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database = Database(Path(self.directory.name) / "identity-events.sqlite3")
         database.initialize()
         store = IdentityStore(database)
-        pairing = store.start_pairing()
+        owner_token = self._owner_session(store)
+        pairing = store.start_pairing(owner_token)
         private_key = Ed25519PrivateKey.generate()
         public_key = private_key.public_key().public_bytes(
             encoding=serialization.Encoding.Raw,
@@ -1747,6 +1757,157 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(claim.status_code, 202)
             replacement = client.post("/devices/pairing", headers=headers)
             self.assertEqual(replacement.status_code, 201)
+
+    def test_device_owner_writes_revalidate_session_inside_transaction(self) -> None:
+        secret = "h" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            store = IdentityStore(client.app.state.database)
+
+            def login_headers() -> dict[str, str]:
+                login = client.post("/auth/login", json={"password": password})
+                self.assertEqual(login.status_code, 200)
+                return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            original_require = identity_api_module._require_owner_async
+
+            async def revoke_after_preflight(request, authorization):
+                token = await original_require(request, authorization)
+                self.assertTrue(IdentityStore(request.app.state.database).revoke_session(token))
+                return token
+
+            # A session revoked immediately after the route's fast preflight
+            # must not be able to create a pairing challenge.
+            headers = login_headers()
+            with patch.object(
+                identity_api_module, "_require_owner_async", new=revoke_after_preflight
+            ):
+                rejected_pairing = client.post("/devices/pairing", headers=headers)
+            self.assertEqual(rejected_pairing.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute("SELECT COUNT(*) FROM pairing_codes").fetchone()[0],
+                    0,
+                )
+
+            # Prepare a pending device under a fresh owner session.
+            headers = login_headers()
+            pairing = client.post("/devices/pairing", headers=headers).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = client.post(
+                "/devices/claim",
+                json={
+                    "pairing_code": pairing["pairing_code"],
+                    "device_name": "Android",
+                    "public_key": base64.b64encode(public_key).decode("ascii"),
+                    "signature": base64.b64encode(
+                        private_key.sign(pairing["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                },
+            )
+            self.assertEqual(claim.status_code, 202)
+            device_id = claim.json()["device_id"]
+
+            # Approval must revalidate the session after acquiring the writer lock.
+            headers = login_headers()
+            with patch.object(
+                identity_api_module, "_require_owner_async", new=revoke_after_preflight
+            ):
+                rejected_approval = client.post(
+                    f"/devices/{device_id}/approve", headers=headers
+                )
+            self.assertEqual(rejected_approval.status_code, 401)
+            self.assertEqual(store.list_devices()[0]["status"], "pending")
+
+            # Revoke has its own lane, but it also performs the same transaction-time
+            # owner-session validation before changing trusted-device state.
+            headers = login_headers()
+            self.assertEqual(
+                client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
+                200,
+            )
+            headers = login_headers()
+            with patch.object(
+                identity_api_module, "_require_owner_async", new=revoke_after_preflight
+            ):
+                rejected_revoke = client.post(
+                    f"/devices/{device_id}/revoke", headers=headers
+                )
+            self.assertEqual(rejected_revoke.status_code, 401)
+            self.assertEqual(store.list_devices()[0]["status"], "trusted")
+
+    def test_untrusted_claim_admission_cannot_starve_owner_device_revocation(self) -> None:
+        secret = "i" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            pairing = client.post("/devices/pairing", headers=headers).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = client.post(
+                "/devices/claim",
+                json={
+                    "pairing_code": pairing["pairing_code"],
+                    "device_name": "Android",
+                    "public_key": base64.b64encode(public_key).decode("ascii"),
+                    "signature": base64.b64encode(
+                        private_key.sign(pairing["challenge"].encode("utf-8"))
+                    ).decode("ascii"),
+                },
+            )
+            device_id = claim.json()["device_id"]
+            self.assertEqual(
+                client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
+                200,
+            )
+
+            # Exhaust the unauthenticated claim lane. Revocation must still have
+            # independent admission and executor capacity.
+            exhausted_claim_slots = identity_api_module.threading.BoundedSemaphore(0)
+            with patch.object(
+                identity_api_module,
+                "_AUTH_DEVICE_CLAIM_REQUEST_SLOTS",
+                exhausted_claim_slots,
+            ):
+                rejected_claim = client.post(
+                    "/devices/claim",
+                    json={
+                        "pairing_code": "x" * 40,
+                        "device_name": "noise",
+                        "public_key": "x" * 44,
+                        "signature": "x" * 88,
+                    },
+                )
+                self.assertEqual(rejected_claim.status_code, 429)
+                revoked = client.post(
+                    f"/devices/{device_id}/revoke", headers=headers
+                )
+            self.assertEqual(revoked.status_code, 200)
+            self.assertEqual(revoked.json()["status"], "revoked")
 
     def test_device_read_routes_reject_excess_concurrency_before_queuing_work(self) -> None:
         secret = "g" * 48
