@@ -1,3 +1,6 @@
+> **Latest Stage 1 owner decision — 2026-12-06:** ADR-0010 through ADR-0015 are the current normative decisions for the Android + Windows integration stage. They supersede only conflicting Stage 1 statements in this historical ADR, including the server-hosted Mother topology and the prohibition on a Windows-hosted Core Lite. Stage 1 uses Windows Desktop (Tauri shell) + separate Python Core Lite + SQLite as the shared local authority, with Android as an authenticated client. Stage 2 remains the full Mother Core deployment with PostgreSQL and server model runtime. Compatible security, operation-log, idempotency, durable-ACK, tombstone, model-router and recovery requirements remain applicable. This notice does not claim implementation.
+
+
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
 
 

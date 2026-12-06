@@ -38,3 +38,17 @@ For model-backed features, the runtime license and model-weight license are sepa
 | [0007](0007-core-server-bridge-security-release-decisions.md) | 40 follow-up decisions: Core/Server profiles, sync, memory, encryption, backup, AI, agents, UI, release and license | Accepted by owner |
 | [0008](0008-privacy-backup-remote-access-and-contribution-governance.md) | Owner decisions 41–52: privacy retention, archive, backup operations, remote access, Core runtime, device revocation, assets and DCO | Accepted by owner |
 | [0009](0009-mother-desktop-sync-encryption-decisions.md) | Server Desktop frontend, retained sync/ACK/encryption/worker requirements; local loopback Core and Tauri-supervised Windows Core superseded | Accepted with Stage 1 topology supersession; incorporated into [ADR-0007](0007-core-server-bridge-security-release-decisions.md) |
+
+
+## Current Stage 1 Core Lite decisions — 2026-12-06
+
+The following accepted owner decisions supersede conflicting Stage 1 topology statements in ADR-0006, ADR-0007 and ADR-0009. Stage 1 is Windows Core Lite + Android client; Stage 2 remains the full Mother Core deployment.
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0010](0010-stage1-authority-model.md) | Stage 1 authority and domain ownership matrix | Accepted by owner |
+| [0011](0011-core-lite-profile.md) | Windows Tauri shell + Python Core Lite + SQLite | Accepted by owner |
+| [0012](0012-offline-sync-protocol.md) | Durable operation log, idempotency, ACK and tombstones | Accepted by owner |
+| [0013](0013-device-pairing-and-session-model.md) | QR pairing, Ed25519 device identity and scoped sessions | Accepted by owner |
+| [0014](0014-model-router-boundary.md) | Mandatory Core Model Router boundary | Accepted by owner |
+| [0015](0015-temporary-component-policy.md) | Temporary/permanent components; Android lifecycle constraints | Accepted by owner |
