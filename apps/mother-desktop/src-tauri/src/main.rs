@@ -22,14 +22,20 @@ use core_supervisor::CoreSupervisor;
 
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
+    user_home: Option<PathBuf>,
     fallback: Result<PathBuf, String>,
 ) -> Result<PathBuf, String> {
-    match local_app_data {
-        Some(path) if !path.as_os_str().is_empty() => {
-            Ok(path.join("GLAFIRA").join("Mother"))
-        }
-        _ => fallback,
+    if let Some(path) = local_app_data.filter(|path| !path.as_os_str().is_empty()) {
+        return Ok(path.join("GLAFIRA").join("Mother"));
     }
+    if let Some(home) = user_home.filter(|path| !path.as_os_str().is_empty()) {
+        return Ok(home
+            .join("AppData")
+            .join("Local")
+            .join("GLAFIRA")
+            .join("Mother"));
+    }
+    fallback
 }
 
 struct CoreState {
@@ -166,6 +172,12 @@ impl CoreState {
     }
 }
 
+impl Drop for CoreState {
+    fn drop(&mut self) {
+        self.shutdown();
+    }
+}
+
 #[tauri::command]
 fn core_status(state: State<'_, CoreState>) -> String {
     state.status()
@@ -237,6 +249,31 @@ fn main() {
         .setup(|app| {
             let core_state = app.state::<CoreState>();
             core_state.set_starting();
+
+            // Initialize the tray before starting Core. If tray setup fails,
+            // no background process has been created and left behind.
+            let open = MenuItem::with_id(
+                app,
+                "open",
+                "Открыть GLAFIRA Server Desktop",
+                true,
+                None::<&str>,
+            )?;
+            let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+
+            TrayIconBuilder::new()
+                .menu(&menu)
+                .tooltip("GLAFIRA Server Desktop")
+                .icon(tray_icon())
+                .show_menu_on_left_click(true)
+                .on_menu_event(|app, event| match tray_action(event.id.as_ref()) {
+                    TrayAction::Open => show_window(app),
+                    TrayAction::Quit => app.exit(0),
+                    TrayAction::Ignore => {}
+                })
+                .build(app)?;
+
             let cancellation = core_state.cancellation.clone();
             let core_handle = app.handle().clone();
             let executable = app.path().resolve(
@@ -245,6 +282,9 @@ fn main() {
             );
             let data_dir = resolve_core_data_dir(
                 env::var_os("LOCALAPPDATA").map(PathBuf::from),
+                env::var_os("USERPROFILE")
+                    .or_else(|| env::var_os("HOME"))
+                    .map(PathBuf::from),
                 app.path().app_local_data_dir().map_err(|error| error.to_string()),
             );
 
@@ -274,29 +314,6 @@ fn main() {
             });
             core_state.set_startup_worker(worker);
             core_state.start_status_monitor(app.handle().clone());
-
-            let open = MenuItem::with_id(
-                app,
-                "open",
-                "Открыть GLAFIRA Server Desktop",
-                true,
-                None::<&str>,
-            )?;
-            let quit = MenuItem::with_id(app, "quit", "Выход", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
-
-            TrayIconBuilder::new()
-                .menu(&menu)
-                .tooltip("GLAFIRA Server Desktop")
-                .icon(tray_icon())
-                .show_menu_on_left_click(true)
-                .on_menu_event(|app, event| match tray_action(event.id.as_ref()) {
-                    TrayAction::Open => show_window(app),
-                    TrayAction::Quit => app.exit(0),
-                    TrayAction::Ignore => {}
-                })
-                .build(app)?;
-
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -325,6 +342,7 @@ mod tests {
         let existing = PathBuf::from(r"C:\Users\Owner\AppData\Local");
         let resolved = super::resolve_core_data_dir(
             Some(existing.clone()),
+            None,
             Err("fallback must not be used".to_string()),
         )
         .expect("LOCALAPPDATA is available");
@@ -332,10 +350,25 @@ mod tests {
     }
 
     #[test]
+    fn core_uses_the_documented_home_directory_fallback() {
+        let home = PathBuf::from(r"C:\Users\Owner");
+        let resolved = super::resolve_core_data_dir(
+            None,
+            Some(home.clone()),
+            Err("fallback must not be used".to_string()),
+        )
+        .expect("home directory is available");
+        assert_eq!(
+            resolved,
+            home.join("AppData").join("Local").join("GLAFIRA").join("Mother")
+        );
+    }
+
+    #[test]
     fn core_uses_tauri_fallback_when_local_appdata_is_missing() {
         let fallback = PathBuf::from(r"C:\fallback\GLAFIRA");
         assert_eq!(
-            super::resolve_core_data_dir(None, Ok(fallback.clone())),
+            super::resolve_core_data_dir(None, None, Ok(fallback.clone())),
             Ok(fallback)
         );
     }
