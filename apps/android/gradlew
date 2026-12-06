@@ -59,23 +59,25 @@ while [ ! -x "$gradle_executable" ]; do
   owner_pid=$(readlink "$lock_file" 2>/dev/null || true)
   case "$owner_pid" in ''|*[!0-9]*) owner_pid= ;; esac
   if [ -n "$owner_pid" ] && ! kill -0 "$owner_pid" 2>/dev/null; then
-    # Serialize stale-lock reclamation, then re-read the owner. Another
-    # launcher may have replaced the lock since this process first observed it.
-    if mkdir "$reclaim_lock" 2>/dev/null; then
-      current_owner=$(readlink "$lock_file" 2>/dev/null || true)
-      case "$current_owner" in ''|*[!0-9]*) current_owner= ;; esac
-      if [ -n "$current_owner" ] && ! kill -0 "$current_owner" 2>/dev/null; then
-        rm -f "$lock_file"
-      fi
-      rmdir "$reclaim_lock"
-    else
-      attempt=$((attempt + 1))
-      if [ "$attempt" -ge 3000 ]; then
-        echo "Timed out waiting to reclaim stale Gradle bootstrap lock: $reclaim_lock" >&2
-        exit 1
-      fi
-      sleep 0.1
-    fi
+    # Perl's kernel advisory flock is released automatically on process exit,
+    # including SIGKILL. The guarded re-read prevents deleting a replacement
+    # lock installed after this process first observed the dead owner.
+    command -v perl >/dev/null 2>&1 || {
+      echo "Perl is required for race-safe stale Gradle lock recovery" >&2
+      exit 1
+    }
+    perl -e '
+      use strict;
+      use warnings;
+      use Fcntl qw(LOCK_EX);
+      my ($guard_path, $lock_path) = @ARGV;
+      open my $guard, ">>", $guard_path or die "open reclaim guard: $!";
+      flock($guard, LOCK_EX) or die "lock reclaim guard: $!";
+      my $owner = readlink($lock_path);
+      exit 0 unless defined $owner && $owner =~ /^\d+$/;
+      exit 0 if kill 0, $owner;
+      unlink $lock_path or die "remove stale bootstrap lock: $!";
+    ' "$reclaim_lock" "$lock_file"
     continue
   fi
 
