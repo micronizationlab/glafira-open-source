@@ -368,7 +368,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         try:
             with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots), patch.object(
                 identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.5
-            ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch.object(
+            ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None), patch.object(
                 identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
             ):
                 token = store.authenticate(password)
@@ -441,7 +441,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
         with patch.object(identity_module, "_PASSWORDS", SlowVerifier()), patch.object(
             identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.1
-        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None):
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None):
             with ThreadPoolExecutor(max_workers=2) as executor:
                 futures = [executor.submit(attempt) for _ in range(2)]
                 gate.wait(timeout=3)
@@ -449,7 +449,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     future.result(timeout=5)
 
         self.assertEqual(len(starts), 2)
-        self.assertGreaterEqual(starts[1] - starts[0], 0.095)
+        self.assertGreaterEqual(starts[1] - starts[0], 0.1)
 
     def test_cooldown_limits_failed_guess_rate_without_blocking_owner(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown-rate.sqlite3")
@@ -482,7 +482,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         clock = FakeClock()
         with patch.object(identity_module, "_PASSWORDS", PasswordVerifier()), patch.object(
             identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 1.0
-        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch(
+        ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_COMPLETED_AT", None), patch(
             "glafira_core.identity.time.monotonic", side_effect=clock.monotonic
         ), patch(
             "glafira_core.identity.time.sleep", side_effect=clock.sleep
