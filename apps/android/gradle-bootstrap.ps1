@@ -34,24 +34,42 @@ $GradleExecutable = Join-Path $GradleHome "bin\gradle.bat"
 
 if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
     New-Item -ItemType Directory -Path $DistributionDir -Force | Out-Null
+
+    # Never extract directly into the final version directory. A cancelled or
+    # interrupted extraction must not leave a directory that looks installed.
     if (Test-Path -LiteralPath $GradleHome) {
         Remove-Item -LiteralPath $GradleHome -Recurse -Force
     }
+    $StagingDir = Join-Path $DistributionDir (".bootstrap-" + [Guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $StagingDir -Force | Out-Null
+    $Archive = Join-Path $StagingDir "gradle-$Version-bin.zip"
 
-    $Archive = Join-Path $DistributionDir "gradle-$Version-bin.zip"
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -Uri $DistributionUrl -OutFile $Archive -UseBasicParsing
+    try {
+        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+        Invoke-WebRequest -Uri $DistributionUrl -OutFile $Archive -UseBasicParsing
 
-    $ActualSha256 = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($ActualSha256 -ne $ExpectedSha256) {
-        Remove-Item -LiteralPath $Archive -Force -ErrorAction SilentlyContinue
-        throw "Gradle distribution checksum mismatch: expected $ExpectedSha256, got $ActualSha256"
+        $ActualSha256 = (Get-FileHash -LiteralPath $Archive -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($ActualSha256 -ne $ExpectedSha256) {
+            throw "Gradle distribution checksum mismatch: expected $ExpectedSha256, got $ActualSha256"
+        }
+
+        Expand-Archive -LiteralPath $Archive -DestinationPath $StagingDir -Force
+        $StagedGradleHome = Join-Path $StagingDir "gradle-$Version"
+        $StagedExecutable = Join-Path $StagedGradleHome "bin\gradle.bat"
+        if (-not (Test-Path -LiteralPath $StagedExecutable -PathType Leaf)) {
+            throw "Gradle archive did not contain the expected executable: $StagedExecutable"
+        }
+
+        # Publish the verified distribution only after extraction has completed.
+        Move-Item -LiteralPath $StagedGradleHome -Destination $GradleHome
+        if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
+            throw "Gradle distribution was not installed correctly: $GradleExecutable"
+        }
     }
-
-    Expand-Archive -LiteralPath $Archive -DestinationPath $DistributionDir -Force
-    Remove-Item -LiteralPath $Archive -Force
-    if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
-        throw "Gradle archive did not contain the expected executable: $GradleExecutable"
+    finally {
+        if (Test-Path -LiteralPath $StagingDir) {
+            Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
     }
 }
 
