@@ -164,12 +164,14 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    let latestRequestId = 0;
     const refreshCoreStatus = async () => {
+      const requestId = ++latestRequestId;
       try {
         const status = await invoke<string>("core_status");
-        if (active) setCoreStatus(status);
+        if (active && requestId === latestRequestId) setCoreStatus(status);
       } catch {
-        if (active) setCoreStatus("unavailable");
+        if (active && requestId === latestRequestId) setCoreStatus("unavailable");
       }
     };
     void refreshCoreStatus();
