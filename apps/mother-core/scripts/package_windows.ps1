@@ -31,7 +31,7 @@ $PyInstallerArgs = @(
     "--collect-all", "pydantic",
     "--collect-all", "pydantic_core",
     "--collect-all", "anyio",
-    (Join-Path $Source "glafira_core\__main__.py")
+    (Join-Path $PSScriptRoot "frozen_entry.py")
 )
 
 Push-Location $CoreRoot
