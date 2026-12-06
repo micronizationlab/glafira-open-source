@@ -27,6 +27,17 @@ _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
 MAX_TASK_ATTEMPTS = 5
 RETRY_BACKOFF_BASE_SECONDS = 1.0
 RETRY_BACKOFF_MAX_SECONDS = 60.0
+
+
+def _retry_backoff_seconds(retry_number: int) -> float:
+    """Return capped exponential backoff without unbounded exponentiation."""
+    if retry_number <= 1:
+        return RETRY_BACKOFF_BASE_SECONDS
+    cap_exponent = math.ceil(
+        math.log2(RETRY_BACKOFF_MAX_SECONDS / RETRY_BACKOFF_BASE_SECONDS)
+    )
+    exponent = min(retry_number - 1, cap_exponent)
+    return min(RETRY_BACKOFF_BASE_SECONDS * (2 ** exponent), RETRY_BACKOFF_MAX_SECONDS)
 _ALLOWED_TRANSITIONS: dict["TaskStatus", frozenset["TaskStatus"]] = {}
 
 
@@ -317,19 +328,36 @@ class TaskRepository:
                     return NoWork(retry_after=deferred_retry_after or 1.0)
 
                 previous_status = TaskStatus(row["status"])
+                if (
+                    previous_status is TaskStatus.PENDING
+                    and int(row["attempt_count"]) >= MAX_TASK_ATTEMPTS
+                ):
+                    connection.execute(
+                        """UPDATE tasks SET status='failed', failure_code=?,
+                           lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                           updated_at=? WHERE task_id=? AND status='pending'""",
+                        ("worker.max_attempts_exceeded", now, row["task_id"]),
+                    )
+                    connection.execute(
+                        """INSERT INTO task_state_events(
+                               task_id, from_status, to_status, occurred_at
+                           ) VALUES (?, 'pending', 'failed', ?)""",
+                        (row["task_id"], now),
+                    )
+                    continue
                 if previous_status is TaskStatus.RUNNING:
                     connection.execute(
                         """UPDATE task_effects SET status='OUTCOME_UNKNOWN', updated_at=?
                            WHERE task_id=? AND status='IN_FLIGHT'""",
                         (now, row["task_id"]),
                     )
-                    unresolved = connection.execute(
+                    recoverable_effect = connection.execute(
                         """SELECT 1 FROM task_effects WHERE task_id=?
-                           AND status IN ('OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                           AND status IN ('OUTCOME_UNKNOWN', 'NOT_COMMITTED', 'COMMITTED') LIMIT 1""",
                         (row["task_id"],),
                     ).fetchone()
                     attempts = int(row["attempt_count"])
-                    if attempts >= MAX_TASK_ATTEMPTS and unresolved is None:
+                    if attempts >= MAX_TASK_ATTEMPTS and recoverable_effect is None:
                         connection.execute(
                             """UPDATE tasks SET status='failed', failure_code=?,
                                lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
@@ -350,13 +378,7 @@ class TaskRepository:
                     # crashes receive capped exponential recovery backoff. A task
                     # with unresolved external effects remains recoverable beyond
                     # the normal attempt limit so a worker can reconcile it.
-                    delay = (
-                        min(
-                            RETRY_BACKOFF_BASE_SECONDS * (2 ** (attempts - 2)),
-                            RETRY_BACKOFF_MAX_SECONDS,
-                        )
-                        if attempts >= 2 else 0.0
-                    )
+                    delay = _retry_backoff_seconds(attempts - 1) if attempts >= 2 else 0.0
                     if delay and row["lease_token_hash"] is not None:
                         retry_at = (
                             now_dt + timedelta(seconds=delay)
@@ -761,7 +783,7 @@ class TaskRepository:
             )
             unresolved = connection.execute(
                 """SELECT 1 FROM task_effects WHERE task_id = ?
-                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN', 'NOT_COMMITTED') LIMIT 1""",
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
                 (task_id,),
             ).fetchone()
             if unresolved is not None:
@@ -822,8 +844,9 @@ class TaskRepository:
             if unresolved is not None:
                 raise TaskConflict("task has an external effect requiring reconciliation")
             cursor = connection.execute(
-                """UPDATE tasks SET status='cancelled', lease_token_hash=NULL,
-                   lease_expires_at=NULL, worker_id=NULL, failure_code=NULL, updated_at=?
+                """UPDATE tasks SET status='cancelled', lease_generation=lease_generation+1,
+                   lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                   failure_code=NULL, updated_at=?
                    WHERE task_id=? AND status='running' AND lease_generation=?
                      AND lease_token_hash=? AND lease_expires_at > ?""",
                 (now, task_id, lease["lease_generation"], lease["lease_token_hash"], now),
@@ -886,10 +909,7 @@ class TaskRepository:
                 attempts = int(row["attempt_count"])
                 if attempts >= MAX_TASK_ATTEMPTS:
                     raise TaskConflict("task has exhausted its retry attempts")
-                delay = min(
-                    RETRY_BACKOFF_BASE_SECONDS * (2 ** max(0, attempts - 1)),
-                    RETRY_BACKOFF_MAX_SECONDS,
-                )
+                delay = _retry_backoff_seconds(attempts)
                 retry_at = (
                     datetime.now(timezone.utc) + timedelta(seconds=delay)
                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
