@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
@@ -38,7 +39,8 @@ _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
-_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(1)
+_AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -67,10 +69,52 @@ _AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-preflight"
 )
 _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
-    max_workers=2, thread_name_prefix="glafira-device-revoke-preflight"
+    max_workers=1, thread_name_prefix="glafira-device-revoke-preflight"
 )
+_AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-revoke-trusted-preflight"
+)
+_VALIDATED_OWNER_TOKEN_CACHE: dict[str, float] = {}
+_VALIDATED_OWNER_TOKEN_CACHE_LOCK = threading.Lock()
+_VALIDATED_OWNER_TOKEN_TTL_SECONDS = 30.0
+_VALIDATED_OWNER_TOKEN_CACHE_LIMIT = 256
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
+
+
+def _owner_token_fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _remember_validated_owner_token(token: str) -> None:
+    now = time.monotonic()
+    fingerprint = _owner_token_fingerprint(token)
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        expired = [
+            key for key, expires_at in _VALIDATED_OWNER_TOKEN_CACHE.items()
+            if expires_at <= now
+        ]
+        for key in expired:
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(key, None)
+        if fingerprint not in _VALIDATED_OWNER_TOKEN_CACHE and (
+            len(_VALIDATED_OWNER_TOKEN_CACHE) >= _VALIDATED_OWNER_TOKEN_CACHE_LIMIT
+        ):
+            oldest = min(_VALIDATED_OWNER_TOKEN_CACHE, key=_VALIDATED_OWNER_TOKEN_CACHE.get)
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(oldest, None)
+        _VALIDATED_OWNER_TOKEN_CACHE[fingerprint] = now + _VALIDATED_OWNER_TOKEN_TTL_SECONDS
+
+
+def _has_recently_validated_owner_token(token: str) -> bool:
+    fingerprint = _owner_token_fingerprint(token)
+    now = time.monotonic()
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        expires_at = _VALIDATED_OWNER_TOKEN_CACHE.get(fingerprint)
+        if expires_at is None:
+            return False
+        if expires_at <= now:
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
+            return False
+        return True
 
 
 class RequestBodyLimitMiddleware:
@@ -222,14 +266,19 @@ class RequestBodyLimitMiddleware:
                 )
                 return
             is_revoke = path.startswith("/devices/") and path.endswith("/revoke")
-            preflight_slots = (
-                _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS
-                if is_revoke else _AUTH_DEVICE_PREFLIGHT_SLOTS
-            )
-            preflight_executor = (
-                _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR
-                if is_revoke else _AUTH_DEVICE_PREFLIGHT_EXECUTOR
-            )
+            recently_validated = is_revoke and _has_recently_validated_owner_token(token)
+            if is_revoke and recently_validated:
+                # A recently validated owner gets a reserved lane that invalid
+                # bearer floods cannot occupy. The store still revalidates the
+                # session inside the write transaction.
+                preflight_slots = _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_EXECUTOR
+            elif is_revoke:
+                preflight_slots = _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR
+            else:
+                preflight_slots = _AUTH_DEVICE_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_PREFLIGHT_EXECUTOR
             if not preflight_slots.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -259,6 +308,7 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
+            _remember_validated_owner_token(token)
             if path.startswith("/devices/") and path.endswith("/revoke"):
                 request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
             else:
@@ -513,6 +563,7 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
+        _remember_validated_owner_token(token)
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
     @router.get("/auth/session")
@@ -533,6 +584,7 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if remaining is None:
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
+        _remember_validated_owner_token(token)
         return {"authenticated": True, "expires_in": remaining}
 
     @router.post("/auth/sessions/recover")
