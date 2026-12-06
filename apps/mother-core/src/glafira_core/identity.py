@@ -53,6 +53,14 @@ class DuplicateDeviceKeyError(IdentityError):
     """A validly signed claim conflicts with an already enrolled public key."""
 
 
+class IdentityBusyError(IdentityError):
+    """The bounded local authentication capacity is temporarily exhausted."""
+
+
+class IdentitySessionLimitError(IdentityError):
+    """The owner already has the maximum number of active sessions."""
+
+
 class IdentityStore:
     def __init__(self, database: Database) -> None:
         self.database = database
@@ -81,7 +89,7 @@ class IdentityStore:
         if self.owner_exists():
             raise IdentityError("Owner credentials are already initialized")
         if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
-            raise IdentityError("Owner setup is temporarily unavailable")
+            raise IdentityBusyError("Owner setup is temporarily unavailable")
         try:
             if self.owner_exists():
                 raise IdentityError("Owner credentials are already initialized")
@@ -107,7 +115,7 @@ class IdentityStore:
         # closed under bursts rather than allowing unauthenticated callers to
         # exhaust the Core process memory.
         if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
-            return None
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
         try:
             return self._authenticate(password)
         finally:
@@ -135,18 +143,10 @@ class IdentityStore:
                 extra={"event": "owner_authentication_uninitialized"},
             )
             return None
-        if row["locked_until"] and row["locked_until"] > now_stamp:
-            # A persisted cooldown must be cheap to enforce; do not burn a
-            # 64-MiB Argon2 workspace for every request during the lockout.
-            _LOGGER.warning(
-                "owner_authentication_locked",
-                extra={
-                    "event": "owner_authentication_locked",
-                    "failed_attempts": int(row["failed_attempts"]),
-                },
-            )
-            return None
-
+        cooldown_active = bool(row["locked_until"] and row["locked_until"] > now_stamp)
+        # The cooldown slows failed guesses but must never lock the legitimate
+        # owner out: a correct password is still verified and may establish a
+        # session. The shared semaphore bounds this expensive verification.
         valid = self._verify_password(row["password_hash"], password)
         token = secrets.token_urlsafe(32) if valid else None
         failure_count: int | None = None
@@ -159,7 +159,10 @@ class IdentityStore:
             ).fetchone()
             if current is None or current["password_hash"] != row["password_hash"]:
                 return None
-            if current["locked_until"] and current["locked_until"] > now_stamp:
+            current_cooldown_active = bool(
+                current["locked_until"] and current["locked_until"] > now_stamp
+            )
+            if current_cooldown_active and not valid:
                 _LOGGER.warning(
                     "owner_authentication_locked",
                     extra={
@@ -184,15 +187,11 @@ class IdentityStore:
                     (now_stamp,),
                 ).fetchone()[0])
                 if active_count >= _MAX_ACTIVE_SESSIONS:
-                    connection.execute(
-                        """UPDATE auth_sessions SET revoked_at=?
-                           WHERE session_id IN (
-                               SELECT session_id FROM auth_sessions
-                               WHERE revoked_at IS NULL AND expires_at > ?
-                               ORDER BY created_at ASC, session_id ASC
-                               LIMIT ?
-                           )""",
-                        (now_stamp, now_stamp, active_count - _MAX_ACTIVE_SESSIONS + 1),
+                    # Never revoke another live session to make room for a new
+                    # login: a lost login response followed by a retry must not
+                    # silently log out an already connected device.
+                    raise IdentitySessionLimitError(
+                        "Maximum active owner sessions reached"
                     )
                 connection.execute(
                     "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
@@ -224,6 +223,14 @@ class IdentityStore:
                     "event": "owner_authentication_failed",
                     "failed_attempts": failure_count,
                     "cooldown_started": lock_until is not None,
+                },
+            )
+        elif cooldown_active and not valid:
+            _LOGGER.warning(
+                "owner_authentication_locked",
+                extra={
+                    "event": "owner_authentication_locked",
+                    "failed_attempts": int(row["failed_attempts"]),
                 },
             )
         return token
