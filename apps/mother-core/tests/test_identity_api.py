@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
+from glafira_core.identity import IdentityStore
 
 
 class OwnerAuthenticationApiTests(unittest.TestCase):
@@ -96,6 +97,48 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 200)
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 204)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_password_and_bearer_tokens_are_never_stored_in_plaintext(self) -> None:
+        secret = "e" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            token = login.json()["access_token"]
+            with client.app.state.database.connection() as connection:
+                owner = connection.execute(
+                    "SELECT password_hash FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
+                session = connection.execute(
+                    "SELECT token_hash FROM auth_sessions"
+                ).fetchone()
+            self.assertTrue(owner["password_hash"].startswith("$argon2id$"))
+            self.assertNotEqual(owner["password_hash"], password)
+            self.assertNotEqual(session["token_hash"], token)
+            self.assertEqual(len(session["token_hash"]), 64)
+
+    def test_persisted_login_cooldown_blocks_correct_password_until_expiry(self) -> None:
+        database = Database(Path(self.directory.name) / "cooldown.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        from datetime import datetime, timedelta, timezone
+        start = datetime(2026, 12, 6, 0, 0, tzinfo=timezone.utc)
+        with patch("glafira_core.identity._now", return_value=start):
+            for _ in range(5):
+                self.assertIsNone(store.authenticate("incorrect password"))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=4)):
+            self.assertIsNone(store.authenticate(password))
+        with patch("glafira_core.identity._now", return_value=start + timedelta(minutes=6)):
+            self.assertIsNotNone(store.authenticate(password))
 
     def test_invalid_login_never_returns_session(self) -> None:
         secret = "d" * 48
