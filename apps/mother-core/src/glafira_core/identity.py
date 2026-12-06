@@ -859,6 +859,11 @@ class IdentityStore:
                 raise DuplicateDeviceKeyError("This device key is already registered")
 
             device_id = secrets.token_urlsafe(18)
+            # Re-sample immediately before the conditional consume so a claim
+            # that crosses its expiry during key/device checks is rejected.
+            operation_time = _stamp()
+            if pairing["expires_at"] <= operation_time:
+                raise IdentityError("Pairing code is invalid or expired")
             consumed = connection.execute(
                 """UPDATE pairing_codes
                    SET consumed_at=?, claimed_device_id=?
