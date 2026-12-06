@@ -21,7 +21,7 @@ jobs:
   windows-python-312:
     name: windows-python-312
     runs-on: windows-2025
-    timeout-minutes: 10
+    timeout-minutes: 20
     env:
       PYTHONPATH: ${{ github.workspace }}\apps\mother-core\src
     steps:
@@ -62,3 +62,20 @@ jobs:
       - name: Build Mother Core wheel with the locked backend
         working-directory: apps/mother-core
         run: .\.venv\Scripts\python.exe -m pip wheel --disable-pip-version-check --no-deps --no-build-isolation --wheel-dir dist .
+
+      - name: Install hash-locked Windows executable packaging tools
+        working-directory: apps/mother-core
+        run: .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check --require-hashes -r packaging-requirements.lock
+
+      - name: Build and smoke-test frozen Core Lite executable
+        working-directory: apps/mother-core
+        shell: pwsh
+        run: .\scripts\package_windows.ps1
+
+      - name: Upload frozen Core Lite executable
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GLAFIRA-Core-Lite-windows-x64
+          path: apps/mother-core/dist/GLAFIRA-Core-Lite/
+          if-no-files-found: error
+          retention-days: 7
