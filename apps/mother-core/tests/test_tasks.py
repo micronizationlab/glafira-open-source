@@ -907,6 +907,24 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskLeaseLost):
             self.repository.heartbeat(task_id=claim.task_id, lease_token="bad-\ud800-token")
 
+    def test_effect_replay_returns_original_record_with_new_effect_id(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        original = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-original", idempotency_key="stable-provider-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-regenerated", idempotency_key="stable-provider-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        self.assertEqual(replay, original)
+        self.assertEqual(replay.effect_id, "effect-original")
+        self.assertEqual(len(self.repository.effects(claim.task_id)), 1)
+
     def test_effect_replay_requires_matching_request_fingerprint(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
