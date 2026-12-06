@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import sqlite3
 import threading
 from types import MappingProxyType
@@ -13,7 +14,6 @@ from pathlib import Path
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
     InvalidTaskTransition,
-    MAX_TASK_ATTEMPTS,
     Claimed,
     EffectState,
     NoWork,
@@ -423,6 +423,102 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertTrue({"checkpoint_json", "checkpoint_updated_at"} <= columns)
 
 
+    def test_retry_clears_stale_reconciliation_metadata(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", idempotency_key="stale-evidence-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence",
+        )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.absent:old-ref",
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE task_effects SET provider_reference=? WHERE effect_id=?",
+                ("stale-provider-ref", "effect-stale-evidence"),
+            )
+        retried = self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-stale-evidence",
+        )
+        self.assertEqual(retried.status, EffectState.IN_FLIGHT)
+        self.assertIsNone(retried.provider_reference)
+        self.assertIsNone(retried.reconciliation_evidence)
+
+    def test_legacy_effect_without_fingerprint_cannot_start(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-legacy", idempotency_key="legacy-key",
+            effect_type="provider.write", request_fingerprint="e" * 64,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE task_effects SET request_fingerprint=NULL WHERE effect_id=?",
+                ("effect-legacy",),
+            )
+        with self.assertRaisesRegex(TaskConflict, "no request fingerprint"):
+            self.repository.start_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="effect-legacy",
+            )
+
+    def test_claimed_repr_redacts_lease_token(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        rendered = repr(claim)
+        self.assertNotIn(claim.lease_token, rendered)
+        self.assertIn("<redacted>", rendered)
+
+    def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        cancelled = self.repository.cancel_running(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.heartbeat(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+        events = self.repository.events(claim.task_id)
+        self.assertEqual(events[-1].to_status, TaskStatus.CANCELLED)
+
+    def test_running_task_with_unresolved_effect_cannot_be_cancelled(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-cancel-block", idempotency_key="cancel-block-key",
+            effect_type="provider.write", request_fingerprint="f" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-cancel-block",
+        )
+        with self.assertRaisesRegex(TaskConflict, "requiring reconciliation"):
+            self.repository.cancel_running(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+
     def test_confirmed_non_commit_can_retry_same_idempotent_effect(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -623,115 +719,6 @@ class TaskRepositoryTests(unittest.TestCase):
         )
         with self.assertRaises(TaskConflict):
             self.repository.complete(task_id=claim.task_id, lease_token=claim.lease_token)
-
-    def test_failed_task_retries_use_backoff_and_stop_at_maximum_attempts(self) -> None:
-        self._create()
-        for expected_attempt in range(1, MAX_TASK_ATTEMPTS + 1):
-            claim = self.repository.claim(worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30)
-            assert isinstance(claim, Claimed)
-            self.assertEqual(claim.attempt, expected_attempt)
-            failed = self.repository.fail(
-                task_id=claim.task_id, lease_token=claim.lease_token,
-                failure_code="provider.timeout",
-            )
-            if expected_attempt < MAX_TASK_ATTEMPTS:
-                pending = self.repository.transition(
-                    task_id=failed.task_id, expected_status=TaskStatus.FAILED,
-                    new_status=TaskStatus.PENDING,
-                )
-                with self.database.connection() as connection:
-                    retry_at = connection.execute(
-                        "SELECT lease_expires_at FROM tasks WHERE task_id=?",
-                        (pending.task_id,),
-                    ).fetchone()["lease_expires_at"]
-                    connection.execute(
-                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
-                        (pending.task_id,),
-                    )
-                self.assertGreater(retry_at, pending.updated_at)
-            else:
-                with self.assertRaises(TaskConflict):
-                    self.repository.transition(
-                        task_id=failed.task_id, expected_status=TaskStatus.FAILED,
-                        new_status=TaskStatus.PENDING,
-                    )
-        final = self.repository.get("task-001")
-        self.assertEqual(final.status, TaskStatus.FAILED)
-        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
-        self.assertEqual(final.failure_code, "provider.timeout")
-
-    def test_expired_leases_stop_after_max_attempts_without_unresolved_effects(self) -> None:
-        self._create()
-        claim = self.repository.claim(worker_id="worker-1", lease_duration_seconds=30)
-        assert isinstance(claim, Claimed)
-        self.assertEqual(claim.attempt, 1)
-
-        for expected_attempt in range(2, MAX_TASK_ATTEMPTS + 1):
-            with self.database.connection() as connection:
-                connection.execute(
-                    "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
-                )
-            reclaimed = self.repository.claim(
-                worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
-            )
-            if expected_attempt > 2:
-                self.assertIsInstance(reclaimed, NoWork)
-                assert isinstance(reclaimed, NoWork)
-                self.assertGreaterEqual(reclaimed.retry_after, 1.0)
-                with self.database.connection() as connection:
-                    connection.execute(
-                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
-                    )
-                reclaimed = self.repository.claim(
-                    worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
-                )
-            assert isinstance(reclaimed, Claimed)
-            self.assertEqual(reclaimed.attempt, expected_attempt)
-
-        with self.database.connection() as connection:
-            connection.execute(
-                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
-            )
-        exhausted = self.repository.claim(worker_id="worker-after-limit")
-        self.assertIsInstance(exhausted, NoWork)
-        final = self.repository.get("task-001")
-        self.assertEqual(final.status, TaskStatus.FAILED)
-        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
-        self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
-
-    def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
-        self._create()
-        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
-        assert isinstance(first, Claimed)
-        self.repository.create(
-            task_id="task-002", idempotency_key="idem-002",
-            task_type="chat.reply", payload={"message": "newer pending work"},
-        )
-        with self.database.connection() as connection:
-            connection.execute(
-                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
-                "WHERE task_id=?",
-                (first.task_id,),
-            )
-        reclaimed = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
-        assert isinstance(reclaimed, Claimed)
-        self.assertEqual(reclaimed.task_id, first.task_id)
-        with self.database.connection() as connection:
-            connection.execute(
-                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
-                "WHERE task_id=?",
-                (reclaimed.task_id,),
-            )
-        next_claim = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
-        assert isinstance(next_claim, Claimed)
-        self.assertEqual(next_claim.task_id, "task-002")
-        with self.database.connection() as connection:
-            deferred = connection.execute(
-                "SELECT lease_token_hash, lease_expires_at FROM tasks WHERE task_id=?",
-                (first.task_id,),
-            ).fetchone()
-        self.assertIsNone(deferred["lease_token_hash"])
-        self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
 
     def test_expired_lease_reclaim_marks_in_flight_effect_unknown_and_lists_it(self) -> None:
         self._create()
@@ -985,6 +972,14 @@ class TaskRepositoryTests(unittest.TestCase):
             self.assertEqual(
                 connection.execute("PRAGMA foreign_key_check").fetchall(), []
             )
+            foreign_keys = connection.execute(
+                "PRAGMA foreign_key_list(task_effects)"
+            ).fetchall()
+            self.assertTrue(
+                any(row["table"] == "tasks" and row["from"] == "task_id"
+                    and row["to"] == "task_id" for row in foreign_keys),
+                "task_effects.task_id must declare a foreign key to tasks.task_id",
+            )
 
 
     def test_checkpoint_revision_prevents_out_of_order_overwrite(self) -> None:
@@ -1080,6 +1075,148 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(self.repository.get(task.task_id), task)
         self.assertEqual(len(self.repository.events(task.task_id)), 1)
 
+
+    def test_failed_task_retries_use_backoff_and_stop_at_maximum_attempts(self) -> None:
+        self._create()
+        for expected_attempt in range(1, MAX_TASK_ATTEMPTS + 1):
+            claim = self.repository.claim(worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30)
+            assert isinstance(claim, Claimed)
+            self.assertEqual(claim.attempt, expected_attempt)
+            failed = self.repository.fail(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                failure_code="provider.timeout",
+            )
+            if expected_attempt < MAX_TASK_ATTEMPTS:
+                pending = self.repository.transition(
+                    task_id=failed.task_id, expected_status=TaskStatus.FAILED,
+                    new_status=TaskStatus.PENDING,
+                )
+                with self.database.connection() as connection:
+                    retry_at = connection.execute(
+                        "SELECT lease_expires_at FROM tasks WHERE task_id=?",
+                        (pending.task_id,),
+                    ).fetchone()["lease_expires_at"]
+                    connection.execute(
+                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
+                        (pending.task_id,),
+                    )
+                self.assertGreater(retry_at, pending.updated_at)
+            else:
+                with self.assertRaises(TaskConflict):
+                    self.repository.transition(
+                        task_id=failed.task_id, expected_status=TaskStatus.FAILED,
+                        new_status=TaskStatus.PENDING,
+                    )
+        final = self.repository.get("task-001")
+        self.assertEqual(final.status, TaskStatus.FAILED)
+        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
+        self.assertEqual(final.failure_code, "provider.timeout")
+
+    def test_expired_leases_stop_after_max_attempts_without_unresolved_effects(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-1", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.attempt, 1)
+
+        for expected_attempt in range(2, MAX_TASK_ATTEMPTS + 1):
+            with self.database.connection() as connection:
+                connection.execute(
+                    "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+                )
+            reclaimed = self.repository.claim(
+                worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
+            )
+            if expected_attempt > 2:
+                self.assertIsInstance(reclaimed, NoWork)
+                assert isinstance(reclaimed, NoWork)
+                self.assertGreaterEqual(reclaimed.retry_after, 1.0)
+                with self.database.connection() as connection:
+                    connection.execute(
+                        "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+                    )
+                reclaimed = self.repository.claim(
+                    worker_id=f"worker-{expected_attempt}", lease_duration_seconds=30
+                )
+            assert isinstance(reclaimed, Claimed)
+            self.assertEqual(reclaimed.attempt, expected_attempt)
+
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        exhausted = self.repository.claim(worker_id="worker-after-limit")
+        self.assertIsInstance(exhausted, NoWork)
+        final = self.repository.get("task-001")
+        self.assertEqual(final.status, TaskStatus.FAILED)
+        self.assertEqual(final.attempt_count, MAX_TASK_ATTEMPTS)
+        self.assertEqual(final.failure_code, "worker.max_attempts_exceeded")
+
+    def test_pending_work_is_not_starved_by_repeated_expired_lease_reclaims(self) -> None:
+        self._create()
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
+        self.repository.create(
+            task_id="task-002", idempotency_key="idem-002",
+            task_type="chat.reply", payload={"message": "newer pending work"},
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
+                "WHERE task_id=?",
+                (first.task_id,),
+            )
+        reclaimed = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(reclaimed, Claimed)
+        self.assertEqual(reclaimed.task_id, first.task_id)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' "
+                "WHERE task_id=?",
+                (reclaimed.task_id,),
+            )
+        next_claim = self.repository.claim(worker_id="worker-c", lease_duration_seconds=30)
+        assert isinstance(next_claim, Claimed)
+        self.assertEqual(next_claim.task_id, "task-002")
+        with self.database.connection() as connection:
+            deferred = connection.execute(
+                "SELECT lease_token_hash, lease_expires_at FROM tasks WHERE task_id=?",
+                (first.task_id,),
+            ).fetchone()
+        self.assertIsNone(deferred["lease_token_hash"])
+        self.assertGreater(deferred["lease_expires_at"], "2000-01-01T00:00:00.000Z")
+
+    def test_effect_replay_returns_original_record_with_new_effect_id(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        original = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-original", idempotency_key="stable-provider-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        replay = self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="effect-regenerated", idempotency_key="stable-provider-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        self.assertEqual(replay, original)
+        self.assertEqual(replay.effect_id, "effect-original")
+        self.assertEqual(len(self.repository.effects(claim.task_id)), 1)
+
+    def test_unicode_payload_replay_is_canonical_across_mapping_order(self) -> None:
+        first = self.repository.create(
+            task_id="task-unicode-1", idempotency_key="idem-unicode",
+            task_type="chat.reply",
+            payload={"message": "Привет, мир 🌍", "metadata": {"город": "Санкт-Петербург", "язык": "русский"}},
+        )
+        replay = self.repository.create(
+            task_id="new-unicode-id", idempotency_key="idem-unicode",
+            task_type="chat.reply",
+            payload={"metadata": {"язык": "русский", "город": "Санкт-Петербург"}, "message": "Привет, мир 🌍"},
+        )
+        self.assertEqual(replay, first)
+        self.assertEqual(replay.payload["message"], "Привет, мир 🌍")
+        self.assertEqual(len(self.repository.events(first.task_id)), 1)
 
 if __name__ == "__main__":
     unittest.main()
