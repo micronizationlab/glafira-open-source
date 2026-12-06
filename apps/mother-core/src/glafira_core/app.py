@@ -93,7 +93,13 @@ def create_app(
             # input. Never echo passwords or setup credentials in API errors.
             safe_errors = [
                 {
-                    "loc": list(item.get("loc", ())),
+                    # Only schema-owned location segments are safe to echo.
+                    # Pydantic uses the submitted property name for extra_forbidden.
+                    "loc": [
+                        part if part in {"body", "password"} or isinstance(part, int)
+                        else "[redacted]"
+                        for part in item.get("loc", ())
+                    ],
                     "msg": item.get("msg", "Invalid request"),
                     "type": item.get("type", "value_error"),
                 }
