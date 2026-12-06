@@ -8,6 +8,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -82,6 +84,24 @@ def create_app(
         lifespan=lifespan,
         telemetry={"tracing": False, "metrics": False, "logs": False},
     )
+    @app.exception_handler(RequestValidationError)
+    async def sanitize_auth_validation_errors(
+        request: Request, error: RequestValidationError
+    ):
+        if request.url.path.startswith("/auth/"):
+            # Pydantic's default validation payload includes the submitted
+            # input. Never echo passwords or setup credentials in API errors.
+            safe_errors = [
+                {
+                    "loc": list(item.get("loc", ())),
+                    "msg": item.get("msg", "Invalid request"),
+                    "type": item.get("type", "value_error"),
+                }
+                for item in error.errors()
+            ]
+            return JSONResponse(status_code=422, content={"detail": safe_errors})
+        return await request_validation_exception_handler(request, error)
+
     app.state.database = database
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
