@@ -1132,6 +1132,7 @@ class TaskRepositoryTests(unittest.TestCase):
                 self.assertIsInstance(no_work, NoWork)
                 assert isinstance(no_work, NoWork)
                 self.assertAlmostEqual(no_work.retry_after, expected_delay, delta=0.1)
+                with self.database.connection() as connection:
                     connection.execute(
                         "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
                         (pending.task_id,),
@@ -1262,24 +1263,29 @@ class TaskRepositoryTests(unittest.TestCase):
 
     def test_confirmed_non_commit_does_not_exempt_expired_task_from_attempt_limit(self) -> None:
         self._create()
-        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
-        assert isinstance(claim, Claimed)
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
         self.repository.prepare_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-confirmed-no-commit", idempotency_key="confirmed-no-commit",
             effect_type="provider.write", request_fingerprint="d" * 64,
         )
         self.repository.start_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-confirmed-no-commit",
         )
-
         self.repository.record_effect_outcome(
-            task_id=claim.task_id, lease_token=claim.lease_token,
-            effect_id="effect-confirmed-no-commit",
-            outcome=EffectState.OUTCOME_UNKNOWN,
-        )        self.repository.reconcile_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-confirmed-no-commit", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        self.repository.reconcile_effect(
+            task_id=second.task_id, lease_token=second.lease_token,
             effect_id="effect-confirmed-no-commit", outcome=EffectState.NOT_COMMITTED,
             evidence="provider.lookup.not-committed",
         )
@@ -1298,29 +1304,34 @@ class TaskRepositoryTests(unittest.TestCase):
 
     def test_running_task_can_be_cancelled_after_confirmed_non_commit(self) -> None:
         self._create()
-        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
-        assert isinstance(claim, Claimed)
+        first = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(first, Claimed)
         self.repository.prepare_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-cancel-confirmed-no-commit", idempotency_key="cancel-confirmed-no-commit",
             effect_type="provider.write", request_fingerprint="e" * 64,
         )
         self.repository.start_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
             effect_id="effect-cancel-confirmed-no-commit",
         )
-
         self.repository.record_effect_outcome(
-            task_id=claim.task_id, lease_token=claim.lease_token,
-            effect_id="effect-cancel-confirmed-no-commit",
-            outcome=EffectState.OUTCOME_UNKNOWN,
-        )        self.repository.reconcile_effect(
-            task_id=claim.task_id, lease_token=claim.lease_token,
+            task_id=first.task_id, lease_token=first.lease_token,
+            effect_id="effect-cancel-confirmed-no-commit", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id='task-001'"
+            )
+        second = self.repository.claim(worker_id="worker-b", lease_duration_seconds=30)
+        assert isinstance(second, Claimed)
+        self.repository.reconcile_effect(
+            task_id=second.task_id, lease_token=second.lease_token,
             effect_id="effect-cancel-confirmed-no-commit", outcome=EffectState.NOT_COMMITTED,
             evidence="provider.lookup.not-committed",
         )
         cancelled = self.repository.cancel_running(
-            task_id=claim.task_id, lease_token=claim.lease_token
+            task_id=second.task_id, lease_token=second.lease_token
         )
         self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
 
