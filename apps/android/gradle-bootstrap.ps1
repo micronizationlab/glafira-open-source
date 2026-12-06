@@ -1,8 +1,3 @@
-param(
-    [Parameter(ValueFromRemainingArguments = $true)]
-    [string[]] $GradleArguments
-)
-
 $ErrorActionPreference = "Stop"
 $PropertiesPath = Join-Path $PSScriptRoot "gradle\wrapper\gradle-wrapper.properties"
 if (-not (Test-Path -LiteralPath $PropertiesPath -PathType Leaf)) {
@@ -60,5 +55,5 @@ if (-not (Test-Path -LiteralPath $GradleExecutable -PathType Leaf)) {
     }
 }
 
-& $GradleExecutable @GradleArguments
+& $GradleExecutable @args
 exit $LASTEXITCODE
