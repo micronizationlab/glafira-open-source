@@ -31,6 +31,47 @@ if ($env:GRADLE_USER_HOME) {
 $DistributionDir = Join-Path $GradleUserHome "wrapper\dists\glafira-gradle-$Version"
 $GradleHome = Join-Path $DistributionDir "gradle-$Version"
 $GradleExecutable = Join-Path $GradleHome "bin\gradle.bat"
+$VerificationArchive = Join-Path $PSScriptRoot "gradle\verification-metadata.xml.gz"
+$LockArchive = Join-Path $PSScriptRoot "app\gradle.lockfile.gz"
+$VerificationFile = Join-Path $PSScriptRoot "gradle\verification-metadata.xml"
+$LockStateFile = Join-Path $PSScriptRoot "app\gradle.lockfile"
+
+function Expand-GzipFile([string]$Source, [string]$Destination) {
+    $InputStream = [System.IO.File]::OpenRead($Source)
+    $OutputStream = [System.IO.File]::Create($Destination)
+    $GzipStream = New-Object System.IO.Compression.GZipStream(
+        $InputStream,
+        [System.IO.Compression.CompressionMode]::Decompress
+    )
+    try {
+        $GzipStream.CopyTo($OutputStream)
+    }
+    finally {
+        $GzipStream.Dispose()
+        $OutputStream.Dispose()
+        $InputStream.Dispose()
+    }
+}
+
+function Compress-GzipFile([string]$Source, [string]$Destination) {
+    $Temporary = "$Destination.tmp"
+    $InputStream = [System.IO.File]::OpenRead($Source)
+    $OutputStream = [System.IO.File]::Create($Temporary)
+    $GzipStream = New-Object System.IO.Compression.GZipStream(
+        $OutputStream,
+        [System.IO.Compression.CompressionMode]::Compress
+    )
+    try {
+        $InputStream.CopyTo($GzipStream)
+    }
+    finally {
+        $GzipStream.Dispose()
+        $InputStream.Dispose()
+        $OutputStream.Dispose()
+    }
+    Move-Item -LiteralPath $Temporary -Destination $Destination -Force
+}
+
 $Mutex = [System.Threading.Mutex]::new($false, "Local\GLAFIRA-Gradle-bootstrap-$Version")
 $MutexHeld = $false
 
@@ -92,5 +133,31 @@ finally {
     $Mutex.Dispose()
 }
 
-& $GradleExecutable @args
-exit $LASTEXITCODE
+foreach ($Archive in @($VerificationArchive, $LockArchive)) {
+    if (-not (Test-Path -LiteralPath $Archive -PathType Leaf)) {
+        throw "Committed Android dependency baseline is missing: $Archive"
+    }
+}
+
+$BaselineExpanded = $false
+try {
+    Expand-GzipFile -Source $VerificationArchive -Destination $VerificationFile
+    Expand-GzipFile -Source $LockArchive -Destination $LockStateFile
+    $BaselineExpanded = $true
+
+    $UpdateBaseline = ($args -contains "--write-locks") -or ($args -contains "--write-verification-metadata")
+    & $GradleExecutable @args
+    $GradleExitCode = $LASTEXITCODE
+
+    if ($GradleExitCode -eq 0 -and $UpdateBaseline) {
+        Compress-GzipFile -Source $VerificationFile -Destination $VerificationArchive
+        Compress-GzipFile -Source $LockStateFile -Destination $LockArchive
+    }
+}
+finally {
+    if ($BaselineExpanded) {
+        Remove-Item -LiteralPath $VerificationFile, $LockStateFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+exit $GradleExitCode
