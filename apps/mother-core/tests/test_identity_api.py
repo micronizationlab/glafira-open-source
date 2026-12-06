@@ -350,6 +350,37 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertTrue(slots.acquire(blocking=False))
             slots.release()
 
+    def test_verification_slot_wait_budget_includes_initial_cooldown_lookup(self) -> None:
+        import time
+
+        class RecordingSemaphore:
+            timeout: float | None = None
+
+            def acquire(self, timeout: float | None = None) -> bool:
+                self.timeout = timeout
+                return False
+
+            def release(self) -> None:
+                raise AssertionError("an unacquired verification slot must not be released")
+
+        semaphore = RecordingSemaphore()
+
+        def slow_no_cooldown_lookup(database) -> bool:
+            time.sleep(0.05)
+            return False
+
+        with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", semaphore), patch.object(
+            identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.2
+        ), patch.object(
+            identity_module, "_owner_cooldown_active", side_effect=slow_no_cooldown_lookup
+        ):
+            with self.assertRaises(IdentityBusyError):
+                identity_module._acquire_verification_slot(object())
+
+        self.assertIsNotNone(semaphore.timeout)
+        self.assertLess(semaphore.timeout, 0.19)
+        self.assertGreater(semaphore.timeout, 0.05)
+
     def test_correct_cooldown_login_waits_for_a_free_argon_slot(self) -> None:
         import threading
 
@@ -497,7 +528,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             blocked = general_executor.submit(occupy_general_worker)
             self.assertTrue(worker_started.wait(timeout=1))
             try:
-                with patch.object(identity_api_module, "_AUTH_GENERAL_EXECUTOR", general_executor):
+                with patch.object(
+                    general_executor,
+                    "submit",
+                    side_effect=AssertionError("session inspection must not use the general executor"),
+                ), patch.object(identity_api_module, "_AUTH_GENERAL_EXECUTOR", general_executor):
                     response = client.get(
                         "/auth/session",
                         headers={"Authorization": f"Bearer {token}"},
