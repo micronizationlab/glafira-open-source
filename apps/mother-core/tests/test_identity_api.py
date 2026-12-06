@@ -517,13 +517,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         queue = deque(range(identity_module._MAX_COOLDOWN_ADMISSION_QUEUE - 1))
         admitted = threading.Event()
         result = []
+        errors = []
 
         def admit_recovery() -> None:
-            ticket = identity_module._acquire_cooldown_admission(
-                time.monotonic() + 2.0, reserve_recovery_slot=True
-            )
-            result.append(ticket)
-            admitted.set()
+            try:
+                ticket = identity_module._acquire_cooldown_admission(
+                    time.monotonic() + 2.0, reserve_recovery_slot=True
+                )
+                result.append(ticket)
+            except BaseException as error:
+                errors.append(error)
+            finally:
+                admitted.set()
 
         with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", queue), patch.object(
             identity_module, "_COOLDOWN_NEXT_TICKET", 100
@@ -532,18 +537,29 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 identity_module._acquire_cooldown_admission(time.monotonic() + 2.0)
             worker = threading.Thread(target=admit_recovery)
             worker.start()
-            deadline = time.monotonic() + 1.0
-            while len(queue) < identity_module._MAX_COOLDOWN_ADMISSION_QUEUE and time.monotonic() < deadline:
-                time.sleep(0.005)
-            self.assertEqual(len(queue), identity_module._MAX_COOLDOWN_ADMISSION_QUEUE)
-            with identity_module._COOLDOWN_ADMISSION_CONDITION:
-                for _ in range(identity_module._MAX_COOLDOWN_ADMISSION_QUEUE - 1):
-                    queue.popleft()
-                identity_module._COOLDOWN_ADMISSION_CONDITION.notify_all()
-            self.assertTrue(admitted.wait(timeout=1.0))
-            identity_module._release_cooldown_admission(result[0])
-            worker.join(timeout=1.0)
+            queue_length = 0
+            try:
+                deadline = time.monotonic() + 1.0
+                while len(queue) < identity_module._MAX_COOLDOWN_ADMISSION_QUEUE and time.monotonic() < deadline:
+                    time.sleep(0.005)
+                queue_length = len(queue)
+                with identity_module._COOLDOWN_ADMISSION_CONDITION:
+                    while queue and queue[0] != 100:
+                        queue.popleft()
+                    identity_module._COOLDOWN_ADMISSION_CONDITION.notify_all()
+                self.assertTrue(admitted.wait(timeout=1.0))
+            finally:
+                with identity_module._COOLDOWN_ADMISSION_CONDITION:
+                    while queue and queue[0] != 100:
+                        queue.popleft()
+                    identity_module._COOLDOWN_ADMISSION_CONDITION.notify_all()
+                worker.join(timeout=2.0)
+                if result:
+                    identity_module._release_cooldown_admission(result[0])
             self.assertFalse(worker.is_alive())
+            self.assertEqual(queue_length, identity_module._MAX_COOLDOWN_ADMISSION_QUEUE)
+            self.assertEqual(errors, [])
+
 
     def test_cooldown_verifier_does_not_hold_admission_condition_during_argon2(self) -> None:
         import threading
@@ -624,7 +640,19 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         inflight_started = threading.Event()
         trigger_started = threading.Event()
         new_started = threading.Event()
+        third_admission_entered = threading.Event()
         release_inflight = threading.Event()
+        admission_calls = 0
+        admission_lock = threading.Lock()
+        original_admission = identity_module._acquire_unpaced_verification
+
+        def track_unpaced_admission(database, deadline):
+            nonlocal admission_calls
+            with admission_lock:
+                admission_calls += 1
+                if admission_calls == 3:
+                    third_admission_entered.set()
+            return original_admission(database, deadline)
 
         class ConcurrentVerifier:
             def verify(self, encoded: str, candidate: str) -> bool:
@@ -660,6 +688,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 self.assertTrue(pending, "fifth failure must reserve the cooldown transition")
 
                 queued = executor.submit(store.authenticate, "new")
+                self.assertTrue(
+                    third_admission_entered.wait(timeout=2),
+                    "the third request must reach the transition admission guard",
+                )
                 self.assertFalse(new_started.wait(timeout=0.05))
                 release_inflight.set()
                 self.assertIsNone(trigger.result(timeout=3))
