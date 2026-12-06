@@ -312,7 +312,9 @@ class TaskRepository:
                 if row is None:
                     future = connection.execute(
                         """SELECT MIN(lease_expires_at) FROM tasks
-                           WHERE status='pending' AND lease_expires_at > ?""",
+                           WHERE lease_expires_at > ?
+                             AND (status='pending' OR
+                                  (status='running' AND lease_token_hash IS NULL))""",
                         (now,),
                     ).fetchone()[0]
                     retry_after = deferred_retry_after
@@ -328,6 +330,33 @@ class TaskRepository:
                     return NoWork(retry_after=retry_after or 1.0)
 
                 previous_status = TaskStatus(row["status"])
+                if previous_status is TaskStatus.PENDING:
+                    attempts = int(row["attempt_count"])
+                    if attempts >= MAX_TASK_ATTEMPTS:
+                        unresolved = connection.execute(
+                            """SELECT 1 FROM task_effects WHERE task_id=?
+                               AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                            (row["task_id"],),
+                        ).fetchone()
+                        if unresolved is None:
+                            failed_at = datetime.now(timezone.utc).isoformat(
+                                timespec="milliseconds"
+                            ).replace("+00:00", "Z")
+                            connection.execute(
+                                """UPDATE tasks SET status='failed', failure_code=?,
+                                   lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                                   updated_at=? WHERE task_id=? AND status='pending'
+                                   AND lease_generation=?""",
+                                ("worker.max_attempts_exceeded", failed_at,
+                                 row["task_id"], row["lease_generation"]),
+                            )
+                            connection.execute(
+                                """INSERT INTO task_state_events(
+                                       task_id, from_status, to_status, occurred_at
+                                   ) VALUES (?, 'pending', 'failed', ?)""",
+                                (row["task_id"], failed_at),
+                            )
+                            continue
                 if previous_status is TaskStatus.RUNNING:
                     defer_now_dt = datetime.now(timezone.utc)
                     defer_now = defer_now_dt.isoformat(
@@ -648,10 +677,14 @@ class TaskRepository:
             )
             if cursor.rowcount != 1:
                 legacy = connection.execute(
-                    "SELECT request_fingerprint FROM task_effects "
+                    "SELECT status, request_fingerprint FROM task_effects "
                     "WHERE effect_id=? AND task_id=?", (effect_id, task_id)
                 ).fetchone()
-                if legacy is not None and legacy["request_fingerprint"] is None:
+                if (
+                    legacy is not None
+                    and legacy["status"] in {"PREPARED", "NOT_COMMITTED"}
+                    and legacy["request_fingerprint"] is None
+                ):
                     raise TaskConflict(
                         "legacy effect has no request fingerprint and cannot be retried safely"
                     )
@@ -896,9 +929,10 @@ class TaskRepository:
         elif failure_code is not None:
             raise ValueError("failure_code is only valid when transitioning to failed")
 
-        now = _utc_now()
         with self._database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now_dt = datetime.now(timezone.utc)
+            now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
@@ -928,7 +962,7 @@ class TaskRepository:
                     RETRY_BACKOFF_MAX_SECONDS,
                 )
                 retry_at = (
-                    datetime.now(timezone.utc) + timedelta(seconds=delay)
+                    now_dt + timedelta(seconds=delay)
                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
             cursor = connection.execute(
                 """
