@@ -14,7 +14,6 @@ use std::{
 };
 
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
-const READINESS_TIMEOUT: Duration = Duration::from_secs(90);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 
@@ -96,7 +95,6 @@ pub struct CoreSupervisor {
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
     log_path: PathBuf,
-    readiness_deadline_elapsed: bool,
     #[cfg(windows)]
     _process_job: WindowsProcessJob,
 }
@@ -250,13 +248,30 @@ impl CoreSupervisor {
             }
         };
 
-        let readiness_deadline_elapsed = match wait_until_ready(&mut child, port, &cancellation) {
-            Ok(deadline_elapsed) => deadline_elapsed,
+        if cancellation.load(Ordering::Acquire) {
+            stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
+            return Err(with_log(
+                "Core Lite startup was cancelled after its bind announcement".to_string(),
+                &log_path,
+            ));
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
+                return Err(with_log(
+                    format!("Core Lite exited after bind announcement: {status}"),
+                    &log_path,
+                ));
+            }
             Err(error) => {
                 stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
-                return Err(with_log(error, &log_path));
+                return Err(with_log(
+                    format!("cannot inspect Core Lite after bind announcement: {error}"),
+                    &log_path,
+                ));
             }
-        };
+            Ok(None) => {}
+        }
 
         Ok(Self {
             child,
@@ -265,7 +280,6 @@ impl CoreSupervisor {
             stdout_reader,
             stderr_reader,
             log_path,
-            readiness_deadline_elapsed,
             #[cfg(windows)]
             _process_job: process_job,
         })
@@ -297,12 +311,10 @@ impl CoreSupervisor {
     }
 
     pub fn diagnostic(&self) -> String {
-        let message = if self.readiness_deadline_elapsed {
-            "Core Lite is still initializing; the initial readiness deadline elapsed"
-        } else {
-            "Core Lite process is alive but its API is not ready"
-        };
-        with_log(message.to_string(), &self.log_path)
+        with_log(
+            "Core Lite process is alive but its API is not ready; initialization may still be in progress".to_string(),
+            &self.log_path,
+        )
     }
 }
 
@@ -416,45 +428,18 @@ fn parse_bound_port(line: &str) -> Result<u16, String> {
     Ok(port)
 }
 
-fn wait_until_ready(
-    child: &mut Child,
-    port: u16,
-    cancellation: &AtomicBool,
-) -> Result<bool, String> {
-    let address = SocketAddr::from(([127, 0, 0, 1], port));
-    let deadline = Instant::now() + READINESS_TIMEOUT;
-
-    while Instant::now() < deadline {
-        if cancellation.load(Ordering::Acquire) {
-            return Err("Core Lite readiness wait was cancelled".to_string());
-        }
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                return Err(format!("Core Lite exited before readiness: {status}"));
-            }
-            Err(error) => return Err(format!("cannot inspect Core Lite process: {error}")),
-            Ok(None) => {}
-        }
-
-        if health_ready(address) {
-            return Ok(false);
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
-
-    // Keep the live process under supervision. The background status monitor
-    // continues probing readiness, so slow first-run SQLite initialization does
-    // not force a restart or terminate a healthy-but-still-starting Core.
-    Ok(true)
-}
-
 fn health_ready(address: SocketAddr) -> bool {
+    const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
+    const MAX_HEADER_BYTES: usize = 4096;
+    const MAX_LINE_BYTES: usize = 1024;
+    const MAX_BODY_BYTES: usize = 4096;
+
     let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(300)) else {
         return false;
     };
-    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let deadline = Instant::now() + PROBE_TIMEOUT;
     let request = format!(
-        "GET /health/ready HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
+        "GET /health/ready HTTP/1.1\\r\\nHost: {}:{}\\r\\nConnection: close\\r\\n\\r\\n",
         LOOPBACK_HOST,
         address.port()
     );
@@ -462,17 +447,129 @@ fn health_ready(address: SocketAddr) -> bool {
         return false;
     }
 
-    let mut status_line = String::new();
-    BufReader::new(stream).read_line(&mut status_line).is_ok()
-        && (status_line.starts_with("HTTP/1.1 200") || status_line.starts_with("HTTP/1.0 200"))
+    let mut reader = BufReader::new(stream);
+    let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+        return false;
+    };
+    let status_text = String::from_utf8_lossy(&status_line);
+    let status_parts = status_text.trim_end().split_ascii_whitespace().collect::<Vec<_>>();
+    if status_parts.len() != 3
+        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
+        || status_parts[1] != "200"
+    {
+        return false;
+    }
+
+    let mut header_bytes = status_line.len();
+    let mut content_length = None;
+    loop {
+        let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+            return false;
+        };
+        header_bytes = header_bytes.saturating_add(line.len());
+        if header_bytes > MAX_HEADER_BYTES {
+            return false;
+        }
+        if line == b"\\r\\n" {
+            break;
+        }
+        let Ok(header) = std::str::from_utf8(&line) else {
+            return false;
+        };
+        let Some((name, value)) = header.trim_end().split_once(':') else {
+            return false;
+        };
+        if name.eq_ignore_ascii_case("content-length") {
+            let Ok(length) = value.trim().parse::<usize>() else {
+                return false;
+            };
+            content_length = Some(length);
+        }
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            return false;
+        }
+    }
+
+    let Some(length) = content_length.filter(|length| *length <= MAX_BODY_BYTES) else {
+        return false;
+    };
+    let Some(body) = read_http_bytes(&mut reader, deadline, length) else {
+        return false;
+    };
+    let Ok(payload) = serde_json::from_slice::<serde_json::Value>(&body) else {
+        return false;
+    };
+    payload.get("status").and_then(serde_json::Value::as_str) == Some("ready")
 }
 
-fn update_readiness_deadline_elapsed(deadline_elapsed: &mut bool, ready: bool) {
-    if ready {
-        // A successful probe supersedes the initial startup deadline. If a
-        // later probe fails, report degraded rather than "still initializing".
-        *deadline_elapsed = false;
+fn readiness_payload_is_ready(
+    status_line: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> bool {
+    let status_parts = status_line.split_ascii_whitespace().collect::<Vec<_>>();
+    if status_parts.len() != 3
+        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
+        || status_parts[1] != "200"
+    {
+        return false;
     }
+    let content_length = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    if content_length != Some(body.len())
+        || headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("transfer-encoding"))
+    {
+        return false;
+    }
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|payload| payload.get("status").and_then(serde_json::Value::as_str).map(str::to_owned))
+        .as_deref() == Some("ready")
+}
+
+fn read_http_line(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+    max_bytes: usize,
+) -> Option<Vec<u8>> {
+    let mut line = Vec::new();
+    loop {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() {
+            return None;
+        }
+        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
+        let mut byte = [0_u8; 1];
+        reader.read_exact(&mut byte).ok()?;
+        line.push(byte[0]);
+        if line.len() > max_bytes {
+            return None;
+        }
+        if line.ends_with(b"\\r\\n") {
+            return Some(line);
+        }
+    }
+}
+
+fn read_http_bytes(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+    length: usize,
+) -> Option<Vec<u8>> {
+    let mut body = Vec::with_capacity(length);
+    while body.len() < length {
+        let remaining = deadline.checked_duration_since(Instant::now())?;
+        if remaining.is_zero() {
+            return None;
+        }
+        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
+        let mut byte = [0_u8; 1];
+        reader.read_exact(&mut byte).ok()?;
+        body.push(byte[0]);
+    }
+    Some(body)
 }
 
 fn with_log(message: String, log_path: &Path) -> String {
@@ -526,12 +623,27 @@ mod tests {
     }
 
     #[test]
-    fn successful_readiness_clears_the_initialization_timeout_state() {
-        let mut deadline_elapsed = true;
-        super::update_readiness_deadline_elapsed(&mut deadline_elapsed, true);
-        assert!(!deadline_elapsed);
-        super::update_readiness_deadline_elapsed(&mut deadline_elapsed, false);
-        assert!(!deadline_elapsed);
+    fn readiness_requires_exact_http_success_and_complete_ready_payload() {
+        assert!(super::readiness_payload_is_ready(
+            "HTTP/1.1 200 OK",
+            &[("content-length".to_string(), "18".to_string())],
+            br#"{"status":"ready"}"#
+        ));
+        assert!(!super::readiness_payload_is_ready(
+            "HTTP/1.1 200 OK",
+            &[],
+            br#"{"status":"ready"}"#
+        ));
+        assert!(!super::readiness_payload_is_ready(
+            "HTTP/1.1 2000 OK",
+            &[("content-length".to_string(), "18".to_string())],
+            br#"{"status":"ready"}"#
+        ));
+        assert!(!super::readiness_payload_is_ready(
+            "HTTP/1.1 200 OK",
+            &[("content-length".to_string(), "0".to_string())],
+            b""
+        ));
     }
 
     #[test]
@@ -595,8 +707,12 @@ mod tests {
             &data_dir,
             Arc::new(AtomicBool::new(false)),
         )
-        .expect("packaged Core Lite should start and pass its readiness probe");
-        assert!(supervisor.is_ready());
+        .expect("packaged Core Lite should announce its loopback bind");
+        let readiness_deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while !supervisor.is_ready() && std::time::Instant::now() < readiness_deadline {
+            thread::sleep(Duration::from_millis(100));
+        }
+        assert!(supervisor.is_ready(), "packaged Core Lite should become ready");
         assert!(supervisor.endpoint().starts_with("http://127.0.0.1:"));
         supervisor.shutdown();
         assert!(!supervisor.is_ready());
