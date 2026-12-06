@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import logging
 import re
 import secrets
 import threading
@@ -29,6 +30,8 @@ _DUMMY_PASSWORD_HASH = _PASSWORDS.hash("GLAFIRA dummy credential; never a valid 
 _PAIRING_LIFETIME = timedelta(minutes=5)
 _DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
+_MAX_ACTIVE_SESSIONS = 10
+_LOGGER = logging.getLogger("glafira.auth")
 
 
 def _now() -> datetime:
@@ -74,21 +77,31 @@ class IdentityStore:
 
     def setup_owner(self, password: str) -> None:
         self._validate_password(password)
-        encoded = _PASSWORDS.hash(password)
-        now = _stamp()
+        # Do not spend Argon2 memory on repeated setup attempts. The shared
+        # semaphore bounds setup hashing together with login verification.
+        if self.owner_exists():
+            raise IdentityError("Owner credentials are already initialized")
+        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
+            raise IdentityError("Owner setup is temporarily unavailable")
         try:
+            if self.owner_exists():
+                raise IdentityError("Owner credentials are already initialized")
+            encoded = _PASSWORDS.hash(password)
+            now = _stamp()
             with self.database.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute(
+                    "SELECT 1 FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone() is not None:
+                    raise IdentityError("Owner credentials are already initialized")
                 connection.execute(
                     """INSERT INTO owner_credentials
                        (singleton_id, password_hash, created_at, updated_at)
                        VALUES (1, ?, ?, ?)""",
                     (encoded, now, now),
                 )
-        except Exception as error:
-            # Do not leak SQLite details or credential material to API callers.
-            if self.owner_exists():
-                raise IdentityError("Owner credentials are already initialized") from error
-            raise
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
 
     def authenticate(self, password: str) -> str | None:
         # Argon2id uses 64 MiB per verification. Bound concurrent work and fail
@@ -118,14 +131,27 @@ class IdentityStore:
             ).fetchone()
 
         if row is None:
-            self._verify_password(_DUMMY_PASSWORD_HASH, password)
+            _LOGGER.warning(
+                "owner_authentication_uninitialized",
+                extra={"event": "owner_authentication_uninitialized"},
+            )
             return None
         if row["locked_until"] and row["locked_until"] > now_stamp:
-            self._verify_password(_DUMMY_PASSWORD_HASH, password)
+            # A persisted cooldown must be cheap to enforce; do not burn a
+            # 64-MiB Argon2 workspace for every request during the lockout.
+            _LOGGER.warning(
+                "owner_authentication_locked",
+                extra={
+                    "event": "owner_authentication_locked",
+                    "failed_attempts": int(row["failed_attempts"]),
+                },
+            )
             return None
 
         valid = self._verify_password(row["password_hash"], password)
         token = secrets.token_urlsafe(32) if valid else None
+        failure_count: int | None = None
+        lock_until: str | None = None
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             current = connection.execute(
@@ -135,6 +161,13 @@ class IdentityStore:
             if current is None or current["password_hash"] != row["password_hash"]:
                 return None
             if current["locked_until"] and current["locked_until"] > now_stamp:
+                _LOGGER.warning(
+                    "owner_authentication_locked",
+                    extra={
+                        "event": "owner_authentication_locked",
+                        "failed_attempts": int(current["failed_attempts"]),
+                    },
+                )
                 return None
 
             if valid:
@@ -147,6 +180,21 @@ class IdentityStore:
                     "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
                     (now_stamp,),
                 )
+                active_count = int(connection.execute(
+                    "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                    (now_stamp,),
+                ).fetchone()[0])
+                if active_count >= _MAX_ACTIVE_SESSIONS:
+                    connection.execute(
+                        """UPDATE auth_sessions SET revoked_at=?
+                           WHERE session_id IN (
+                               SELECT session_id FROM auth_sessions
+                               WHERE revoked_at IS NULL AND expires_at > ?
+                               ORDER BY created_at ASC, session_id ASC
+                               LIMIT ?
+                           )""",
+                        (now_stamp, now_stamp, active_count - _MAX_ACTIVE_SESSIONS + 1),
+                    )
                 connection.execute(
                     "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
                     "VALUES (?, ?, ?, ?)",
@@ -169,6 +217,16 @@ class IdentityStore:
                        updated_at=? WHERE singleton_id=1""",
                     (failures, lock_until, now_stamp),
                 )
+                failure_count = failures
+        if failure_count is not None:
+            _LOGGER.warning(
+                "owner_authentication_failed",
+                extra={
+                    "event": "owner_authentication_failed",
+                    "failed_attempts": failure_count,
+                    "cooldown_started": lock_until is not None,
+                },
+            )
         return token
 
     @staticmethod
