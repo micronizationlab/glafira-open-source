@@ -47,7 +47,10 @@ def main() -> int:
 
         def read_startup_line() -> None:
             assert process.stdout is not None
-            output.put(process.stdout.readline())
+            try:
+                output.put(process.stdout.readline())
+            except (OSError, ValueError):
+                output.put(None)
 
         def read_stderr() -> None:
             assert process.stderr is not None
@@ -76,6 +79,7 @@ def main() -> int:
                     except subprocess.TimeoutExpired:
                         process.kill()
                         process.wait(timeout=5)
+                reader.join(timeout=2)
                 stderr_reader.join(timeout=2)
                 diagnostic = "".join(stderr_lines[-30:])
                 raise TimeoutError(
@@ -107,6 +111,10 @@ def main() -> int:
                         if response.status == 200 and body.get("status") == "ready":
                             print("FROZEN_CORE_READY")
                             return 0
+                        last_error = RuntimeError(
+                            f"unexpected readiness response: HTTP {response.status}, body={body!r}"
+                        )
+                        time.sleep(0.1)
                 except (OSError, urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
                     last_error = exc
                     time.sleep(0.1)
@@ -119,11 +127,18 @@ def main() -> int:
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=5)
-            if process.stdout is not None:
-                process.stdout.close()
-            if process.stderr is not None:
-                process.stderr.close()
+            reader.join(timeout=2)
             stderr_reader.join(timeout=2)
+            if reader.is_alive() and process.stdout is not None:
+                process.stdout.close()
+                reader.join(timeout=1)
+            if stderr_reader.is_alive() and process.stderr is not None:
+                process.stderr.close()
+                stderr_reader.join(timeout=1)
+            if process.stdout is not None and not process.stdout.closed:
+                process.stdout.close()
+            if process.stderr is not None and not process.stderr.closed:
+                process.stderr.close()
 
 
 if __name__ == "__main__":
