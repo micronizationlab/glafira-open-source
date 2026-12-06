@@ -48,7 +48,7 @@ finally {
 if (-not (Test-Path $Executable -PathType Leaf)) {
     throw "Frozen Core Lite executable was not produced: $Executable"
 }
-& $Python (Join-Path $PSScriptRoot "smoke_test_frozen_core.py") --executable $Executable
+& $Python (Join-Path $PSScriptRoot "smoke_test_frozen_core.py")
 if ($LASTEXITCODE -ne 0) {
     throw "Frozen Core Lite smoke test failed with exit code $LASTEXITCODE"
 }
