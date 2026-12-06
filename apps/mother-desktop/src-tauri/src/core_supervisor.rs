@@ -30,8 +30,8 @@ impl WindowsProcessJob {
         use windows_sys::Win32::{
             Foundation::{CloseHandle, GetLastError, HANDLE},
             System::JobObjects::{
-                AssignProcessToJobObject, CreateJobObjectW, SetInformationJobObject,
-                JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+                AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+                SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
                 JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
             },
         };
@@ -63,14 +63,14 @@ impl WindowsProcessJob {
             if AssignProcessToJobObject(job, process) == 0 {
                 let error = GetLastError();
                 CloseHandle(job);
-                return Err(format!("cannot assign Core Lite to its job object: {error}"));
+                return Err(format!(
+                    "cannot assign Core Lite to its job object: {error}"
+                ));
             }
 
             // The child does not create subprocesses during startup. Assign it
             // to the kill-on-close job immediately after spawn; do not attempt to
             // treat the process handle as a primary-thread handle.
-
-
             Ok(Self { handle: job })
         }
     }
@@ -246,14 +246,13 @@ impl CoreSupervisor {
             }
         };
 
-        let readiness_deadline_elapsed =
-            match wait_until_ready(&mut child, port, &cancellation) {
-                Ok(deadline_elapsed) => deadline_elapsed,
-                Err(error) => {
-                    stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
-                    return Err(with_log(error, &log_path));
-                }
-            };
+        let readiness_deadline_elapsed = match wait_until_ready(&mut child, port, &cancellation) {
+            Ok(deadline_elapsed) => deadline_elapsed,
+            Err(error) => {
+                stop_child(&mut child, &mut stdout_reader, &mut stderr_reader);
+                return Err(with_log(error, &log_path));
+            }
+        };
 
         Ok(Self {
             child,
@@ -455,9 +454,7 @@ fn health_ready(address: SocketAddr) -> bool {
     }
 
     let mut status_line = String::new();
-    BufReader::new(stream)
-        .read_line(&mut status_line)
-        .is_ok()
+    BufReader::new(stream).read_line(&mut status_line).is_ok()
         && (status_line.starts_with("HTTP/1.1 200") || status_line.starts_with("HTTP/1.0 200"))
 }
 
@@ -478,8 +475,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{parse_bound_port, CoreSupervisor};
     use std::{
-        env,
-        fs,
+        env, fs,
         io::Cursor,
         path::Path,
         process,
@@ -502,10 +498,9 @@ mod tests {
             r#"{"event":"mother_core_socket_bound","host":"0.0.0.0","port":43123}"#
         )
         .is_err());
-        assert!(parse_bound_port(
-            r#"{"event":"unexpected","host":"127.0.0.1","port":43123}"#
-        )
-        .is_err());
+        assert!(
+            parse_bound_port(r#"{"event":"unexpected","host":"127.0.0.1","port":43123}"#).is_err()
+        );
         assert!(parse_bound_port(
             r#"{"event":"mother_core_socket_bound","host":"127.0.0.1","port":0}"#
         )
@@ -514,10 +509,8 @@ mod tests {
 
     #[test]
     fn stderr_log_rotation_keeps_both_files_bounded() {
-        let directory = env::temp_dir().join(format!(
-            "glafira-core-log-rotation-{}",
-            process::id()
-        ));
+        let directory =
+            env::temp_dir().join(format!("glafira-core-log-rotation-{}", process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(&directory).expect("create test log directory");
         let log_path = directory.join("core-lite.stderr.log");
@@ -537,15 +530,10 @@ mod tests {
     #[test]
     fn cancelled_startup_does_not_spawn_a_process() {
         let cancellation = Arc::new(AtomicBool::new(true));
-        let data_dir = env::temp_dir().join(format!(
-            "glafira-core-cancelled-start-{}",
-            process::id()
-        ));
-        let result = CoreSupervisor::start(
-            Path::new("missing-core-lite.exe"),
-            &data_dir,
-            cancellation,
-        );
+        let data_dir =
+            env::temp_dir().join(format!("glafira-core-cancelled-start-{}", process::id()));
+        let result =
+            CoreSupervisor::start(Path::new("missing-core-lite.exe"), &data_dir, cancellation);
         assert!(matches!(result, Err(error) if error.contains("cancelled")));
         assert!(!data_dir.exists());
     }
@@ -555,10 +543,8 @@ mod tests {
         let Ok(executable) = env::var("GLAFIRA_CORE_TEST_EXECUTABLE") else {
             return;
         };
-        let data_dir = env::temp_dir().join(format!(
-            "glafira-core-supervisor-test-{}",
-            process::id()
-        ));
+        let data_dir =
+            env::temp_dir().join(format!("glafira-core-supervisor-test-{}", process::id()));
         let _ = fs::remove_dir_all(&data_dir);
 
         let mut supervisor = CoreSupervisor::start(
