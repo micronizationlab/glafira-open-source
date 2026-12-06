@@ -294,12 +294,7 @@ impl CoreSupervisor {
     }
 
     pub fn is_ready(&mut self) -> bool {
-        if !self.is_running() {
-            return false;
-        }
-        let ready = health_ready(self.address);
-        update_readiness_deadline_elapsed(&mut self.readiness_deadline_elapsed, ready);
-        ready
+        self.is_running() && health_ready(self.address)
     }
 
     pub fn shutdown(&mut self) {
