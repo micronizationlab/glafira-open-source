@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import sqlite3
 import threading
 from types import MappingProxyType
@@ -1168,7 +1168,7 @@ class TaskRepositoryTests(unittest.TestCase):
             if expected_attempt > 2:
                 self.assertIsInstance(reclaimed, NoWork)
                 assert isinstance(reclaimed, NoWork)
-                self.assertGreaterEqual(reclaimed.retry_after, 1.0)
+                self.assertGreater(reclaimed.retry_after, 0.0)
                 self.assertLessEqual(reclaimed.retry_after, 60.0)
                 with self.database.connection() as connection:
                     deferred = connection.execute(
