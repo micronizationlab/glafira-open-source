@@ -196,6 +196,29 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertEqual(active, 2)
         self.assertTrue(all(store.session_is_valid(token) for token in tokens))
 
+    def test_login_session_limit_returns_409_without_revoking_existing_sessions(self) -> None:
+        secret = "k" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            first = client.post("/auth/login", json={"password": password})
+            self.assertEqual(first.status_code, 200)
+            with patch.object(identity_module, "_MAX_ACTIVE_SESSIONS", 1):
+                limited = client.post("/auth/login", json={"password": password})
+            self.assertEqual(limited.status_code, 409)
+            token = first.json()["access_token"]
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
+                200,
+            )
+
     def test_cooldown_does_not_lock_owner_out_and_failed_attempts_do_not_extend_it(self) -> None:
         database = Database(Path(self.directory.name) / "locked-login.sqlite3")
         database.initialize()
