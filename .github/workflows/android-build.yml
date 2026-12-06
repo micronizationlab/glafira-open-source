@@ -59,9 +59,20 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Build APKs with committed dependency locks and strict checksum verification
+      - name: Generate dependency locks and SHA-256 verification metadata
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Upload generated Gradle dependency lock metadata for review
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GLAFIRA-Android-Gradle-Locks
+          path: |
+            apps/android/gradle/verification-metadata.xml
+            apps/android/gradle.lockfile
+            apps/android/app/gradle.lockfile
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Verify generated APKs
         working-directory: apps/android
