@@ -29,7 +29,8 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
-_AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+_AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -44,6 +45,12 @@ _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_REVOKE_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-revoke"
+)
+_AUTH_DEVICE_OWNER_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-owner"
+)
+_AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read"
 )
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
@@ -115,6 +122,10 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path.startswith("/devices/") and path.endswith("/revoke"):
             request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
+        elif path == "/devices/pairing" or (
+            path.startswith("/devices/") and path.endswith("/approve")
+        ):
+            request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
         else:
             request_slots = _AUTH_REQUEST_SLOTS
 
@@ -250,11 +261,16 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     return token
 
 
-async def _require_owner_async(request: Request, authorization: str | None) -> str:
+async def _require_owner_async(
+    request: Request,
+    authorization: str | None,
+    *,
+    executor: ThreadPoolExecutor = _AUTH_SESSION_EXECUTOR,
+) -> str:
     token = _bearer(authorization)
     try:
         is_valid = await _run_auth(
-            _AUTH_SESSION_EXECUTOR, _store(request).session_is_valid, token
+            executor, _store(request).session_is_valid, token
         )
     except sqlite3.OperationalError as error:
         raise _sqlite_busy(error) from error
@@ -389,11 +405,13 @@ def create_identity_router() -> APIRouter:
         authorization: str | None = Header(default=None),
     ):
         """Create a short-lived one-time pairing challenge for the owner UI."""
-        owner_token = await _require_owner_async(request, authorization)
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
         response.headers["Cache-Control"] = "no-store"
         try:
             return await _run_auth(
-                _AUTH_GENERAL_EXECUTOR, _store(request).start_pairing, owner_token
+                _AUTH_DEVICE_OWNER_EXECUTOR, _store(request).start_pairing, owner_token
             )
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
@@ -440,10 +458,16 @@ def create_identity_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _require_owner_async(request, authorization)
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
+        )
         response.headers["Cache-Control"] = "no-store"
         try:
-            return {"devices": await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).list_devices)}
+            return {
+                "devices": await _run_auth(
+                    _AUTH_DEVICE_READ_EXECUTOR, _store(request).list_devices
+                )
+            }
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
@@ -453,10 +477,15 @@ def create_identity_router() -> APIRouter:
         request: Request,
         authorization: str | None = Header(default=None),
     ):
-        owner_token = await _require_owner_async(request, authorization)
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
         try:
             await _run_auth(
-                _AUTH_GENERAL_EXECUTOR, _store(request).approve_device, device_id, owner_token
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).approve_device,
+                device_id,
+                owner_token,
             )
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
@@ -495,12 +524,14 @@ def create_identity_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _require_owner_async(request, authorization)
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
+        )
         response.headers["Cache-Control"] = "no-store"
         try:
             return {
                 "events": await _run_auth(
-                    _AUTH_GENERAL_EXECUTOR, _store(request).device_events, device_id
+                    _AUTH_DEVICE_READ_EXECUTOR, _store(request).device_events, device_id
                 )
             }
         except IdentityError as error:
