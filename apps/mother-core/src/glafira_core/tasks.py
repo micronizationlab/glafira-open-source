@@ -347,7 +347,7 @@ class TaskRepository:
                         )
                         if attempts >= 2 else 0.0
                     )
-                    if delay:
+                    if delay and row["lease_token_hash"] is not None:
                         retry_at = (
                             now_dt + timedelta(seconds=delay)
                         ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
