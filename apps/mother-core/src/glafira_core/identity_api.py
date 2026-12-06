@@ -5,8 +5,11 @@ device-issued sessions remain disabled until the authenticated Bridge slice.
 """
 from __future__ import annotations
 
+import asyncio
 import hmac
 import os
+import threading
+import time
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
@@ -14,8 +17,13 @@ from pydantic import BaseModel, ConfigDict, Field
 from .identity import IdentityError, IdentityStore
 
 
+_AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
+_BODY_READ_TIMEOUT_SECONDS = 10.0
+_BODY_CHUNK_TIMEOUT_SECONDS = 5.0
+
+
 class RequestBodyLimitMiddleware:
-    """Bound auth/pairing request bodies before FastAPI parses JSON."""
+    """Bound auth request size, read time and concurrency before JSON parsing."""
 
     def __init__(self, app, max_body_bytes: int = 16 * 1024) -> None:
         self.app = app
@@ -33,54 +41,79 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        lengths = [
-            value for name, value in scope.get("headers", [])
-            if name.lower() == b"content-length"
-        ]
-        if len(lengths) > 1:
-            await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+        if not _AUTH_REQUEST_SLOTS.acquire(blocking=False):
+            await Response(status_code=429, content="Too many concurrent authentication requests")(
+                scope, receive, send
+            )
             return
-        if lengths:
-            try:
-                declared = int(lengths[0])
-            except (TypeError, ValueError):
+
+        try:
+            lengths = [
+                value for name, value in scope.get("headers", [])
+                if name.lower() == b"content-length"
+            ]
+            if len(lengths) > 1:
                 await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
                 return
-            if declared < 0:
-                await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
-                return
-            if declared > self.max_body_bytes:
-                await Response(status_code=413, content="Request body too large")(scope, receive, send)
-                return
+            if lengths:
+                try:
+                    declared = int(lengths[0])
+                except (TypeError, ValueError):
+                    await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                    return
+                if declared < 0:
+                    await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                    return
+                if declared > self.max_body_bytes:
+                    await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                    return
 
-        chunks: list[bytes] = []
-        total = 0
-        while True:
-            message = await receive()
-            if message["type"] == "http.disconnect":
-                return
-            if message["type"] != "http.request":
-                continue
-            chunk = message.get("body", b"")
-            total += len(chunk)
-            if total > self.max_body_bytes:
-                await Response(status_code=413, content="Request body too large")(scope, receive, send)
-                return
-            chunks.append(chunk)
-            if not message.get("more_body", False):
-                break
+            chunks: list[bytes] = []
+            total = 0
+            deadline = time.monotonic() + _BODY_READ_TIMEOUT_SECONDS
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    await Response(status_code=408, content="Request body read timed out")(
+                        scope, receive, send
+                    )
+                    return
+                try:
+                    message = await asyncio.wait_for(
+                        receive(),
+                        timeout=min(remaining, _BODY_CHUNK_TIMEOUT_SECONDS),
+                    )
+                except asyncio.TimeoutError:
+                    await Response(status_code=408, content="Request body read timed out")(
+                        scope, receive, send
+                    )
+                    return
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                total += len(chunk)
+                if total > self.max_body_bytes:
+                    await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                    return
+                chunks.append(chunk)
+                if not message.get("more_body", False):
+                    break
 
-        body = b"".join(chunks)
-        replayed = False
+            body = b"".join(chunks)
+            replayed = False
 
-        async def replay_receive():
-            nonlocal replayed
-            if not replayed:
-                replayed = True
-                return {"type": "http.request", "body": body, "more_body": False}
-            return {"type": "http.disconnect"}
+            async def replay_receive():
+                nonlocal replayed
+                if not replayed:
+                    replayed = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.disconnect"}
 
-        await self.app(scope, replay_receive, send)
+            await self.app(scope, replay_receive, send)
+        finally:
+            _AUTH_REQUEST_SLOTS.release()
 
 
 class PasswordBody(BaseModel):
