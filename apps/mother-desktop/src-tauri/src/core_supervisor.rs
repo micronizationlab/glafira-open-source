@@ -488,6 +488,39 @@ fn health_ready(address: SocketAddr) -> bool {
     readiness_payload_is_ready(status_text.trim_end(), &headers, &body)
 }
 
+fn readiness_payload_is_ready(
+    status_line: &str,
+    headers: &[(String, String)],
+    body: &[u8],
+) -> bool {
+    let status_parts = status_line.split_ascii_whitespace().collect::<Vec<_>>();
+    if status_parts.len() != 3
+        || !matches!(status_parts[0], "HTTP/1.0" | "HTTP/1.1")
+        || status_parts[1] != "200"
+    {
+        return false;
+    }
+    let content_length = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+        .and_then(|(_, value)| value.trim().parse::<usize>().ok());
+    if content_length != Some(body.len())
+        || headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("transfer-encoding"))
+    {
+        return false;
+    }
+    serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|payload| {
+            payload
+                .get("status")
+                .and_then(serde_json::Value::as_str)
+                .map(str::to_owned)
+        })
+        .as_deref()
+        == Some("ready")
+}
+
 fn read_http_line(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
