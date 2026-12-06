@@ -23,6 +23,7 @@ def _stop_process(
     process: subprocess.Popen[str],
     stdout_reader: threading.Thread,
     stderr_reader: threading.Thread,
+    stderr_lines: list[str],
 ) -> str:
     if process.poll() is None:
         process.terminate()
@@ -45,7 +46,7 @@ def _stop_process(
         process.stdout.close()
     if process.stderr is not None and not process.stderr.closed:
         process.stderr.close()
-    return "".join(getattr(process, "_glafira_stderr_lines", [])[-30:])
+    return "".join(stderr_lines[-30:])
 
 
 def main() -> int:
@@ -83,7 +84,6 @@ def main() -> int:
         )
         output: queue.Queue[str | None] = queue.Queue()
         stderr_lines: list[str] = []
-        setattr(process, "_glafira_stderr_lines", stderr_lines)
 
         def read_startup_line() -> None:
             assert process.stdout is not None
@@ -109,7 +109,7 @@ def main() -> int:
             startup_line: str | None = None
             while time.monotonic() < startup_deadline:
                 if process.poll() is not None:
-                    diagnostic = _stop_process(process, stdout_reader, stderr_reader)
+                    diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
                     raise RuntimeError(
                         f"Core Lite exited before startup (code {process.returncode}); stderr={diagnostic}"
                     )
@@ -126,7 +126,11 @@ def main() -> int:
                     f"exit={process.returncode}; stderr={diagnostic}"
                 )
 
-            startup = json.loads(startup_line)
+            try:
+                startup = json.loads(startup_line)
+            except json.JSONDecodeError as exc:
+                diagnostic = _stop_process(process, stdout_reader, stderr_reader, stderr_lines)
+                raise RuntimeError(f"invalid Core Lite startup JSON: {exc}; stderr={diagnostic}") from exc
             if startup.get("event") != "mother_core_socket_bound":
                 diagnostic = _stop_process(process, stdout_reader, stderr_reader)
                 raise RuntimeError(f"unexpected Core Lite startup event; stderr={diagnostic}")
