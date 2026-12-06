@@ -77,7 +77,7 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 - `apps/android/instrumentation-readiness.json` остаётся `blocked`: обязательные продуктовые функции и owner attestation не представлены.
 - CI подтверждает сборку текущей тестовой оболочки, но не работу полноценного Android клиента, pairing или sync на Realme 8i.
 
-До заявления Android build-ready необходимо добавить воспроизводимую Gradle entry point и CI APK build; затем реализовать минимальный authenticated pairing/Bridge flow и покрыть его feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
+APK build baseline теперь воспроизводим и подтверждается CI; это не означает product-ready или acceptance-ready. До снятия Android acceptance blocker необходимо реализовать минимальный authenticated pairing/Bridge flow и покрыть его feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
 
 ## 6. Следующий Stage 1 delivery order
 
