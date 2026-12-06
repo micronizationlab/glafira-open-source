@@ -6,6 +6,7 @@ A device is not trusted until the owner explicitly approves its signed claim.
 from __future__ import annotations
 
 import base64
+from collections import deque
 import hashlib
 import logging
 import re
@@ -34,27 +35,103 @@ _AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
 _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
-_COOLDOWN_VERIFY_LOCK = threading.Lock()
+_COOLDOWN_ADMISSION_CONDITION = threading.Condition()
+_COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
+_COOLDOWN_NEXT_TICKET = 0
 _LAST_COOLDOWN_VERIFY_AT: float | None = None
+_SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
 
 
-def _reserve_cooldown_verify_slot() -> None:
-    """Serialize cooldown verifications without rejecting a valid owner password."""
+def _owner_cooldown_active(database: Database) -> bool:
+    with database.connection() as connection:
+        row = connection.execute(
+            "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
+        ).fetchone()
+    return bool(row and row["locked_until"] and row["locked_until"] > _stamp())
+
+
+def _acquire_cooldown_admission(deadline: float) -> int:
+    """Join the FIFO cooldown queue without occupying an Argon2 slot."""
+    global _COOLDOWN_NEXT_TICKET
+    with _COOLDOWN_ADMISSION_CONDITION:
+        ticket = _COOLDOWN_NEXT_TICKET
+        _COOLDOWN_NEXT_TICKET += 1
+        _COOLDOWN_ADMISSION_QUEUE.append(ticket)
+        while not _COOLDOWN_ADMISSION_QUEUE or _COOLDOWN_ADMISSION_QUEUE[0] != ticket:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _COOLDOWN_ADMISSION_QUEUE.remove(ticket)
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        return ticket
+
+
+def _release_cooldown_admission(ticket: int) -> None:
+    with _COOLDOWN_ADMISSION_CONDITION:
+        try:
+            _COOLDOWN_ADMISSION_QUEUE.remove(ticket)
+        except ValueError:
+            return
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _acquire_verification_slot(database: Database) -> None:
+    """Pace actual cooldown verifier starts with FIFO admission and one deadline."""
     global _LAST_COOLDOWN_VERIFY_AT
+    deadline = time.monotonic() + _AUTH_VERIFY_SLOT_WAIT_SECONDS
     while True:
-        with _COOLDOWN_VERIFY_LOCK:
-            now = time.monotonic()
-            if (
-                _LAST_COOLDOWN_VERIFY_AT is None
-                or now - _LAST_COOLDOWN_VERIFY_AT >= _COOLDOWN_VERIFY_INTERVAL_SECONDS
-            ):
-                _LAST_COOLDOWN_VERIFY_AT = now
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
+        if _owner_cooldown_active(database):
+            ticket = _acquire_cooldown_admission(deadline)
+            slot_acquired = False
+            try:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
+                    raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                slot_acquired = True
+                if _owner_cooldown_active(database):
+                    now = time.monotonic()
+                    with _COOLDOWN_ADMISSION_CONDITION:
+                        last_start = _LAST_COOLDOWN_VERIFY_AT
+                    wait_seconds = (
+                        0.0 if last_start is None
+                        else max(0.0, _COOLDOWN_VERIFY_INTERVAL_SECONDS - (now - last_start))
+                    )
+                    remaining = deadline - time.monotonic()
+                    if wait_seconds > remaining:
+                        raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                    if wait_seconds:
+                        time.sleep(wait_seconds)
+                    if time.monotonic() > deadline:
+                        raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                    if _owner_cooldown_active(database):
+                        # Reserved immediately before the caller invokes Argon2.
+                        with _COOLDOWN_ADMISSION_CONDITION:
+                            _LAST_COOLDOWN_VERIFY_AT = time.monotonic()
+                elif time.monotonic() > deadline:
+                    raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                _release_cooldown_admission(ticket)
                 return
-            wait_seconds = _COOLDOWN_VERIFY_INTERVAL_SECONDS - (
-                now - _LAST_COOLDOWN_VERIFY_AT
-            )
-        # Wait outside the lock so other callers can reserve the next slot.
-        time.sleep(wait_seconds)
+            except BaseException:
+                if slot_acquired:
+                    _AUTH_VERIFY_SLOTS.release()
+                _release_cooldown_admission(ticket)
+                raise
+
+        if not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        # A failed attempt may have started cooldown while this caller waited.
+        if _owner_cooldown_active(database):
+            _AUTH_VERIFY_SLOTS.release()
+            continue
+        if time.monotonic() > deadline:
+            _AUTH_VERIFY_SLOTS.release()
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        return
 
 
 def _is_argon2_resource_error(error: Exception) -> bool:
@@ -163,8 +240,6 @@ class IdentityStore:
         except UnicodeEncodeError:
             return None
 
-        now = _now()
-        now_stamp = _stamp(now)
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -180,18 +255,9 @@ class IdentityStore:
         # A correct password remains usable during cooldown. To keep repeated
         # guesses from occupying both Argon2 slots, cooldown verifications are
         # globally rate-limited before the expensive hash check.
-        if row["locked_until"] and row["locked_until"] > now_stamp:
-            _reserve_cooldown_verify_slot()
-            now = _now()
-            now_stamp = _stamp(now)
-        if not _AUTH_VERIFY_SLOTS.acquire(timeout=_AUTH_VERIFY_SLOT_WAIT_SECONDS):
-            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        _acquire_verification_slot(self.database)
         try:
             valid = self._verify_password(row["password_hash"], password)
-            # Argon2 verification can take seconds. Refresh the wall clock after
-            # it completes so expired sessions do not consume the active-session cap.
-            now = _now()
-            now_stamp = _stamp(now)
             token = secrets.token_urlsafe(32) if valid else None
             failure_count: int | None = None
             lock_until: str | None = None
@@ -203,6 +269,9 @@ class IdentityStore:
                 ).fetchone()
                 if current is None or current["password_hash"] != row["password_hash"]:
                     return None
+                # Sample time only after the SQLite writer lock is acquired.
+                now = _now()
+                now_stamp = _stamp(now)
                 current_cooldown_active = bool(
                     current["locked_until"] and current["locked_until"] > now_stamp
                 )
@@ -275,8 +344,6 @@ class IdentityStore:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
             return None
-        now = _now()
-        now_stamp = _stamp(now)
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -284,16 +351,9 @@ class IdentityStore:
             ).fetchone()
         if row is None:
             return None
-        if row["locked_until"] and row["locked_until"] > now_stamp:
-            _reserve_cooldown_verify_slot()
-            now = _now()
-            now_stamp = _stamp(now)
-        if not _AUTH_VERIFY_SLOTS.acquire(timeout=_AUTH_VERIFY_SLOT_WAIT_SECONDS):
-            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        _acquire_verification_slot(self.database)
         try:
             valid = self._verify_password(row["password_hash"], password)
-            now = _now()
-            now_stamp = _stamp(now)
             failure_count: int | None = None
             lock_until: str | None = None
             revoked_count = 0
@@ -305,6 +365,9 @@ class IdentityStore:
                 ).fetchone()
                 if current is None or current["password_hash"] != row["password_hash"]:
                     return None
+                # Sample time only after the SQLite writer lock is acquired.
+                now = _now()
+                now_stamp = _stamp(now)
                 cooldown_active = bool(
                     current["locked_until"] and current["locked_until"] > now_stamp
                 )
@@ -377,7 +440,7 @@ class IdentityStore:
             return False
 
     def session_is_valid(self, token: str) -> bool:
-        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
             return False
         with self.database.connection() as connection:
             row = connection.execute(
@@ -404,6 +467,8 @@ class IdentityStore:
         return max(1, int(remaining + 0.999))
 
     def revoke_session(self, token: str) -> None:
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            return
         with self.database.connection() as connection:
             connection.execute(
                 "UPDATE auth_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
