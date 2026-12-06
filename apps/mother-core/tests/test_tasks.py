@@ -502,6 +502,15 @@ class TaskRepositoryTests(unittest.TestCase):
         rendered = repr(claim)
         self.assertNotIn(claim.lease_token, rendered)
         self.assertIn("<redacted>", rendered)
+        checkpointed = Claimed(
+            task_id=claim.task_id,
+            lease_token=claim.lease_token,
+            lease_expires_at=claim.lease_expires_at,
+            attempt=claim.attempt,
+            checkpoint={"api_key": "private-checkpoint-secret"},
+        )
+        self.assertNotIn("private-checkpoint-secret", repr(checkpointed))
+        self.assertIn("checkpoint=<redacted>", repr(checkpointed))
 
     def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
         self._create()
@@ -511,11 +520,19 @@ class TaskRepositoryTests(unittest.TestCase):
             task_id=claim.task_id, lease_token=claim.lease_token
         )
         self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+        with self.database.connection() as connection:
+            generation = connection.execute(
+                "SELECT lease_generation FROM tasks WHERE task_id=?",
+                (claim.task_id,),
+            ).fetchone()["lease_generation"]
+        self.assertEqual(generation, 2)
         with self.assertRaises(TaskLeaseLost):
             self.repository.heartbeat(
                 task_id=claim.task_id, lease_token=claim.lease_token
             )
         events = self.repository.events(claim.task_id)
+        self.assertEqual(events[-2].to_status, TaskStatus.CANCEL_REQUESTED)
+        self.assertEqual(events[-1].from_status, TaskStatus.CANCEL_REQUESTED)
         self.assertEqual(events[-1].to_status, TaskStatus.CANCELLED)
 
     def test_running_task_with_unresolved_effect_cannot_be_cancelled(self) -> None:
@@ -983,7 +1000,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         Database(path).initialize()
         with Database(path).connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 7)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 8)
             effect = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
             ).fetchone()
@@ -1060,7 +1077,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v7_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v8_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -1076,17 +1093,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 7)
+        self.assertEqual(SCHEMA_VERSION, 8)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 7
+                connection.execute("PRAGMA user_version").fetchone()[0], 8
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "7",
+                "8",
             )
             self.assertIsNotNone(
                 connection.execute(
@@ -1397,7 +1414,7 @@ class TaskRepositoryTests(unittest.TestCase):
             connection.execute(
                 """UPDATE tasks SET attempt_count=2, lease_token_hash=NULL,
                    worker_id=NULL, lease_expires_at=? WHERE task_id=?""",
-                ((datetime.now(timezone.utc) + timedelta(seconds=1)).isoformat(
+                ((datetime.now(timezone.utc) + timedelta(seconds=5)).isoformat(
                     timespec="milliseconds").replace("+00:00", "Z"), first.task_id),
             )
             connection.execute(
@@ -1408,7 +1425,7 @@ class TaskRepositoryTests(unittest.TestCase):
         result = self.repository.claim(worker_id="worker-poller")
         self.assertIsInstance(result, NoWork)
         assert isinstance(result, NoWork)
-        self.assertLess(result.retry_after, 2.0)
+        self.assertAlmostEqual(result.retry_after, 5.0, delta=0.25)
 
 
     def test_attempt_six_can_reconcile_but_cannot_start_new_external_effect(self) -> None:
