@@ -11,6 +11,7 @@ import tempfile
 import unittest
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.tasks import (
@@ -1199,10 +1200,17 @@ class TaskRepositoryTests(unittest.TestCase):
                 ).total_seconds()
                 expected_delay = float(2 ** (expected_attempt - 1))
                 self.assertAlmostEqual(retry_seconds, expected_delay, delta=0.01)
-                no_work = self.repository.claim(worker_id="poller")
+                poll_now = (
+                    datetime.fromisoformat(pending.updated_at.replace("Z", "+00:00"))
+                    + timedelta(milliseconds=100)
+                )
+                with patch("glafira_core.tasks._utc_now_datetime", return_value=poll_now):
+                    no_work = self.repository.claim(worker_id="poller")
                 self.assertIsInstance(no_work, NoWork)
                 assert isinstance(no_work, NoWork)
-                self.assertAlmostEqual(no_work.retry_after, expected_delay, delta=0.1)
+                expected_remaining = expected_delay - 0.1
+                self.assertGreater(no_work.retry_after, 0.0)
+                self.assertAlmostEqual(no_work.retry_after, expected_remaining, delta=0.001)
                 with self.database.connection() as connection:
                     connection.execute(
                         "UPDATE tasks SET lease_expires_at='2000-01-01T00:00:00.000Z' WHERE task_id=?",
