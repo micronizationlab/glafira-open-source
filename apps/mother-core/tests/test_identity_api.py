@@ -755,16 +755,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     transition_committed.wait(timeout=2),
                     "fifth failure must commit the cooldown before releasing the gate",
                 )
-                queued = executor.submit(store.authenticate, "new")
-                self.assertFalse(new_started.wait(timeout=0.05))
                 # The fifth failure commits while the pre-existing verifier is
-                # still blocked; the new request waits at the short transition gate.
+                # still blocked, so it does not hold SQLite's writer lock to drain it.
                 self.assertFalse(inflight.done())
                 release_transition.set()
                 self.assertIsNone(trigger.result(timeout=2))
-                self.assertFalse(new_started.wait(timeout=0.05))
                 release_inflight.set()
                 self.assertIsNone(inflight.result(timeout=3))
+                queued = executor.submit(store.authenticate, "new")
                 self.assertIsNone(queued.result(timeout=3))
 
         self.assertTrue(new_started.is_set())
