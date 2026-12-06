@@ -24,7 +24,7 @@ _FINGERPRINT = re.compile(r"^[a-f0-9]{64}$")
 _SAFE_EVIDENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 64 * 1024
 MAX_TASK_ATTEMPTS = 5
-MAX_EXPIRED_LEASE_RECOVERY_SCAN = 16
+MAX_RECOVERY_ROWS_PER_CLAIM = 16
 RETRY_BACKOFF_BASE_SECONDS = 1.0
 RETRY_BACKOFF_MAX_SECONDS = 60.0
 _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -97,6 +97,38 @@ class TaskStateEvent:
     occurred_at: str
 
 
+@dataclass(frozen=True, slots=True)
+class RetryPolicy:
+    max_attempts: int = MAX_TASK_ATTEMPTS
+    backoff_base_seconds: float = RETRY_BACKOFF_BASE_SECONDS
+    backoff_max_seconds: float = RETRY_BACKOFF_MAX_SECONDS
+
+    def __post_init__(self) -> None:
+        if (
+            isinstance(self.max_attempts, bool)
+            or not isinstance(self.max_attempts, int)
+            or not 1 <= self.max_attempts <= 100
+        ):
+            raise ValueError("max_attempts must be an integer between 1 and 100")
+        if (
+            isinstance(self.backoff_base_seconds, bool)
+            or not isinstance(self.backoff_base_seconds, (int, float))
+            or not math.isfinite(self.backoff_base_seconds)
+            or self.backoff_base_seconds <= 0
+        ):
+            raise ValueError("backoff_base_seconds must be a finite positive number")
+        if (
+            isinstance(self.backoff_max_seconds, bool)
+            or not isinstance(self.backoff_max_seconds, (int, float))
+            or not math.isfinite(self.backoff_max_seconds)
+            or self.backoff_max_seconds < self.backoff_base_seconds
+            or self.backoff_max_seconds > 3600
+        ):
+            raise ValueError("backoff_max_seconds must be at least the base and at most 3600")
+
+
+DEFAULT_RETRY_POLICY = RetryPolicy()
+
 
 def _lease_token_digest(token: str) -> str:
     try:
@@ -109,11 +141,13 @@ def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
-def _retry_backoff_seconds(attempt_count: int) -> float:
-    exponent = min(max(0, attempt_count - 1), 6)
+def _retry_backoff_seconds(
+    attempt_count: int, policy: RetryPolicy = DEFAULT_RETRY_POLICY
+) -> float:
+    exponent = min(max(0, attempt_count - 1), 16)
     return min(
-        RETRY_BACKOFF_BASE_SECONDS * (2 ** exponent),
-        RETRY_BACKOFF_MAX_SECONDS,
+        policy.backoff_base_seconds * (2 ** exponent),
+        policy.backoff_max_seconds,
     )
 
 
@@ -233,8 +267,22 @@ TaskClaim = Claimed | NoWork
 class TaskRepository:
     """SQLite-backed task state store with atomic, idempotent transitions."""
 
-    def __init__(self, database: Database) -> None:
+    def __init__(
+        self,
+        database: Database,
+        *,
+        retry_policies: Mapping[str, RetryPolicy] | None = None,
+    ) -> None:
         self._database = database
+        self._retry_policies: dict[str, RetryPolicy] = {}
+        for task_type, policy in (retry_policies or {}).items():
+            normalized_type = _required_text(task_type, "task_type", 64)
+            if not isinstance(policy, RetryPolicy):
+                raise ValueError("retry_policies values must be RetryPolicy instances")
+            self._retry_policies[normalized_type] = policy
+
+    def _retry_policy_for(self, task_type: str) -> RetryPolicy:
+        return self._retry_policies.get(task_type, DEFAULT_RETRY_POLICY)
 
     def create(
         self,
@@ -312,14 +360,28 @@ class TaskRepository:
             deferred_retry_after: float | None = None
             recovery_scan_count = 0
             while True:
-                if recovery_scan_count >= MAX_EXPIRED_LEASE_RECOVERY_SCAN:
-                    row = connection.execute(
+                if recovery_scan_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
+                    candidates = connection.execute(
                         """SELECT * FROM tasks
                            WHERE status='pending'
                              AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-                           ORDER BY updated_at, created_at, task_id LIMIT 1""",
+                           ORDER BY updated_at, created_at, task_id LIMIT 1000""",
                         (now,),
-                    ).fetchone()
+                    ).fetchall()
+                    row = None
+                    for candidate in candidates:
+                        candidate_policy = self._retry_policy_for(candidate["task_type"])
+                        if int(candidate["attempt_count"]) < candidate_policy.max_attempts:
+                            row = candidate
+                            break
+                        candidate_unknown = connection.execute(
+                            """SELECT 1 FROM task_effects WHERE task_id=?
+                               AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                            (candidate["task_id"],),
+                        ).fetchone()
+                        if candidate_unknown is not None:
+                            row = candidate
+                            break
                     if row is None:
                         future = connection.execute(
                             """SELECT MIN(lease_expires_at) FROM tasks
@@ -338,6 +400,8 @@ class TaskRepository:
                                 remaining if retry_after is None
                                 else min(retry_after, remaining)
                             )
+                        if candidates:
+                            retry_after = 0.05
                         return NoWork(retry_after=retry_after or 1.0)
                 else:
                     row = connection.execute(
@@ -370,11 +434,12 @@ class TaskRepository:
                     return NoWork(retry_after=retry_after or 1.0)
 
                 previous_status = TaskStatus(row["status"])
+                policy = self._retry_policy_for(row["task_type"])
                 if previous_status is TaskStatus.RUNNING:
                     recovery_scan_count += 1
                 if previous_status is TaskStatus.PENDING:
                     attempts = int(row["attempt_count"])
-                    if attempts >= MAX_TASK_ATTEMPTS:
+                    if attempts >= policy.max_attempts:
                         unresolved = connection.execute(
                             """SELECT 1 FROM task_effects WHERE task_id=?
                                AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
@@ -398,6 +463,7 @@ class TaskRepository:
                                    ) VALUES (?, 'pending', 'failed', ?)""",
                                 (row["task_id"], failed_at),
                             )
+                            recovery_scan_count += 1
                             continue
                 if previous_status is TaskStatus.RUNNING:
                     defer_now_dt = datetime.now(timezone.utc)
@@ -415,7 +481,7 @@ class TaskRepository:
                         (row["task_id"],),
                     ).fetchone()
                     attempts = int(row["attempt_count"])
-                    if attempts >= MAX_TASK_ATTEMPTS and unresolved is None:
+                    if attempts >= policy.max_attempts and unresolved is None:
                         connection.execute(
                             """UPDATE tasks SET status='failed', failure_code=?,
                                lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
@@ -435,7 +501,7 @@ class TaskRepository:
                     # Confirmed NOT_COMMITTED effects are known outcomes, not
                     # unknown external effects; only OUTCOME_UNKNOWN bypasses
                     # the normal attempt ceiling for reconciliation.
-                    delay = _retry_backoff_seconds(attempts) if attempts >= 2 else 0.0
+                    delay = _retry_backoff_seconds(attempts, policy) if attempts >= 2 else 0.0
                     if delay and row["lease_token_hash"] is not None:
                         retry_at = (
                             defer_now_dt + timedelta(seconds=delay)
@@ -681,6 +747,16 @@ class TaskRepository:
                     # same request; return the original journal record unchanged.
                     return self._effect_from_row(existing)
                 raise TaskConflict("effect idempotency key was reused with different effect content")
+            task = connection.execute(
+                "SELECT task_type, attempt_count FROM tasks WHERE task_id = ?",
+                (task_id,),
+            ).fetchone()
+            if task is not None and int(task["attempt_count"]) > self._retry_policy_for(
+                task["task_type"]
+            ).max_attempts:
+                raise TaskConflict(
+                    "task exceeded its maximum attempt count; new effects cannot be prepared"
+                )
             connection.execute(
                 """INSERT INTO task_effects(
                     effect_id, task_id, idempotency_key, effect_type, request_fingerprint,
@@ -706,9 +782,11 @@ class TaskRepository:
                 connection, task_id=task_id, lease_token=lease_token, now=now
             )
             task = connection.execute(
-                "SELECT attempt_count FROM tasks WHERE task_id = ?", (task_id,)
+                "SELECT task_type, attempt_count FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
-            if task is not None and int(task["attempt_count"]) > MAX_TASK_ATTEMPTS:
+            if task is not None and int(task["attempt_count"]) > self._retry_policy_for(
+                task["task_type"]
+            ).max_attempts:
                 raise TaskConflict("task exceeded its maximum attempt count; external effects cannot be started")
             cursor = connection.execute(
                 """UPDATE task_effects
@@ -1000,17 +1078,18 @@ class TaskRepository:
                     f"found {current_status.value}"
                 )
 
+            policy = self._retry_policy_for(row["task_type"])
             if (
                 expected_status is TaskStatus.FAILED
                 and new_status is TaskStatus.PENDING
-                and int(row["attempt_count"]) >= MAX_TASK_ATTEMPTS
+                and int(row["attempt_count"]) >= policy.max_attempts
             ):
                 raise TaskConflict("task exhausted its maximum attempt count")
 
             attempt_increment = 1 if new_status is TaskStatus.RUNNING else 0
             retry_at = None
             if expected_status is TaskStatus.FAILED and new_status is TaskStatus.PENDING:
-                delay = _retry_backoff_seconds(int(row["attempt_count"]))
+                delay = _retry_backoff_seconds(int(row["attempt_count"]), policy)
                 retry_at = (
                     now_dt + timedelta(seconds=delay)
                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
