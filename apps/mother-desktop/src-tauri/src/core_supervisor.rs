@@ -410,8 +410,7 @@ fn open_bounded_log(log_path: &Path, backup_path: &Path) -> io::Result<File> {
 fn parse_bound_port(line: &str) -> Result<u16, String> {
     let record = serde_json::from_str::<serde_json::Value>(line)
         .map_err(|_| "Core Lite emitted an invalid startup JSON record".to_string())?;
-    if record.get("event").and_then(serde_json::Value::as_str)
-        != Some("mother_core_socket_bound")
+    if record.get("event").and_then(serde_json::Value::as_str) != Some("mother_core_socket_bound")
         || record.get("host").and_then(serde_json::Value::as_str) != Some(LOOPBACK_HOST)
     {
         return Err("Core Lite did not announce an exact 127.0.0.1 bind".to_string());
@@ -505,7 +504,9 @@ fn readiness_payload_is_ready(
         .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
         .and_then(|(_, value)| value.trim().parse::<usize>().ok());
     if content_length != Some(body.len())
-        || headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("transfer-encoding"))
+        || headers
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case("transfer-encoding"))
     {
         return false;
     }
@@ -712,7 +713,10 @@ mod tests {
         while !supervisor.is_ready() && std::time::Instant::now() < readiness_deadline {
             std::thread::sleep(std::time::Duration::from_millis(100));
         }
-        assert!(supervisor.is_ready(), "packaged Core Lite should become ready");
+        assert!(
+            supervisor.is_ready(),
+            "packaged Core Lite should become ready"
+        );
         assert!(supervisor.endpoint().starts_with("http://127.0.0.1:"));
         supervisor.shutdown();
         assert!(!supervisor.is_ready());
