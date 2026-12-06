@@ -23,6 +23,7 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
 
@@ -35,18 +36,37 @@ class RequestBodyLimitMiddleware:
         self.max_body_bytes = max_body_bytes
 
     async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = str(scope.get("path", ""))
+        method = scope.get("method")
+        if method == "GET" and path == "/auth/session":
+            if not _AUTH_SESSION_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent authentication requests",
+                )(scope, receive, send)
+                return
+            try:
+                # Session checks have no request body to buffer. Bound their
+                # synchronous SQLite work before dispatching to the worker pool.
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_SESSION_REQUEST_SLOTS.release()
+            return
+
         if (
-            scope.get("type") != "http"
-            or scope.get("method") not in {"POST", "PUT", "PATCH"}
+            method not in {"POST", "PUT", "PATCH"}
             or not (
-                str(scope.get("path", "")).startswith("/auth/")
-                or str(scope.get("path", "")).startswith("/devices/")
+                path.startswith("/auth/")
+                or path.startswith("/devices/")
             )
         ):
             await self.app(scope, receive, send)
             return
 
-        path = str(scope.get("path", ""))
         if path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
         elif path == "/auth/sessions/recover":
@@ -228,8 +248,10 @@ def create_identity_router() -> APIRouter:
     @router.get("/auth/session")
     def get_owner_session(
         request: Request,
+        response: Response,
         authorization: str | None = Header(default=None),
     ):
+        response.headers["Cache-Control"] = "no-store"
         token = _bearer(authorization)
         try:
             # This lookup validates the token and returns its remaining lifetime
