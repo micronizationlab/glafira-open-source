@@ -863,12 +863,23 @@ class IdentityStore:
             )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
-    def list_devices(self) -> list[dict[str, Any]]:
+    def list_devices(self, limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        """Return a bounded, stable page of enrolled devices."""
+        if (
+            not isinstance(limit, int) or isinstance(limit, bool)
+            or not 1 <= limit <= 100
+            or not isinstance(offset, int) or isinstance(offset, bool)
+            or not 0 <= offset <= 10000
+        ):
+            raise ValueError("Device page is outside the allowed bounds")
         with self.database.connection() as connection:
             rows = connection.execute(
                 """SELECT device_id, device_name, key_fingerprint, status, created_at,
                           approved_at, revoked_at, last_seen_at
-                   FROM trusted_devices ORDER BY created_at"""
+                   FROM trusted_devices
+                   ORDER BY created_at, device_id
+                   LIMIT ? OFFSET ?""",
+                (limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
 
