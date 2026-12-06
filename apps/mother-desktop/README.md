@@ -20,7 +20,7 @@ The Stage 1 Windows Desktop bundle now contains two separate processes:
 1. **Tauri 2 + React/TypeScript shell** — presentation, navigation, tray and narrow operating-system integration. It does not own domain/business rules.
 2. **Python Core Lite** — packaged Windows executable built from the existing FastAPI Core. It owns the local SQLite store and is started by Tauri during application setup.
 
-Tauri resolves the bundled resource at `resources/core-lite/GLAFIRA-Core-Lite.exe`, starts it with a minimal environment, requires an explicit loopback bind announcement, and verifies `/health/ready` before reporting `Core Lite ready`. The Core process reuses the existing `%LOCALAPPDATA%\\GLAFIRA\\Mother` data directory (and therefore does not hide an existing SQLite journal in a new app-specific folder). Its stderr log is size-bounded and rotated. Tauri joins the startup worker and stops/reaps the child on normal application exit. A live process whose readiness probe fails is shown as degraded, not stopped; startup diagnostics are visible in the UI. The UI polls the process status; it does not infer readiness from the presence of the executable alone.
+Tauri resolves the bundled resource at `resources/core-lite/GLAFIRA-Core-Lite.exe`, starts it with a minimal environment, requires an explicit loopback bind announcement, and verifies `/health/ready` before reporting `Core Lite ready`. The Core process reuses the existing `%LOCALAPPDATA%\\GLAFIRA\\Mother` data directory (and therefore does not hide an existing SQLite journal in a new app-specific folder). Its stderr log is size-bounded and rotated. Tauri joins the startup and status workers and stops/reaps the child on normal application exit. On Windows, Core Lite is created suspended and assigned to a kill-on-job-close Windows Job Object before it is resumed, so forced Desktop termination also closes the Core process tree. A live process whose readiness probe fails is shown as degraded, not stopped; startup diagnostics are visible in the UI. The UI polls the process status; it does not infer readiness from the presence of the executable alone.
 
 The Core is bound to `127.0.0.1`; this PR does **not** expose a LAN listener or complete Android Bridge. It does not yet implement:
 - Android QR pairing, device/session authorization or Bridge transport;
@@ -73,6 +73,7 @@ The future ordinary Desktop profile is selected at build time with `VITE_GLAFIRA
 | @tauri-apps/cli | 2.13.0 | Apache-2.0 OR MIT | Desktop build CLI |
 | tauri (crate) | 2.13.0 | Apache-2.0 OR MIT | Native desktop host and tray |
 | tauri-build (crate) | 2.8.0 | Apache-2.0 OR MIT | Native build integration |
+| windows-sys (crate) | 0.61.2 | MIT OR Apache-2.0 | Windows Job Object ownership for Core Lite process tree |
 | react, react-dom | 19.3.1 | MIT | UI |
 | @types/react | 19.3.3 | MIT | React types |
 | @types/react-dom | 19.3.0 | MIT | React DOM types |
