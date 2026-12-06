@@ -130,6 +130,15 @@ class RequestBodyLimitMiddleware:
                     )
                     return
                 if message["type"] == "http.disconnect":
+                    # The body middleware must complete its ASGI response
+                    # contract even when the client disappears mid-upload.
+                    try:
+                        await Response(status_code=400, content="Client disconnected")(
+                            scope, receive, send
+                        )
+                    except OSError:
+                        # Some ASGI servers reject writes to a closed peer.
+                        pass
                     return
                 if message["type"] != "http.request":
                     continue
@@ -306,10 +315,11 @@ def create_identity_router() -> APIRouter:
     ):
         token = _bearer(authorization)
         try:
-            valid = await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).session_is_valid, token)
-            if not valid:
+            revoked = await _run_auth(
+                _AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token
+            )
+            if not revoked:
                 raise HTTPException(status_code=401, detail="Session is invalid or expired")
-            await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token)
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         response.status_code = 204
