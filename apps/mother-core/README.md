@@ -40,7 +40,7 @@ The development runner binds to loopback and selects an ephemeral high port when
 - `GET /health/live` — process liveness only.
 - `GET /health/ready` — readiness after the SQLite schema has been initialized and queried successfully.
 
-Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET requests only.
+Both endpoints reject non-loopback clients, non-loopback Host headers and unapproved browser Origins. Configured Tauri Origins receive CORS response headers and preflight support for GET and POST. Authentication preflights allow only Authorization, Content-Type and X-GLAFIRA-Setup-Token; authentication and device request bodies are capped at 16 KiB, have a bounded read deadline and are subject to a bounded concurrent-request limit. Slow bodies receive 408; excess concurrent auth requests receive 429.
 
 ## Data
 
