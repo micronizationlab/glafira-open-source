@@ -1098,7 +1098,7 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 9
+                connection.execute("PRAGMA user_version").fetchone()[0], 10
             )
             self.assertEqual(
                 connection.execute(
