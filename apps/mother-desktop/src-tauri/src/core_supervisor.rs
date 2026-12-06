@@ -431,10 +431,13 @@ fn health_ready(address: SocketAddr) -> bool {
     const MAX_LINE_BYTES: usize = 1024;
     const MAX_BODY_BYTES: usize = 4096;
 
-    let Ok(mut stream) = TcpStream::connect_timeout(&address, Duration::from_millis(300)) else {
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    let connect_timeout = deadline
+        .saturating_duration_since(Instant::now())
+        .min(Duration::from_millis(300));
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, connect_timeout) else {
         return false;
     };
-    let deadline = Instant::now() + PROBE_TIMEOUT;
     let request = format!(
         "GET /health/ready HTTP/1.1\\r\\nHost: {}:{}\\r\\nConnection: close\\r\\n\\r\\n",
         LOOPBACK_HOST,
