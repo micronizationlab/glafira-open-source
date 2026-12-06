@@ -19,9 +19,10 @@ esac
   exit 1
 }
 
-version=$(printf '%s\n' "$distribution_url" | sed -E 's#^.*/gradle-([0-9][0-9.]*)-bin\.zip$#\1#')
+version=${distribution_url#https://services.gradle.org/distributions/gradle-}
+version=${version%-bin.zip}
 case "$version" in
-  *[!0-9.]*|'') echo "Could not determine pinned Gradle version" >&2; exit 1 ;;
+  *[!0-9.]*|*/*|'') echo "Could not determine canonical pinned Gradle version" >&2; exit 1 ;;
 esac
 
 if [ -n "${GRADLE_USER_HOME:-}" ]; then
@@ -37,10 +38,21 @@ reclaim_lock="$distribution_dir/.bootstrap-reclaim"
 
 mkdir -p "$distribution_dir"
 lock_owned=0
+release_lock() {
+  if [ "$lock_owned" -eq 1 ]; then
+    current_owner=$(readlink "$lock_file" 2>/dev/null || true)
+    if [ "$current_owner" = "$" ]; then
+      rm -f "$lock_file"
+    fi
+    lock_owned=0
+  fi
+}
 attempt=0
 while [ ! -x "$gradle_executable" ]; do
-  if ln -s "$$" "$lock_file" 2>/dev/null; then
+  if ln -s "$" "$lock_file" 2>/dev/null; then
     lock_owned=1
+    trap 'release_lock' EXIT
+    trap 'release_lock; exit 1' HUP INT TERM
     break
   fi
 
@@ -56,6 +68,13 @@ while [ ! -x "$gradle_executable" ]; do
         rm -f "$lock_file"
       fi
       rmdir "$reclaim_lock"
+    else
+      attempt=$((attempt + 1))
+      if [ "$attempt" -ge 3000 ]; then
+        echo "Timed out waiting to reclaim stale Gradle bootstrap lock: $reclaim_lock" >&2
+        exit 1
+      fi
+      sleep 0.1
     fi
     continue
   fi
@@ -77,7 +96,8 @@ if [ ! -x "$gradle_executable" ]; then
   # Recheck under the lock before cleaning or publishing shared cache paths.
   if [ ! -x "$gradle_executable" ]; then
     temp_dir=$(mktemp -d "$distribution_dir/.bootstrap.XXXXXX")
-    trap 'rm -rf "$temp_dir"; rm -f "$lock_file"' EXIT HUP INT TERM
+    trap 'rm -rf "$temp_dir"; release_lock' EXIT
+    trap 'rm -rf "$temp_dir"; release_lock; exit 1' HUP INT TERM
 
     archive="$temp_dir/gradle-$version-bin.zip"
     curl --fail --location --retry 3 --retry-delay 2 "$distribution_url" --output "$archive"
@@ -109,9 +129,11 @@ if [ ! -x "$gradle_executable" ]; then
       exit 1
     }
     rm -rf "$temp_dir"
-    rm -f "$lock_file"
+    release_lock
     trap - EXIT HUP INT TERM
   fi
 fi
 
+release_lock
+trap - EXIT HUP INT TERM
 exec "$gradle_executable" "$@"
