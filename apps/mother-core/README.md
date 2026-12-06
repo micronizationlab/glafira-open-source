@@ -12,7 +12,7 @@
 - SQLite schema v9 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, per-device sequence and base-version causal metadata, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones. Secret-bearing payload fields are rejected; expired receipts/payloads are purged at Core startup and on new operation intake.
 - No PostgreSQL, Redis/Valkey, Docker, cloud dependency or model required.
 
-The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup, model inference or Tauri process supervision. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
+The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. Core Lite does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup or model inference. Process supervision is implemented by the separate Tauri shell in `apps/mother-desktop/src-tauri/src/core_supervisor.rs`; it is not part of this Python package. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
 
 ## Database migration and process ownership
 
@@ -70,7 +70,7 @@ The exact versions and SHA-256 hash sets are recorded in docs/dependencies/depen
 
 The Windows packaging script serializes concurrent invocations with a named mutex before cleaning shared build outputs. CI starts the frozen executable with a temporary data directory, reads its loopback bind announcement, rejects redirects and proxies, polls /health/ready, and terminates the process. The resulting directory is uploaded as the seven-day GitHub Actions artifact GLAFIRA-Core-Lite-windows-x64.
 
-This artifact proves the Python Core can be packaged and run independently. It is not yet embedded in the Tauri installer and does not enable the Android LAN Bridge.
+The standalone artifact is also bundled into the Windows Server Desktop installer by the Tauri workflow. CI tests the packaged Core process under the Rust supervisor and builds NSIS/MSI installers. This proves packaging and local process lifecycle on the Windows CI runner; it does not enable the Android LAN Bridge or prove Android pairing/synchronization.
 
 ## Tests
 
