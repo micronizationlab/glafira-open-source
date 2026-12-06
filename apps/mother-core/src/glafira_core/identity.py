@@ -199,6 +199,11 @@ def _acquire_verification_slot(
                 _release_cooldown_admission(ticket)
                 raise
 
+        # The initial cooldown lookup may have consumed part of the wait budget.
+        # Recompute before blocking on the Argon2 semaphore.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
         if not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
         try:
