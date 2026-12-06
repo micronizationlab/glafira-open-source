@@ -29,6 +29,7 @@ _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
+_AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _BODY_READ_TIMEOUT_SECONDS = 10.0
@@ -270,7 +271,7 @@ def create_identity_router() -> APIRouter:
             # This lookup validates the token and returns its remaining lifetime
             # in one SQLite query; do not perform a separate validity lookup.
             remaining = await _run_auth(
-                _AUTH_GENERAL_EXECUTOR, _store(request).session_remaining_seconds, token
+                _AUTH_SESSION_EXECUTOR, _store(request).session_remaining_seconds, token
             )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
