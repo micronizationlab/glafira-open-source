@@ -446,7 +446,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
         with patch.object(identity_module, "_COOLDOWN_ADMISSION_QUEUE", queue), patch.object(
             identity_module, "_COOLDOWN_NEXT_TICKET", 100
-        ):
+        ), patch.object(identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0):
             with self.assertRaises(IdentityBusyError):
                 identity_module._acquire_cooldown_admission(time.monotonic() + 2.0)
             worker = threading.Thread(target=admit_recovery)
