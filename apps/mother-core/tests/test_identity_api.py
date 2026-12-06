@@ -2107,49 +2107,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).status_code,
                 201,
             )
-            headers = {
-                "Authorization": "Bearer "
-                + client.post("/auth/login", json={"password": password}).json()["access_token"]
-            }
-            pairing = client.post("/devices/pairing", headers=headers).json()
-            private_key = Ed25519PrivateKey.generate()
-            public_key = private_key.public_key().public_bytes(
-                encoding=serialization.Encoding.Raw,
-                format=serialization.PublicFormat.Raw,
-            )
-            claim = client.post(
-                "/devices/claim",
-                json={
-                    "pairing_code": pairing["pairing_code"],
-                    "device_name": "Android",
-                    "public_key": base64.b64encode(public_key).decode("ascii"),
-                    "signature": base64.b64encode(
-                        private_key.sign(pairing["challenge"].encode("utf-8"))
-                    ).decode("ascii"),
-                },
-            )
-            device_id = claim.json()["device_id"]
-            self.assertEqual(client.post(f"/devices/{device_id}/approve", headers=headers).status_code, 200)
-            with patch.object(
-                identity_api_module,
-                "_AUTH_DEVICE_PREFLIGHT_SLOTS",
-                identity_api_module.threading.BoundedSemaphore(0),
-            ):
-                revoked = client.post(f"/devices/{device_id}/revoke", headers=headers)
-            self.assertEqual(revoked.status_code, 200)
-
-    def test_pairing_preflight_saturation_does_not_starve_device_revocation(self) -> None:
-        secret = "k" * 48
-        password = "a sufficiently long owner password"
-        with self.client(secret) as client:
-            self.assertEqual(
-                client.post(
-                    "/auth/setup",
-                    json={"password": password},
-                    headers={"X-GLAFIRA-Setup-Token": secret},
-                ).status_code,
-                201,
-            )
             login = client.post("/auth/login", json={"password": password})
             self.assertEqual(login.status_code, 200)
             headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
@@ -2176,13 +2133,45 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
                 200,
             )
-            with patch.object(
-                identity_api_module,
-                "_AUTH_DEVICE_PREFLIGHT_SLOTS",
-                identity_api_module.threading.BoundedSemaphore(0),
-            ):
-                revoked = client.post(f"/devices/{device_id}/revoke", headers=headers)
-            self.assertEqual(revoked.status_code, 200)
+            # Occupy both pairing preflight workers. Revocation has a
+            # dedicated preflight executor and must remain available.
+            preflight_executor = ThreadPoolExecutor(max_workers=2)
+            release_preflight = Event()
+            preflight_started = Event()
+            started_lock = Lock()
+            started_count = 0
+
+            def occupy_preflight_worker() -> None:
+                nonlocal started_count
+                with started_lock:
+                    started_count += 1
+                    if started_count == 2:
+                        preflight_started.set()
+                release_preflight.wait(timeout=10)
+
+            blockers = [
+                preflight_executor.submit(occupy_preflight_worker)
+                for _ in range(2)
+            ]
+            caller = ThreadPoolExecutor(max_workers=1)
+            try:
+                self.assertTrue(preflight_started.wait(timeout=3))
+                with patch.object(
+                    identity_api_module,
+                    "_AUTH_DEVICE_PREFLIGHT_EXECUTOR",
+                    preflight_executor,
+                ):
+                    revoke_future = caller.submit(
+                        client.post, f"/devices/{device_id}/revoke", headers=headers
+                    )
+                    revoked = revoke_future.result(timeout=3)
+                self.assertEqual(revoked.status_code, 200)
+            finally:
+                release_preflight.set()
+                for blocker in blockers:
+                    blocker.result(timeout=3)
+                preflight_executor.shutdown(wait=True)
+                caller.shutdown(wait=True)
 
     def test_untrusted_claim_admission_cannot_starve_owner_device_revocation(self) -> None:
         secret = "i" * 48
@@ -2303,6 +2292,30 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                         blocker.result(timeout=3)
                     claim_executor.shutdown(wait=True)
                     caller.shutdown(wait=True)
+
+    def test_unauthenticated_device_reads_do_not_consume_owner_read_slots(self) -> None:
+        class RecordingSemaphore:
+            def __init__(self) -> None:
+                self.delegate = identity_api_module.threading.BoundedSemaphore(4)
+                self.acquire_calls = 0
+
+            def acquire(self, blocking: bool = True) -> bool:
+                self.acquire_calls += 1
+                return self.delegate.acquire(blocking=blocking)
+
+            def release(self) -> None:
+                self.delegate.release()
+
+        slots = RecordingSemaphore()
+        with self.client("h" * 48) as client:
+            with patch.object(
+                identity_api_module, "_AUTH_DEVICE_READ_REQUEST_SLOTS", slots
+            ):
+                self.assertEqual(client.get("/devices").status_code, 401)
+                self.assertEqual(
+                    client.get("/devices/example-device/events").status_code, 401
+                )
+            self.assertEqual(slots.acquire_calls, 0)
 
     def test_device_read_routes_reject_excess_concurrency_before_queuing_work(self) -> None:
         secret = "g" * 48
