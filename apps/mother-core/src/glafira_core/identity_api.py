@@ -6,6 +6,8 @@ device-issued sessions remain disabled until the authenticated Bridge slice.
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 import hmac
 import os
 import sqlite3
@@ -24,6 +26,11 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+# Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
+# authentication saturation cannot starve readiness or unrelated API routes.
+_AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
+_AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
+_AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
 
@@ -189,12 +196,18 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     return token
 
 
+def _run_auth(executor: ThreadPoolExecutor, operation, *args):
+    """Run blocking identity work outside the shared ASGI worker pool."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(executor, partial(operation, *args))
+
+
 def create_identity_router() -> APIRouter:
     router = APIRouter()
     configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
 
     @router.post("/auth/setup", status_code=201)
-    def setup_owner(
+    async def setup_owner(
         body: PasswordBody,
         request: Request,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
@@ -209,7 +222,7 @@ def create_identity_router() -> APIRouter:
         if not hmac.compare_digest(provided_token, expected_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
-            _store(request).setup_owner(body.password)
+            await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password)
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -225,9 +238,9 @@ def create_identity_router() -> APIRouter:
         return {"initialized": True}
 
     @router.post("/auth/login")
-    def login_owner(body: PasswordBody, request: Request):
+    async def login_owner(body: PasswordBody, request: Request):
         try:
-            token = _store(request).authenticate(body.password)
+            token = await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).authenticate, body.password)
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -246,7 +259,7 @@ def create_identity_router() -> APIRouter:
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
     @router.get("/auth/session")
-    def get_owner_session(
+    async def get_owner_session(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
@@ -256,7 +269,9 @@ def create_identity_router() -> APIRouter:
         try:
             # This lookup validates the token and returns its remaining lifetime
             # in one SQLite query; do not perform a separate validity lookup.
-            remaining = _store(request).session_remaining_seconds(token)
+            remaining = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR, _store(request).session_remaining_seconds, token
+            )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if remaining is None:
@@ -264,10 +279,12 @@ def create_identity_router() -> APIRouter:
         return {"authenticated": True, "expires_in": remaining}
 
     @router.post("/auth/sessions/recover")
-    def recover_owner_sessions(body: PasswordBody, request: Request):
+    async def recover_owner_sessions(body: PasswordBody, request: Request):
         """Owner-password recovery for lost devices or orphaned login sessions."""
         try:
-            revoked = _store(request).recover_sessions(body.password)
+            revoked = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR, _store(request).recover_sessions, body.password
+            )
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -281,14 +298,17 @@ def create_identity_router() -> APIRouter:
         return {"revoked_sessions": revoked}
 
     @router.post("/auth/logout", status_code=204)
-    def logout_owner(
+    async def logout_owner(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        token = _require_owner(request, authorization)
+        token = _bearer(authorization)
         try:
-            _store(request).revoke_session(token)
+            valid = await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).session_is_valid, token)
+            if not valid:
+                raise HTTPException(status_code=401, detail="Session is invalid or expired")
+            await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token)
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         response.status_code = 204
