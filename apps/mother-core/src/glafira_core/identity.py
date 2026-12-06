@@ -125,7 +125,14 @@ def _acquire_verification_slot(database: Database) -> None:
         if not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
         # A failed attempt may have started cooldown while this caller waited.
-        if _owner_cooldown_active(database):
+        # If the SQLite read itself fails, release the permit before propagating;
+        # ownership transfers to the caller only on a successful return.
+        try:
+            cooldown_active = _owner_cooldown_active(database)
+        except BaseException:
+            _AUTH_VERIFY_SLOTS.release()
+            raise
+        if cooldown_active:
             _AUTH_VERIFY_SLOTS.release()
             continue
         if time.monotonic() > deadline:
