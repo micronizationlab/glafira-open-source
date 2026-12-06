@@ -333,6 +333,67 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 200,
             )
 
+    def test_correct_cooldown_login_waits_for_a_free_argon_slot(self) -> None:
+        import threading
+
+        database = Database(Path(self.directory.name) / "cooldown-slot.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        with database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_credentials SET failed_attempts=5, locked_until=? WHERE singleton_id=1",
+                (identity_module._stamp(identity_module._now() + timedelta(minutes=5)),),
+            )
+        slots = threading.BoundedSemaphore(2)
+        slots.acquire()
+        slots.acquire()
+        release_timer = threading.Timer(0.05, slots.release)
+        release_timer.start()
+        try:
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots), patch.object(
+                identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.5
+            ), patch.object(identity_module, "_LAST_COOLDOWN_VERIFY_AT", None), patch.object(
+                identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+            ):
+                token = store.authenticate(password)
+        finally:
+            release_timer.join(timeout=1)
+            slots.release()
+        self.assertIsNotNone(token)
+
+    def test_login_refreshes_expiry_after_slow_password_verification(self) -> None:
+        import time
+
+        database = Database(Path(self.directory.name) / "expiry-refresh.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        expiry = identity_module._stamp(identity_module._now() + timedelta(milliseconds=10))
+        with database.connection() as connection:
+            for index in range(identity_module._MAX_ACTIVE_SESSIONS):
+                connection.execute(
+                    "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) VALUES (?, ?, ?, ?)",
+                    (f"old-{index}", f"hash-{index}", identity_module._stamp(), expiry),
+                )
+
+        class SlowVerifier:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                time.sleep(0.03)
+                return candidate == password
+
+        with patch.object(identity_module, "_PASSWORDS", SlowVerifier()):
+            token = store.authenticate(password)
+        self.assertIsNotNone(token)
+        with database.connection() as connection:
+            active = connection.execute(
+                "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                (identity_module._stamp(),),
+            ).fetchone()[0]
+        self.assertEqual(active, 1)
+
     def test_cooldown_limits_failed_guess_rate_without_blocking_owner(self) -> None:
         database = Database(Path(self.directory.name) / "cooldown-rate.sqlite3")
         database.initialize()
@@ -384,21 +445,25 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(login.status_code, 503)
             self.assertEqual(login.headers.get("retry-after"), "1")
 
-    def test_argon_capacity_errors_are_distinct_from_invalid_credentials(self) -> None:
+    def test_argon_capacity_wait_is_bounded(self) -> None:
         import threading
 
         database = Database(Path(self.directory.name) / "capacity.sqlite3")
         database.initialize()
         store = IdentityStore(database)
-        slots = threading.BoundedSemaphore(1)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        slots = threading.BoundedSemaphore(2)
+        slots.acquire()
         slots.acquire()
         try:
-            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+            with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots), patch.object(
+                identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.01
+            ):
                 with self.assertRaises(IdentityBusyError):
-                    store.authenticate("a sufficiently long owner password")
-                with self.assertRaises(IdentityBusyError):
-                    store.setup_owner("a sufficiently long owner password")
+                    store.authenticate(password)
         finally:
+            slots.release()
             slots.release()
 
     def test_argon_resource_errors_return_retryable_capacity_failure(self) -> None:
@@ -485,14 +550,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).status_code,
                 201,
             )
-            slots = threading.BoundedSemaphore(1)
+            slots = threading.BoundedSemaphore(2)
+            slots.acquire()
             slots.acquire()
             try:
-                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
+                with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots), patch.object(
+                    identity_module, "_AUTH_VERIFY_SLOT_WAIT_SECONDS", 0.01
+                ):
                     login = client.post("/auth/login", json={"password": password})
                     self.assertEqual(login.status_code, 503)
                     self.assertEqual(login.headers.get("retry-after"), "1")
             finally:
+                slots.release()
                 slots.release()
 
         fresh_directory = tempfile.TemporaryDirectory()
@@ -682,6 +751,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertNotIn(secret, setup.text)
         self.assertNotIn(secret, login.text)
         self.assertNotIn("secret-property-name", setup.text)
+        self.assertNotIn("must-not-echo", setup.text)
 
     def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
         with self.client("я" * 48) as client:
