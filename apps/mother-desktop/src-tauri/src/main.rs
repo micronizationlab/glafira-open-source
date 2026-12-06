@@ -336,6 +336,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{tray_action, TrayAction};
+    use std::path::PathBuf;
 
     #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {
