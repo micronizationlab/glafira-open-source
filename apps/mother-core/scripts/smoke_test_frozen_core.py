@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import queue
 import subprocess
 import tempfile
@@ -59,16 +58,15 @@ def main() -> int:
         # Deliberately do not inherit GitHub runner credentials or arbitrary caller
         # environment variables into the child process.
         child_env = {
-            name: os.environ[name]
-            for name in ("SystemRoot", "WINDIR", "TEMP", "TMP")
-            if name in os.environ
+            "SystemRoot": r"C:\Windows",
+            "WINDIR": r"C:\Windows",
+            "TEMP": data_dir,
+            "TMP": data_dir,
+            "GLAFIRA_CORE_PROFILE": "local",
+            "GLAFIRA_CORE_HOST": "127.0.0.1",
+            "GLAFIRA_CORE_PORT": "0",
+            "GLAFIRA_DATA_DIR": str(Path(data_dir).resolve()),
         }
-        child_env.update(
-            GLAFIRA_CORE_PROFILE="local",
-            GLAFIRA_CORE_HOST="127.0.0.1",
-            GLAFIRA_CORE_PORT="0",
-            GLAFIRA_DATA_DIR=str(Path(data_dir).resolve()),
-        )
         process = subprocess.Popen(
             [r"dist\GLAFIRA-Core-Lite\GLAFIRA-Core-Lite.exe"],
             cwd=str(core_root),
