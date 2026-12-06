@@ -227,11 +227,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertFalse(downstream_called)
 
     def test_non_ascii_setup_token_returns_403_not_server_error(self) -> None:
-        with self.client("h" * 48) as client:
+        with self.client("я" * 48) as client:
             response = client.post(
                 "/auth/setup",
                 json={"password": "a sufficiently long owner password"},
-                headers={"X-GLAFIRA-Setup-Token": "я" * 48},
+                headers={"X-GLAFIRA-Setup-Token": "h" * 48},
             )
         self.assertEqual(response.status_code, 403)
 
@@ -253,7 +253,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             release.wait(timeout=5)
             return False
 
-        with patch.object(identity_module._PASSWORDS, "verify", side_effect=slow_verify):
+        original_hasher = identity_module._PASSWORDS
+
+        class SlowHasher:
+            def hash(self, password: str) -> str:
+                return original_hasher.hash(password)
+
+            def verify(self, encoded: str, password: str) -> bool:
+                return slow_verify(encoded, password)
+
+        with patch.object(identity_module, "_PASSWORDS", SlowHasher()):
             with ThreadPoolExecutor(max_workers=2) as executor:
                 futures = [
                     executor.submit(store.authenticate, "incorrect password")
