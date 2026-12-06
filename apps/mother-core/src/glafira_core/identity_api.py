@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import os
+import sqlite3
 import threading
 import time
 
@@ -125,6 +126,17 @@ def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
 
 
+def _sqlite_busy(error: sqlite3.OperationalError) -> HTTPException:
+    message = str(error).lower()
+    if "locked" not in message and "busy" not in message:
+        raise error
+    return HTTPException(
+        status_code=503,
+        detail="Core database is temporarily busy",
+        headers={"Retry-After": "1"},
+    )
+
+
 def _bearer(authorization: str | None) -> str:
     if not isinstance(authorization, str):
         raise HTTPException(status_code=401, detail="Authentication required")
@@ -168,6 +180,8 @@ def create_identity_router() -> APIRouter:
                 detail="Owner setup is temporarily unavailable",
                 headers={"Retry-After": "1"},
             ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
         except IdentityError as error:
             raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
         except ValueError as error:
@@ -187,8 +201,10 @@ def create_identity_router() -> APIRouter:
         except IdentitySessionLimitError as error:
             raise HTTPException(
                 status_code=409,
-                detail="Maximum active sessions reached; sign out from an existing session",
+                detail="Maximum active sessions reached; recover sessions with the owner password",
             ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
@@ -203,6 +219,23 @@ def create_identity_router() -> APIRouter:
         if remaining is None:
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
         return {"authenticated": True, "expires_in": remaining}
+
+    @router.post("/auth/sessions/recover")
+    def recover_owner_sessions(body: PasswordBody, request: Request):
+        """Owner-password recovery for lost devices or orphaned login sessions."""
+        try:
+            revoked = _store(request).recover_sessions(body.password)
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if revoked is None:
+            raise HTTPException(status_code=401, detail="Owner credentials are invalid")
+        return {"revoked_sessions": revoked}
 
     @router.post("/auth/logout", status_code=204)
     def logout_owner(
