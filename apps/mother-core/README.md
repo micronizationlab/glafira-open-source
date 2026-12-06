@@ -5,12 +5,12 @@
 ## Current executable slice
 
 - Python 3.12 + FastAPI.
-- Local profile only.
-- SQLite in the configured owner-local data directory.
-- Task retry policy: per-task-type `RetryPolicy` overrides with an explicit default of five attempts and capped exponential backoff. Tasks with unresolved external effects remain recoverable for reconciliation beyond the normal attempt limit; reconciliation-only attempts cannot prepare or start new external effects.
-- Loopback-only HTTP listener.
-- Liveness and database-readiness endpoints.
-- No PostgreSQL, Redis, Docker, cloud dependency or model required.
+- Windows-hosted Core Lite process profile; the HTTP listener remains loopback-only until device/session security is implemented.
+- SQLite in the configured owner-local data directory, with transactional schema migrations.
+- Task retry policy: per-task-type RetryPolicy overrides with an explicit default of five attempts and capped exponential backoff.
+- Loopback-only liveness and database-readiness endpoints.
+- SQLite schema v9 operation journal: stable operation/idempotency identifiers, canonical payload fingerprints, 90-day idempotency horizon, durable pending records, atomic domain-write + terminal receipt, quarantine and tombstones.
+- No PostgreSQL, Redis/Valkey, Docker, cloud dependency or model required.
 
 The operation journal is a storage foundation, not an exposed Bridge API or complete sync engine. It is deliberately not exposed over HTTP. This slice does **not** implement owner/device/session authentication, QR pairing, LAN transport, Android Bridge, task execution, agent orchestration, memory, backup, model inference or Tauri process supervision. Do not enable remote access until ADR-0013 security requirements are implemented and tested.
 
