@@ -284,11 +284,7 @@ impl CoreSupervisor {
             return false;
         }
         let ready = health_ready(self.address);
-        if ready {
-            // A successful probe supersedes the initial startup deadline. If a
-            // later probe fails, report degraded rather than "still initializing".
-            self.readiness_deadline_elapsed = false;
-        }
+        update_readiness_deadline_elapsed(&mut self.readiness_deadline_elapsed, ready);
         ready
     }
 
@@ -471,6 +467,14 @@ fn health_ready(address: SocketAddr) -> bool {
         && (status_line.starts_with("HTTP/1.1 200") || status_line.starts_with("HTTP/1.0 200"))
 }
 
+fn update_readiness_deadline_elapsed(deadline_elapsed: &mut bool, ready: bool) {
+    if ready {
+        // A successful probe supersedes the initial startup deadline. If a
+        // later probe fails, report degraded rather than "still initializing".
+        *deadline_elapsed = false;
+    }
+}
+
 fn with_log(message: String, log_path: &Path) -> String {
     let log_bytes = fs::read(log_path).unwrap_or_default();
     let log = String::from_utf8_lossy(&log_bytes);
@@ -519,6 +523,31 @@ mod tests {
             r#"{"event":"mother_core_socket_bound","host":"127.0.0.1","port":0}"#
         )
         .is_err());
+    }
+
+    #[test]
+    fn successful_readiness_clears_the_initialization_timeout_state() {
+        let mut deadline_elapsed = true;
+        super::update_readiness_deadline_elapsed(&mut deadline_elapsed, true);
+        assert!(!deadline_elapsed);
+        super::update_readiness_deadline_elapsed(&mut deadline_elapsed, false);
+        assert!(!deadline_elapsed);
+    }
+
+    #[test]
+    fn stderr_diagnostics_survive_invalid_utf8_bytes() {
+        let directory =
+            env::temp_dir().join(format!("glafira-core-invalid-utf8-{}", process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).expect("create test log directory");
+        let log_path = directory.join("core-lite.stderr.log");
+        fs::write(&log_path, b"readable diagnostic\ninvalid: \xff\n")
+            .expect("write mixed UTF-8 log");
+        let diagnostic = super::with_log("startup failed".to_string(), &log_path);
+        assert!(diagnostic.contains("readable diagnostic"));
+        assert!(diagnostic.contains("invalid:"));
+        assert!(diagnostic.contains('\u{fffd}'));
+        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]
