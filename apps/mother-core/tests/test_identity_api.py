@@ -149,6 +149,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database = Database(Path(self.directory.name) / "setup-bound.sqlite3")
         database.initialize()
         store = IdentityStore(database)
+        import threading
         slots = threading.BoundedSemaphore(1)
         with patch.object(identity_module, "_AUTH_VERIFY_SLOTS", slots):
             self.assertTrue(slots.acquire(blocking=False))
