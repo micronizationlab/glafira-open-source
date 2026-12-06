@@ -1,0 +1,843 @@
+"""Owner authentication and trusted-device enrollment for the local Core.
+
+The module deliberately separates device enrollment from device session issuance.
+A device is not trusted until the owner explicitly approves its signed claim.
+"""
+from __future__ import annotations
+
+import base64
+from collections import deque
+import hashlib
+import logging
+import re
+import secrets
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from argon2 import PasswordHasher, Type
+from argon2.exceptions import HashingError, InvalidHashError, VerificationError, VerifyMismatchError
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+
+from .database import Database
+
+_PASSWORDS = PasswordHasher(
+    time_cost=3, memory_cost=65536, parallelism=2, hash_len=32, salt_len=16,
+    type=Type.ID,
+)
+_SESSION_LIFETIME = timedelta(hours=12)
+_PAIRING_LIFETIME = timedelta(minutes=5)
+_DEVICE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+_AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
+_MAX_ACTIVE_SESSIONS = 10
+_LOGGER = logging.getLogger("glafira.auth")
+_COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
+_MAX_COOLDOWN_ADMISSION_QUEUE = 8
+_COOLDOWN_ADMISSION_CONDITION = threading.Condition()
+_COOLDOWN_VERIFY_START_LOCK = threading.Lock()
+_COOLDOWN_ADMISSION_QUEUE: deque[int] = deque()
+_COOLDOWN_NEXT_TICKET = 0
+_LAST_COOLDOWN_VERIFY_COMPLETED_AT: float | None = None
+_COOLDOWN_TRANSITION_PENDING = False
+_UNPACED_VERIFY_COUNT = 0
+_SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
+
+
+def _owner_cooldown_active(database: Database) -> bool:
+    with database.connection() as connection:
+        row = connection.execute(
+            "SELECT locked_until FROM owner_credentials WHERE singleton_id=1"
+        ).fetchone()
+    return bool(row and row["locked_until"] and row["locked_until"] > _stamp())
+
+
+def _acquire_cooldown_admission(
+    deadline: float, *, reserve_recovery_slot: bool = False
+) -> int:
+    """Join FIFO cooldown admission while reserving one place for recovery."""
+    global _COOLDOWN_NEXT_TICKET
+    with _COOLDOWN_ADMISSION_CONDITION:
+        remaining = deadline - time.monotonic()
+        queue_limit = (
+            _MAX_COOLDOWN_ADMISSION_QUEUE
+            if reserve_recovery_slot
+            else _MAX_COOLDOWN_ADMISSION_QUEUE - 1
+        )
+        minimum_queue_delay = (
+            len(_COOLDOWN_ADMISSION_QUEUE) * _COOLDOWN_VERIFY_INTERVAL_SECONDS
+        )
+        if (
+            remaining <= 0
+            or len(_COOLDOWN_ADMISSION_QUEUE) >= queue_limit
+            or minimum_queue_delay >= remaining
+        ):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
+        ticket = _COOLDOWN_NEXT_TICKET
+        _COOLDOWN_NEXT_TICKET += 1
+        _COOLDOWN_ADMISSION_QUEUE.append(ticket)
+        while not _COOLDOWN_ADMISSION_QUEUE or _COOLDOWN_ADMISSION_QUEUE[0] != ticket:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _COOLDOWN_ADMISSION_QUEUE.remove(ticket)
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        return ticket
+
+
+def _release_cooldown_admission(ticket: int) -> None:
+    with _COOLDOWN_ADMISSION_CONDITION:
+        try:
+            _COOLDOWN_ADMISSION_QUEUE.remove(ticket)
+        except ValueError:
+            return
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _acquire_unpaced_verification(database: Database, deadline: float) -> bool:
+    """Register a pre-cooldown verifier or report that cooldown now requires pacing."""
+    global _UNPACED_VERIFY_COUNT
+    with _COOLDOWN_ADMISSION_CONDITION:
+        while _COOLDOWN_TRANSITION_PENDING:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        if time.monotonic() >= deadline:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
+        # Register before the final SQLite read. A concurrent cooldown transition
+        # must either wait for this check to finish or prevent it from starting.
+        _UNPACED_VERIFY_COUNT += 1
+        try:
+            cooldown_active = _owner_cooldown_active(database)
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            if cooldown_active:
+                _UNPACED_VERIFY_COUNT -= 1
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                return False
+            return True
+        except BaseException:
+            _UNPACED_VERIFY_COUNT -= 1
+            _COOLDOWN_ADMISSION_CONDITION.notify_all()
+            raise
+
+
+def _release_unpaced_verification() -> None:
+    global _UNPACED_VERIFY_COUNT
+    with _COOLDOWN_ADMISSION_CONDITION:
+        _UNPACED_VERIFY_COUNT = max(0, _UNPACED_VERIFY_COUNT - 1)
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _begin_cooldown_transition() -> None:
+    """Stop new unpaced starts and drain checks admitted before cooldown activation."""
+    global _COOLDOWN_TRANSITION_PENDING
+    deadline = time.monotonic() + _AUTH_VERIFY_SLOT_WAIT_SECONDS
+    with _COOLDOWN_ADMISSION_CONDITION:
+        while _COOLDOWN_TRANSITION_PENDING:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+        _COOLDOWN_TRANSITION_PENDING = True
+        while _UNPACED_VERIFY_COUNT:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                _COOLDOWN_TRANSITION_PENDING = False
+                _COOLDOWN_ADMISSION_CONDITION.notify_all()
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            _COOLDOWN_ADMISSION_CONDITION.wait(remaining)
+
+
+def _end_cooldown_transition() -> None:
+    global _COOLDOWN_TRANSITION_PENDING
+    with _COOLDOWN_ADMISSION_CONDITION:
+        _COOLDOWN_TRANSITION_PENDING = False
+        _COOLDOWN_ADMISSION_CONDITION.notify_all()
+
+
+def _acquire_verification_slot(
+    database: Database, *, reserve_recovery_slot: bool = False
+) -> tuple[int | None, float]:
+    """Acquire bounded Argon2 capacity and return its absolute deadline."""
+    deadline = time.monotonic() + _AUTH_VERIFY_SLOT_WAIT_SECONDS
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
+        if _owner_cooldown_active(database):
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            ticket = _acquire_cooldown_admission(
+                deadline, reserve_recovery_slot=reserve_recovery_slot
+            )
+            slot_acquired = False
+            try:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
+                    raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                slot_acquired = True
+                if time.monotonic() >= deadline:
+                    raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                cooldown_active = _owner_cooldown_active(database)
+                if time.monotonic() >= deadline:
+                    raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+                if cooldown_active:
+                    return ticket, deadline
+                _release_cooldown_admission(ticket)
+                return None, deadline
+            except BaseException:
+                if slot_acquired:
+                    _AUTH_VERIFY_SLOTS.release()
+                _release_cooldown_admission(ticket)
+                raise
+
+        # The initial cooldown lookup may have consumed part of the wait budget.
+        # Recompute before blocking on the Argon2 semaphore.
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        if not _AUTH_VERIFY_SLOTS.acquire(timeout=remaining):
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        try:
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            cooldown_active = _owner_cooldown_active(database)
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        except BaseException:
+            _AUTH_VERIFY_SLOTS.release()
+            raise
+        if cooldown_active:
+            _AUTH_VERIFY_SLOTS.release()
+            continue
+        return None, deadline
+
+def _is_argon2_resource_error(error: Exception) -> bool:
+    """Recognize the resource failures exposed by pinned argon2-cffi 25.1.0."""
+    return str(error).strip().casefold() in {
+        "memory allocation error",
+        "threading failure",
+    }
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _stamp(value: datetime | None = None) -> str:
+    return (value or _now()).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _token_hash(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class IdentityError(Exception):
+    """Expected identity-domain failure."""
+
+
+class DuplicateDeviceKeyError(IdentityError):
+    """A validly signed claim conflicts with an already enrolled public key."""
+
+
+class IdentityBusyError(IdentityError):
+    """The bounded local authentication capacity is temporarily exhausted."""
+
+
+class IdentitySessionLimitError(IdentityError):
+    """The owner already has the maximum number of active sessions."""
+
+
+class IdentityStore:
+    def __init__(self, database: Database) -> None:
+        self.database = database
+
+    @staticmethod
+    def _validate_password(password: str) -> None:
+        if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
+            raise ValueError("Password must contain between 12 and 1024 characters")
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as error:
+            raise ValueError("Password must contain valid Unicode") from error
+        if not password.strip():
+            raise ValueError("Password must not be blank")
+
+    def owner_exists(self) -> bool:
+        with self.database.connection() as connection:
+            return connection.execute(
+                "SELECT 1 FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone() is not None
+
+    def setup_owner(self, password: str) -> None:
+        self._validate_password(password)
+        # Do not spend Argon2 memory on repeated setup attempts. The shared
+        # semaphore bounds setup hashing together with login verification.
+        if self.owner_exists():
+            raise IdentityError("Owner credentials are already initialized")
+        if not _AUTH_VERIFY_SLOTS.acquire(blocking=False):
+            raise IdentityBusyError("Owner setup is temporarily unavailable")
+        try:
+            if self.owner_exists():
+                raise IdentityError("Owner credentials are already initialized")
+            try:
+                encoded = _PASSWORDS.hash(password)
+            except HashingError as error:
+                if _is_argon2_resource_error(error):
+                    raise IdentityBusyError(
+                        "Owner setup is temporarily unavailable"
+                    ) from error
+                raise
+            now = _stamp()
+            with self.database.connection() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                if connection.execute(
+                    "SELECT 1 FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone() is not None:
+                    raise IdentityError("Owner credentials are already initialized")
+                connection.execute(
+                    """INSERT INTO owner_credentials
+                       (singleton_id, password_hash, created_at, updated_at)
+                       VALUES (1, ?, ?, ?)""",
+                    (encoded, now, now),
+                )
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+
+    def authenticate(self, password: str) -> str | None:
+        # _authenticate reserves cooldown order before waiting for a bounded
+        # Argon2 slot, so a valid owner is queued rather than rejected by a full
+        # semaphore.
+        return self._authenticate(password)
+
+    def _authenticate(self, password: str) -> str | None:
+        if not isinstance(password, str) or len(password) > 1024:
+            return None
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
+            return None
+
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT password_hash, failed_attempts, locked_until "
+                "FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+
+        if row is None:
+            _LOGGER.warning(
+                "owner_authentication_uninitialized",
+                extra={"event": "owner_authentication_uninitialized"},
+            )
+            return None
+        # A correct password remains usable during cooldown. To keep repeated
+        # guesses from occupying both Argon2 slots, cooldown verifications are
+        # globally rate-limited before the expensive hash check.
+        cooldown_ticket, verification_deadline = _acquire_verification_slot(self.database)
+        try:
+            valid = self._verify_password(
+                row["password_hash"], password, cooldown_ticket, verification_deadline,
+                self.database,
+            )
+            token = secrets.token_urlsafe(32) if valid else None
+            failure_count: int | None = None
+            lock_until: str | None = None
+            transition_started = False
+            try:
+                with self.database.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    current = connection.execute(
+                        "SELECT password_hash, failed_attempts, locked_until "
+                        "FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current is None or current["password_hash"] != row["password_hash"]:
+                        return None
+                    # Sample time only after the SQLite writer lock is acquired.
+                    now = _now()
+                    now_stamp = _stamp(now)
+                    current_cooldown_active = bool(
+                        current["locked_until"] and current["locked_until"] > now_stamp
+                    )
+                    if current_cooldown_active and not valid:
+                        _LOGGER.warning(
+                            "owner_authentication_locked",
+                            extra={
+                                "event": "owner_authentication_locked",
+                                "failed_attempts": int(current["failed_attempts"]),
+                            },
+                        )
+                        return None
+    
+                    if valid:
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                               updated_at=? WHERE singleton_id=1""",
+                            (now_stamp,),
+                        )
+                        connection.execute(
+                            "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
+                            (now_stamp,),
+                        )
+                        active_count = int(connection.execute(
+                            "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                            (now_stamp,),
+                        ).fetchone()[0])
+                        if active_count >= _MAX_ACTIVE_SESSIONS:
+                            raise IdentitySessionLimitError(
+                                "Maximum active owner sessions reached"
+                            )
+                        connection.execute(
+                            "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
+                            "VALUES (?, ?, ?, ?)",
+                            (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
+                             _stamp(now + _SESSION_LIFETIME)),
+                        )
+                    else:
+                        previous_failures = int(current["failed_attempts"])
+                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                            previous_failures = 0
+                        failures = min(previous_failures + 1, 5)
+                        lock_until = (
+                            _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
+                        )
+                        if failures >= 5 and lock_until is not None:
+                            _begin_cooldown_transition()
+                            transition_started = True
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                               updated_at=? WHERE singleton_id=1""",
+                            (failures, lock_until, now_stamp),
+                        )
+                        failure_count = failures
+            finally:
+                if transition_started:
+                    _end_cooldown_transition()
+            if failure_count is not None:
+                _LOGGER.warning(
+                    "owner_authentication_failed",
+                    extra={
+                        "event": "owner_authentication_failed",
+                        "failed_attempts": failure_count,
+                        "cooldown_started": lock_until is not None,
+                    },
+                )
+            return token
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+            if cooldown_ticket is not None:
+                _release_cooldown_admission(cooldown_ticket)
+
+    def recover_sessions(self, password: str) -> int | None:
+        """Revoke all active sessions after proving the owner's password."""
+        if not isinstance(password, str) or len(password) > 1024:
+            return None
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
+            return None
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT password_hash, failed_attempts, locked_until "
+                "FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        if row is None:
+            return None
+        cooldown_ticket, verification_deadline = _acquire_verification_slot(
+            self.database, reserve_recovery_slot=True
+        )
+        try:
+            valid = self._verify_password(
+                row["password_hash"], password, cooldown_ticket, verification_deadline,
+                self.database, reserve_recovery_slot=True,
+            )
+            failure_count: int | None = None
+            lock_until: str | None = None
+            revoked_count = 0
+            transition_started = False
+            try:
+                with self.database.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    current = connection.execute(
+                        "SELECT password_hash, failed_attempts, locked_until "
+                        "FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current is None or current["password_hash"] != row["password_hash"]:
+                        return None
+                    # Sample time only after the SQLite writer lock is acquired.
+                    now = _now()
+                    now_stamp = _stamp(now)
+                    cooldown_active = bool(
+                        current["locked_until"] and current["locked_until"] > now_stamp
+                    )
+                    if cooldown_active and not valid:
+                        _LOGGER.warning(
+                            "owner_session_recovery_rejected",
+                            extra={
+                                "event": "owner_session_recovery_rejected",
+                                "failed_attempts": int(current["failed_attempts"]),
+                            },
+                        )
+                        return None
+                    if not valid:
+                        previous_failures = int(current["failed_attempts"])
+                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                            previous_failures = 0
+                        failure_count = min(previous_failures + 1, 5)
+                        lock_until = (
+                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                        )
+                        if failure_count >= 5 and lock_until is not None:
+                            _begin_cooldown_transition()
+                            transition_started = True
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                               updated_at=? WHERE singleton_id=1""",
+                            (failure_count, lock_until, now_stamp),
+                        )
+                    else:
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                               updated_at=? WHERE singleton_id=1""",
+                            (now_stamp,),
+                        )
+                        cursor = connection.execute(
+                            """UPDATE auth_sessions SET revoked_at=?
+                               WHERE revoked_at IS NULL AND expires_at > ?""",
+                            (now_stamp, now_stamp),
+                        )
+                        revoked_count = max(0, cursor.rowcount)
+            finally:
+                if transition_started:
+                    _end_cooldown_transition()
+            if failure_count is not None:
+                _LOGGER.warning(
+                    "owner_session_recovery_rejected",
+                    extra={
+                        "event": "owner_session_recovery_rejected",
+                        "failed_attempts": failure_count,
+                        "cooldown_started": lock_until is not None,
+                    },
+                )
+                return None
+            _LOGGER.warning(
+                "owner_sessions_recovered",
+                extra={
+                    "event": "owner_sessions_recovered",
+                    "revoked_sessions": revoked_count,
+                },
+            )
+            return revoked_count
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+            if cooldown_ticket is not None:
+                _release_cooldown_admission(cooldown_ticket)
+
+    @staticmethod
+    def _verify_password(
+        encoded: str,
+        password: str,
+        cooldown_ticket: int | None = None,
+        deadline: float | None = None,
+        database: Database | None = None,
+        *,
+        reserve_recovery_slot: bool = False,
+    ) -> bool:
+        def verify() -> bool:
+            try:
+                return _PASSWORDS.verify(encoded, password)
+            except (VerifyMismatchError, InvalidHashError):
+                return False
+            except VerificationError as error:
+                if _is_argon2_resource_error(error):
+                    raise IdentityBusyError(
+                        "Authentication capacity is temporarily exhausted"
+                    ) from error
+                return False
+
+        if deadline is None:
+            raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+        locally_owned_ticket = False
+        if cooldown_ticket is None:
+            if database is None:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            unpaced = _acquire_unpaced_verification(database, deadline)
+            if unpaced:
+                try:
+                    return verify()
+                finally:
+                    _release_unpaced_verification()
+            # Cooldown may have started after the initial semaphore check.
+            # This fallback acquires its own ticket and must release it here;
+            # callers only own tickets returned by _acquire_verification_slot.
+            cooldown_ticket = _acquire_cooldown_admission(
+                deadline, reserve_recovery_slot=reserve_recovery_slot
+            )
+            locally_owned_ticket = True
+
+        global _LAST_COOLDOWN_VERIFY_COMPLETED_AT
+        lock_acquired = False
+        try:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not _COOLDOWN_VERIFY_START_LOCK.acquire(timeout=remaining):
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            lock_acquired = True
+            with _COOLDOWN_ADMISSION_CONDITION:
+                last_completion = _LAST_COOLDOWN_VERIFY_COMPLETED_AT
+            wait_seconds = (
+                0.0 if last_completion is None
+                else max(
+                    0.0,
+                    _COOLDOWN_VERIFY_INTERVAL_SECONDS
+                    - (time.monotonic() - last_completion),
+                )
+            )
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or wait_seconds >= remaining:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            if wait_seconds:
+                time.sleep(wait_seconds)
+            if time.monotonic() >= deadline:
+                raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+            try:
+                return verify()
+            finally:
+                with _COOLDOWN_ADMISSION_CONDITION:
+                    _LAST_COOLDOWN_VERIFY_COMPLETED_AT = time.monotonic()
+        finally:
+            if lock_acquired:
+                _COOLDOWN_VERIFY_START_LOCK.release()
+            if locally_owned_ticket:
+                _release_cooldown_admission(cooldown_ticket)
+
+    def session_is_valid(self, token: str) -> bool:
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            return False
+        with self.database.connection() as connection:
+            row = connection.execute(
+                """SELECT expires_at, revoked_at FROM auth_sessions
+                   WHERE token_hash=?""",
+                (_token_hash(token),),
+            ).fetchone()
+        return bool(row and row["revoked_at"] is None and row["expires_at"] > _stamp())
+
+    def session_remaining_seconds(self, token: str) -> int | None:
+        if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,128}", token):
+            return None
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT expires_at, revoked_at FROM auth_sessions WHERE token_hash=?",
+                (_token_hash(token),),
+            ).fetchone()
+        if row is None or row["revoked_at"] is not None:
+            return None
+        expires_at = datetime.fromisoformat(row["expires_at"].replace("Z", "+00:00"))
+        remaining = (expires_at - _now()).total_seconds()
+        if remaining <= 0:
+            return None
+        return max(1, int(remaining + 0.999))
+
+    def revoke_session(self, token: str) -> None:
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            return
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE auth_sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
+                (_stamp(), _token_hash(token)),
+            )
+
+    def start_pairing(self) -> dict[str, str]:
+        code = secrets.token_urlsafe(32)
+        challenge = secrets.token_urlsafe(32)
+        now = _now()
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            # Keep a consumed code's result available for bounded retries after a
+            # response-loss window. Unconsumed expired codes are removed immediately;
+            # consumed records are retained for 24 hours for idempotent claim replay.
+            connection.execute(
+                """DELETE FROM pairing_codes
+                   WHERE (consumed_at IS NULL AND expires_at <= ?)
+                      OR (consumed_at IS NOT NULL AND consumed_at <= ?)""",
+                (_stamp(now), _stamp(now - timedelta(hours=24))),
+            )
+            connection.execute(
+                """INSERT INTO pairing_codes(code_hash, challenge, created_at, expires_at)
+                   VALUES (?, ?, ?, ?)""",
+                (_token_hash(code), challenge, _stamp(now), _stamp(now + _PAIRING_LIFETIME)),
+            )
+        return {"pairing_code": code, "challenge": challenge,
+                "expires_at": _stamp(now + _PAIRING_LIFETIME)}
+
+    def claim_pairing(
+        self, *, pairing_code: str, device_name: str, public_key: str, signature: str
+    ) -> dict[str, str]:
+        if not isinstance(device_name, str) or not device_name.strip() or len(device_name) > 80:
+            raise ValueError("Device name must contain 1 to 80 characters")
+        try:
+            device_name.encode("utf-8", errors="strict")
+        except UnicodeEncodeError as error:
+            raise ValueError("Device name must contain valid Unicode") from error
+        if any(ord(character) < 32 or ord(character) == 127 for character in device_name):
+            raise ValueError("Device name must not contain control characters")
+        if not isinstance(pairing_code, str) or not re.fullmatch(
+            r"[A-Za-z0-9_-]{32,128}", pairing_code
+        ):
+            raise IdentityError("Pairing code is invalid or expired")
+        try:
+            key_bytes = base64.b64decode(public_key, validate=True)
+            signature_bytes = base64.b64decode(signature, validate=True)
+            key = Ed25519PublicKey.from_public_bytes(key_bytes)
+        except (ValueError, TypeError) as error:
+            raise ValueError("Device key or signature encoding is invalid") from error
+
+        with self.database.connection() as connection:
+            # Serialize claim/replay handling so one code maps to exactly one device.
+            connection.execute("BEGIN IMMEDIATE")
+            pairing = connection.execute(
+                """SELECT challenge, expires_at, consumed_at, claimed_device_id
+                   FROM pairing_codes WHERE code_hash=?""",
+                (_token_hash(pairing_code),),
+            ).fetchone()
+            if pairing is None:
+                raise IdentityError("Pairing code is invalid or expired")
+
+            if pairing["consumed_at"] is None and pairing["expires_at"] <= _stamp():
+                raise IdentityError("Pairing code is invalid or expired")
+            if (
+                pairing["consumed_at"] is not None
+                and pairing["consumed_at"] <= _stamp(_now() - timedelta(hours=24))
+            ):
+                raise IdentityError("Pairing code is invalid or expired")
+
+            try:
+                key.verify(signature_bytes, pairing["challenge"].encode("utf-8"))
+            except InvalidSignature as error:
+                raise IdentityError("Device proof of possession failed") from error
+
+            fingerprint = hashlib.sha256(key_bytes).hexdigest()
+            if pairing["consumed_at"] is not None:
+                # A retry after a lost response is successful only for the exact
+                # device key that consumed this code. Never reveal another claim.
+                claimed_device_id = pairing["claimed_device_id"]
+                existing = connection.execute(
+                    """SELECT device_id, status, key_fingerprint
+                       FROM trusted_devices WHERE device_id=?""",
+                    (claimed_device_id,),
+                ).fetchone() if claimed_device_id else None
+                if existing is None or existing["key_fingerprint"] != fingerprint:
+                    raise IdentityError("Pairing code is invalid or already claimed")
+                return {
+                    "device_id": existing["device_id"],
+                    "status": existing["status"],
+                    "key_fingerprint": existing["key_fingerprint"],
+                }
+
+            if connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE key_fingerprint=?", (fingerprint,)
+            ).fetchone() is not None:
+                raise DuplicateDeviceKeyError("This device key is already registered")
+
+            device_id = secrets.token_urlsafe(18)
+            operation_time = _stamp()
+            consumed = connection.execute(
+                """UPDATE pairing_codes
+                   SET consumed_at=?, claimed_device_id=?
+                   WHERE code_hash=? AND consumed_at IS NULL AND expires_at > ?""",
+                (operation_time, device_id, _token_hash(pairing_code), operation_time),
+            )
+            if consumed.rowcount != 1:
+                raise IdentityError("Pairing code is invalid or expired")
+            connection.execute(
+                """INSERT INTO trusted_devices
+                   (device_id, device_name, public_key, key_fingerprint, status, created_at)
+                   VALUES (?, ?, ?, ?, 'pending', ?)""",
+                (device_id, device_name.strip(), base64.b64encode(key_bytes).decode("ascii"),
+                 fingerprint, operation_time),
+            )
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_claimed', 'device', ?, ?)""",
+                (device_id, operation_time),
+            )
+        return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
+
+    def list_devices(self) -> list[dict[str, Any]]:
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """SELECT device_id, device_name, key_fingerprint, status, created_at,
+                          approved_at, revoked_at, last_seen_at
+                   FROM trusted_devices ORDER BY created_at"""
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def approve_device(self, device_id: str) -> None:
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if row is None or row["status"] == "revoked":
+                raise IdentityError("Device not found or not pending")
+            if row["status"] == "trusted":
+                return
+            occurred_at = _stamp()
+            connection.execute(
+                """UPDATE trusted_devices SET status='trusted', approved_at=?
+                   WHERE device_id=? AND status='pending'""",
+                (occurred_at, device_id),
+            )
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_approved', 'owner', ?, ?)""",
+                (device_id, occurred_at),
+            )
+
+    def revoke_device(self, device_id: str) -> None:
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if row is None:
+                raise IdentityError("Device not found")
+            if row["status"] == "revoked":
+                return
+            occurred_at = _stamp()
+            connection.execute(
+                """UPDATE trusted_devices SET status='revoked', revoked_at=?
+                   WHERE device_id=? AND status!='revoked'""",
+                (occurred_at, device_id),
+            )
+            connection.execute(
+                """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
+                   VALUES ('device_revoked', 'owner', ?, ?)""",
+                (device_id, occurred_at),
+            )
+
+    def device_events(self, device_id: str) -> list[dict[str, Any]]:
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        with self.database.connection() as connection:
+            device = connection.execute(
+                "SELECT 1 FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if device is None:
+                raise IdentityError("Device not found")
+            rows = connection.execute(
+                """SELECT event_id, event_type, actor, device_id, occurred_at
+                   FROM identity_events WHERE device_id=? ORDER BY event_id""",
+                (device_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]

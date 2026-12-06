@@ -1,0 +1,318 @@
+"""Owner authentication API for the loopback-only Core Lite profile.
+
+Device enrollment data is prepared by the identity store, but LAN access and
+device-issued sessions remain disabled until the authenticated Bridge slice.
+"""
+from __future__ import annotations
+
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+import hmac
+import os
+import sqlite3
+import threading
+import time
+
+from fastapi import APIRouter, Header, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field
+
+from .identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
+
+
+_AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
+# Keep revocation paths independent from general unauthenticated auth traffic.
+# These lanes are separately bounded and still pass through body/time limits.
+_AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+# Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
+# authentication saturation cannot starve readiness or unrelated API routes.
+_AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
+_AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
+_AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
+_AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
+_BODY_READ_TIMEOUT_SECONDS = 10.0
+_BODY_CHUNK_TIMEOUT_SECONDS = 5.0
+
+
+class RequestBodyLimitMiddleware:
+    """Bound auth request size, read time and concurrency before JSON parsing."""
+
+    def __init__(self, app, max_body_bytes: int = 16 * 1024) -> None:
+        self.app = app
+        self.max_body_bytes = max_body_bytes
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+
+        path = str(scope.get("path", ""))
+        method = scope.get("method")
+        if method == "GET" and path == "/auth/session":
+            if not _AUTH_SESSION_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent authentication requests",
+                )(scope, receive, send)
+                return
+            try:
+                # Session checks have no request body to buffer. Bound their
+                # synchronous SQLite work before dispatching to the worker pool.
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_SESSION_REQUEST_SLOTS.release()
+            return
+
+        if (
+            method not in {"POST", "PUT", "PATCH"}
+            or not (
+                path.startswith("/auth/")
+                or path.startswith("/devices/")
+            )
+        ):
+            await self.app(scope, receive, send)
+            return
+
+        if path == "/auth/logout":
+            request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
+        elif path == "/auth/sessions/recover":
+            request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
+        else:
+            request_slots = _AUTH_REQUEST_SLOTS
+
+        if not request_slots.acquire(blocking=False):
+            await Response(status_code=429, content="Too many concurrent authentication requests")(
+                scope, receive, send
+            )
+            return
+
+        try:
+            lengths = [
+                value for name, value in scope.get("headers", [])
+                if name.lower() == b"content-length"
+            ]
+            if len(lengths) > 1:
+                await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                return
+            if lengths:
+                try:
+                    declared = int(lengths[0])
+                except (TypeError, ValueError):
+                    await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                    return
+                if declared < 0:
+                    await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
+                    return
+                if declared > self.max_body_bytes:
+                    await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                    return
+
+            chunks: list[bytes] = []
+            total = 0
+            deadline = time.monotonic() + _BODY_READ_TIMEOUT_SECONDS
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    await Response(status_code=408, content="Request body read timed out")(
+                        scope, receive, send
+                    )
+                    return
+                try:
+                    message = await asyncio.wait_for(
+                        receive(),
+                        timeout=min(remaining, _BODY_CHUNK_TIMEOUT_SECONDS),
+                    )
+                except asyncio.TimeoutError:
+                    await Response(status_code=408, content="Request body read timed out")(
+                        scope, receive, send
+                    )
+                    return
+                if message["type"] == "http.disconnect":
+                    return
+                if message["type"] != "http.request":
+                    continue
+                chunk = message.get("body", b"")
+                total += len(chunk)
+                if total > self.max_body_bytes:
+                    await Response(status_code=413, content="Request body too large")(scope, receive, send)
+                    return
+                chunks.append(chunk)
+                if not message.get("more_body", False):
+                    break
+
+            body = b"".join(chunks)
+            replayed = False
+
+            async def replay_receive():
+                nonlocal replayed
+                if not replayed:
+                    replayed = True
+                    return {"type": "http.request", "body": body, "more_body": False}
+                return {"type": "http.disconnect"}
+
+            await self.app(scope, replay_receive, send)
+        finally:
+            request_slots.release()
+
+
+class PasswordBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=12, max_length=1024)
+
+
+def _store(request: Request) -> IdentityStore:
+    return IdentityStore(request.app.state.database)
+
+
+def _sqlite_busy(error: sqlite3.OperationalError) -> HTTPException:
+    message = str(error).lower()
+    if "locked" not in message and "busy" not in message:
+        raise error
+    return HTTPException(
+        status_code=503,
+        detail="Core database is temporarily busy",
+        headers={"Retry-After": "1"},
+    )
+
+
+def _bearer(authorization: str | None) -> str:
+    if not isinstance(authorization, str):
+        raise HTTPException(status_code=401, detail="Authentication required")
+    scheme, separator, token = authorization.partition(" ")
+    if not separator or scheme.lower() != "bearer" or not token or " " in token:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return token
+
+
+def _require_owner(request: Request, authorization: str | None) -> str:
+    token = _bearer(authorization)
+    try:
+        is_valid = _store(request).session_is_valid(token)
+    except sqlite3.OperationalError as error:
+        raise _sqlite_busy(error) from error
+    if not is_valid:
+        raise HTTPException(status_code=401, detail="Session is invalid or expired")
+    return token
+
+
+async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
+    """Run blocking identity work outside the shared ASGI worker pool."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(executor, partial(operation, *args))
+
+
+def create_identity_router() -> APIRouter:
+    router = APIRouter()
+    configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
+
+    @router.post("/auth/setup", status_code=201)
+    async def setup_owner(
+        body: PasswordBody,
+        request: Request,
+        setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
+    ):
+        if len(configured_setup_token) < 32:
+            raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
+        try:
+            provided_token = setup_token.encode("ascii") if isinstance(setup_token, str) else b""
+            expected_token = configured_setup_token.encode("ascii")
+        except UnicodeEncodeError:
+            raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
+        if not hmac.compare_digest(provided_token, expected_token):
+            raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
+        try:
+            await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password)
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner setup is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        except IdentityError as error:
+            raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Owner password is invalid") from error
+        return {"initialized": True}
+
+    @router.post("/auth/login")
+    async def login_owner(body: PasswordBody, request: Request):
+        try:
+            token = await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).authenticate, body.password)
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentitySessionLimitError as error:
+            raise HTTPException(
+                status_code=409,
+                detail="Maximum active sessions reached; recover sessions with the owner password",
+            ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if token is None:
+            raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
+        return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
+
+    @router.get("/auth/session")
+    async def get_owner_session(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            # This lookup validates the token and returns its remaining lifetime
+            # in one SQLite query; do not perform a separate validity lookup.
+            remaining = await _run_auth(
+                _AUTH_SESSION_EXECUTOR, _store(request).session_remaining_seconds, token
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if remaining is None:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired")
+        return {"authenticated": True, "expires_in": remaining}
+
+    @router.post("/auth/sessions/recover")
+    async def recover_owner_sessions(body: PasswordBody, request: Request):
+        """Owner-password recovery for lost devices or orphaned login sessions."""
+        try:
+            revoked = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR, _store(request).recover_sessions, body.password
+            )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if revoked is None:
+            raise HTTPException(status_code=401, detail="Owner credentials are invalid")
+        return {"revoked_sessions": revoked}
+
+    @router.post("/auth/logout", status_code=204)
+    async def logout_owner(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        token = _bearer(authorization)
+        try:
+            valid = await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).session_is_valid, token)
+            if not valid:
+                raise HTTPException(status_code=401, detail="Session is invalid or expired")
+            await _run_auth(_AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token)
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        response.status_code = 204
+        return response
+
+    return router

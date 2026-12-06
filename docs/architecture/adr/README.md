@@ -52,3 +52,4 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0013](0013-device-pairing-and-session-model.md) | QR pairing, Ed25519 device identity and scoped sessions | Accepted by owner |
 | [0014](0014-model-router-boundary.md) | Mandatory Core Model Router boundary | Accepted by owner |
 | [0015](0015-temporary-component-policy.md) | Temporary/permanent components; Android lifecycle constraints | Accepted by owner |
+| [0016](0016-stage1-owner-authentication-cryptography.md) | Stage 1 Argon2id owner-password hashing and Ed25519 verification dependencies | Accepted for Stage 1 implementation; merge approval gate remains |
