@@ -1122,6 +1122,14 @@ mod tests {
 
     #[test]
     fn exited_supervised_child_never_connects_to_a_replacement_listener() {
+        #[cfg(windows)]
+        let mut child = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn temporary child");
+        #[cfg(not(windows))]
         let mut child = Command::new("sleep")
             .arg("30")
             .stdout(Stdio::null())
@@ -1142,7 +1150,7 @@ mod tests {
             "/auth/login",
             None,
             None,
-            Some(b"{\\"password\\":\\"never-send-this\\"}"),
+            Some(b"{\"password\":\"never-send-this\"}"),
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
         assert!(
