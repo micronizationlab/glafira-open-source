@@ -694,6 +694,26 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
         let setup_token = setup_token_guard
             .as_ref()
             .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
+        let initial_status = core_request(
+            &state,
+            "GET",
+            "/auth/setup/status",
+            None,
+            None,
+            None,
+        )?;
+        if initial_status.status != 200 {
+            return Err(response_error(&initial_status));
+        }
+        if parse_owner_initialized(&initial_status.body)? {
+            drop(setup_token_guard);
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            return Err("Первичная настройка уже завершена. Выполните вход.".to_string());
+        }
         let response = match core_request(
             &state,
             "POST",
