@@ -160,14 +160,14 @@ impl CoreSupervisor {
         command
             .current_dir(data_dir)
             .env_clear()
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env("GLAFIRA_CORE_PROFILE", "local")
             .env("GLAFIRA_CORE_HOST", LOOPBACK_HOST)
             .env("GLAFIRA_CORE_PORT", "0")
             .env("GLAFIRA_DATA_DIR", data_dir)
-            .env("GLAFIRA_OWNER_SETUP_TOKEN", setup_token_text);
+            .env("GLAFIRA_CORE_SETUP_TOKEN_STDIN", "1");
 
         // Do not pass the desktop process's arbitrary environment or credentials
         // into the Core process. Only Windows system and temporary-directory values
@@ -198,6 +198,24 @@ impl CoreSupervisor {
                 return Err(error);
             }
         };
+
+        let mut setup_stdin = match child.stdin.take() {
+            Some(stdin) => stdin,
+            None => {
+                terminate(&mut child);
+                return Err("Core Lite setup-token pipe was not created".to_string());
+            }
+        };
+        if setup_stdin
+            .write_all(setup_token.as_bytes())
+            .and_then(|_| setup_stdin.write_all(b"\n"))
+            .is_err()
+        {
+            drop(setup_stdin);
+            terminate(&mut child);
+            return Err("cannot deliver the ephemeral setup token to Core Lite".to_string());
+        }
+        drop(setup_stdin);
 
         let stdout = match child.stdout.take() {
             Some(stdout) => stdout,
