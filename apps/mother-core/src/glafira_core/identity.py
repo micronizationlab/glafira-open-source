@@ -238,7 +238,10 @@ def _parse_utc_timestamp(value: object) -> datetime | None:
         return None
     if parsed.tzinfo is None:
         return None
-    return parsed.astimezone(timezone.utc)
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
 
 
 def _token_hash(value: str) -> str:
@@ -1099,7 +1102,7 @@ class IdentityStore:
                                             and re.fullmatch(
                                                 r"[0-9a-f]{64}", item["password_fingerprint"]
                                             )
-                                        ][:5]
+                                        ][-5:]
                                 else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
@@ -1143,7 +1146,7 @@ class IdentityStore:
                                 )
                                 failure_marker = json.dumps(
                                     {
-                                        "attempts": attempts[:5],
+                                        "attempts": attempts[-5:],
                                         "expires_at": _stamp(now + timedelta(minutes=5)),
                                     },
                                     separators=(",", ":"),
