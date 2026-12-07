@@ -42,11 +42,11 @@ For model-backed features, the runtime license and model-weight license are sepa
 
 ## Proposed Stage 1 clarifications — 2026-12-07
 
-These proposals do not become accepted decisions merely by being added to the repository. Until explicit owner acceptance, earlier accepted ADRs remain formally in force and any conflict must be treated as an open decision gate.
+The Stage 1 phase boundary below was clarified and accepted by the owner on 2026-12-07. ADR-0018 and ADR-0019 remain proposals; their technical refinements do not change the accepted Stage 1 topology.
 
 | ADR | Proposal | Status |
 |---|---|---|
-| [0017](0017-stage1-authority-model-correction.md) | Clarify server-hosted Mother authority; Core Lite is a bounded local runtime profile, not an independent authority | Proposed; conflicts with ADR-0010/0011 until accepted |
+| [0017](0017-stage1-authority-model-correction.md) | Stage 1 Windows Core Lite authority; defer final Core/Mother hierarchy review until real-device Stage 1 acceptance | Accepted clarification by owner; ADR-0010/0011 remain operative |
 | [0018](0018-stage1-offline-sync-protocol-refinement.md) | Explicit operation envelope, ack_state state machine, tombstones and per-operation durable ACK rule | Proposed refinement of ADR-0012 |
 | [0019](0019-stage1-model-router-policy.md) | Allowlist, context budget, PII/secret handling, structured output, timeout/retry/fallback and audit policy | Proposed supplement to ADR-0014 |
 
