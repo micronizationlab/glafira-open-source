@@ -459,6 +459,51 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=newer_headers).status_code, 200)
 
+    def test_expired_pending_login_preserves_previous_committed_session(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "9" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+
+            pending_request_id = "a" * 64
+            pending = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": pending_request_id},
+            )
+            pending_headers = {"Authorization": f"Bearer {pending.json()['access_token']}"}
+            future = identity_module._now() + timedelta(seconds=61)
+            with patch.object(identity_module, "_now", return_value=future):
+                expired_commit = client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": pending_request_id},
+                    headers=pending_headers,
+                )
+            self.assertEqual(expired_commit.status_code, 409)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=pending_headers).status_code, 401)
+
     def test_invalid_newer_login_does_not_supersede_valid_pending_login(self) -> None:
         secret = "u" * 48
         password = "a sufficiently long owner password"
