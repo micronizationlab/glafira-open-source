@@ -1,23 +1,32 @@
-"""Owner authentication API for the loopback-only Core Lite profile.
+"""Owner authentication and loopback-only device management for Core Lite.
 
-Device enrollment data is prepared by the identity store, but LAN access and
-device-issued sessions remain disabled until the authenticated Bridge slice.
+Device enrollment is available to the local owner; LAN access and device-issued
+sessions remain disabled until the authenticated Bridge slice.
 """
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+import json
+import math
 from functools import partial
 import hmac
 import os
+import re
 import sqlite3
 import threading
 import time
 
-from fastapi import APIRouter, Header, HTTPException, Request, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from .identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
+from .identity import (
+    IdentityBusyError, IdentityError, IdentityPairingLimitError,
+    IdentitySessionInvalidError, IdentitySessionLimitError, IdentityStore,
+)
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
@@ -26,14 +35,133 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+_AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+# Bounded async session preflight runs before owner-only request slots are held.
+_AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(1)
+_AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+# Unauthenticated signed claims are isolated from owner-controlled revocation.
+_AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
+_AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-claim"
+)
+_AUTH_DEVICE_REVOKE_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-revoke"
+)
+_AUTH_DEVICE_OWNER_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-owner"
+)
+_AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read"
+)
+_AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read-preflight"
+)
+_AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read-trusted-preflight"
+)
+_AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-preflight"
+)
+_AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="glafira-device-revoke-preflight"
+)
+_AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-revoke-trusted-preflight"
+)
+_VALIDATED_OWNER_TOKEN_CACHE: dict[str, float] = {}
+_VALIDATED_OWNER_TOKEN_CACHE_LOCK = threading.Lock()
+_VALIDATED_OWNER_TOKEN_TTL_SECONDS = 30.0
+_VALIDATED_OWNER_TOKEN_CACHE_LIMIT = 256
+_DEVICE_CLAIM_RATE_LIMIT = 5
+_DEVICE_CLAIM_RATE_WINDOW_SECONDS = 60.0
+_DEVICE_CLAIM_RATE_LIMITER: dict[str, tuple[float, int]] = {}
+_DEVICE_CLAIM_RATE_LIMITER_LOCK = threading.Lock()
+_DEVICE_CLAIM_RATE_LIMITER_LIMIT = 128
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
+
+
+def _owner_token_fingerprint(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _remember_validated_owner_token(token: str) -> None:
+    now = time.monotonic()
+    fingerprint = _owner_token_fingerprint(token)
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        expired = [
+            key for key, expires_at in _VALIDATED_OWNER_TOKEN_CACHE.items()
+            if expires_at <= now
+        ]
+        for key in expired:
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(key, None)
+        if fingerprint not in _VALIDATED_OWNER_TOKEN_CACHE and (
+            len(_VALIDATED_OWNER_TOKEN_CACHE) >= _VALIDATED_OWNER_TOKEN_CACHE_LIMIT
+        ):
+            oldest = min(_VALIDATED_OWNER_TOKEN_CACHE, key=_VALIDATED_OWNER_TOKEN_CACHE.get)
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(oldest, None)
+        _VALIDATED_OWNER_TOKEN_CACHE[fingerprint] = now + _VALIDATED_OWNER_TOKEN_TTL_SECONDS
+
+
+def _forget_validated_owner_token(token: str) -> None:
+    fingerprint = _owner_token_fingerprint(token)
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
+
+
+def _clear_validated_owner_tokens() -> None:
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        _VALIDATED_OWNER_TOKEN_CACHE.clear()
+
+
+def _has_recently_validated_owner_token(token: str) -> bool:
+    fingerprint = _owner_token_fingerprint(token)
+    now = time.monotonic()
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        expires_at = _VALIDATED_OWNER_TOKEN_CACHE.get(fingerprint)
+        if expires_at is None:
+            return False
+        if expires_at <= now:
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
+            return False
+        return True
+
+
+def _consume_device_claim_attempt(pairing_code: str) -> tuple[bool, int]:
+    """Apply a bounded per-challenge fixed-window budget before signature work."""
+    now = time.monotonic()
+    key = hashlib.sha256(pairing_code.encode("utf-8")).hexdigest()
+    with _DEVICE_CLAIM_RATE_LIMITER_LOCK:
+        window_start, attempts = _DEVICE_CLAIM_RATE_LIMITER.get(key, (now, 0))
+        if now - window_start >= _DEVICE_CLAIM_RATE_WINDOW_SECONDS:
+            window_start, attempts = now, 0
+        if attempts >= _DEVICE_CLAIM_RATE_LIMIT:
+            retry_after = max(
+                1,
+                math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+            )
+            return False, retry_after
+        if key not in _DEVICE_CLAIM_RATE_LIMITER and (
+            len(_DEVICE_CLAIM_RATE_LIMITER) >= _DEVICE_CLAIM_RATE_LIMITER_LIMIT
+        ):
+            oldest_key = min(
+                _DEVICE_CLAIM_RATE_LIMITER,
+                key=lambda item: _DEVICE_CLAIM_RATE_LIMITER[item][0],
+            )
+            _DEVICE_CLAIM_RATE_LIMITER.pop(oldest_key, None)
+        _DEVICE_CLAIM_RATE_LIMITER[key] = (window_start, attempts + 1)
+        return True, 0
 
 
 class RequestBodyLimitMiddleware:
@@ -65,6 +193,98 @@ class RequestBodyLimitMiddleware:
                 _AUTH_SESSION_REQUEST_SLOTS.release()
             return
 
+        if method == "GET" and (
+            path == "/devices"
+            or (path.startswith("/devices/") and path.endswith("/events"))
+        ):
+            # Authenticate before consuming the scarce read lane. Otherwise a
+            # loopback caller without an owner session can occupy every read
+            # slot and deny the owner the inventory needed to identify a device.
+            authorization_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"authorization"
+            ]
+            if len(authorization_values) != 1:
+                await Response(status_code=401, content="Authentication required")(
+                    scope, receive, send
+                )
+                return
+            try:
+                token = _bearer(authorization_values[0])
+            except HTTPException as error:
+                await Response(status_code=error.status_code, content=error.detail)(
+                    scope, receive, send
+                )
+                return
+            application = scope.get("app")
+            if application is None or not hasattr(application.state, "database"):
+                await Response(status_code=503, content="Core database is unavailable")(
+                    scope, receive, send
+                )
+                return
+            recently_validated = _has_recently_validated_owner_token(token)
+            read_preflight_slots = (
+                _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS
+                if recently_validated else _AUTH_DEVICE_READ_PREFLIGHT_SLOTS
+            )
+            read_preflight_executor = (
+                _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_EXECUTOR
+                if recently_validated else _AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR
+            )
+            if not read_preflight_slots.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent device authentication checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                try:
+                    is_valid = await _run_auth(
+                        read_preflight_executor,
+                        IdentityStore(application.state.database).session_is_valid,
+                        token,
+                    )
+                except sqlite3.OperationalError as error:
+                    http_error = _sqlite_busy(error)
+                    await Response(
+                        status_code=http_error.status_code,
+                        content=http_error.detail,
+                        headers=http_error.headers,
+                    )(scope, receive, send)
+                    return
+            finally:
+                read_preflight_slots.release()
+            if not is_valid:
+                _forget_validated_owner_token(token)
+                await Response(status_code=401, content="Session is invalid or expired")(
+                    scope, receive, send
+                )
+                return
+
+            async def send_and_refresh_owner_cache(message) -> None:
+                if message.get("type") == "http.response.start":
+                    status = int(message.get("status", 0))
+                    if 200 <= status < 300:
+                        _remember_validated_owner_token(token)
+                    elif status == 401:
+                        _forget_validated_owner_token(token)
+                await send(message)
+
+            if not _AUTH_DEVICE_READ_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent device-management reads",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                await self.app(scope, receive, send_and_refresh_owner_cache)
+            finally:
+                _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
+            return
+
         if (
             method not in {"POST", "PUT", "PATCH"}
             or not (
@@ -79,6 +299,101 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
         elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
+        elif path == "/devices/claim":
+            request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
+        elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
+            path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
+        ):
+            # Authenticate before reserving owner-only slots or buffering a
+            # request body. The lookup is offloaded and separately bounded, so
+            # unauthenticated callers cannot block the ASGI loop or fill the
+            # owner mutation lanes. Routes repeat the check; the store performs
+            # the authoritative check inside BEGIN IMMEDIATE.
+            authorization_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"authorization"
+            ]
+            if len(authorization_values) != 1:
+                await Response(status_code=401, content="Authentication required")(
+                    scope, receive, send
+                )
+                return
+            try:
+                token = _bearer(authorization_values[0])
+            except HTTPException as error:
+                await Response(status_code=error.status_code, content=error.detail)(
+                    scope, receive, send
+                )
+                return
+            application = scope.get("app")
+            if application is None or not hasattr(application.state, "database"):
+                await Response(status_code=503, content="Core database is unavailable")(
+                    scope, receive, send
+                )
+                return
+            is_revoke = path.startswith("/devices/") and path.endswith("/revoke")
+            recently_validated = is_revoke and _has_recently_validated_owner_token(token)
+            if is_revoke and recently_validated:
+                # A recently validated owner gets a reserved lane that invalid
+                # bearer floods cannot occupy. The store still revalidates the
+                # session inside the write transaction.
+                preflight_slots = _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_EXECUTOR
+            elif is_revoke:
+                preflight_slots = _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR
+            else:
+                preflight_slots = _AUTH_DEVICE_PREFLIGHT_SLOTS
+                preflight_executor = _AUTH_DEVICE_PREFLIGHT_EXECUTOR
+            if not preflight_slots.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent device authentication checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                try:
+                    is_valid = await _run_auth(
+                        preflight_executor,
+                        IdentityStore(application.state.database).session_is_valid,
+                        token,
+                    )
+                except sqlite3.OperationalError as error:
+                    http_error = _sqlite_busy(error)
+                    await Response(
+                        status_code=http_error.status_code,
+                        content=http_error.detail,
+                        headers=http_error.headers,
+                    )(scope, receive, send)
+                    return
+            finally:
+                preflight_slots.release()
+            if not is_valid:
+                _forget_validated_owner_token(token)
+                await Response(status_code=401, content="Session is invalid or expired")(
+                    scope, receive, send
+                )
+                return
+            _remember_validated_owner_token(token)
+
+            downstream_send = send
+
+            async def send_and_reconcile_owner_cache(message) -> None:
+                if message.get("type") == "http.response.start":
+                    status = int(message.get("status", 0))
+                    if 200 <= status < 300:
+                        _remember_validated_owner_token(token)
+                    elif status == 401:
+                        _forget_validated_owner_token(token)
+                await downstream_send(message)
+
+            send = send_and_reconcile_owner_cache
+            if path.startswith("/devices/") and path.endswith("/revoke"):
+                request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
+            else:
+                request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
         else:
             request_slots = _AUTH_REQUEST_SLOTS
 
@@ -171,6 +486,14 @@ class PasswordBody(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 
+class DeviceClaimBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    pairing_code: str = Field(min_length=32, max_length=128)
+    device_name: str = Field(min_length=1, max_length=80)
+    public_key: str = Field(min_length=40, max_length=128)
+    signature: str = Field(min_length=80, max_length=256)
+
+
 def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
 
@@ -202,6 +525,26 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     except sqlite3.OperationalError as error:
         raise _sqlite_busy(error) from error
     if not is_valid:
+        _forget_validated_owner_token(token)
+        raise HTTPException(status_code=401, detail="Session is invalid or expired")
+    return token
+
+
+async def _require_owner_async(
+    request: Request,
+    authorization: str | None,
+    *,
+    executor: ThreadPoolExecutor = _AUTH_SESSION_EXECUTOR,
+) -> str:
+    token = _bearer(authorization)
+    try:
+        is_valid = await _run_auth(
+            executor, _store(request).session_is_valid, token
+        )
+    except sqlite3.OperationalError as error:
+        raise _sqlite_busy(error) from error
+    if not is_valid:
+        _forget_validated_owner_token(token)
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
     return token
 
@@ -210,6 +553,43 @@ async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     """Run blocking identity work outside the shared ASGI worker pool."""
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(executor, partial(operation, *args))
+
+
+_DEVICE_CURSOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+
+
+def _encode_device_cursor(device: dict[str, object]) -> str:
+    payload = json.dumps(
+        [device["created_at"], device["device_id"]],
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
+    if cursor is None:
+        return None
+    if not isinstance(cursor, str) or not cursor or len(cursor) > 512:
+        raise HTTPException(status_code=400, detail="Invalid device cursor")
+    if any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-" for character in cursor):
+        raise HTTPException(status_code=400, detail="Invalid device cursor")
+    try:
+        padded = cursor + "=" * (-len(cursor) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii"))
+        values = json.loads(decoded.decode("utf-8"))
+        if (
+            not isinstance(values, list)
+            or len(values) != 2
+            or not isinstance(values[0], str)
+            or not isinstance(values[1], str)
+            or len(values[0]) > 40
+            or not _DEVICE_CURSOR_ID_RE.fullmatch(values[1])
+        ):
+            raise ValueError
+        datetime.fromisoformat(values[0].replace("Z", "+00:00"))
+        return values[0], values[1]
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=400, detail="Invalid device cursor") from error
 
 
 def create_identity_router() -> APIRouter:
@@ -266,6 +646,7 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
+        _remember_validated_owner_token(token)
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
     @router.get("/auth/session")
@@ -285,7 +666,9 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if remaining is None:
+            _forget_validated_owner_token(token)
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
+        _remember_validated_owner_token(token)
         return {"authenticated": True, "expires_in": remaining}
 
     @router.post("/auth/sessions/recover")
@@ -305,6 +688,7 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if revoked is None:
             raise HTTPException(status_code=401, detail="Owner credentials are invalid")
+        _clear_validated_owner_tokens()
         return {"revoked_sessions": revoked}
 
     @router.post("/auth/logout", status_code=204)
@@ -319,10 +703,201 @@ def create_identity_router() -> APIRouter:
                 _AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token
             )
             if not revoked:
+                _forget_validated_owner_token(token)
                 raise HTTPException(status_code=401, detail="Session is invalid or expired")
+            _forget_validated_owner_token(token)
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         response.status_code = 204
         return response
+
+    @router.post("/devices/pairing", status_code=201)
+    async def start_device_pairing(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Create a short-lived one-time pairing challenge for the owner UI."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, _store(request).start_pairing, owner_token
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityPairingLimitError as error:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many active pairing challenges",
+                headers={"Retry-After": str(error.retry_after_seconds)},
+            ) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/pairing/cancel")
+    async def cancel_device_pairing(
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        """Retire unconsumed challenges when a pairing response was lost."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        try:
+            cancelled = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).cancel_active_pairings,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"cancelled": cancelled}
+
+    @router.post("/devices/claim", status_code=202)
+    async def claim_device(
+        body: DeviceClaimBody, request: Request, response: Response
+    ):
+        """Register a signed device claim as pending owner approval.
+
+        This endpoint remains protected by the loopback-only Core boundary.
+        It is not the Android LAN Bridge and must not be exposed remotely yet.
+        """
+        response.headers["Cache-Control"] = "no-store"
+        allowed, retry_after = _consume_device_claim_attempt(body.pairing_code)
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many claims for this pairing challenge",
+                headers={"Retry-After": str(retry_after)},
+            )
+        try:
+            return await _run_auth(
+                _AUTH_DEVICE_CLAIM_EXECUTOR,
+                partial(
+                    _store(request).claim_pairing,
+                    pairing_code=body.pairing_code,
+                    device_name=body.device_name,
+                    public_key=body.public_key,
+                    signature=body.signature,
+                ),
+            )
+        except IdentityError as error:
+            raise HTTPException(status_code=409, detail="Pairing claim is invalid or expired") from error
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Pairing claim is invalid") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.get("/devices")
+    async def list_devices(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: str | None = Query(default=None, min_length=1, max_length=512),
+    ):
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
+        )
+        after = _decode_device_cursor(cursor)
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            devices = await _run_auth(
+                _AUTH_DEVICE_READ_EXECUTOR,
+                _store(request).list_devices,
+                owner_token,
+                limit + 1,
+                after,
+            )
+            has_more = len(devices) > limit
+            page = devices[:limit]
+            result = {"devices": page, "limit": limit}
+            if has_more and page:
+                result["next_cursor"] = _encode_device_cursor(page[-1])
+            return result
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+
+    @router.post("/devices/{device_id}/approve")
+    async def approve_device(
+        device_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        try:
+            await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).approve_device,
+                device_id,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or cannot be approved") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"device_id": device_id, "status": "trusted"}
+
+    @router.post("/devices/{device_id}/revoke")
+    async def revoke_device(
+        device_id: str,
+        request: Request,
+        authorization: str | None = Header(default=None),
+    ):
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+        )
+        try:
+            await _run_auth(
+                _AUTH_DEVICE_REVOKE_EXECUTOR,
+                _store(request).revoke_device,
+                device_id,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"device_id": device_id, "status": "revoked"}
+
+    @router.get("/devices/{device_id}/events")
+    async def device_events(
+        device_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_READ_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            return {
+                "events": await _run_auth(
+                    _AUTH_DEVICE_READ_EXECUTOR,
+                    _store(request).device_events,
+                    device_id,
+                    owner_token,
+                )
+            }
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
 
     return router

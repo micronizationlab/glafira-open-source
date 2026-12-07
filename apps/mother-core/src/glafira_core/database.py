@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -407,6 +407,19 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 10")
 
+    @staticmethod
+    def _migrate_v10_to_v11(connection: sqlite3.Connection) -> None:
+        """Index the stable keyset order used by trusted-device inventory pages."""
+        connection.execute(
+            "CREATE INDEX idx_trusted_devices_created_device "
+            "ON trusted_devices(created_at, device_id)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "11"),
+        )
+        connection.execute("PRAGMA user_version = 11")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -488,6 +501,9 @@ class Database:
                         current_version = 9
                     if current_version == 9:
                         self._migrate_v9_to_v10(connection)
+                        current_version = 10
+                    if current_version == 10:
+                        self._migrate_v10_to_v11(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
