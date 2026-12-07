@@ -1504,6 +1504,34 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
             store.get_recovery_receipt(recovery_id)
 
+    def test_recovery_compaction_does_not_tombstone_malformed_receipt(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-compaction-malformed.sqlite3")
+        database.initialize()
+        recovery_id = "9" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        key = f"owner_session_recovery:{recovery_key}"
+        malformed = json.dumps(
+            {
+                "revoked_sessions": 1,
+                "completed_at": identity_module._stamp(),
+                "expires_at": "",
+            }
+        )
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (key, malformed),
+            )
+            IdentityStore._compact_expired_recovery_receipts(
+                connection,
+                identity_module._stamp(),
+            )
+            stored = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (key,),
+            ).fetchone()["value"]
+        self.assertEqual(stored, malformed)
+
     def test_recovery_receipt_followup_handles_sqlite_busy_and_expiry(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
