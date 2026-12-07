@@ -525,6 +525,7 @@ def _require_owner(request: Request, authorization: str | None) -> str:
     except sqlite3.OperationalError as error:
         raise _sqlite_busy(error) from error
     if not is_valid:
+        _forget_validated_owner_token(token)
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
     return token
 
@@ -543,6 +544,7 @@ async def _require_owner_async(
     except sqlite3.OperationalError as error:
         raise _sqlite_busy(error) from error
     if not is_valid:
+        _forget_validated_owner_token(token)
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
     return token
 
