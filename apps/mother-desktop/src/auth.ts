@@ -2,6 +2,7 @@ export type OwnerAuthMode =
   | "checking"
   | "setup"
   | "login"
+  | "recover"
   | "authenticated"
   | "unavailable";
 
