@@ -3355,6 +3355,23 @@ mod tests {
     }
 
     #[test]
+    fn expired_recovery_removes_persisted_marker_file() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-expired-recovery-{}-{}.dpapi",
+            std::process::id(),
+            suffix.as_bytes().iter().map(|byte| format!("{byte:02x}")).collect::<String>(),
+        ));
+        std::fs::write(&path, b"protected test marker").expect("create marker file");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+
+        super::clear_expired_owner_recovery(&state).expect("retire expired recovery");
+        assert!(!path.exists(), "expired marker must not be restored after restart");
+        assert!(state.expired_owner_recovery_marker.load(Ordering::Acquire));
+    }
+
+    #[test]
     fn owner_recovery_status_404_is_read_only_and_keeps_pending_state() {
         let state = CoreState::default();
         *state
