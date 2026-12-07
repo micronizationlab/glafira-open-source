@@ -86,6 +86,11 @@ function coreStatusDiagnostic(status: string): string {
   return separator >= 0 ? status.slice(separator + 1).trim() : "";
 }
 
+function isPendingOwnerLogoutCleanup(error: unknown): boolean {
+  const message = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  return message.startsWith("owner_logout_pending:");
+}
+
 function ServerOverview({ coreStatus }: { coreStatus: string }) {
   const coreReady = coreStatus === "ready";
   const coreWarning = coreStatus.startsWith("degraded:") || coreStatus.startsWith("stopped:");
@@ -532,8 +537,9 @@ export default function App() {
             setAuthError("");
             setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
           } catch (statusError) {
-            setPendingLogout(true);
-            setPendingLogoutError(ownerAuthErrorMessage(statusError));
+            const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+            setPendingLogout(cleanupPending);
+            setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
             setAuthMode("unavailable");
             setAuthError("Результат восстановления подтверждён, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
           }
@@ -605,8 +611,9 @@ export default function App() {
           setAuthMode(authenticated ? "authenticated" : "login");
           if (authenticated) setActivePage("overview");
         } catch (statusError) {
-          setPendingLogout(true);
-          setPendingLogoutError(ownerAuthErrorMessage(statusError));
+          const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+          setPendingLogout(cleanupPending);
+          setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
           setAuthMode("unavailable");
         }
         setAuthError("");
@@ -635,8 +642,9 @@ export default function App() {
               setAuthError("");
               setRecoveryNotice("Ранее начатая операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
             } catch (statusError) {
-              setPendingLogout(true);
-              setPendingLogoutError(ownerAuthErrorMessage(statusError));
+              const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+              setPendingLogout(cleanupPending);
+              setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
               setAuthMode("unavailable");
               setAuthError("Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
             }
@@ -652,8 +660,9 @@ export default function App() {
               setAuthMode(authenticated ? "authenticated" : "login");
               if (authenticated) setActivePage("overview");
             } catch (sessionError) {
-              setPendingLogout(true);
-              setPendingLogoutError(ownerAuthErrorMessage(sessionError));
+              const cleanupPending = isPendingOwnerLogoutCleanup(sessionError);
+              setPendingLogout(cleanupPending);
+              setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\s*/, "") : "");
               setAuthMode("unavailable");
             }
             setAuthError("");
