@@ -30,7 +30,7 @@ use windows_sys::Win32::Security::Cryptography::{
     CRYPTPROTECTMEMORY_SAME_PROCESS,
 };
 #[cfg(windows)]
-use windows_sys::Win32::System::Memory::LocalFree;
+use windows_sys::Win32::Foundation::LocalFree;
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
     CreateSemaphoreW, ReleaseSemaphore, WaitForSingleObject,
@@ -1420,35 +1420,35 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
 
 fn append_json_string(target: &mut Secret, value: &str) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
-    target.as_mut_bytes().push(b'"');
+    target.push(b'"');
     for byte in value.as_bytes() {
         match *byte {
             b'"' | b'\\' => {
-                target.as_mut_bytes().push(b'\\');
-                target.as_mut_bytes().push(*byte);
+                target.push(b'\\');
+                target.push(*byte);
             }
             0x00..=0x1f => {
-                target.as_mut_bytes().extend_from_slice(b"\\u00");
-                target.as_mut_bytes().push(HEX[(byte >> 4) as usize]);
-                target.as_mut_bytes().push(HEX[(byte & 0x0f) as usize]);
+                target.extend_from_slice(b"\\u00");
+                target.push(HEX[(byte >> 4) as usize]);
+                target.push(HEX[(byte & 0x0f) as usize]);
             }
-            _ => target.as_mut_bytes().push(*byte),
+            _ => target.push(*byte),
         }
     }
-    target.as_mut_bytes().push(b'"');
+    target.push(b'"');
 }
 
 fn owner_recovery_request_body(password: Option<&str>, recovery_id: &str) -> Secret {
     let mut body = Secret::new(Vec::with_capacity(
         recovery_id.len() + password.map_or(24, |value| value.len() + 38),
     ));
-    body.as_mut_bytes().extend_from_slice(b"{\"recovery_id\":");
+    body.extend_from_slice(b"{\"recovery_id\":");
     append_json_string(&mut body, recovery_id);
     if let Some(password) = password {
-        body.as_mut_bytes().extend_from_slice(b",\"password\":");
+        body.extend_from_slice(b",\"password\":");
         append_json_string(&mut body, password);
     }
-    body.as_mut_bytes().push(b'}');
+    body.push(b'}');
     body
 }
 
@@ -2085,6 +2085,7 @@ async fn owner_cancel_recovery(app: tauri::AppHandle) -> Result<(), String> {
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
         clear_owner_recovery_id(&state)
     })
     .await
@@ -2409,8 +2410,9 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_owner_initialized, password_request_body, protect_session_token, tray_action,
-        CoreState, Secret, TrayAction,
+        generate_random_secret, parse_owner_initialized, password_request_body,
+        protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
+        Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
