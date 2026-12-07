@@ -206,7 +206,7 @@ impl CoreState {
         let cancellation = self.cancellation.clone();
         let worker = thread::spawn(move || {
             while !cancellation.load(Ordering::Acquire) {
-                app.state::<CoreState>().refresh_status();
+                app.state::<Arc<CoreState>>().refresh_status();
                 for _ in 0..10 {
                     if cancellation.load(Ordering::Acquire) {
                         return;
@@ -463,6 +463,14 @@ fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
         .ok_or_else(|| "Core Lite returned an incomplete setup status".to_string())
 }
 
+fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
+    if state.cancellation.load(Ordering::Acquire) {
+        Err("GLAFIRA Core is shutting down".to_string())
+    } else {
+        Ok(())
+    }
+}
+
 fn clear_owner_session(state: &CoreState) {
     state
         .owner_session_token
@@ -474,11 +482,12 @@ fn clear_owner_session(state: &CoreState) {
 #[tauri::command]
 async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<CoreState>();
+        let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
         let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
         if response.status != 200 {
             return Err(response_error(&response));
@@ -507,11 +516,12 @@ async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
 #[tauri::command]
 async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<CoreState>();
+        let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
         let password_length = password_text.chars().count();
@@ -591,11 +601,12 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
 #[tauri::command]
 async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<CoreState>();
+        let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
 
         // Core atomically replaces the session for this stable Desktop client ID
         // only after password verification succeeds. Keep the current token until
@@ -657,11 +668,12 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
 #[tauri::command]
 async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<CoreState>();
+        let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
         let token_guard = state
             .owner_session_token
             .lock()
@@ -705,11 +717,12 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
 #[tauri::command]
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<CoreState>();
+        let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
         // Logout is locally final even if Core Lite has stopped or the loopback
         // request fails. The server-side session may then expire naturally, but
         // this desktop process must not retain a reusable bearer credential.
@@ -739,7 +752,7 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn core_status(state: State<'_, CoreState>) -> String {
+fn core_status(state: State<'_, Arc<CoreState>>) -> String {
     state.status()
 }
 
@@ -805,9 +818,9 @@ fn show_window(app: &tauri::AppHandle) {
 
 fn main() {
     let app = tauri::Builder::default()
-        .manage(CoreState::default())
+        .manage(Arc::new(CoreState::default()))
         .setup(|app| {
-            let core_state = app.state::<CoreState>();
+            let core_state = app.state::<Arc<CoreState>>();
             core_state.set_starting();
 
             // Initialize the tray before starting Core. If tray setup fails,
@@ -900,11 +913,19 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
+    let mut shutdown_worker: Option<JoinHandle<()>> = None;
     app.run(|app, event| {
-        if matches!(event, RunEvent::Exit) {
-            app.state::<CoreState>().shutdown();
+        if matches!(event, RunEvent::Exit) && shutdown_worker.is_none() {
+            // Keep the Tauri event loop free: authentication may still be
+            // finishing a bounded Core request. Join cleanup only after the
+            // event loop has returned.
+            let state = app.state::<Arc<CoreState>>().inner().clone();
+            shutdown_worker = Some(thread::spawn(move || state.shutdown()));
         }
     });
+    if let Some(worker) = shutdown_worker {
+        let _ = worker.join();
+    }
 }
 
 #[cfg(test)]
