@@ -1499,6 +1499,23 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(75);
+
+fn wait_for_shutdown_worker(worker: JoinHandle<()>, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !worker.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if worker.is_finished() {
+        let _ = worker.join();
+        true
+    } else {
+        // Dropping an unfinished JoinHandle detaches it; the process exits
+        // immediately after this bounded wait, even if CoreSupervisor is stuck.
+        false
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .manage(Arc::new(CoreState::default()))
@@ -1622,12 +1639,14 @@ fn main() {
     let shutdown_worker = shutdown_worker
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .take();
-    if let Some(worker) = shutdown_worker {
-        let _ = worker.join();
-    } else {
-        // Defensive fallback if the runtime returns without delivering Exit.
-        shutdown_state.shutdown();
+        .take()
+        .unwrap_or_else(|| {
+            // Defensive fallback if the runtime returns without delivering Exit.
+            let state = Arc::clone(&shutdown_state);
+            thread::spawn(move || state.shutdown())
+        });
+    if !wait_for_shutdown_worker(shutdown_worker, SHUTDOWN_WORKER_TIMEOUT) {
+        eprintln!("GLAFIRA Desktop shutdown cleanup reached its bounded wait; exiting");
     }
     std::process::exit(exit_code);
 }
@@ -1639,6 +1658,19 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn shutdown_worker_wait_is_bounded() {
+        let worker = std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        });
+        let started = std::time::Instant::now();
+        assert!(!super::wait_for_shutdown_worker(
+            worker,
+            std::time::Duration::from_millis(5),
+        ));
+        assert!(started.elapsed() < std::time::Duration::from_millis(250));
+    }
 
     #[test]
     fn duplicate_instance_diagnostic_survives_the_next_status_poll() {
