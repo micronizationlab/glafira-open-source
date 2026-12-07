@@ -1242,6 +1242,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(malformed_replay.status_code, 503)
+            malformed_status = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": recovery_id},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(malformed_status.status_code, 503)
             with client.app.state.database.connection() as connection:
                 connection.execute(
                     "UPDATE core_metadata SET value=? WHERE key=?",
