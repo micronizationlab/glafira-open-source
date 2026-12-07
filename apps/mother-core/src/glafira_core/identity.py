@@ -1265,6 +1265,10 @@ class IdentityStore:
             raise IdentityRecoveryReceiptUnavailableError(
                 "Stored recovery receipt has invalid timestamps"
             )
+        if parsed_expiry <= parsed_completion:
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt expires before it completed"
+            )
         if (
             not isinstance(count, int)
             or isinstance(count, bool)
