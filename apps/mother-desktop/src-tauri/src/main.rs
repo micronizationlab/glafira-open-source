@@ -21,6 +21,9 @@ use tauri::{
 
 use core_supervisor::{CoreHttpResponse, CoreSupervisor, Secret};
 
+#[cfg(windows)]
+use windows_sys::Win32::Security::Cryptography::{CryptProtectMemory, CryptUnprotectMemory};
+
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
     user_home: Option<PathBuf>,
@@ -84,7 +87,7 @@ struct CoreState {
     api_address: Mutex<Option<SocketAddr>>,
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
-    owner_session_token: Mutex<Option<Secret>>,
+    protected_owner_session_token: Mutex<Option<Secret>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
@@ -99,7 +102,7 @@ impl Default for CoreState {
             api_address: Mutex::new(None),
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
-            owner_session_token: Mutex::new(None),
+            protected_owner_session_token: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
@@ -185,7 +188,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.owner_session_token
+        self.protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
@@ -208,7 +211,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.owner_session_token
+        self.protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
@@ -319,7 +322,7 @@ impl CoreState {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
-            self.owner_session_token
+            self.protected_owner_session_token
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
@@ -385,14 +388,17 @@ impl CoreState {
                 Err(std::sync::TryLockError::WouldBlock) => break None,
             }
         };
-        let session_token = if auth_operation.is_some() {
-            self.owner_session_token
+        let protected_session_token = if auth_operation.is_some() {
+            self.protected_owner_session_token
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take()
         } else {
             None
         };
+        let session_token = protected_session_token
+            .as_ref()
+            .and_then(|token| unprotect_session_token(token).ok());
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
@@ -423,7 +429,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.owner_session_token
+        self.protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
@@ -545,6 +551,74 @@ fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
         .ok_or_else(|| "Core Lite returned an incomplete setup status".to_string())
 }
 
+struct ProtectedSessionToken {
+    ciphertext: Secret,
+    plaintext_len: usize,
+}
+
+#[cfg(windows)]
+fn protect_session_token(token: &Secret) -> Result<ProtectedSessionToken, String> {
+    const MEMORY_BLOCK_SIZE: usize = 16;
+    let plaintext_len = token.as_bytes().len();
+    if plaintext_len == 0 {
+        return Err("Core Lite returned an empty session token".to_string());
+    }
+    let padded_len = plaintext_len.div_ceil(MEMORY_BLOCK_SIZE) * MEMORY_BLOCK_SIZE;
+    let mut ciphertext = Secret::new(vec![0; padded_len]);
+    ciphertext.as_mut_bytes()[..plaintext_len].copy_from_slice(token.as_bytes());
+    let protected = unsafe {
+        CryptProtectMemory(
+            ciphertext.as_mut_bytes().as_mut_ptr().cast(),
+            padded_len as u32,
+            0,
+        )
+    };
+    if protected == 0 {
+        return Err("cannot protect the Desktop session token in process memory".to_string());
+    }
+    Ok(ProtectedSessionToken {
+        ciphertext,
+        plaintext_len,
+    })
+}
+
+#[cfg(not(windows))]
+fn protect_session_token(_token: &Secret) -> Result<ProtectedSessionToken, String> {
+    Err("protected Desktop session storage requires Windows".to_string())
+}
+
+#[cfg(windows)]
+fn unprotect_session_token(token: &ProtectedSessionToken) -> Result<Secret, String> {
+    const MEMORY_BLOCK_SIZE: usize = 16;
+    let ciphertext_len = token.ciphertext.as_bytes().len();
+    if ciphertext_len == 0
+        || ciphertext_len % MEMORY_BLOCK_SIZE != 0
+        || token.plaintext_len == 0
+        || token.plaintext_len > ciphertext_len
+    {
+        return Err("protected Desktop session token is malformed".to_string());
+    }
+    let mut plaintext = Secret::new(token.ciphertext.as_bytes().to_vec());
+    let unprotected = unsafe {
+        CryptUnprotectMemory(
+            plaintext.as_mut_bytes().as_mut_ptr().cast(),
+            ciphertext_len as u32,
+            0,
+        )
+    };
+    if unprotected == 0 {
+        return Err("cannot unprotect the Desktop session token".to_string());
+    }
+    Ok(Secret::new(
+        plaintext.as_bytes()[..token.plaintext_len].to_vec(),
+    ))
+}
+
+#[cfg(not(windows))]
+fn unprotect_session_token(_token: &ProtectedSessionToken) -> Result<Secret, String> {
+    Err("protected Desktop session storage requires Windows".to_string())
+}
+
 fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
     if state.cancellation.load(Ordering::Acquire) {
         Err("GLAFIRA Core is shutting down".to_string())
@@ -555,7 +629,7 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
 
 fn clear_owner_session(state: &CoreState) {
     state
-        .owner_session_token
+        .protected_owner_session_token
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .take();
@@ -744,10 +818,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         {
             return Err("Core Lite returned an invalid session token".to_string());
         }
+        let protected_token = protect_session_token(&token)?;
         *state
-            .owner_session_token
+            .protected_owner_session_token
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(token);
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
         Ok(())
     })
     .await
@@ -763,12 +838,15 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        let token_guard = state
-            .owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let Some(token) = token_guard.as_ref() else {
-            return Ok(false);
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Ok(false);
+            };
+            unprotect_session_token(token)?
         };
         let response = core_request(
             &state,
@@ -778,7 +856,6 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             Some(token.as_bytes()),
             None,
         )?;
-        drop(token_guard);
         match response.status {
             200 => {
                 let value: serde_json::Value = serde_json::from_slice(&response.body)
@@ -815,14 +892,15 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
         // Logout is locally final even if Core Lite has stopped or the loopback
         // request fails. The server-side session may then expire naturally, but
         // this desktop process must not retain a reusable bearer credential.
-        let token = state
-            .owner_session_token
+        let protected_token = state
+            .protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let Some(token) = token else {
+        let Some(protected_token) = protected_token else {
             return Ok(());
         };
+        let token = unprotect_session_token(&protected_token)?;
         let response = core_request(
             &state,
             "POST",
@@ -1168,6 +1246,18 @@ mod tests {
         assert_eq!(payload["password"], "a sufficiently long owner password");
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn desktop_session_token_is_protected_in_process_memory() {
+        let token = Secret::new(b"desktop-bearer-token-for-testing".to_vec());
+        let protected = super::protect_session_token(&token).expect("protect session token");
+        assert_ne!(protected.ciphertext.as_bytes(), token.as_bytes());
+        let restored =
+            super::unprotect_session_token(&protected).expect("unprotect session token");
+        assert_eq!(restored.as_bytes(), token.as_bytes());
+    }
+
+    #[cfg(windows)]
     #[test]
     fn shutdown_clears_setup_and_session_secrets_and_loopback_address() {
         let state = CoreState::default();
@@ -1182,10 +1272,12 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner()) =
             Some(Secret::new(b"ephemeral-setup-token".to_vec()));
         *state
-            .owner_session_token
+            .protected_owner_session_token
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) =
-            Some(Secret::new(b"ephemeral-session-token".to_vec()));
+            .unwrap_or_else(|error| error.into_inner()) = Some(
+            protect_session_token(&Secret::new(b"ephemeral-session-token".to_vec()))
+                .expect("protect session token"),
+        );
 
         state.shutdown();
 
@@ -1200,7 +1292,7 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
         assert!(state
-            .owner_session_token
+            .protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
