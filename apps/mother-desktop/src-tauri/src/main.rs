@@ -797,6 +797,82 @@ fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> 
     }
 }
 
+fn is_rfc3339_datetime(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() < 20 || !bytes.is_ascii() {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        let slice = bytes.get(range)?;
+        if slice.iter().all(u8::is_ascii_digit) {
+            std::str::from_utf8(slice).ok()?.parse().ok()
+        } else {
+            None
+        }
+    };
+    if bytes.get(4) != Some(&b'-')
+        || bytes.get(7) != Some(&b'-')
+        || bytes.get(10) != Some(&b'T')
+        || bytes.get(13) != Some(&b':')
+        || bytes.get(16) != Some(&b':')
+    {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        digits(0..4),
+        digits(5..7),
+        digits(8..10),
+        digits(11..13),
+        digits(14..16),
+        digits(17..19),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    if day == 0 || day > days || hour > 23 || minute > 59 || second > 60 {
+        return false;
+    }
+    let mut index = 19;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        if index == start {
+            return false;
+        }
+    }
+    match bytes.get(index) {
+        Some(b'Z') => index += 1,
+        Some(b'+') | Some(b'-') => {
+            index += 1;
+            if index + 5 != bytes.len()
+                || bytes.get(index + 2) != Some(&b':')
+                || !bytes[index..index + 2].iter().all(u8::is_ascii_digit)
+                || !bytes[index + 3..index + 5].iter().all(u8::is_ascii_digit)
+            {
+                return false;
+            }
+            let offset_hour = digits(index..index + 2).unwrap_or(24);
+            let offset_minute = digits(index + 3..index + 5).unwrap_or(60);
+            if offset_hour > 23 || offset_minute > 59 {
+                return false;
+            }
+            index += 5;
+        }
+        _ => return false,
+    }
+    index == bytes.len()
+}
+
 fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result<usize, String> {
     let payload: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
@@ -822,13 +898,13 @@ fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result
                 .to_string(),
         );
     }
-    if payload
+    if !payload
         .get("completed_at")
         .and_then(serde_json::Value::as_str)
-        .is_none_or(str::is_empty)
+        .is_some_and(is_rfc3339_datetime)
     {
         return Err(
-            "owner_recovery_outcome_unknown: Core Lite omitted the recovery completion time"
+            "owner_recovery_outcome_unknown: Core Lite returned an invalid recovery completion time"
                 .to_string(),
         );
     }
@@ -879,15 +955,16 @@ fn finalize_owner_recovery(
         clear_owner_session(state);
         clear_pending_owner_login(state);
     }
-    clear_pending_owner_logout_tokens(state);
+    // Pending logout credentials may belong to a later login whose Core
+    // commit succeeded but whose response was lost. Keep them until Core
+    // confirms revocation; recovery replay cannot prove those sessions are dead.
     clear_owner_recovery_id(state)?;
     Ok(revoked)
 }
 
 fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
-    // The old recovery has expired, but a still-active session can only be a
-    // later login. Preserve current credentials and discard only stale queues.
-    clear_pending_owner_logout_tokens(state);
+    // Expiry only ends this recovery capability. Queued session revocations
+    // can still refer to live sessions and must remain retryable.
     clear_owner_recovery_id(state)
 }
 
