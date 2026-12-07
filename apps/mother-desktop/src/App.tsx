@@ -512,6 +512,11 @@ export default function App() {
     authSubmitInFlightRef.current = true;
     const startingMode = authMode;
     const authRevision = ++authRevisionRef.current;
+    // One ID belongs to this logical form submission. Only the automatic
+    // retransmission below reuses it; a later submit creates a fresh ID.
+    const recoveryAttemptId = startingMode === "recover"
+      ? window.crypto.randomUUID().replace(/-/g, "")
+      : undefined;
     let setupCompleted = false;
     setAuthBusy(true);
     setAuthError("");
@@ -522,7 +527,10 @@ export default function App() {
         setupCompleted = true;
       }
       if (startingMode === "recover") {
-        const revoked = await invoke<number>("owner_recover_sessions", { password });
+        const revoked = await invoke<number>("owner_recover_sessions", {
+          password,
+          attemptId: recoveryAttemptId,
+        });
         if (!Number.isSafeInteger(revoked) || revoked < 0) {
           throw new Error("Core Lite вернул некорректное число отозванных сессий.");
         }
@@ -627,7 +635,10 @@ export default function App() {
         // status endpoint. The native command performs the read-only preflight
         // and then verifies this submitted password before returning a receipt.
         try {
-          const revoked = await invoke<number>("owner_recover_sessions", { password });
+          const revoked = await invoke<number>("owner_recover_sessions", {
+            password,
+            attemptId: recoveryAttemptId,
+          });
           if (authRevisionRef.current === authRevision && Number.isSafeInteger(revoked) && revoked >= 0) {
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
