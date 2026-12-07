@@ -885,7 +885,7 @@ mod tests {
         env, fs,
         io::Cursor,
         path::Path,
-        process,
+        process::{self, Command, Stdio},
         sync::{atomic::AtomicBool, Arc},
     };
 
@@ -896,6 +896,57 @@ mod tests {
             Err(error) => assert_eq!(error, "invalid local Core request"),
             Ok(_) => panic!("non-loopback Core request must be rejected before connect"),
         }
+    }
+
+    #[test]
+    fn exited_supervised_child_never_receives_credentials_from_replacement_listener() {
+        use std::{
+            io::Read,
+            net::TcpListener,
+            thread,
+            time::Duration,
+        };
+
+        #[cfg(windows)]
+        let mut child = Command::new("cmd")
+            .args(["/C", "ping", "127.0.0.1", "-n", "30"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn temporary child");
+        #[cfg(not(windows))]
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 30"])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn temporary child");
+        child.kill().expect("stop temporary child");
+        let _ = child.wait();
+
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind replacement listener");
+        let address = listener.local_addr().expect("replacement listener address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept replacement connection");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set read timeout");
+            let mut received = Vec::new();
+            let _ = stream.read_to_end(&mut received);
+            assert!(received.is_empty(), "no credential bytes may reach a replacement listener");
+        });
+
+        let result = super::request_core_inner(
+            address,
+            Some(&mut child),
+            "POST",
+            "/auth/login",
+            None,
+            None,
+            Some(b"{\\"password\\":\\"never-send-this\\\"}"),
+        );
+        assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
+        server.join().expect("replacement listener test");
     }
 
     #[test]
