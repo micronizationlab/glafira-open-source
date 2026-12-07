@@ -128,6 +128,31 @@ test("a transient session-status failure after fresh login keeps confirmation re
   assert.deepEqual(calls, ["owner_session_status"]);
 });
 
+test("concurrent owner login submissions are coalesced into one native IPC attempt", async () => {
+  const calls: string[] = [];
+  let releaseLogin: ((outcome: unknown) => void) | undefined;
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_login") {
+      return await new Promise<unknown>((resolve) => {
+        releaseLogin = resolve;
+      }) as T;
+    }
+    if (command === "owner_session_status") return true as T;
+    throw new Error(`unexpected auth command: ${command}`);
+  };
+
+  const first = submitOwnerLogin(invoke, "correct owner password", () => true);
+  const second = submitOwnerLogin(invoke, "different second password", () => true);
+  assert.equal(calls.filter((command) => command === "owner_login").length, 1);
+  assert.ok(releaseLogin);
+  releaseLogin("fresh");
+
+  const results = await Promise.all([first, second]);
+  assert.deepEqual(results, [{ kind: "accepted" }, { kind: "accepted" }]);
+  assert.deepEqual(calls, ["owner_login", "owner_session_status"]);
+});
+
 test("the production login submission leaves a freshly committed session locked when confirmation is transiently unavailable", async () => {
   const calls: string[] = [];
   const invoke = async <T>(command: string): Promise<T> => {
