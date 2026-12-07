@@ -24,7 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
     IdentityBusyError, IdentityError, IdentityLoginSupersededError,
-    IdentityPairingLimitError, IdentityRecoveryExpiredError, IdentitySessionInvalidError,
+    IdentityPairingLimitError, IdentityRecoveryExpiredError, IdentityRecoveryReceiptUnavailableError, IdentitySessionInvalidError,
     IdentitySessionLimitError,
     IdentityStore,
 )
@@ -961,6 +961,12 @@ def create_identity_router(
                 detail="Authentication capacity is temporarily exhausted",
                 headers={"Retry-After": "1"},
             ) from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Committed recovery receipt is unreadable; do not retry the recovery operation",
+                headers={"Retry-After": "1"},
+            ) from error
         except IdentityRecoveryExpiredError as error:
             # The store commits the expiry tombstone before raising. A busy
             # follow-up read is retryable and must not be exposed as HTTP 500.
@@ -999,6 +1005,12 @@ def create_identity_router(
             raise HTTPException(
                 status_code=503,
                 detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Stored recovery receipt is unreadable",
                 headers={"Retry-After": "1"},
             ) from error
         except sqlite3.OperationalError as error:

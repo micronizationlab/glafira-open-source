@@ -251,6 +251,10 @@ class IdentityRecoveryExpiredError(IdentityError):
     """A completed recovery ID has expired and must never be replayed."""
 
 
+class IdentityRecoveryReceiptUnavailableError(IdentityError):
+    """A stored recovery receipt exists but cannot be safely interpreted."""
+
+
 class IdentityLoginSupersededError(IdentityError):
     """A newer valid Desktop login attempt superseded this request."""
 
@@ -888,18 +892,19 @@ class IdentityStore:
                         return None
                     now = _now()
                     now_stamp = _stamp(now)
-                    self._compact_expired_recovery_receipts(connection, now_stamp)
                     # A receipt is checked under the same writer lock as revocation.
                     # Replays of an acknowledged operation never revoke later sessions.
                     recovery_expired = False
                     receipt_row = connection.execute(
                         "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
                     ).fetchone()
+                    if valid:
+                        self._compact_expired_recovery_receipts(connection, now_stamp)
                     if valid and receipt_row is not None:
                         try:
                             receipt = json.loads(str(receipt_row["value"]))
                             if not isinstance(receipt, dict):
-                                return None
+                                raise IdentityRecoveryReceiptUnavailableError("Stored recovery receipt is malformed")
                             if receipt.get("status") == "expired":
                                 recovery_expired = True
                             else:
@@ -922,8 +927,8 @@ class IdentityStore:
                                         ('{"status":"expired"}', receipt_key),
                                     )
                                     recovery_expired = True
-                        except (TypeError, ValueError):
-                            pass
+                        except (TypeError, ValueError) as error:
+                            raise IdentityRecoveryReceiptUnavailableError("Stored recovery receipt is unreadable") from error
                         # Malformed receipts fail closed. Expired receipts are
                         # committed as tombstones before the HTTP layer returns 410.
                         if not recovery_expired:
@@ -1033,10 +1038,10 @@ class IdentityStore:
             return None
         try:
             receipt = json.loads(str(row["value"]))
-        except (TypeError, ValueError):
-            return None
+        except (TypeError, ValueError) as error:
+            raise IdentityRecoveryReceiptUnavailableError("Stored recovery receipt is unreadable") from error
         if not isinstance(receipt, dict):
-            return None
+            raise IdentityRecoveryReceiptUnavailableError("Stored recovery receipt is malformed")
         if receipt.get("status") == "expired":
             return {"recovery_id": recovery_id, "status": "expired"}
         count = receipt.get("revoked_sessions")
