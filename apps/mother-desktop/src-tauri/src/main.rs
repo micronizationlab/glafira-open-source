@@ -1406,7 +1406,6 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
         // session it left behind, then require Core to verify this password.
         reconcile_pending_owner_login(&state, false)?;
         revoke_pending_owner_logout_tokens(&state)?;
-
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
         // owner session cap is enforced without evicting existing sessions.
@@ -1938,13 +1937,12 @@ mod tests {
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
     #[test]
-    #[test]
-    #[test]
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
         assert!(super::ensure_no_pending_owner_login(true).is_err());
         assert!(super::ensure_no_pending_owner_login(false).is_ok());
     }
 
+    #[test]
     fn login_is_blocked_while_a_prior_session_revocation_is_pending() {
         assert!(super::ensure_no_pending_owner_logout_tokens(1).is_err());
         assert!(super::ensure_no_pending_owner_logout_tokens(0).is_ok());
@@ -1956,6 +1954,7 @@ mod tests {
         assert!(super::ensure_no_active_owner_session(false).is_ok());
     }
 
+    #[test]
     fn owner_session_status_requires_a_boolean_and_never_coerces_malformed_data() {
         assert_eq!(
             super::parse_owner_session_authenticated(br#"{"authenticated":true}"#),
