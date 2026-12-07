@@ -513,6 +513,115 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
         asyncio.run(exercise_cancellation())
 
+    def test_cancelled_reservation_consumes_late_worker_exception(self) -> None:
+        async def exercise_cancellation() -> None:
+            slots = BoundedSemaphore(1)
+            started = Event()
+            release = Event()
+            loop = asyncio.get_running_loop()
+            unhandled = []
+            previous_handler = loop.get_exception_handler()
+            loop.set_exception_handler(lambda _loop, context: unhandled.append(context))
+
+            def failing_reservation() -> None:
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError("test reservation worker was not released")
+                raise sqlite3.OperationalError("database is locked")
+
+            try:
+                with ThreadPoolExecutor(max_workers=1) as executor:
+                    task = asyncio.create_task(
+                        identity_api_module._run_auth_with_slot(
+                            slots, executor, failing_reservation
+                        )
+                    )
+                    self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                    task.cancel()
+                    with self.assertRaises(asyncio.CancelledError):
+                        await task
+                    release.set()
+                    for _ in range(100):
+                        if slots.acquire(blocking=False):
+                            slots.release()
+                            break
+                        await asyncio.sleep(0.01)
+                    else:
+                        self.fail("reservation slot was not released after worker failure")
+                    await asyncio.sleep(0)
+                    self.assertEqual(unhandled, [])
+            finally:
+                loop.set_exception_handler(previous_handler)
+
+        asyncio.run(exercise_cancellation())
+
+    def test_desktop_login_reservations_follow_request_submission_order(self) -> None:
+        secret = "q" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_started = Event()
+            second_started = Event()
+            release_first = Event()
+            calls = []
+            calls_lock = Lock()
+            original_reservation = IdentityStore.reserve_desktop_login_generation
+
+            def tracked_reservation(store, requested_client_id):
+                with calls_lock:
+                    calls.append(requested_client_id)
+                    ordinal = len(calls)
+                if ordinal == 1:
+                    first_started.set()
+                    if not release_first.wait(5):
+                        raise TimeoutError("first reservation was not released")
+                else:
+                    second_started.set()
+                return original_reservation(store, requested_client_id)
+
+            with patch.object(
+                IdentityStore,
+                "reserve_desktop_login_generation",
+                autospec=True,
+                side_effect=tracked_reservation,
+            ):
+                with ThreadPoolExecutor(max_workers=2) as callers:
+                    first = callers.submit(
+                        client.post,
+                        "/auth/login",
+                        json={
+                            "password": password,
+                            "client_id": client_id,
+                            "request_id": "1" * 64,
+                        },
+                    )
+                    self.assertTrue(first_started.wait(2))
+                    second = callers.submit(
+                        client.post,
+                        "/auth/login",
+                        json={
+                            "password": password,
+                            "client_id": client_id,
+                            "request_id": "2" * 64,
+                        },
+                    )
+                    self.assertFalse(second_started.wait(0.1))
+                    release_first.set()
+                    first_response = first.result(timeout=8)
+                    second_response = second.result(timeout=8)
+
+            self.assertEqual(first_response.status_code, 200)
+            self.assertEqual(second_response.status_code, 200)
+            self.assertEqual(calls, [client_id, client_id])
+
     def test_client_id_reads_are_isolated_from_general_auth_work(self) -> None:
         with self.client() as client:
             entered_count = 0
