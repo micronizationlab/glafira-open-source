@@ -330,10 +330,24 @@ class IdentityStore:
 
     @staticmethod
     def _compact_expired_recovery_receipts(connection, now_stamp: str) -> None:
-        """Replace expired receipt details with permanent minimal replay tombstones."""
+        """Compact a bounded page of old receipts during a new recovery write."""
+        cursor_key = "owner_session_recovery_compaction_cursor"
+        cursor_row = connection.execute(
+            "SELECT value FROM core_metadata WHERE key=?", (cursor_key,)
+        ).fetchone()
+        cursor = str(cursor_row["value"]) if cursor_row is not None else ""
         rows = connection.execute(
-            "SELECT key, value FROM core_metadata WHERE key LIKE 'owner_session_recovery:%'"
+            """SELECT key, value FROM core_metadata
+               WHERE key LIKE 'owner_session_recovery:%' AND key > ?
+               ORDER BY key LIMIT 32""",
+            (cursor,),
         ).fetchall()
+        if not rows:
+            connection.execute(
+                "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, '')",
+                (cursor_key,),
+            )
+            return
         tombstone = '{"status":"expired"}'
         for row in rows:
             try:
@@ -346,6 +360,10 @@ class IdentityStore:
                     "UPDATE core_metadata SET value=? WHERE key=?",
                     (tombstone, row["key"]),
                 )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            (cursor_key, str(rows[-1]["key"])),
+        )
 
     @staticmethod
     def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
@@ -874,6 +892,7 @@ class IdentityStore:
             return None
         recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
         receipt_key = f"owner_session_recovery:{recovery_key}"
+        failure_key = "owner_session_recovery_failure:last"
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -912,7 +931,8 @@ class IdentityStore:
                         "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
                     ).fetchone()
                     if valid:
-                        self._compact_expired_recovery_receipts(connection, now_stamp)
+                        if valid:
+                        connection.execute("DELETE FROM core_metadata WHERE key=?", (failure_key,))
                     if valid and receipt_row is not None:
                         try:
                             receipt = json.loads(str(receipt_row["value"]))
@@ -952,6 +972,10 @@ class IdentityStore:
                             raise IdentityRecoveryReceiptUnavailableError(
                                 "Stored recovery receipt is malformed"
                             )
+                    if valid and receipt_row is None:
+                        # A bounded page of unrelated old receipts is compacted
+                        # only for a new, password-verified recovery operation.
+                        self._compact_expired_recovery_receipts(connection, now_stamp)
                     if not recovery_expired:
                         cooldown_active = bool(
                             current["locked_until"] and current["locked_until"] > now_stamp
@@ -966,21 +990,63 @@ class IdentityStore:
                             )
                             return None
                         if not valid:
-                            previous_failures = int(current["failed_attempts"])
-                            if current["locked_until"] and current["locked_until"] <= now_stamp:
-                                previous_failures = 0
-                            failure_count = min(previous_failures + 1, 5)
-                            lock_until = (
-                                _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                            )
-                            if failure_count >= 5 and lock_until is not None:
-                                _begin_cooldown_transition()
-                                transition_started = True
-                            connection.execute(
-                                """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                                   updated_at=? WHERE singleton_id=1""",
-                                (failure_count, lock_until, now_stamp),
-                            )
+                            marker_row = connection.execute(
+                                "SELECT value FROM core_metadata WHERE key=?", (failure_key,)
+                            ).fetchone()
+                            marker_active = False
+                            if marker_row is not None:
+                                try:
+                                    marker = json.loads(str(marker_row["value"]))
+                                except (TypeError, ValueError):
+                                    marker = {}
+                                marker_active = (
+                                    isinstance(marker, dict)
+                                    and marker.get("recovery_key") == recovery_key
+                                    and isinstance(marker.get("expires_at"), str)
+                                    and marker["expires_at"] > now_stamp
+                                )
+                                if not marker_active:
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?", (failure_key,)
+                                    )
+                            if marker_active:
+                                # The same operation already counted this failed
+                                # password attempt; a lost 401 response must not
+                                # count it again when Desktop reconciles by retry.
+                                failure_count = int(current["failed_attempts"])
+                                lock_until = (
+                                    current["locked_until"]
+                                    if current["locked_until"] and current["locked_until"] > now_stamp
+                                    else None
+                                )
+                            else:
+                                previous_failures = int(current["failed_attempts"])
+                                if current["locked_until"] and current["locked_until"] <= now_stamp:
+                                    previous_failures = 0
+                                failure_count = min(previous_failures + 1, 5)
+                                lock_until = (
+                                    _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                                )
+                                if failure_count >= 5 and lock_until is not None:
+                                    _begin_cooldown_transition()
+                                    transition_started = True
+                                connection.execute(
+                                    """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                       updated_at=? WHERE singleton_id=1""",
+                                    (failure_count, lock_until, now_stamp),
+                                )
+                                failure_marker = json.dumps(
+                                    {
+                                        "recovery_key": recovery_key,
+                                        "expires_at": _stamp(now + timedelta(minutes=5)),
+                                    },
+                                    separators=(",", ":"),
+                                    sort_keys=True,
+                                )
+                                connection.execute(
+                                    "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+                                    (failure_key, failure_marker),
+                                )
                         else:
                             connection.execute(
                                 """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
