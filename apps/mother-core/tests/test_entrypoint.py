@@ -40,6 +40,23 @@ class BootstrapEntrypointTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
             entrypoint._read_bootstrap_secret(raw)
 
+    def test_invalid_bootstrap_zeroizes_the_mutable_input_buffer(self) -> None:
+        raw = PartialReadStream(b"Z" * 64 + b"\\n")
+        cleared: list[bytearray] = []
+        clear_secret = entrypoint._clear_secret
+
+        def capture_and_clear(secret: bytearray | None) -> None:
+            if secret is not None:
+                cleared.append(secret)
+            clear_secret(secret)
+
+        with patch.object(entrypoint, "_clear_secret", side_effect=capture_and_clear):
+            with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
+                entrypoint._read_bootstrap_secret(raw)
+
+        self.assertEqual(len(cleared), 1)
+        self.assertEqual(cleared[0], bytearray())
+
     def test_bootstrap_reader_rejects_truncated_input(self) -> None:
         raw = PartialReadStream(b"A" * 32)
         with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
