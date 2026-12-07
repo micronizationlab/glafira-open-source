@@ -718,6 +718,15 @@ fn response_error(response: &CoreHttpResponse) -> String {
     }
 }
 
+fn parse_owner_session_authenticated(body: &[u8]) -> Result<bool, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
+    value
+        .get("authenticated")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned an invalid session status".to_string())
+}
+
 fn session_response_error(response: &CoreHttpResponse) -> String {
     if response.status == 503 {
         "Core Lite временно занят. Повторите попытку позже".to_string()
@@ -1355,6 +1364,10 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
 
 const OWNER_LOGIN_OUTCOME_FRESH: &str = "fresh";
 
+fn owner_login_success_outcome() -> String {
+    OWNER_LOGIN_OUTCOME_FRESH.to_string()
+}
+
 #[tauri::command]
 async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1487,7 +1500,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
         } else {
             promote_pending_owner_login(&state)?;
         }
-        Ok(OWNER_LOGIN_OUTCOME_FRESH.to_string())
+        Ok(owner_login_success_outcome())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1575,12 +1588,7 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
         )?;
         match response.status {
             200 => {
-                let value: serde_json::Value = serde_json::from_slice(&response.body)
-                    .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
-                let authenticated = value
-                    .get("authenticated")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
+                let authenticated = parse_owner_session_authenticated(&response.body)?;
                 if !authenticated {
                     clear_owner_session(&state);
                 }
@@ -1882,8 +1890,22 @@ mod tests {
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
     #[test]
+    fn owner_session_status_requires_a_boolean_and_never_coerces_malformed_data() {
+        assert_eq!(
+            super::parse_owner_session_authenticated(br#"{"authenticated":true}"#),
+            Ok(true)
+        );
+        assert_eq!(
+            super::parse_owner_session_authenticated(br#"{"authenticated":false}"#),
+            Ok(false)
+        );
+        assert!(super::parse_owner_session_authenticated(br#"{}"#).is_err());
+        assert!(super::parse_owner_session_authenticated(br#"{"authenticated":"true"}"#).is_err());
+    }
+
+    #[test]
     fn owner_login_outcome_is_explicit_fresh_value() {
-        assert_eq!(super::OWNER_LOGIN_OUTCOME_FRESH, "fresh");
+        assert_eq!(super::owner_login_success_outcome(), "fresh");
     }
 
     #[test]
