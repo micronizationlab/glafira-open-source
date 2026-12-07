@@ -676,10 +676,12 @@ export default function App() {
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
+      setPendingLogoutError("");
       setAuthMode(ownerAuthModeAfterLogout());
       setActivePage("overview");
     } catch (error) {
       setAuthMode("unavailable");
+      setPendingLogoutError(ownerAuthErrorMessage(error));
       setAuthError(ownerAuthErrorMessage(error));
     } finally {
       setPassword("");
