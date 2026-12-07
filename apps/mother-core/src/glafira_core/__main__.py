@@ -74,10 +74,12 @@ def main() -> None:
         try:
             setup_token = _read_bootstrap_secret()
             bridge_secret = _read_bootstrap_secret()
-        except Exception as error:
+        except BaseException:
+            # KeyboardInterrupt/SystemExit can arrive between the two reads.
+            # Preserve the original exception while clearing any earlier secret.
             _clear_secret(setup_token)
             _clear_secret(bridge_secret)
-            raise RuntimeError("Desktop supervisor bootstrap channel failed") from error
+            raise
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
