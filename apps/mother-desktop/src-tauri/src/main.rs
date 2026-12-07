@@ -665,7 +665,7 @@ fn login_request_body(password: &str, client_id: &str, request_id: &str) -> Resu
     Ok(Secret::new(body))
 }
 
-fn login_recovery_request_body(client_id: &str, request_id: &str) -> Result<Secret, String> {
+fn login_handoff_request_body(client_id: &str, request_id: &str) -> Result<Secret, String> {
     let quoted_client_id = Secret::new(
         serde_json::to_string(client_id)
             .map_err(|_| "cannot encode Desktop client identity".to_string())?
@@ -1054,9 +1054,9 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
 
-        // Core stages a short-lived replacement session without revoking the
-        // current one. Desktop commits the replacement only after DPAPI protection
-        // succeeds, so a local protection failure cannot log out the owner.
+        // Core stages a short-lived session without revoking any committed
+        // session. Desktop commits it only after DPAPI protection succeeds; the
+        // owner session cap is enforced without evicting existing sessions.
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
         let password_length = password_text.chars().count();
@@ -1070,57 +1070,17 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         let client_id = parse_desktop_client_id(&client_identity.body)?;
         let request_id = generate_login_request_id()?;
         let body = login_request_body(password_text, &client_id, &request_id)?;
-        let response = match core_request(
+        // Login is deliberately non-idempotent. If this response is lost, do
+        // not replay the password or try to recover a raw bearer token; the
+        // uncommitted session expires automatically while existing sessions stay valid.
+        let response = core_request(
             &state,
             "POST",
             "/auth/login",
             None,
             None,
             Some(body.as_bytes()),
-        ) {
-            Ok(response) => response,
-            Err(login_error) => {
-                let recovery_body = login_recovery_request_body(&client_id, &request_id)?;
-                let mut recovery_response = None;
-                let mut recovery_error = None;
-                for attempt in 0..2 {
-                    match core_request(
-                        &state,
-                        "POST",
-                        "/auth/login/recover",
-                        None,
-                        None,
-                        Some(recovery_body.as_bytes()),
-                    ) {
-                        Ok(response) if response.status == 200 => {
-                            recovery_response = Some(response);
-                            break;
-                        }
-                        Ok(response)
-                            if attempt == 0
-                                && matches!(response.status, 404 | 429 | 503) =>
-                        {
-                            recovery_error = Some(login_response_error(&response));
-                            std::thread::sleep(Duration::from_millis(150));
-                        }
-                        Ok(response) => {
-                            recovery_error = Some(login_response_error(&response));
-                            break;
-                        }
-                        Err(error) => {
-                            recovery_error = Some(error);
-                            break;
-                        }
-                    }
-                }
-                recovery_response.ok_or_else(|| {
-                    format!(
-                        "Login response was lost ({login_error}); Core could not recover its pending login token ({}). Retry login; a successful retry replaces this installation's previous session.",
-                        recovery_error.unwrap_or_else(|| "no recoverable login response".to_string())
-                    )
-                })?
-            }
-        };
+        )?;
         if response.status != 200 {
             return Err(login_response_error(&response));
         }
@@ -1150,10 +1110,10 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             Err(error) => {
                 return match cancel_pending_login(&state, &token, &client_id, &request_id) {
                     Ok(state) if state == "cancelled" || state == "not_found" => Err(format!(
-                        "Desktop could not protect the new token; the pending session was cancelled and the previous session remains active. {error}"
+                        "Desktop could not protect the new token; the pending session was cancelled and existing committed sessions remain active. {error}"
                     )),
                     Ok(state) if state == "committed" => Err(format!(
-                        "Desktop could not protect the token after Core had already committed it. Retry login to replace this session. {error}"
+                        "Core reports that this token was already committed, but Desktop could not protect it. Sign in again; no existing session was evicted. {error}"
                     )),
                     Ok(state) => Err(format!(
                         "Desktop could not protect the token; Core returned an unexpected cancellation state ({state}). {error}"
@@ -1171,7 +1131,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 Ok(cancel_state) if cancel_state == "committed" => {}
                 Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
                     return Err(format!(
-                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and the previous session remains active."
+                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
                     ));
                 }
                 Ok(cancel_state) => {
