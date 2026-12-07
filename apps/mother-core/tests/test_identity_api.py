@@ -1214,7 +1214,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # recovery whose HTTP reply was lost in transit.
             client.post(
                 "/v2/auth/sessions/recover",
-                json={"password": password, "recovery_id": recovery_id},
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertFalse(identity_api_module._has_recently_validated_owner_token(tokens[0]))
@@ -1238,7 +1238,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
             malformed_replay = client.post(
                 "/auth/sessions/recover",
-                json={"password": password, "recovery_id": recovery_id},
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(malformed_replay.status_code, 503)
@@ -1277,7 +1277,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # not revoke a session created after the original recovery committed.
             replay = client.post(
                 "/auth/sessions/recover",
-                json={"password": password, "recovery_id": recovery_id},
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(replay.status_code, 200)
@@ -1289,7 +1289,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # submission into an apparent successful recovery.
             wrong_password_replay = client.post(
                 "/auth/sessions/recover",
-                json={"password": "incorrect owner password", "recovery_id": recovery_id},
+                json={"password": "incorrect owner password", "recovery_id": recovery_id, "attempt_id": "22222222222222222222222222222222"},
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(wrong_password_replay.status_code, 401)
@@ -1328,7 +1328,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 self.assertEqual(expired.status_code, 410)
                 expired_replay = client.post(
                     "/auth/sessions/recover",
-                    json={"password": password, "recovery_id": recovery_id},
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                     headers={"Idempotency-Key": recovery_id},
                 )
                 self.assertEqual(expired_replay.status_code, 410)
@@ -1355,7 +1355,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             second_id = "b" * 32
             second_recovery = client.post(
                 "/auth/sessions/recover",
-                json={"password": password, "recovery_id": second_id},
+                json={"password": password, "recovery_id": second_id, "attempt_id": "33333333333333333333333333333333"},
                 headers={"Idempotency-Key": second_id},
             )
             self.assertEqual(second_recovery.status_code, 200)
@@ -1384,6 +1384,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             wrong_attempt = {
                 "password": "incorrect owner password",
                 "recovery_id": failed_recovery_id,
+                "attempt_id": "44444444444444444444444444444444",
             }
             wrong_headers = {"Idempotency-Key": failed_recovery_id}
             first_rejection = client.post(
@@ -1417,6 +1418,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={
                     "password": "another incorrect owner password",
                     "recovery_id": failed_recovery_id,
+                    "attempt_id": "55555555555555555555555555555555",
                 },
                 headers=wrong_headers,
             )
@@ -1449,6 +1451,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={
                     "password": "third incorrect owner password",
                     "recovery_id": second_recovery_id,
+                    "attempt_id": "66666666666666666666666666666666",
                 },
                 headers={"Idempotency-Key": second_recovery_id},
             )
@@ -1458,6 +1461,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={
                     "password": "another incorrect owner password",
                     "recovery_id": failed_recovery_id,
+                    "attempt_id": "55555555555555555555555555555555",
                 },
                 headers=wrong_headers,
             )
@@ -1563,7 +1567,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ):
                 busy = client.post(
                     "/auth/sessions/recover",
-                    json={"password": password, "recovery_id": recovery_id},
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                     headers={"Idempotency-Key": recovery_id},
                 )
             self.assertEqual(busy.status_code, 503)
@@ -1577,7 +1581,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ):
                 saturated = client.post(
                     "/auth/sessions/recover",
-                    json={"password": password, "recovery_id": saturated_id},
+                    json={"password": password, "recovery_id": saturated_id, "attempt_id": "88888888888888888888888888888888"},
                     headers={"Idempotency-Key": saturated_id},
                 )
             self.assertEqual(saturated.status_code, 503)
@@ -1592,7 +1596,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ):
                 expired = client.post(
                     "/auth/sessions/recover",
-                    json={"password": password, "recovery_id": recovery_id},
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                     headers={"Idempotency-Key": recovery_id},
                 )
             self.assertEqual(expired.status_code, 410)
@@ -1631,7 +1635,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(legacy_password_only.status_code, 422)
             malformed = client.post(
                 "/auth/sessions/recover",
-                json={"password": password, "recovery_id": "not-a-random-id"},
+                json={"password": password, "recovery_id": "not-a-random-id", "attempt_id": "99999999999999999999999999999999"},
                 headers={"Idempotency-Key": "not-a-random-id"},
             )
             self.assertEqual(malformed.status_code, 422)
@@ -1643,7 +1647,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(missing_receipt.status_code, 404)
             recovery = client.post(
                 "/auth/sessions/recover",
-                json={"password": "incorrect owner password", "recovery_id": "b" * 32},
+                json={"password": "incorrect owner password", "recovery_id": "b" * 32, "attempt_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
                 headers={"Idempotency-Key": "b" * 32},
             )
             self.assertEqual(recovery.status_code, 401)
