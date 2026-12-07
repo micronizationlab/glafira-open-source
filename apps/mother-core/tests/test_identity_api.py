@@ -1434,6 +1434,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             login = client.post("/auth/login", json={"password": password})
             token = login.json()["access_token"]
+            legacy_password_only = client.post(
+                "/auth/sessions/recover",
+                json={"password": password},
+            )
+            self.assertEqual(legacy_password_only.status_code, 422)
             malformed = client.post(
                 "/auth/sessions/recover",
                 json={"password": password, "recovery_id": "not-a-random-id"},
