@@ -1752,7 +1752,8 @@ fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, S
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) => return Err("Could not open the protected pending recovery record".to_string()),
     };
-    let metadata = file.metadata()
+    let metadata = file
+        .metadata()
         .map_err(|_| "Could not inspect the protected pending recovery record".to_string())?;
     if metadata.len() > 4096 {
         return Err("Protected pending recovery record exceeds its size limit".to_string());
@@ -1771,13 +1772,24 @@ fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, S
 }
 
 #[cfg(windows)]
-fn commit_pending_recovery_record(temporary: &std::path::Path, destination: &std::path::Path) -> Result<(), String> {
+fn commit_pending_recovery_record(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
     };
-    let source: Vec<u16> = temporary.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
-    let target: Vec<u16> = destination.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let source: Vec<u16> = temporary
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let target: Vec<u16> = destination
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let moved = unsafe {
         MoveFileExW(
             source.as_ptr(),
@@ -1792,7 +1804,10 @@ fn commit_pending_recovery_record(temporary: &std::path::Path, destination: &std
 }
 
 #[cfg(not(windows))]
-fn commit_pending_recovery_record(temporary: &std::path::Path, destination: &std::path::Path) -> Result<(), String> {
+fn commit_pending_recovery_record(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
     std::fs::rename(temporary, destination)
         .map_err(|_| "Could not commit the protected pending recovery record".to_string())
 }
@@ -1854,8 +1869,9 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
             .map_err(|_| "Could not create the protected pending recovery record".to_string())?;
         file.write_all(&encrypted)
             .map_err(|_| "Could not write the protected pending recovery record".to_string())?;
-        file.sync_all()
-            .map_err(|_| "Could not flush the protected pending recovery record to disk".to_string())?;
+        file.sync_all().map_err(|_| {
+            "Could not flush the protected pending recovery record to disk".to_string()
+        })?;
         drop(file);
         commit_pending_recovery_record(&temporary, &path)?;
     }
