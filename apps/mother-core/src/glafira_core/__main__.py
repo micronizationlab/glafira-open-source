@@ -27,7 +27,7 @@ def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
     try:
         while read_count < len(secret):
             received = raw_stdin.readinto(memoryview(secret)[read_count:])
-            if not received:
+            if received is None or received <= 0:
                 break
             if received > len(secret) - read_count:
                 raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
@@ -44,6 +44,7 @@ def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
     except Exception:
         _clear_secret(secret)
         raise RuntimeError("Desktop supervisor bootstrap channel is invalid") from None
+
 
 def _clear_secret(secret: bytearray | None) -> None:
     if secret is None:
