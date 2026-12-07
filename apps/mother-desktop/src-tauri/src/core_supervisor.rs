@@ -1193,7 +1193,7 @@ mod tests {
             let _request = read_test_request(&mut reader);
             let body = b"{\"status\":\"ready\"}";
             let mut response = format!(
-                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             )
             .into_bytes();
