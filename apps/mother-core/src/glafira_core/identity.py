@@ -546,18 +546,10 @@ class IdentityStore:
                             "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
                             (now_stamp,),
                         )
-                        if client_id is None:
-                            active_count = int(connection.execute(
-                                "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
-                                (now_stamp,),
-                            ).fetchone()[0])
-                        else:
-                            active_count = int(connection.execute(
-                                """SELECT COUNT(*) FROM auth_sessions
-                                   WHERE revoked_at IS NULL AND expires_at > ?
-                                     AND (client_id IS NULL OR client_id != ?)""",
-                                (now_stamp, client_id),
-                            ).fetchone()[0])
+                        active_count = int(connection.execute(
+                            "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL AND expires_at > ?",
+                            (now_stamp,),
+                        ).fetchone()[0])
                         if active_count >= _MAX_ACTIVE_SESSIONS:
                             raise IdentitySessionLimitError(
                                 "Maximum active owner sessions reached"
@@ -673,13 +665,6 @@ class IdentityStore:
                 ):
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return False
-                latest_row = connection.execute(
-                    "SELECT value FROM core_metadata WHERE key=?",
-                    (f"desktop_login_latest_valid:{client_id}",),
-                ).fetchone()
-                latest_generation = int(latest_row["value"]) if latest_row else 0
-                if latest_generation != committed["generation"]:
-                    return False
                 existing = connection.execute(
                     """SELECT revoked_at, expires_at FROM auth_sessions
                        WHERE token_hash=? AND client_id=?""",
@@ -735,28 +720,10 @@ class IdentityStore:
                    WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
                 (_stamp(now + _SESSION_LIFETIME), token_hash, client_id),
             )
-            connection.execute(
-                """UPDATE auth_sessions SET revoked_at=?
-                   WHERE client_id=? AND token_hash != ? AND revoked_at IS NULL
-                     AND expires_at > ?""",
-                (now_stamp, client_id, token_hash, now_stamp),
-            )
+            # Do not revoke any previously committed owner session here.
+            # The session cap is enforced before staging; only an explicit
+            # password-authenticated recovery operation may reclaim capacity.
             connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
-            committed_prefix = "desktop_login_committed:%"
-            committed_rows = connection.execute(
-                "SELECT key, value FROM core_metadata WHERE key LIKE ?",
-                (committed_prefix,),
-            ).fetchall()
-            for committed_row in committed_rows:
-                try:
-                    previous = json.loads(str(committed_row["value"]))
-                except (TypeError, ValueError):
-                    continue
-                if previous.get("client_id") == client_id:
-                    connection.execute(
-                        "DELETE FROM core_metadata WHERE key=?",
-                        (committed_row["key"],),
-                    )
             committed_value = json.dumps(
                 {
                     "client_id": client_id,
@@ -814,19 +781,13 @@ class IdentityStore:
                 ):
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return "not_found"
-                latest_row = connection.execute(
-                    "SELECT value FROM core_metadata WHERE key=?",
-                    (f"desktop_login_latest_valid:{client_id}",),
-                ).fetchone()
-                latest_generation = int(latest_row["value"]) if latest_row else 0
                 existing = connection.execute(
                     """SELECT revoked_at, expires_at FROM auth_sessions
                        WHERE token_hash=? AND client_id=?""",
                     (token_hash, client_id),
                 ).fetchone()
                 if (
-                    latest_generation == committed["generation"]
-                    and existing is not None
+                    existing is not None
                     and existing["revoked_at"] is None
                     and existing["expires_at"] > now_stamp
                 ):
