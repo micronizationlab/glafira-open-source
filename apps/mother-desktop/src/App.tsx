@@ -350,6 +350,7 @@ export default function App() {
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingLogout, setPendingLogout] = useState(false);
   const authRevisionRef = useRef(0);
+  const authSubmitInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -460,7 +461,8 @@ export default function App() {
 
   const handleAuthSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (authBusy || !["setup", "login", "recover"].includes(authMode)) return;
+    if (authSubmitInFlightRef.current || authBusy || !["setup", "login", "recover"].includes(authMode)) return;
+    authSubmitInFlightRef.current = true;
 
     const validation = validateOwnerPassword(
       password,
@@ -503,7 +505,7 @@ export default function App() {
         password,
         () => authRevisionRef.current === authRevision,
       );
-      if (result.kind === "stale") return;
+      if (result.kind === "stale" || result.kind === "in_flight") return;
       if (result.kind === "accepted") {
         if (authRevisionRef.current === authRevision) {
           setAuthMode("authenticated");
@@ -560,6 +562,7 @@ export default function App() {
         setAuthMode("login");
       }
     } finally {
+      authSubmitInFlightRef.current = false;
       setPassword("");
       setConfirmation("");
       setAuthBusy(false);
