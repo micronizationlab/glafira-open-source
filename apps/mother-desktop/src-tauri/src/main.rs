@@ -2485,7 +2485,7 @@ async fn owner_recovery_status(app: tauri::AppHandle) -> Result<Option<usize>, S
         {
             return Err("Protected recovery identifier is malformed".to_string());
         }
-        let body = owner_recovery_request_body(None, recovery_id);
+        let body = owner_recovery_request_body(None, recovery_id, None);
         let response = core_request_with_idempotency_key(
             &state,
             "POST",
@@ -3358,10 +3358,32 @@ mod tests {
     }
 
     #[test]
+    fn owner_recovery_attempt_identifier_is_stable_until_cleared() {
+        let state = CoreState::default();
+        let first = super::get_or_create_owner_recovery_attempt_id(&state)
+            .expect("create attempt identifier");
+        let retry = super::get_or_create_owner_recovery_attempt_id(&state)
+            .expect("reuse attempt identifier");
+        assert_eq!(first.as_bytes(), retry.as_bytes());
+        assert_eq!(first.as_bytes().len(), 32);
+        assert!(first.as_bytes().iter().all(u8::is_ascii_hexdigit));
+
+        state
+            .pending_owner_recovery_attempt_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let next = super::get_or_create_owner_recovery_attempt_id(&state)
+            .expect("create next user attempt identifier");
+        assert_ne!(first.as_bytes(), next.as_bytes());
+    }
+
+    #[test]
     fn owner_recovery_request_body_is_json_without_plaintext_intermediates() {
         let body = super::owner_recovery_request_body(
             Some("password with \\\"quotes\\\" and \\\\slashes"),
             "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            Some("11111111111111111111111111111111"),
         );
         let parsed: serde_json::Value = serde_json::from_slice(body.as_bytes()).unwrap();
         assert_eq!(parsed["recovery_id"], "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
@@ -3369,7 +3391,8 @@ mod tests {
             parsed["password"],
             "password with \\\"quotes\\\" and \\\\slashes"
         );
-        let status = super::owner_recovery_request_body(None, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        assert_eq!(parsed["attempt_id"], "11111111111111111111111111111111");
+        let status = super::owner_recovery_request_body(None, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", None);
         let parsed: serde_json::Value = serde_json::from_slice(status.as_bytes()).unwrap();
         assert_eq!(
             parsed,
@@ -3380,6 +3403,7 @@ mod tests {
         let escaped = super::owner_recovery_request_body(
             Some(&control_password),
             "cccccccccccccccccccccccccccccccc",
+            Some("22222222222222222222222222222222"),
         );
         let parsed: serde_json::Value = serde_json::from_slice(escaped.as_bytes()).unwrap();
         assert_eq!(parsed["password"], control_password);
