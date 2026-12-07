@@ -121,10 +121,13 @@ paths:
       summary: Revoke active owner sessions exactly once and return a durable receipt
       description: >
         The caller generates a cryptographically random 128-bit recovery_id before
-        the first attempt and keeps it in protected native memory until the outcome is known. Every retry
-        MUST reuse the same recovery_id in the request body and Idempotency-Key header.
-        Core verifies the owner password, revokes active sessions and stores the
-        receipt atomically.
+        the first attempt and keeps it in protected native memory until the outcome is known.
+        Every retry of the same recovery operation MUST reuse the same recovery_id
+        in the request body and Idempotency-Key header. Each password submission also
+        carries a cryptographically random 128-bit attempt_id; retransmission of the
+        same submission MUST reuse that attempt_id, while a new user submission MUST
+        use a fresh attempt_id. Core verifies the owner password, revokes active
+        sessions and stores the receipt atomically.
         Replaying the same ID returns the original receipt and MUST NOT revoke
         sessions created later.
       parameters:
@@ -347,7 +350,7 @@ components:
     SessionRecoveryRequest:
       type: object
       additionalProperties: false
-      required: [password, recovery_id]
+      required: [password, recovery_id, attempt_id]
       properties:
         password:
           type: string
@@ -356,8 +359,100 @@ components:
           writeOnly: true
         recovery_id:
           type: string
+          pattern: '^[0-9a-f]{32}
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
           pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
           description: Stable random 128-bit operation identifier reused unchanged for retries.
+        attempt_id:
+          type: string
+          pattern: '^[0-9a-f]{32}
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+          description: Random 128-bit identifier reused only for retransmission of the same password submission; a new submission uses a new identifier.
     SessionRecoveryStatusRequest:
       type: object
       additionalProperties: false
