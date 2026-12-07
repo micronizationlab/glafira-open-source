@@ -1457,6 +1457,56 @@ fn owner_login_success_outcome() -> String {
     OWNER_LOGIN_OUTCOME_FRESH.to_string()
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum OwnerLoginCommitOutcome {
+    Fresh,
+    RevokePending(String),
+    Failed(String),
+}
+
+/// Apply the native login state transition using the actual Core commit and
+/// cancellation outcomes. Keeping this decision in one function lets tests
+/// exercise fresh and ambiguous Core responses without a live Core process.
+fn finalize_owner_login_commit(
+    state: &CoreState,
+    commit_result: Result<(), String>,
+    cancellation_result: Option<Result<String, String>>,
+    shutting_down: bool,
+) -> Result<OwnerLoginCommitOutcome, String> {
+    match commit_result {
+        Ok(()) => {
+            promote_pending_owner_login(state)?;
+            Ok(OwnerLoginCommitOutcome::Fresh)
+        }
+        Err(commit_error) if shutting_down => Ok(OwnerLoginCommitOutcome::Failed(format!(
+            "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
+        ))),
+        Err(commit_error) => match cancellation_result {
+            Some(Ok(cancel_state)) if cancel_state == "committed" => {
+                queue_pending_owner_login_for_logout(state)?;
+                Ok(OwnerLoginCommitOutcome::RevokePending(format!(
+                    "Desktop login outcome was ambiguous ({commit_error}); the recovered session must be revoked. Enter the password again."
+                )))
+            }
+            Some(Ok(cancel_state)) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                clear_pending_owner_login(state);
+                Ok(OwnerLoginCommitOutcome::Failed(format!(
+                    "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
+                )))
+            }
+            Some(Ok(cancel_state)) => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
+            ))),
+            Some(Err(cancel_error)) => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
+            ))),
+            None => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation was not attempted."
+            ))),
+        },
+    }
+}
+
 #[tauri::command]
 async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1554,46 +1604,31 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
                 request_id: request_id.clone(),
             },
         )?;
-        if let Err(commit_error) =
-            commit_pending_login(&state, &token, &client_id, &request_id)
+        let commit_result = commit_pending_login(&state, &token, &client_id, &request_id);
+        let cancellation_result = if commit_result.is_err()
+            && !state.cancellation.load(Ordering::Acquire)
         {
-            if state.cancellation.load(Ordering::Acquire) {
-                return Err(format!(
-                    "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
-                ));
-            }
-            match cancel_pending_login(&state, &token, &client_id, &request_id) {
-                Ok(cancel_state) if cancel_state == "committed" => {
-                    // An ambiguous commit must never be reported as a fresh
-                    // password-verified login. Revoke the recovered session
-                    // and leave the renderer behind the login gate.
-                    queue_pending_owner_login_for_logout(&state)?;
-                    revoke_pending_owner_logout_tokens(&state)?;
-                    return Err(format!(
-                        "Desktop login outcome was ambiguous ({commit_error}); the recovered session was revoked. Enter the password again."
-                    ));
-                }
-                Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
-                    clear_pending_owner_login(&state);
-                    return Err(format!(
-                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
-                    ));
-                }
-                Ok(cancel_state) => {
-                    return Err(format!(
-                        "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
-                    ));
-                }
-                Err(cancel_error) => {
-                    return Err(format!(
-                        "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
-                    ));
-                }
-            }
+            Some(cancel_pending_login(&state, &token, &client_id, &request_id))
         } else {
-            promote_pending_owner_login(&state)?;
+            None
+        };
+        match finalize_owner_login_commit(
+            &state,
+            commit_result,
+            cancellation_result,
+            state.cancellation.load(Ordering::Acquire),
+        )? {
+            OwnerLoginCommitOutcome::Fresh => Ok(owner_login_success_outcome()),
+            OwnerLoginCommitOutcome::RevokePending(error) => {
+                if let Err(revoke_error) = revoke_pending_owner_logout_tokens(&state) {
+                    return Err(format!(
+                        "{error} The session remains locked pending revocation retry: {revoke_error}"
+                    ));
+                }
+                Err(error.replace("must be revoked", "was revoked"))
+            }
+            OwnerLoginCommitOutcome::Failed(error) => Err(error),
         }
-        Ok(owner_login_success_outcome())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -2130,6 +2165,112 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
+    }
+
+    fn pending_owner_login_for_test() -> super::PendingOwnerLogin {
+        super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(vec![7; 16]),
+                plaintext_len: 1,
+            },
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        }
+    }
+
+    #[test]
+    fn native_login_promotes_only_after_a_confirmed_core_commit_response() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome =
+            super::finalize_owner_login_commit(&state, Ok(()), None, false).unwrap();
+
+        assert_eq!(outcome, super::OwnerLoginCommitOutcome::Fresh);
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
+
+    #[test]
+    fn native_login_revokes_an_ambiguous_commit_instead_of_promoting_it() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome = super::finalize_owner_login_commit(
+            &state,
+            Err("controlled Core commit response was lost".to_string()),
+            Some(Ok("committed".to_string())),
+            false,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            outcome,
+            super::OwnerLoginCommitOutcome::RevokePending(_)
+        ));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        let queued = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].ciphertext.as_bytes(), &[7; 16]);
+    }
+
+    #[test]
+    fn native_login_clears_a_pending_token_only_after_core_confirms_cancellation() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome = super::finalize_owner_login_commit(
+            &state,
+            Err("controlled Core commit response was rejected".to_string()),
+            Some(Ok("cancelled".to_string())),
+            false,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            outcome,
+            super::OwnerLoginCommitOutcome::Failed(_)
+        ));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
     }
 
     #[test]
