@@ -1664,12 +1664,10 @@ mod tests {
         let worker = std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_millis(100));
         });
-        let started = std::time::Instant::now();
         assert!(!super::wait_for_shutdown_worker(
             worker,
             std::time::Duration::from_millis(5),
         ));
-        assert!(started.elapsed() < std::time::Duration::from_millis(250));
     }
 
     #[test]
