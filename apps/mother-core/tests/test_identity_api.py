@@ -718,6 +718,46 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 200,
             )
 
+    def test_desktop_login_at_session_cap_does_not_evict_existing_session(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "c" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            self.assertEqual(first.status_code, 200)
+            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+            with patch.object(identity_module, "_MAX_ACTIVE_SESSIONS", 1):
+                limited = client.post(
+                    "/auth/login",
+                    json={
+                        "password": password,
+                        "client_id": client_id,
+                        "request_id": "d" * 64,
+                    },
+                )
+            self.assertEqual(limited.status_code, 409)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+
     def test_cooldown_does_not_lock_owner_out_and_failed_attempts_do_not_extend_it(self) -> None:
         database = Database(Path(self.directory.name) / "locked-login.sqlite3")
         database.initialize()
