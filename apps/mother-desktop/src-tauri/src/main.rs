@@ -1928,43 +1928,7 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
         recovery_id.push(HEX[(byte & 0x0f) as usize]);
     }
     let secret = Secret::new(recovery_id);
-    // Snapshot only credentials already queued when this operation is born.
-    // Their protected ciphertexts are enough to identify them later, even if
-    // DPAPI can no longer decrypt the corresponding plaintext token.
-    let covered: Vec<Vec<u8>> = state
-        .pending_owner_logout_tokens
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .iter()
-        .map(|token| token.ciphertext.as_bytes().to_vec())
-        .collect();
-    *state
-        .pending_owner_recovery_logout_snapshot
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(covered);
-    let active_snapshot = state
-        .protected_owner_session_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .as_ref()
-        .map(|token| token.ciphertext.as_bytes().to_vec());
-    *state
-        .pending_owner_recovery_session_snapshot
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = active_snapshot;
-    // A login whose commit response was lost may already be active in Core.
-    // Capture its protected identity too, so a confirmed recovery can retire
-    // it even if later cleanup moved it into the logout queue.
-    let pending_login_snapshot = state
-        .pending_owner_login
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .as_ref()
-        .map(|login| login.protected_token.ciphertext.as_bytes().to_vec());
-    *state
-        .pending_owner_recovery_login_snapshot
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = pending_login_snapshot;
+    capture_owner_recovery_snapshot(state);
     if let Some(path) = path {
         let parent = path
             .parent()
@@ -2444,7 +2408,13 @@ async fn owner_recover_sessions(
             clear_expired_owner_recovery(&state)?;
             return Err("owner_recovery_expired".to_string());
         }
-        let _previous_receipt = owner_recovery_status_body(status_response)?;
+        let previous_receipt = owner_recovery_status_body(status_response)?;
+        if previous_receipt.is_none() {
+            // The same ID may have survived an earlier rejected submission
+            // while the owner signed in afterward. Refresh the credential
+            // snapshot only when Core confirms no receipt exists for this ID.
+            capture_owner_recovery_snapshot(&state);
+        }
         let response = match core_request_with_idempotency_key(
             &state,
             "POST",
@@ -3136,6 +3106,7 @@ mod tests {
         assert_eq!(pending[0].ciphertext.as_bytes(), later_logout.as_slice());
     }
 
+    #[cfg(windows)]
     #[test]
     fn recovery_snapshot_captures_pending_login_identity() {
         let state = CoreState::default();
