@@ -1117,6 +1117,10 @@ class TaskRepositoryTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='tasks'"
                 ).fetchone()
             )
+            auth_session_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(auth_sessions)")
+            }
+            self.assertIn("client_id", auth_session_columns)
 
 
     def test_v7_migration_preserves_event_id_sequence_high_water_mark(self) -> None:
