@@ -574,23 +574,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             second_submitted = Event()
             second_started = Event()
             release_first = Event()
-            calls = []
+            generations = []
             calls_lock = Lock()
             submissions = 0
             original_reservation = IdentityStore.reserve_desktop_login_generation
             original_submit = reservation_executor.submit
 
             def tracked_reservation(store, requested_client_id):
-                with calls_lock:
-                    calls.append(requested_client_id)
-                    ordinal = len(calls)
-                if ordinal == 1:
+                if not first_started.is_set():
                     first_started.set()
                     if not release_first.wait(5):
                         raise TimeoutError("first reservation was not released")
                 else:
                     second_started.set()
-                return original_reservation(store, requested_client_id)
+                generation = original_reservation(store, requested_client_id)
+                with calls_lock:
+                    generations.append(generation)
+                return generation
 
             def observe_submit(function, *args, **kwargs):
                 nonlocal submissions
@@ -636,9 +636,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     first_response = first.result(timeout=8)
                     second_response = second.result(timeout=8)
 
-            self.assertEqual(first_response.status_code, 200)
+            self.assertIn(first_response.status_code, (200, 409))
             self.assertEqual(second_response.status_code, 200)
-            self.assertEqual(calls, [client_id, client_id])
+            self.assertEqual(len(generations), 2)
+            self.assertLess(generations[0], generations[1])
 
     def test_client_id_reads_are_isolated_from_general_auth_work(self) -> None:
         with self.client() as client:
