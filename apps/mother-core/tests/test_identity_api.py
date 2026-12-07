@@ -1528,6 +1528,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()
             self.assertEqual(final_failure_count, 0)
             self.assertIsNone(failure_marker)
+            # A successful recovery clears its own retry history but must not
+            # erase another operation's marker while its 401 may be in flight.
+            with client.app.state.database.connection() as connection:
+                unrelated_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(second_recovery_id.encode("ascii")).hexdigest(),
+                    ),
+                ).fetchone()
+            self.assertIsNotNone(unrelated_marker)
 
     def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
         secret = "s" * 48
