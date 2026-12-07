@@ -564,6 +564,7 @@ class SessionRecoveryBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
     recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
 class SessionRecoveryStatusBody(BaseModel):
@@ -967,6 +968,7 @@ def create_identity_router(
                 _store(request).recover_sessions,
                 body.password,
                 body.recovery_id,
+                body.attempt_id,
             )
         except IdentityBusyError as error:
             raise HTTPException(
