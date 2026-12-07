@@ -1704,7 +1704,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             with client.app.state.database.connection() as connection:
                 connection.execute(
-                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL WHERE singleton_id=1"
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL "
+                    "WHERE singleton_id=1"
                 )
                 for index in range(1, 128):
                     recovery_id = f"{index:032x}"
@@ -1742,6 +1743,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(response.status_code, 503)
+            first_recovery_id = f"{1:032x}"
+            first_marker_key = "owner_session_recovery_failure:" + hashlib.sha256(
+                first_recovery_id.encode("ascii")
+            ).hexdigest()
+            new_marker_key = "owner_session_recovery_failure:" + hashlib.sha256(
+                recovery_id.encode("ascii")
+            ).hexdigest()
             with client.app.state.database.connection() as connection:
                 failure_count = connection.execute(
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
@@ -1750,8 +1758,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT COUNT(*) AS count FROM core_metadata "
                     "WHERE key GLOB 'owner_session_recovery_failure:*'"
                 ).fetchone()["count"]
+                first_marker_exists = connection.execute(
+                    "SELECT 1 FROM core_metadata WHERE key=?", (first_marker_key,)
+                ).fetchone() is not None
+                new_marker_exists = connection.execute(
+                    "SELECT 1 FROM core_metadata WHERE key=?", (new_marker_key,)
+                ).fetchone() is not None
             self.assertEqual(failure_count, 2)
             self.assertEqual(marker_count, 127)
+            self.assertTrue(first_marker_exists)
+            self.assertFalse(new_marker_exists)
 
     def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
         secret = "s" * 48
