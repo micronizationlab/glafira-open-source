@@ -1285,6 +1285,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(replay.json()["status"], "committed")
             self.assertTrue(replay.json()["completed_at"])
             self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
+            # Check the actual session after confirming the cache was retained;
+            # this prevents the request itself from hiding a cache eviction.
+            self.assertEqual(
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {later_token}"},
+                ).status_code,
+                200,
+            )
             receipt = client.post(
                 "/auth/sessions/recover/status",
                 json={"recovery_id": recovery_id},
