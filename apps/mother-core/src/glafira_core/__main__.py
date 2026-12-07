@@ -44,6 +44,9 @@ def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
     except Exception:
         _clear_secret(secret)
         raise RuntimeError("Desktop supervisor bootstrap channel is invalid") from None
+    except BaseException:
+        _clear_secret(secret)
+        raise
 
 
 def _clear_secret(secret: bytearray | None) -> None:
