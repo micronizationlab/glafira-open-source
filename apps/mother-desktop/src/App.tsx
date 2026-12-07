@@ -427,6 +427,7 @@ export default function App() {
     const startingMode = authMode;
     const authRevision = ++authRevisionRef.current;
     let setupCompleted = false;
+    let loginAttempted = false;
     let loginAccepted = false;
     setAuthBusy(true);
     setAuthError("");
@@ -435,6 +436,7 @@ export default function App() {
         await invoke<void>("owner_setup", { password });
         setupCompleted = true;
       }
+      loginAttempted = true;
       await invoke<void>("owner_login", { password });
       loginAccepted = true;
       let authenticated: boolean;
@@ -462,7 +464,7 @@ export default function App() {
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
-      if (startingMode === "login" && !loginAccepted) {
+      if (loginAttempted && !loginAccepted) {
         setAuthError("Результат входа может быть неизвестен: ответ Core Lite не получен. Повторите вход вручную, чтобы сверить состояние сессии.");
       } else {
         setAuthError(ownerAuthErrorMessage(error));
