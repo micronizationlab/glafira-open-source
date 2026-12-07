@@ -259,7 +259,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             other_client_id = "o" * 32
             other = client.post(
                 "/auth/login",
-                json={"password": password, "client_id": other_client_id},
+                json={
+                    "password": password,
+                    "client_id": other_client_id,
+                    "request_id": "f" * 64,
+                },
             )
             self.assertEqual(other.status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
@@ -447,7 +451,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with patch.object(identity_api_module.time, "monotonic", return_value=100.0):
             state.store("d" * 64, "e" * 32, "one-time-token")
         with patch.object(identity_api_module.time, "monotonic", return_value=106.0):
-            self.assertIsNone(state.take("d" * 64, "e" * 32))
+            self.assertIsNone(state.get("d" * 64, "e" * 32))
         self.assertEqual(state._entries, {})
 
     def test_logout_rejects_an_expired_session_without_revoking_it(self) -> None:
