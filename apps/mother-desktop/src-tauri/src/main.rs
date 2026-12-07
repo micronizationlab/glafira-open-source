@@ -2813,6 +2813,14 @@ mod tests {
             parsed,
             serde_json::json!({"recovery_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})
         );
+
+        let control_password = "\\0".repeat(1024);
+        let escaped = super::owner_recovery_request_body(
+            Some(&control_password),
+            "cccccccccccccccccccccccccccccccc",
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(escaped.as_bytes()).unwrap();
+        assert_eq!(parsed["password"], control_password);
     }
 
     #[test]
