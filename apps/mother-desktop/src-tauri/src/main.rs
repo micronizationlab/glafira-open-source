@@ -1358,17 +1358,13 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
-#[derive(serde::Serialize, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum OwnerLoginOutcome {
-    Fresh,
-}
+const OWNER_LOGIN_OUTCOME_FRESH: &str = "fresh";
 
 #[tauri::command]
 async fn owner_login(
     password: String,
     app: tauri::AppHandle,
-) -> Result<OwnerLoginOutcome, String> {
+) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1499,7 +1495,7 @@ async fn owner_login(
         } else {
             promote_pending_owner_login(&state)?;
         }
-        Ok(OwnerLoginOutcome::Fresh)
+        Ok(OWNER_LOGIN_OUTCOME_FRESH.to_string())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1848,11 +1844,8 @@ mod tests {
 
 
     #[test]
-    fn owner_login_outcome_serializes_only_explicit_fresh_authentication() {
-        assert_eq!(
-            serde_json::to_string(&super::OwnerLoginOutcome::Fresh).unwrap(),
-            "\"fresh\""
-        );
+    fn owner_login_outcome_is_explicit_fresh_value() {
+        assert_eq!(super::OWNER_LOGIN_OUTCOME_FRESH, "fresh");
     }
 
     #[test]
