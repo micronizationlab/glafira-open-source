@@ -916,15 +916,15 @@ mod tests {
         };
 
         #[cfg(windows)]
-        let mut child = Command::new("cmd")
-            .args(["/C", "ping", "127.0.0.1", "-n", "30"])
+        let mut child = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .expect("spawn temporary child");
         #[cfg(not(windows))]
-        let mut child = Command::new("sh")
-            .args(["-c", "sleep 30"])
+        let mut child = Command::new("sleep")
+            .arg("30")
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
