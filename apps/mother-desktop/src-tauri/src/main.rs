@@ -1641,7 +1641,7 @@ mod tests {
         parse_owner_initialized, password_request_body, protect_session_token, tray_action,
         CoreState, Secret, TrayAction,
     };
-    use std::{net::SocketAddr, path::PathBuf};
+    use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
     #[test]
     fn duplicate_instance_diagnostic_survives_the_next_status_poll() {
@@ -1659,11 +1659,17 @@ mod tests {
 
     #[test]
     fn status_poll_does_not_overwrite_a_newer_startup_diagnostic() {
-        let state = CoreState::default();
-        let observed = state.status();
+        let state = Arc::new(CoreState::default());
         let diagnostic = "Core Lite data directory unavailable: access denied";
-        state.set_unavailable(diagnostic.to_string());
-        state.publish_status_if_unchanged(Some(&observed), observed);
+        let hook_state = Arc::clone(&state);
+        *state
+            .refresh_status_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Box::new(move || {
+            hook_state.set_unavailable(diagnostic.to_string());
+        }));
+
+        state.refresh_status();
         assert_eq!(state.status(), format!("unavailable: {diagnostic}"));
     }
 
