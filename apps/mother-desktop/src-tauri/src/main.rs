@@ -1459,6 +1459,20 @@ mod tests {
     use std::{net::SocketAddr, path::PathBuf};
 
     #[test]
+    fn duplicate_instance_diagnostic_survives_the_next_status_poll() {
+        let state = CoreState::default();
+        let diagnostic = "Another GLAFIRA Desktop process already owns this Core instance";
+        state.set_unavailable(diagnostic.to_string());
+        state.refresh_status();
+        assert_eq!(state.status(), format!("unavailable: {diagnostic}"));
+        assert!(state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {
         let existing = PathBuf::from(r"C:\Users\Owner\AppData\Local");
         let resolved = super::resolve_core_data_dir(
