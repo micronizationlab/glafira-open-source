@@ -438,6 +438,35 @@ export default function App() {
           return;
         }
 
+        // Reconcile a durable recovery receipt before interpreting the cached
+        // session. This covers a Desktop restart after Core committed revocation
+        // but before the renderer received the response.
+        try {
+          const recoveredCount = await invoke<number | null>("owner_recovery_status");
+          if (
+            typeof recoveredCount === "number" &&
+            Number.isSafeInteger(recoveredCount) &&
+            recoveredCount >= 0 &&
+            isCurrent()
+          ) {
+            setRecoveryNotice(
+              "Завершённое восстановление подтверждено после перезапуска. Отозвано активных сессий: " +
+                recoveredCount +
+                ".",
+            );
+          }
+        } catch (recoveryError) {
+          if (ownerAuthErrorMessage(recoveryError) === "owner_recovery_expired") {
+            if (isCurrent()) {
+              setRecoveryNotice(
+                "Срок квитанции предыдущего восстановления истёк. Состояние текущей сессии проверяется отдельно.",
+              );
+            }
+          } else {
+            throw recoveryError;
+          }
+        }
+        if (!isCurrent()) return;
         const authenticated = await invoke<boolean>("owner_session_status");
         if (typeof authenticated !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус сессии.");
