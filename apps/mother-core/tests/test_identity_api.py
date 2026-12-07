@@ -3688,6 +3688,27 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "trusted",
                 )
 
+    def test_recovery_status_admission_is_independent_from_submissions(self) -> None:
+        with self.client() as client:
+            with patch.object(
+                identity_api_module,
+                "_AUTH_RECOVERY_REQUEST_SLOTS",
+                identity_api_module.threading.BoundedSemaphore(0),
+            ):
+                for path in (
+                    "/auth/sessions/recover/status",
+                    "/v2/auth/sessions/recover/status",
+                ):
+                    with self.subTest(path=path):
+                        response = client.post(
+                            path,
+                            json={"recovery_id": "a" * 32},
+                            headers={"Idempotency-Key": "a" * 32},
+                        )
+                        # No receipt is expected, but the status route must reach
+                        # its handler instead of sharing the saturated submit lane.
+                        self.assertEqual(response.status_code, 404)
+
     def test_unauthenticated_device_mutations_do_not_consume_owner_slots(self) -> None:
         with self.client() as client:
             with (
