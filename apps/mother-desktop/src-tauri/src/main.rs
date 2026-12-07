@@ -718,6 +718,22 @@ fn response_error(response: &CoreHttpResponse) -> String {
     }
 }
 
+fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
+    if pending_count > 0 {
+        Err("A previous session revocation is pending; retry logout before signing in.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn ensure_no_active_owner_session(has_active_session: bool) -> Result<(), String> {
+    if has_active_session {
+        Err("An owner session is already active; confirm or revoke it before starting another login.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
 fn parse_owner_session_authenticated(body: &[u8]) -> Result<bool, String> {
     let value: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
@@ -1517,6 +1533,18 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         ensure_auth_available(&state)?;
         reconcile_pending_owner_login(&state, false)?;
         revoke_pending_owner_logout_tokens(&state)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let has_active_session = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_active_owner_session(has_active_session)?;
 
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
@@ -1561,6 +1589,12 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
         let token = {
             let token_guard = state
                 .protected_owner_session_token
@@ -1890,6 +1924,18 @@ mod tests {
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
     #[test]
+    #[test]
+    fn login_is_blocked_while_a_prior_session_revocation_is_pending() {
+        assert!(super::ensure_no_pending_owner_logout_tokens(1).is_err());
+        assert!(super::ensure_no_pending_owner_logout_tokens(0).is_ok());
+    }
+
+    #[test]
+    fn duplicate_login_is_blocked_while_an_owner_session_is_active() {
+        assert!(super::ensure_no_active_owner_session(true).is_err());
+        assert!(super::ensure_no_active_owner_session(false).is_ok());
+    }
+
     fn owner_session_status_requires_a_boolean_and_never_coerces_malformed_data() {
         assert_eq!(
             super::parse_owner_session_authenticated(br#"{"authenticated":true}"#),
