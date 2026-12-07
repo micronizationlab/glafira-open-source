@@ -329,13 +329,8 @@ impl CoreState {
             .take()
         {
             if let Some(token) = session_token.as_ref() {
-                let _ = supervisor.request(
-                    "POST",
-                    "/auth/logout",
-                    None,
-                    Some(token.as_bytes()),
-                    None,
-                );
+                let _ =
+                    supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None);
             }
             supervisor.shutdown();
         }
@@ -395,15 +390,16 @@ fn response_error(response: &CoreHttpResponse) -> String {
 
 fn login_response_error(response: &CoreHttpResponse) -> String {
     match response.status {
-        409 => "Достигнут лимит активных сессий. Завершите другую сессию или восстановите доступ".to_string(),
+        409 => "Достигнут лимит активных сессий. Завершите другую сессию или восстановите доступ"
+            .to_string(),
         503 => "Вход временно недоступен. Повторите попытку позже".to_string(),
         _ => response_error(response),
     }
 }
 
 fn password_request_body(password: &str) -> Result<Secret, String> {
-    let quoted = serde_json::to_string(password)
-        .map_err(|_| "cannot encode owner password".to_string())?;
+    let quoted =
+        serde_json::to_string(password).map_err(|_| "cannot encode owner password".to_string())?;
     let quoted = Secret::new(quoted.into_bytes());
     let mut body = Vec::with_capacity(13 + quoted.as_bytes().len());
     body.extend_from_slice(b"{\"password\":");
@@ -442,9 +438,9 @@ fn parse_desktop_client_id(body: &[u8]) -> Result<String, String> {
         .and_then(serde_json::Value::as_str)
         .ok_or_else(|| "Core Lite omitted the Desktop client identity".to_string())?;
     if !(32..=64).contains(&client_id.len())
-        || !client_id.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'
-        })
+        || !client_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
     {
         return Err("Core Lite returned an invalid Desktop client identity".to_string());
     }
@@ -470,14 +466,7 @@ fn clear_owner_session(state: &CoreState) {
 
 #[tauri::command]
 fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
-    let response = core_request(
-        &state,
-        "GET",
-        "/auth/setup/status",
-        None,
-        None,
-        None,
-    )?;
+    let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
     if response.status != 200 {
         return Err(response_error(&response));
     }
@@ -579,14 +568,7 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
     if !(12..=1024).contains(&password_length) {
         return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
     }
-    let client_identity = core_request(
-        &state,
-        "GET",
-        "/auth/client-id",
-        None,
-        None,
-        None,
-    )?;
+    let client_identity = core_request(&state, "GET", "/auth/client-id", None, None, None)?;
     if client_identity.status != 200 {
         return Err(login_response_error(&client_identity));
     }
@@ -617,9 +599,10 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
     };
     if token.as_bytes().len() < 32
         || token.as_bytes().len() > 128
-        || !token.as_bytes().iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
-        })
+        || !token
+            .as_bytes()
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
     {
         return Err("Core Lite returned an invalid session token".to_string());
     }
@@ -977,10 +960,7 @@ mod tests {
         let body = password_request_body("a sufficiently long owner password").unwrap();
         let payload: serde_json::Value =
             serde_json::from_slice(body.as_bytes()).expect("password JSON body");
-        assert_eq!(
-            payload["password"],
-            "a sufficiently long owner password"
-        );
+        assert_eq!(payload["password"], "a sufficiently long owner password");
     }
 
     #[test]
