@@ -503,10 +503,7 @@ fn request_core_inner(
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
-    // A single password-authenticated login or handoff request must not
-    // hold the supervisor mutex beyond the Desktop shutdown budget. Shutdown
-    // also rejects subsequent IPC, so an in-flight request is the only wait.
-    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(15);
+    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(40);
 
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
