@@ -408,7 +408,10 @@ impl CoreState {
                 });
                 core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
-                return;
+                // A missing supervisor is a real status-poll state too. Keep
+                // the diagnostic already published by set_unavailable instead
+                // of returning before the snapshot is reconciled.
+                self.status()
             }
         };
         if let Some(error) = instance_lock_error {
@@ -575,6 +578,12 @@ fn core_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
+    // Shutdown prevents new authentication IPC. An already-running request is
+    // bounded by CoreSupervisor's response deadline; this keeps the auth mutex
+    // releasable before the shutdown cleanup budget expires.
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
     let mut supervisor = state
         .supervisor
         .lock()
