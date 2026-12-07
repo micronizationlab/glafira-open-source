@@ -35,18 +35,12 @@ jobs:
           # Fetch the PR commit list once (paginated) instead of making one API
           # request per commit. Large owner PRs otherwise exhaust the Actions
           # installation rate limit before the DCO decision can be evaluated.
-          while IFS=
-          if [[ "$missing" -ne 0 ]]; then
-            echo "One or more commits lack a valid DCO 1.1 sign-off."
-            exit 1
-          fi
-          echo "All non-merge commits have matching DCO sign-offs."
-\t' read -r sha login; do
+          while IFS='|' read -r sha login; do
             [[ -z "$sha" ]] && continue
             author_logins["$sha"]="$login"
           done < <(
             gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
-              --jq '.[] | [.sha, (.author.login // "")] | @tsv'
+              --jq '.[] | [.sha, (.author.login // "")] | join("|")'
           )
 
           while IFS= read -r commit; do
@@ -63,6 +57,7 @@ jobs:
               missing=1
             fi
           done < <(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
+
           if [[ "$missing" -ne 0 ]]; then
             echo "One or more commits lack a valid DCO 1.1 sign-off."
             exit 1
