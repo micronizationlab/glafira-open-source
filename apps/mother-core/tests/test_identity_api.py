@@ -208,27 +208,51 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(
                 client.get("/auth/client-id").json()["client_id"], client_id
             )
+            first_request_id = "1" * 64
             first = client.post(
                 "/auth/login",
-                json={"password": password, "client_id": client_id},
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": first_request_id,
+                },
             )
             self.assertEqual(first.status_code, 200)
             first_token = first.json()["access_token"]
-            self.assertTrue(identity_api_module._has_recently_validated_owner_token(first_token))
             first_headers = {"Authorization": f"Bearer {first_token}"}
+            first_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": first_request_id},
+                headers=first_headers,
+            )
+            self.assertEqual(first_commit.status_code, 200)
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(first_token))
 
         # A new Core/TestClient process reads the same persistent client ID.
         with self.client("e" * 48) as client:
             self.assertEqual(client.get("/auth/client-id").json()["client_id"], client_id)
+            second_request_id = "2" * 64
             second = client.post(
                 "/auth/login",
-                json={"password": password, "client_id": client_id},
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": second_request_id,
+                },
             )
             self.assertEqual(second.status_code, 200)
             second_token = second.json()["access_token"]
             second_headers = {"Authorization": f"Bearer {second_token}"}
             self.assertFalse(identity_api_module._has_recently_validated_owner_token(first_token))
             self.assertTrue(identity_api_module._has_recently_validated_owner_token(second_token))
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+            second_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": second_request_id},
+                headers=second_headers,
+            )
+            self.assertEqual(second_commit.status_code, 200)
             self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
 
@@ -307,11 +331,21 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(recovered.status_code, 200)
             self.assertEqual(recovered.headers.get("cache-control"), "no-store")
             self.assertEqual(recovered.json()["access_token"], original_token)
+            recovered_again = client.post(
+                "/auth/login/recover",
+                json={"client_id": client_id, "request_id": request_id},
+            )
+            self.assertEqual(recovered_again.status_code, 200)
+            self.assertEqual(recovered_again.json()["access_token"], original_token)
+            token_headers = {"Authorization": f"Bearer {original_token}"}
+            committed = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": request_id},
+                headers=token_headers,
+            )
+            self.assertEqual(committed.status_code, 200)
             self.assertEqual(
-                client.get(
-                    "/auth/session",
-                    headers={"Authorization": f"Bearer {recovered.json()['access_token']}"},
-                ).status_code,
+                client.get("/auth/session", headers=token_headers).status_code,
                 200,
             )
             self.assertEqual(
@@ -321,6 +355,92 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).status_code,
                 404,
             )
+
+    def test_cancel_pending_desktop_login_preserves_previous_session(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "3" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            first_token = first.json()["access_token"]
+            first_headers = {"Authorization": f"Bearer {first_token}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+
+            second_request_id = "4" * 64
+            second = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": second_request_id},
+            )
+            second_token = second.json()["access_token"]
+            second_headers = {"Authorization": f"Bearer {second_token}"}
+            cancelled = client.post(
+                "/auth/login/cancel",
+                json={"client_id": client_id, "request_id": second_request_id},
+                headers=second_headers,
+            )
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json()["state"], "cancelled")
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 401)
+
+    def test_newer_valid_desktop_login_supersedes_older_pending_commit(self) -> None:
+        secret = "t" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            older_request_id = "5" * 64
+            newer_request_id = "6" * 64
+            older = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": older_request_id},
+            )
+            newer = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": newer_request_id},
+            )
+            older_headers = {"Authorization": f"Bearer {older.json()['access_token']}"}
+            newer_headers = {"Authorization": f"Bearer {newer.json()['access_token']}"}
+            stale_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": older_request_id},
+                headers=older_headers,
+            )
+            self.assertEqual(stale_commit.status_code, 409)
+            current_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": newer_request_id},
+                headers=newer_headers,
+            )
+            self.assertEqual(current_commit.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=newer_headers).status_code, 200)
 
     def test_login_recovery_state_expires_and_zeroizes_entries(self) -> None:
         state = identity_api_module.LoginRecoveryState(ttl_seconds=5)
