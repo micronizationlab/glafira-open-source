@@ -568,13 +568,10 @@ impl CoreState {
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
-            // Logout has the normal four-second Core deadline. A pending token
-            // is harmless if its handoff never committed (Core returns 401),
-            // and revokes the session if the commit succeeded but its reply
-            // was lost.
+            // Logout has the normal four-second Core deadline. Retry one
+            // transient transport/overload failure for each retained credential.
             for token in &session_tokens {
-                let _ =
-                    supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None);
+                revoke_session_during_shutdown(&mut supervisor, token);
             }
             supervisor.shutdown();
         }
@@ -1521,7 +1518,35 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(75);
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(90);
+
+fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None) {
+            Ok(response) if matches!(response.status, 204 | 401) => return,
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(format!("Core returned HTTP {}", response.status));
+            }
+            Ok(response) => {
+                eprintln!(
+                    "GLAFIRA Core logout failed during shutdown: HTTP {}",
+                    response.status
+                );
+                return;
+            }
+            Err(error) if attempt == 0 => last_error = Some(error),
+            Err(error) => {
+                eprintln!("GLAFIRA Core logout failed during shutdown: {error}");
+                return;
+            }
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+    if let Some(error) = last_error {
+        eprintln!("GLAFIRA Core logout failed during shutdown after retry: {error}");
+    }
+}
 
 fn wait_for_shutdown_worker(worker: JoinHandle<()>, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
