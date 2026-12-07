@@ -1016,6 +1016,37 @@ class IdentityStore:
                             )
                             return None
                         if not valid:
+                            # Markers are short-lived and bounded. Prune expired
+                            # or malformed entries and cap any legacy/corrupt
+                            # accumulation before reading this operation's record.
+                            marker_rows = connection.execute(
+                                "SELECT key, value FROM core_metadata WHERE key LIKE ?",
+                                ("owner_session_recovery_failure:%",),
+                            ).fetchall()
+                            active_markers: list[tuple[datetime, str]] = []
+                            for stored_row in marker_rows:
+                                try:
+                                    stored_marker = json.loads(str(stored_row["value"]))
+                                except (TypeError, ValueError):
+                                    stored_marker = {}
+                                stored_expiry = (
+                                    _parse_utc_timestamp(stored_marker.get("expires_at"))
+                                    if isinstance(stored_marker, dict)
+                                    else None
+                                )
+                                if stored_expiry is None or stored_expiry <= now:
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?",
+                                        (stored_row["key"],),
+                                    )
+                                else:
+                                    active_markers.append((stored_expiry, str(stored_row["key"])))
+                            excess_markers = max(0, len(active_markers) - 127)
+                            for _, expired_key in sorted(active_markers)[:excess_markers]:
+                                connection.execute(
+                                    "DELETE FROM core_metadata WHERE key=?", (expired_key,)
+                                )
+
                             marker_row = connection.execute(
                                 "SELECT value FROM core_metadata WHERE key=?", (failure_key,)
                             ).fetchone()
