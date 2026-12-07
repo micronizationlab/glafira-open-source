@@ -464,18 +464,29 @@ fn fill_random(output: &mut [u8]) -> Result<(), String> {
 
 pub fn request_core(
     address: SocketAddr,
+    bridge_secret: &[u8],
     method: &str,
     path: &str,
     setup_token: Option<&[u8]>,
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
-    request_core_inner(address, None, method, path, setup_token, session_token, body)
+    request_core_inner(
+        address,
+        None,
+        bridge_secret,
+        method,
+        path,
+        setup_token,
+        session_token,
+        body,
+    )
 }
 
 fn request_core_inner(
     address: SocketAddr,
     mut expected_child: Option<&mut Child>,
+    bridge_secret: &[u8],
     method: &str,
     path: &str,
     setup_token: Option<&[u8]>,
@@ -484,10 +495,117 @@ fn request_core_inner(
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
-    const MAX_HEADER_BYTES: usize = 8192;
-    const MAX_LINE_BYTES: usize = 2048;
-    const MAX_BODY_BYTES: usize = 16384;
 
+    if !address.ip().is_loopback()
+        || !matches!(method, "GET" | "POST")
+        || !path.starts_with('/')
+        || path.contains('\r')
+        || path.contains('\n')
+        || path.contains(' ')
+    {
+        return Err("invalid local Core request".to_string());
+    }
+    if bridge_secret.len() != 64 || !bridge_secret.iter().all(u8::is_ascii_hexdigit) {
+        return Err("Core bridge authentication is unavailable".to_string());
+    }
+    let validate_token = |token: &[u8]| {
+        !token.is_empty()
+            && token.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
+            })
+    };
+    if setup_token.is_some_and(|token| !validate_token(token))
+        || session_token.is_some_and(|token| !validate_token(token))
+    {
+        return Err("invalid local Core credential format".to_string());
+    }
+    if body.is_some_and(|value| value.len() > 16384) {
+        return Err("local Core request body is too large".to_string());
+    }
+    if let Some(child) = expected_child.as_deref_mut() {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+    }
+
+    let stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
+        .map_err(|_| "Core Lite is unavailable".to_string())?;
+    if let Some(child) = expected_child.as_deref_mut() {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+    }
+    stream
+        .set_write_timeout(Some(REQUEST_TIMEOUT))
+        .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+    let mut reader = BufReader::new(stream);
+
+    // Prove that the listener is the supervised Core process before sending
+    // any setup, password or bearer credential. The proof is verified on this
+    // same TCP connection, so a replacement listener cannot take over between
+    // the identity check and the credential-bearing request.
+    let nonce = generate_random_secret(32)?;
+    let nonce_hex = hex_encode(nonce.as_bytes());
+    let challenge_path = format!("/internal/bridge/challenge?nonce={nonce_hex}");
+    write_http_request(
+        reader.get_mut(),
+        address,
+        "GET",
+        &challenge_path,
+        false,
+        None,
+        None,
+        None,
+    )?;
+    let challenge = read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)?;
+    if challenge.status != 200 {
+        return Err("Core Lite process identity verification failed".to_string());
+    }
+    let challenge_payload: serde_json::Value = serde_json::from_slice(&challenge.body)
+        .map_err(|_| "Core Lite process identity proof was malformed".to_string())?;
+    let proof_text = challenge_payload
+        .get("proof")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "Core Lite process identity proof was missing".to_string())?;
+    let proof = decode_hex(proof_text)
+        .filter(|value| value.len() == 32)
+        .ok_or_else(|| "Core Lite process identity proof was invalid".to_string())?;
+    let mut verifier = Hmac::<Sha256>::new_from_slice(bridge_secret)
+        .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
+    verifier.update(nonce.as_bytes());
+    verifier
+        .verify_slice(&proof)
+        .map_err(|_| "Core Lite process identity verification failed".to_string())?;
+
+    if let Some(child) = expected_child.as_deref_mut() {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+    }
+
+    write_http_request(
+        reader.get_mut(),
+        address,
+        method,
+        path,
+        true,
+        setup_token,
+        session_token,
+        body,
+    )?;
+    read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)
+}
+
+fn write_http_request(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    close_connection: bool,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
         || !path.starts_with('/')
@@ -508,26 +626,12 @@ fn request_core_inner(
     {
         return Err("invalid local Core credential format".to_string());
     }
-
-    let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
-        .map_err(|_| "Core Lite is unavailable".to_string())?;
-    // Connect first, then re-check the supervised child immediately before any
-    // credential-bearing bytes are written. If Core exited and another local
-    // process acquired its old port, fail closed instead of sending secrets.
-    if let Some(child) = expected_child.as_deref_mut() {
-        if !matches!(child.try_wait(), Ok(None)) {
-            return Err("Core Lite process is no longer running".to_string());
-        }
-    }
-    stream
-        .set_write_timeout(Some(REQUEST_TIMEOUT))
-        .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
     let body_bytes = body.unwrap_or_default();
-    if body_bytes.len() > MAX_BODY_BYTES {
+    if body_bytes.len() > 16384 {
         return Err("local Core request body is too large".to_string());
     }
 
-    let mut request = Secret::new(Vec::with_capacity(512));
+    let mut request = Secret::new(Vec::with_capacity(512 + path.len()));
     request.0.extend_from_slice(method.as_bytes());
     request.0.extend_from_slice(b" ");
     request.0.extend_from_slice(path.as_bytes());
@@ -535,7 +639,11 @@ fn request_core_inner(
     request.0.extend_from_slice(LOOPBACK_HOST.as_bytes());
     request.0.extend_from_slice(b":");
     request.0.extend_from_slice(address.port().to_string().as_bytes());
-    request.0.extend_from_slice(b"\r\nConnection: close\r\nContent-Length: ");
+    if close_connection {
+        request.0.extend_from_slice(b"\r\nConnection: close\r\nContent-Length: ");
+    } else {
+        request.0.extend_from_slice(b"\r\nConnection: keep-alive\r\nContent-Length: ");
+    }
     request.0.extend_from_slice(body_bytes.len().to_string().as_bytes());
     request.0.extend_from_slice(b"\r\n");
     if body.is_some() {
@@ -555,11 +663,18 @@ fn request_core_inner(
     stream
         .write_all(request.as_bytes())
         .and_then(|_| stream.write_all(body_bytes))
-        .map_err(|_| "cannot send request to Core Lite".to_string())?;
+        .map_err(|_| "cannot send request to Core Lite".to_string())
+}
 
-    let deadline = Instant::now() + REQUEST_TIMEOUT;
-    let mut reader = BufReader::new(stream);
-    let status_line = read_http_line(&mut reader, deadline, MAX_LINE_BYTES)
+fn read_http_response(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+) -> Result<CoreHttpResponse, String> {
+    const MAX_HEADER_BYTES: usize = 8192;
+    const MAX_LINE_BYTES: usize = 2048;
+    const MAX_BODY_BYTES: usize = 16384;
+
+    let status_line = read_http_line(reader, deadline, MAX_LINE_BYTES)
         .ok_or_else(|| "Core Lite response timed out or was malformed".to_string())?;
     let status_text = std::str::from_utf8(&status_line)
         .map_err(|_| "Core Lite returned an invalid HTTP status line".to_string())?;
@@ -579,7 +694,7 @@ fn request_core_inner(
     let mut content_length = None;
     let mut transfer_encoding = false;
     loop {
-        let line = read_http_line(&mut reader, deadline, MAX_LINE_BYTES)
+        let line = read_http_line(reader, deadline, MAX_LINE_BYTES)
             .ok_or_else(|| "Core Lite response headers are incomplete".to_string())?;
         header_bytes = header_bytes.saturating_add(line.len());
         if header_bytes > MAX_HEADER_BYTES {
@@ -620,12 +735,56 @@ fn request_core_inner(
     if length > MAX_BODY_BYTES {
         return Err("Core Lite response body is too large".to_string());
     }
-    let response_body = read_http_bytes(&mut reader, deadline, length)
+    let response_body = read_http_bytes(reader, deadline, length)
         .ok_or_else(|| "Core Lite response body is incomplete".to_string())?;
     Ok(CoreHttpResponse {
         status,
         body: response_body,
     })
+}
+
+fn generate_random_secret(length: usize) -> Result<Secret, String> {
+    let mut bytes = vec![0_u8; length];
+    if let Err(error) = fill_random(&mut bytes) {
+        for byte in &mut bytes {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        compiler_fence(Ordering::SeqCst);
+        return Err(error);
+    }
+    Ok(Secret::new(bytes))
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut encoded = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        encoded.push(HEX[(byte >> 4) as usize] as char);
+        encoded.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+    encoded
+}
+
+fn decode_hex(value: &str) -> Option<Vec<u8>> {
+    if value.len() % 2 != 0 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    let mut decoded = Vec::with_capacity(value.len() / 2);
+    for pair in value.as_bytes().chunks_exact(2) {
+        let high = hex_nibble(pair[0])?;
+        let low = hex_nibble(pair[1])?;
+        decoded.push((high << 4) | low);
+    }
+    Some(decoded)
+}
+
+fn hex_nibble(value: u8) -> Option<u8> {
+    match value {
+        b'0'..=b'9' => Some(value - b'0'),
+        b'a'..=b'f' => Some(value - b'a' + 10),
+        b'A'..=b'F' => Some(value - b'A' + 10),
+        _ => None,
+    }
 }
 
 fn terminate(child: &mut Child) {
