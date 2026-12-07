@@ -401,6 +401,13 @@ class IdentityStore:
             (cursor_key, str(rows[-1]["key"])),
         )
 
+    def compact_expired_recovery_receipts(self) -> None:
+        """Compact one bounded page of expired recovery receipts."""
+        now_stamp = _stamp()
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._compact_expired_recovery_receipts(connection, now_stamp)
+
     @staticmethod
     def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
         rows = connection.execute(
