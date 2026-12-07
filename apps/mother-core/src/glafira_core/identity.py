@@ -631,10 +631,6 @@ class IdentityStore:
             finally:
                 if transition_started:
                     _end_cooldown_transition()
-            if recovery_expired:
-                raise IdentityRecoveryExpiredError(
-                    "Recovery receipt expired; a new recovery ID is required"
-                )
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_authentication_failed",
@@ -992,6 +988,10 @@ class IdentityStore:
             finally:
                 if transition_started:
                     _end_cooldown_transition()
+            if recovery_expired:
+                raise IdentityRecoveryExpiredError(
+                    "Recovery receipt expired; a new recovery ID is required"
+                )
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_session_recovery_rejected",
