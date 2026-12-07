@@ -1798,8 +1798,11 @@ fn finalize_owner_login_commit(
 ) -> Result<OwnerLoginCommitOutcome, String> {
     match commit_result {
         Ok(()) => {
-            clear_owner_recovery_id(state)?;
+            // Core has committed this login. Promote its protected token before
+            // best-effort cleanup of an older recovery marker: a filesystem
+            // deletion failure must never turn a confirmed login into failure.
             promote_pending_owner_login(state)?;
+            let _ = clear_owner_recovery_id(state);
             Ok(OwnerLoginCommitOutcome::Fresh)
         }
         Err(commit_error) if shutting_down => Ok(OwnerLoginCommitOutcome::Failed(format!(
