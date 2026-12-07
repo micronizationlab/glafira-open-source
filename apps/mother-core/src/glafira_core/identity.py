@@ -1126,6 +1126,7 @@ class IdentityStore:
                                             ):
                                                 attempts.append(item)
                                         # Keep every live attempt: evicting one would let a lost 401
+                                        # be counted again.
                                 else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
@@ -1150,7 +1151,11 @@ class IdentityStore:
                                 # be counted again after a normal login resets the counter.
                                 # Fail closed with a retryable 503 when either bound is full.
                                 if len(attempts) >= 127 or (
+                                    marker_row is None and len(active_markers) >= 127
+                                ):
                                     raise IdentityBusyError(
+                                        "Recovery retry tracking capacity is temporarily exhausted"
+                                    )
                                 previous_failures = int(current["failed_attempts"])
                                 if current["locked_until"] and current["locked_until"] <= now_stamp:
                                     previous_failures = 0
