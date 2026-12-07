@@ -1567,10 +1567,8 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
         // Password-authenticated recovery is the escape hatch for orphaned or
-        // unreadable queued session tokens. Keep those credentials until Core
-        // confirms that every active session has been revoked.
-        reconcile_pending_owner_login(&state, false)?;
-
+        // unreadable local session credentials. Do not require local token
+        // decryption/revocation before the owner can prove their password.
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
         let password_length = password_text.chars().count();
@@ -1609,6 +1607,7 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         let response_body = Secret::new(response.body);
         let revoked = parse_owner_recovery_count(response_body.as_bytes())?;
         clear_owner_session(&state);
+        clear_pending_owner_login(&state);
         clear_pending_owner_logout_tokens(&state);
         Ok(revoked)
     })
@@ -1989,7 +1988,24 @@ mod tests {
                 ciphertext: super::Secret::new(vec![1; 16]),
                 plaintext_len: 1,
             });
+        *state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: super::Secret::new(vec![2; 16]),
+                plaintext_len: 1,
+            },
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        });
+        super::clear_pending_owner_login(&state);
         super::clear_pending_owner_logout_tokens(&state);
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
         assert!(state
             .pending_owner_logout_tokens
             .lock()
