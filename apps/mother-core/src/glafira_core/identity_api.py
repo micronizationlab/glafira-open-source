@@ -675,12 +675,13 @@ async def _run_auth_with_slot(
     executor: ThreadPoolExecutor,
     operation,
     *args,
+    saturation_detail: str = "Too many concurrent Desktop login reservations",
 ):
     """Keep a bounded admission slot until executor work finishes, even on cancellation."""
     if not slots.acquire(blocking=False):
         raise HTTPException(
             status_code=429,
-            detail="Too many concurrent Desktop login reservations",
+            detail=saturation_detail,
             headers={"Retry-After": "1"},
         )
     loop = asyncio.get_running_loop()
@@ -1062,7 +1063,9 @@ def create_identity_router(
                 _AUTH_RECOVERY_STATUS_EXECUTOR,
                 _store(request).get_recovery_receipt,
                 body.recovery_id,
-            )        except IdentityBusyError as error:
+                saturation_detail="Recovery receipt lookup capacity is temporarily exhausted",
+            )
+        except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
                 detail="Authentication capacity is temporarily exhausted",
