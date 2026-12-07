@@ -36,7 +36,7 @@ class BootstrapEntrypointTests(unittest.TestCase):
         self.assertEqual(len(secret), 64)
 
     def test_bootstrap_reader_rejects_non_hex_input(self) -> None:
-        raw = PartialReadStream(b"A" * 63 + b"Z\\n")
+        raw = PartialReadStream(b"A" * 63 + b"Z\n")
         with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
             entrypoint._read_bootstrap_secret(raw)
 
