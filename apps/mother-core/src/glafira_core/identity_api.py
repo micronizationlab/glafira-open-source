@@ -910,6 +910,8 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if not committed:
+            login_recovery_state.clear_request(body.request_id)
+            _forget_validated_owner_token(token)
             raise HTTPException(status_code=409, detail="Desktop login is stale or expired")
         login_recovery_state.clear_request(body.request_id)
         _remember_validated_owner_token(token)
@@ -934,12 +936,11 @@ def create_identity_router(
             )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
-        if state in {"cancelled", "committed"}:
-            login_recovery_state.clear_request(body.request_id)
-        if state == "cancelled":
-            _forget_validated_owner_token(token)
-        else:
+        login_recovery_state.clear_request(body.request_id)
+        if state == "committed":
             _remember_validated_owner_token(token)
+        else:
+            _forget_validated_owner_token(token)
         return {"state": state}
 
     @router.get("/auth/session")
