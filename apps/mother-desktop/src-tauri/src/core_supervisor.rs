@@ -397,6 +397,10 @@ impl CoreSupervisor {
             &mut self.stdout_reader,
             &mut self.stderr_reader,
         );
+        if let Some(mut setup_token) = self.setup_token.take() {
+            setup_token.clear();
+        }
+        self.bridge_secret.clear();
     }
 
     pub fn diagnostic(&self) -> String {
