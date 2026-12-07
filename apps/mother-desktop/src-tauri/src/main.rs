@@ -815,7 +815,9 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
         return Ok(());
     };
     let token = unprotect_session_token(&pending.protected_token)?;
-    match cancel_pending_login(state, &token, &pending.client_id, &pending.request_id)? .as_str() {
+    let cancellation_state =
+        cancel_pending_login(state, &token, &pending.client_id, &pending.request_id)?;
+    match cancellation_state.as_str() {
         "committed" => {
             let pending = pending_guard
                 .take()
