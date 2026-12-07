@@ -22,7 +22,10 @@ use tauri::{
 use core_supervisor::{CoreHttpResponse, CoreSupervisor, Secret};
 
 #[cfg(windows)]
-use windows_sys::Win32::Security::Cryptography::{CryptProtectMemory, CryptUnprotectMemory};
+use windows_sys::Win32::Security::Cryptography::{
+    CryptProtectMemory, CryptUnprotectMemory, CRYPTPROTECTMEMORY_BLOCK_SIZE,
+    CRYPTPROTECTMEMORY_SAME_PROCESS,
+};
 
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
@@ -558,19 +561,19 @@ struct ProtectedSessionToken {
 
 #[cfg(windows)]
 fn protect_session_token(token: &Secret) -> Result<ProtectedSessionToken, String> {
-    const MEMORY_BLOCK_SIZE: usize = 16;
     let plaintext_len = token.as_bytes().len();
     if plaintext_len == 0 {
         return Err("Core Lite returned an empty session token".to_string());
     }
-    let padded_len = plaintext_len.div_ceil(MEMORY_BLOCK_SIZE) * MEMORY_BLOCK_SIZE;
+    let block_size = CRYPTPROTECTMEMORY_BLOCK_SIZE as usize;
+    let padded_len = plaintext_len.div_ceil(block_size) * block_size;
     let mut ciphertext = Secret::new(vec![0; padded_len]);
     ciphertext.as_mut_bytes()[..plaintext_len].copy_from_slice(token.as_bytes());
     let protected = unsafe {
         CryptProtectMemory(
             ciphertext.as_mut_bytes().as_mut_ptr().cast(),
             padded_len as u32,
-            0,
+            CRYPTPROTECTMEMORY_SAME_PROCESS,
         )
     };
     if protected == 0 {
@@ -589,10 +592,9 @@ fn protect_session_token(_token: &Secret) -> Result<ProtectedSessionToken, Strin
 
 #[cfg(windows)]
 fn unprotect_session_token(token: &ProtectedSessionToken) -> Result<Secret, String> {
-    const MEMORY_BLOCK_SIZE: usize = 16;
     let ciphertext_len = token.ciphertext.as_bytes().len();
     if ciphertext_len == 0
-        || ciphertext_len % MEMORY_BLOCK_SIZE != 0
+        || ciphertext_len % CRYPTPROTECTMEMORY_BLOCK_SIZE as usize != 0
         || token.plaintext_len == 0
         || token.plaintext_len > ciphertext_len
     {
@@ -603,7 +605,7 @@ fn unprotect_session_token(token: &ProtectedSessionToken) -> Result<Secret, Stri
         CryptUnprotectMemory(
             plaintext.as_mut_bytes().as_mut_ptr().cast(),
             ciphertext_len as u32,
-            0,
+            CRYPTPROTECTMEMORY_SAME_PROCESS,
         )
     };
     if unprotected == 0 {
@@ -818,7 +820,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         {
             return Err("Core Lite returned an invalid session token".to_string());
         }
-        let protected_token = protect_session_token(&token)?;
+        let protected_token = protect_session_token(&token).map_err(|error| {
+            format!(
+                "Core may have created the session, but Desktop could not protect its token. Retry login manually. {error}"
+            )
+        })?;
         *state
             .protected_owner_session_token
             .lock()
@@ -846,7 +852,14 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             let Some(token) = token_guard.as_ref() else {
                 return Ok(false);
             };
-            unprotect_session_token(token)?
+            match unprotect_session_token(token) {
+                Ok(token) => token,
+                Err(error) => {
+                    drop(token_guard);
+                    clear_owner_session(&state);
+                    return Err(error);
+                }
+            }
         };
         let response = core_request(
             &state,
