@@ -667,14 +667,18 @@ export default function App() {
               setAuthMode("unavailable");
             }
             setAuthError("");
+            // An expired receipt does not authenticate a later session.
+            // Keep the workspace locked until a separate session check.
+            setAuthMode("unavailable");
+            setAuthError("");
             setRecoveryNotice(
-              "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Это не подтверждает сохранность более поздних сессий: повторное восстановление без действующей квитанции может отозвать их. Обычный вход очищает прежний идентификатор; последующее восстановление будет новой операцией.",
+              "Срок квитанции предыдущего восстановления истёк. Автоматическая очистка локального идентификатора выполняется по возможности. Если запись осталась, отмените отслеживание восстановления перед новой операцией. Состояние сессии проверяется отдельно.",
             );
             return;
           }
           if (isOwnerRecoveryDefinitiveRejection(statusError)) {
             setAuthMode("recover");
-            setAuthError(ownerAuthErrorMessage(statusError));
+            setAuthError(ownerAuthErrorMessage(statusError).replace(/^owner_recovery_rejected:\s*/, ""));
             return;
           }
           // Keep the same protected ID persisted so the next explicit retry is safe.
