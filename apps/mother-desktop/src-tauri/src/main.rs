@@ -2017,7 +2017,11 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         // Only a valid receipt permits finalization. A session that remains
         // active after the receipt belongs to a later login and is preserved.
         let response_body = Secret::new(response.body);
-        let preserve_newer_active_session = cached_owner_session_status(&state)?;
+        // A local token may be unreadable even though Core has a valid
+        // committed receipt. In that ambiguous case preserve local credentials;
+        // never let a cache-read failure block reconciliation of the receipt.
+        let preserve_newer_active_session =
+            cached_owner_session_status(&state).unwrap_or(true);
         finalize_owner_recovery(
             &state,
             response_body.as_bytes(),
@@ -2065,7 +2069,10 @@ async fn owner_recovery_status(app: tauri::AppHandle) -> Result<Option<usize>, S
         let Some(response_body) = owner_recovery_status_body(response)? else {
             return Ok(None);
         };
-        let preserve_newer_active_session = cached_owner_session_status(&state)?;
+        // As above, an unreadable local token is not evidence that no newer
+        // session exists. Preserve it while consuming the durable Core receipt.
+        let preserve_newer_active_session =
+            cached_owner_session_status(&state).unwrap_or(true);
         finalize_owner_recovery(
             &state,
             response_body.as_bytes(),
