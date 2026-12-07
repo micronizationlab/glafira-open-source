@@ -465,7 +465,26 @@ export default function App() {
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
       if (loginAttempted && !loginAccepted) {
-        setAuthError("Результат входа может быть неизвестен: ответ Core Lite не получен. Повторите вход вручную, чтобы сверить состояние сессии.");
+        try {
+          const authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") {
+            throw new Error("Core Lite вернул некорректный статус сессии.");
+          }
+          if (authRevisionRef.current !== authRevision) return;
+          if (authenticated) {
+            setAuthMode("authenticated");
+            setActivePage("overview");
+            setAuthError("");
+            return;
+          }
+          setAuthError("Core Lite не подтвердило активную сессию. Повторите вход.");
+        } catch {
+          if (authRevisionRef.current === authRevision) {
+            setAuthMode("unavailable");
+            setAuthError("Не удалось сверить результат входа с Core Lite. Рабочее пространство остаётся закрытым; повторите проверку состояния.");
+          }
+          return;
+        }
       } else {
         setAuthError(ownerAuthErrorMessage(error));
       }
