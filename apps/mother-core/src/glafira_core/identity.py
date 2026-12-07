@@ -906,11 +906,13 @@ class IdentityStore:
             connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
             return "cancelled"
 
-    def recover_sessions(self, password: str, recovery_id: str) -> int | None:
-        """Idempotently revoke active sessions for one password-proven recovery operation."""
+    def recover_sessions(self, password: str, recovery_id: str, attempt_id: str) -> int | None:
+        """Idempotently revoke sessions for one password-proven recovery attempt."""
         if (
             not isinstance(recovery_id, str)
             or not re.fullmatch(r"[0-9a-f]{32}", recovery_id)
+            or not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", attempt_id)
             or not isinstance(password, str)
             or len(password) > 1024
         ):
@@ -920,6 +922,7 @@ class IdentityStore:
         except UnicodeEncodeError:
             return None
         recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        attempt_key = hashlib.sha256(attempt_id.encode("ascii")).hexdigest()
         receipt_key = f"owner_session_recovery:{recovery_key}"
         failure_key = f"owner_session_recovery_failure:{recovery_key}"
         with self.database.connection() as connection:
@@ -1066,7 +1069,7 @@ class IdentityStore:
                             marker_row = connection.execute(
                                 "SELECT value FROM core_metadata WHERE key=?", (failure_key,)
                             ).fetchone()
-                            attempt_fingerprints: list[str] = []
+                            attempts: list[dict[str, str]] = []
                             if marker_row is not None:
                                 try:
                                     marker = json.loads(str(marker_row["value"]))
@@ -1077,28 +1080,35 @@ class IdentityStore:
                                     if isinstance(marker, dict)
                                     else None
                                 )
-                                stored_fingerprints = (
-                                    marker.get("attempt_fingerprints", [])
+                                stored_attempts = (
+                                    marker.get("attempts", [])
                                     if isinstance(marker, dict)
                                     else []
                                 )
                                 if expires_at is not None and expires_at > now:
-                                    if isinstance(stored_fingerprints, list):
-                                        attempt_fingerprints = [
+                                    if isinstance(stored_attempts, list):
+                                        attempts = [
                                             item
-                                            for item in stored_fingerprints
-                                            if isinstance(item, str)
-                                            and re.fullmatch(r"[0-9a-f]{64}", item)
+                                            for item in stored_attempts
+                                            if isinstance(item, dict)
+                                            and isinstance(item.get("attempt_id_hash"), str)
+                                            and re.fullmatch(r"[0-9a-f]{64}", item["attempt_id_hash"])
+                                            and isinstance(item.get("password_fingerprint"), str)
+                                            and re.fullmatch(r"[0-9a-f]{64}", item["password_fingerprint"])
                                         ][:5]
                                 else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
                                     )
-                            marker_active = password_fingerprint in attempt_fingerprints
+                            marker_active = any(
+                                item["attempt_id_hash"] == attempt_key
+                                and item["password_fingerprint"] == password_fingerprint
+                                for item in attempts
+                            )
                             if marker_active:
-                                # A retry of the exact same failed submission is
-                                # deduplicated; a different password for this
-                                # recovery ID remains a distinct authentication attempt.
+                                # Only the same client attempt ID and identical
+                                # password submission is treated as a retransmission.
+                                # A fresh attempt ID or changed password is counted.
                                 failure_count = int(current["failed_attempts"])
                                 lock_until = (
                                     current["locked_until"]
@@ -1121,10 +1131,15 @@ class IdentityStore:
                                        updated_at=? WHERE singleton_id=1""",
                                     (failure_count, lock_until, now_stamp),
                                 )
-                                attempt_fingerprints.append(password_fingerprint)
+                                attempts.append(
+                                    {
+                                        "attempt_id_hash": attempt_key,
+                                        "password_fingerprint": password_fingerprint,
+                                    }
+                                )
                                 failure_marker = json.dumps(
                                     {
-                                        "attempt_fingerprints": attempt_fingerprints[:5],
+                                        "attempts": attempts[:5],
                                         "expires_at": _stamp(now + timedelta(minutes=5)),
                                     },
                                     separators=(",", ":"),
