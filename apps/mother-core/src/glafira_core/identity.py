@@ -390,6 +390,7 @@ class IdentityStore:
                 and isinstance(count, int)
                 and not isinstance(count, bool)
                 and count >= 0
+                and expires_at > completed_at
                 and expires_at <= parsed_now
             ):
                 connection.execute(
@@ -1006,6 +1007,7 @@ class IdentityStore:
                                 if (
                                     parsed_expiry is None
                                     or parsed_completion is None
+                                    or parsed_expiry <= parsed_completion
                                     or not isinstance(count, int)
                                     or isinstance(count, bool)
                                     or count < 0
