@@ -1048,12 +1048,16 @@ fn with_log(message: String, log_path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::{generate_setup_token, parse_bound_port, request_core, CoreSupervisor, Secret};
+    use hmac::{Hmac, Mac};
+    use sha2::Sha256;
     use std::{
         env, fs,
-        io::Cursor,
+        io::{BufRead, BufReader, Cursor, Read, Write},
+        net::{SocketAddr, TcpListener, TcpStream},
         path::Path,
         process::{self, Command, Stdio},
         sync::{atomic::AtomicBool, Arc},
+        time::Duration,
     };
 
     fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
@@ -1117,22 +1121,7 @@ mod tests {
     }
 
     #[test]
-    fn exited_supervised_child_never_receives_credentials_from_replacement_listener() {
-        use std::{
-            io::Read,
-            net::TcpListener,
-            thread,
-            time::Duration,
-        };
-
-        #[cfg(windows)]
-        let mut child = Command::new("powershell.exe")
-            .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 30"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn temporary child");
-        #[cfg(not(windows))]
+    fn exited_supervised_child_never_connects_to_a_replacement_listener() {
         let mut child = Command::new("sleep")
             .arg("30")
             .stdout(Stdio::null())
@@ -1143,28 +1132,23 @@ mod tests {
         let _ = child.wait();
 
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind replacement listener");
+        listener.set_nonblocking(true).expect("set nonblocking listener");
         let address = listener.local_addr().expect("replacement listener address");
-        let server = thread::spawn(move || {
-            let (mut stream, _) = listener.accept().expect("accept replacement connection");
-            stream
-                .set_read_timeout(Some(Duration::from_secs(2)))
-                .expect("set read timeout");
-            let mut received = Vec::new();
-            let _ = stream.read_to_end(&mut received);
-            assert!(received.is_empty(), "no credential bytes may reach a replacement listener");
-        });
-
         let result = super::request_core_inner(
             address,
             Some(&mut child),
+            b"b".repeat(64).as_slice(),
             "POST",
             "/auth/login",
             None,
             None,
-            Some(b"{\"password\":\"never-send-this\"}"),
+            Some(b"{\\"password\\":\\"never-send-this\\"}"),
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
-        server.join().expect("replacement listener test");
+        assert!(
+            matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+            "no connection should be made to a replacement listener"
+        );
     }
 
     #[test]
