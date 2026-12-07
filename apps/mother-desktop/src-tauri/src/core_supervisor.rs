@@ -604,7 +604,10 @@ fn request_core_inner(
         session_token,
         body,
     )?;
-    let response_timeout = if path == "/auth/setup" || path.starts_with("/auth/login") {
+    let response_timeout = if path == "/auth/setup"
+        || path.starts_with("/auth/login")
+        || path == "/auth/sessions/recover"
+    {
         LOGIN_RESPONSE_TIMEOUT
     } else {
         REQUEST_TIMEOUT
