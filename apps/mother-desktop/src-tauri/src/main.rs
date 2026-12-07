@@ -103,6 +103,7 @@ struct CoreState {
     pending_owner_recovery_path: Mutex<Option<PathBuf>>,
     pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
     pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
+    pending_owner_recovery_login_snapshot: Mutex<Option<Vec<u8>>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
@@ -129,6 +130,7 @@ impl Default for CoreState {
             pending_owner_recovery_path: Mutex::new(None),
             pending_owner_recovery_logout_snapshot: Mutex::new(None),
             pending_owner_recovery_session_snapshot: Mutex::new(None),
+            pending_owner_recovery_login_snapshot: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
             pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
@@ -970,6 +972,43 @@ fn retire_recovery_covered_owner_session(state: &CoreState) {
     {
         active.take();
     }
+    drop(active);
+    // Logout may have moved the captured active token into the retry queue
+    // while a recovery outcome was unknown. It is still covered by the same
+    // committed operation and must be retired without decrypting it.
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .retain(|token| token.ciphertext.as_bytes() != snapshot.as_slice());
+}
+
+fn retire_recovery_covered_pending_login(state: &CoreState) {
+    let Some(snapshot) = state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    else {
+        return;
+    };
+    let mut pending_login = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if pending_login.as_ref().is_some_and(|login| {
+        login.protected_token.ciphertext.as_bytes() == snapshot.as_slice()
+    }) {
+        pending_login.take();
+    }
+    drop(pending_login);
+    // If an earlier cleanup moved this ambiguous login to the logout queue,
+    // the receipt proves that the same captured credential was revoked.
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .retain(|token| token.ciphertext.as_bytes() != snapshot.as_slice());
 }
 
 fn retire_recovery_covered_logout_tokens(state: &CoreState) {
@@ -1004,6 +1043,7 @@ fn finalize_owner_recovery(
     // protected-blob identity; retain anything added by a later session.
     retire_recovery_covered_logout_tokens(state);
     retire_recovery_covered_owner_session(state);
+    retire_recovery_covered_pending_login(state);
     // A receipt can be replayed after the owner has already signed in again.
     // The recovered operation must not discard that newer, still-active session.
     if !preserve_newer_active_session {
@@ -1035,6 +1075,7 @@ fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
     // so the original operation's snapshot is safe to retire here as well.
     retire_recovery_covered_logout_tokens(state);
     retire_recovery_covered_owner_session(state);
+    retire_recovery_covered_pending_login(state);
     // Expiry is an authoritative Core outcome. Marker cleanup is best-effort;
     // if it fails, subsequent attempts will read the same 410 and retry cleanup.
     let _ = clear_owner_recovery_id(state);
@@ -1792,7 +1833,8 @@ fn windows_verbatim_path(path: &std::path::Path) -> Result<Vec<u16>, String> {
         result.extend_from_slice(&[b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16]);
         result.extend_from_slice(&path[2..]);
     } else if path.len() >= 3
-        && path[0].is_ascii_alphabetic()
+        && ((b'A' as u16..=b'Z' as u16).contains(&path[0])
+            || (b'a' as u16..=b'z' as u16).contains(&path[0]))
         && path[1] == b':' as u16
         && path[2] == b'\\' as u16
     {
@@ -1878,6 +1920,19 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
         .pending_owner_recovery_session_snapshot
         .lock()
         .unwrap_or_else(|error| error.into_inner()) = active_snapshot;
+    // A login whose commit response was lost may already be active in Core.
+    // Capture its protected identity too, so a confirmed recovery can retire
+    // it even if later cleanup moved it into the logout queue.
+    let pending_login_snapshot = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|login| login.protected_token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = pending_login_snapshot;
     if let Some(path) = path {
         let parent = path
             .parent()
