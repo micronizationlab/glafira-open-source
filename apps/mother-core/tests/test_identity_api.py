@@ -71,6 +71,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         secret = "a" * 48
         with self.client(secret) as client:
             password = "a sufficiently long owner password"
+            status_before = client.get("/auth/setup/status")
+            self.assertEqual(status_before.status_code, 200)
+            self.assertEqual(status_before.json(), {"owner_initialized": False})
+            self.assertNotIn(secret, status_before.text)
             denied = client.post(
                 "/auth/setup",
                 json={"password": password},
@@ -89,12 +93,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             self.assertEqual(initialized.status_code, 201)
+            status_after = client.get("/auth/setup/status")
+            self.assertEqual(status_after.status_code, 200)
+            self.assertEqual(status_after.json(), {"owner_initialized": True})
+            self.assertNotIn(secret, status_after.text)
             repeated = client.post(
                 "/auth/setup",
                 json={"password": password},
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
-            self.assertEqual(repeated.status_code, 409)
+            self.assertEqual(repeated.status_code, 503)
 
     def test_owner_session_login_validation_and_revocation(self) -> None:
         secret = "c" * 48
