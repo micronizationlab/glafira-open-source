@@ -180,6 +180,7 @@ function OwnerAuthScreen({
   onConfirmationChange,
   onSubmit,
   onRetry,
+  onRecoveryClick,
 }: {
   mode: OwnerAuthMode;
   coreStatus: string;
@@ -192,8 +193,10 @@ function OwnerAuthScreen({
   onConfirmationChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
+  onRecoveryClick: () => void;
 }) {
   const isSetup = mode === "setup";
+  const isRecovery = mode === "recover";
   const isChecking = mode === "checking";
   const isUnavailable = mode === "unavailable";
 
@@ -247,12 +250,14 @@ function OwnerAuthScreen({
             <div className="owner-auth-message">
               <div className="panel-eyebrow">ЛОКАЛЬНАЯ УЧЁТНАЯ ЗАПИСЬ</div>
               <h1 id="owner-auth-title">
-                {isSetup ? "Создание владельца" : "Вход владельца"}
+                {isSetup ? "Создание владельца" : isRecovery ? "Восстановление доступа" : "Вход владельца"}
               </h1>
               <p>
                 {isSetup
                   ? "Это первый запуск GLAFIRA на этом компьютере. Создайте пароль владельца для защиты Core Lite."
-                  : "Введите пароль владельца, чтобы открыть рабочее пространство GLAFIRA."}
+                  : isRecovery
+                    ? "Восстановление отзовёт все активные сессии GLAFIRA на всех устройствах, включая этот компьютер. После этого потребуется войти заново. Введите пароль владельца для подтверждения."
+                    : "Введите пароль владельца, чтобы открыть рабочее пространство GLAFIRA."}
               </p>
             </div>
 
@@ -300,8 +305,20 @@ function OwnerAuthScreen({
                 ? "Подождите…"
                 : isSetup
                   ? "Создать владельца и войти"
-                  : "Войти"}
+                  : isRecovery
+                    ? "Отозвать все сессии и восстановить доступ"
+                    : "Войти"}
             </button>
+            {mode === "login" && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Восстановить доступ при заполненном лимите сессий
+              </button>
+            )}
+            {isRecovery && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Вернуться ко входу без отзыва сессий
+              </button>
+            )}
           </form>
         )}
       </section>
@@ -430,7 +447,7 @@ export default function App() {
 
   const handleAuthSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (authBusy || (authMode !== "setup" && authMode !== "login")) return;
+    if (authBusy || !["setup", "login", "recover"].includes(authMode)) return;
 
     const validation = validateOwnerPassword(
       password,
@@ -457,6 +474,17 @@ export default function App() {
       if (startingMode === "setup") {
         await invoke<void>("owner_setup", { password });
         setupCompleted = true;
+      }
+      if (startingMode === "recover") {
+        const revoked = await invoke<number>("owner_recover_sessions", { password });
+        if (!Number.isSafeInteger(revoked) || revoked < 0) {
+          throw new Error("Core Lite вернул некорректное число отозванных сессий.");
+        }
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode("login");
+          setAuthError("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+        }
+        return;
       }
       loginAttempted = true;
       const loginOutcome = await invoke<unknown>("owner_login", { password });
@@ -524,6 +552,8 @@ export default function App() {
             if (authRevisionRef.current === authRevision) setAuthMode("unavailable");
           }
         }
+      } else if (startingMode === "recover" && authRevisionRef.current === authRevision) {
+        setAuthMode("recover");
       } else if (authRevisionRef.current === authRevision) {
         setAuthMode("login");
       }
@@ -606,6 +636,10 @@ export default function App() {
         onConfirmationChange={setConfirmation}
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
+        onRecoveryClick={() => {
+          setAuthError("");
+          setAuthMode((current) => current === "recover" ? "login" : "recover");
+        }}
       />
     );
   }
