@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   confirmFreshOwnerSession,
+  isOwnerRecoveryOutcomeUnknown,
   ownerAuthModeAfterLogout,
   resolveOwnerAuthMode,
   validateOwnerPassword,
@@ -126,6 +127,31 @@ test("a transient session-status failure after fresh login keeps confirmation re
 
   await assert.rejects(() => confirmFreshOwnerSession(invoke), /temporarily unavailable/);
   assert.deepEqual(calls, ["owner_session_status"]);
+});
+
+test("an already-active native session is preserved instead of being logged out on a login refusal", async () => {
+  const calls: string[] = [];
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_login") {
+      throw new Error("owner_login_active_session: session already exists");
+    }
+    if (command === "owner_session_status") return true as T;
+    if (command === "owner_logout") return undefined as T;
+    throw new Error("unexpected auth command: " + command);
+  };
+
+  const result = await submitOwnerLogin(invoke, "new password attempt", () => true);
+  assert.equal(result.kind, "existing_session");
+  assert.deepEqual(calls, ["owner_login"]);
+});
+
+test("ambiguous owner recovery responses are distinguished from definite credential rejection", () => {
+  assert.equal(
+    isOwnerRecoveryOutcomeUnknown("owner_recovery_outcome_unknown: network timeout"),
+    true,
+  );
+  assert.equal(isOwnerRecoveryOutcomeUnknown("invalid owner password"), false);
 });
 
 test("a concurrent owner login submission is rejected without starting another native IPC attempt", async () => {
