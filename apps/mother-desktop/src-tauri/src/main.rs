@@ -2644,6 +2644,12 @@ mod tests {
 
         let missing_completion = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","revoked_sessions":3}"#;
         assert!(super::parse_owner_recovery_count(missing_completion, expected_id).is_err());
+
+        let invalid_completion = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"not-a-date","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(invalid_completion, expected_id).is_err());
+
+        let invalid_calendar_date = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-02-30T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(invalid_calendar_date, expected_id).is_err());
     }
 
     #[test]
@@ -2663,6 +2669,14 @@ mod tests {
             ciphertext: Secret::new(vec![2; 16]),
             plaintext_len: 32,
         });
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(vec![3; 16]),
+                plaintext_len: 32,
+            });
 
         super::clear_expired_owner_recovery(&state).expect("clear expired recovery state");
         assert!(state
@@ -2675,6 +2689,11 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
+        assert_eq!(
+            state.pending_owner_logout_tokens.lock().unwrap().len(),
+            1,
+            "expired recovery must preserve queued session revocations"
+        );
     }
 
     #[test]
@@ -2903,11 +2922,11 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
-        assert!(state
-            .pending_owner_logout_tokens
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_empty());
+        assert_eq!(
+            state.pending_owner_logout_tokens.lock().unwrap().len(),
+            1,
+            "recovery replay must preserve queued credentials until Core confirms revocation"
+        );
     }
 
     #[test]
