@@ -319,6 +319,7 @@ class RequestBodyLimitMiddleware:
             method not in {"POST", "PUT", "PATCH"}
             or not (
                 path.startswith("/auth/")
+                or path.startswith("/v2/auth/")
                 or path.startswith("/devices/")
             )
         ):
