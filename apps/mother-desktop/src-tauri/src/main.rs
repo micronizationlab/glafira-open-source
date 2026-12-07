@@ -266,12 +266,11 @@ impl CoreState {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
-            if let Some(supervisor) = self
+            let mut supervisor_guard = self
                 .supervisor
                 .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .as_mut()
-            {
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(mut supervisor) = supervisor_guard.take() {
                 supervisor.shutdown();
             }
         }
@@ -388,6 +387,14 @@ fn response_error(response: &CoreHttpResponse) -> String {
     }
 }
 
+fn session_response_error(response: &CoreHttpResponse) -> String {
+    if response.status == 503 {
+        "Core Lite временно занят. Повторите попытку позже".to_string()
+    } else {
+        response_error(response)
+    }
+}
+
 fn login_response_error(response: &CoreHttpResponse) -> String {
     match response.status {
         409 => "Достигнут лимит активных сессий. Завершите другую сессию или восстановите доступ"
@@ -465,7 +472,9 @@ fn clear_owner_session(state: &CoreState) {
 }
 
 #[tauri::command]
-fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
+async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<CoreState>();
     let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
     if response.status != 200 {
         return Err(response_error(&response));
@@ -486,10 +495,15 @@ fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
         return Err("Первичная настройка недоступна".to_string());
     }
     Ok(initialized)
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
 #[tauri::command]
-fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), String> {
+async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<CoreState>();
     let password = Secret::new(password.into_bytes());
     let password_text = password.as_str()?;
     let password_length = password_text.chars().count();
@@ -532,10 +546,15 @@ fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         }
         _ => Err(response_error(&response)),
     }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
 #[tauri::command]
-fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), String> {
+async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<CoreState>();
     let _auth_operation = state
         .auth_operation
         .lock()
@@ -593,10 +612,15 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         .lock()
         .unwrap_or_else(|error| error.into_inner()) = Some(token);
     Ok(())
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
 #[tauri::command]
-fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
+async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<CoreState>();
     let _auth_operation = state
         .auth_operation
         .lock()
@@ -634,12 +658,17 @@ fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
             clear_owner_session(&state);
             Ok(false)
         }
-        _ => Err(response_error(&response)),
+        _ => Err(session_response_error(&response)),
     }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
 #[tauri::command]
-fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
+async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<CoreState>();
     let _auth_operation = state
         .auth_operation
         .lock()
@@ -665,8 +694,11 @@ fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
     )?;
     match response.status {
         204 | 401 => Ok(()),
-        _ => Err(response_error(&response)),
+        _ => Err(session_response_error(&response)),
     }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
 #[tauri::command]
