@@ -43,18 +43,21 @@ fn bounded_diagnostic(diagnostic: &str) -> String {
     diagnostic.chars().take(500).collect()
 }
 
+fn parse_setup_owner_status(status: Result<CoreHttpResponse, String>) -> Option<bool> {
+    match status {
+        Ok(response) if response.status == 200 => parse_owner_initialized(&response.body).ok(),
+        _ => None,
+    }
+}
+
 fn retain_setup_token_unless_needed(
     setup_token: Option<Secret>,
     status: Result<CoreHttpResponse, String>,
-) -> Option<Secret> {
-    match status {
-        Ok(response)
-            if response.status == 200
-                && parse_owner_initialized(&response.body).unwrap_or(false) =>
-        {
-            None
-        }
-        _ => setup_token,
+) -> (Option<Secret>, bool) {
+    match parse_setup_owner_status(status) {
+        Some(true) => (None, true),
+        Some(false) => (setup_token, true),
+        None => (setup_token, false),
     }
 }
 
@@ -80,6 +83,7 @@ struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
     api_address: Mutex<Option<SocketAddr>>,
     setup_token: Mutex<Option<Secret>>,
+    setup_token_status_checked: AtomicBool,
     owner_session_token: Mutex<Option<Secret>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
@@ -94,6 +98,7 @@ impl Default for CoreState {
             supervisor: Mutex::new(None),
             api_address: Mutex::new(None),
             setup_token: Mutex::new(None),
+            setup_token_status_checked: AtomicBool::new(true),
             owner_session_token: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
@@ -127,14 +132,18 @@ impl CoreState {
         let mut setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
+        let mut setup_status_checked = setup_token.is_none();
         if ready && setup_token.is_some() {
             // Core consumes a fresh bootstrap token during startup when an
             // owner already exists. Confirm that state before retaining a
             // stale Desktop-side copy in memory.
             let setup_status =
                 supervisor.request("GET", "/auth/setup/status", None, None, None);
-            setup_token = retain_setup_token_unless_needed(setup_token, setup_status);
+            (setup_token, setup_status_checked) =
+                retain_setup_token_unless_needed(setup_token, setup_status);
         }
+        self.setup_token_status_checked
+            .store(setup_status_checked, Ordering::Release);
         let running_after = supervisor.is_running();
         let diagnostic = if running_before && running_after && !ready {
             Some(supervisor.diagnostic())
@@ -253,6 +262,15 @@ impl CoreState {
             return;
         }
 
+        let should_check_setup = !self
+            .setup_token_status_checked
+            .load(Ordering::Acquire)
+            && self
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some();
+        let mut setup_status_response = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -261,6 +279,10 @@ impl CoreState {
             if let Some(supervisor) = guard.as_mut() {
                 let running_before = supervisor.is_running();
                 let ready = running_before && supervisor.is_ready();
+                if ready && should_check_setup {
+                    setup_status_response =
+                        Some(supervisor.request("GET", "/auth/setup/status", None, None, None));
+                }
                 let running_after = supervisor.is_running();
                 let diagnostic = if running_before && running_after && !ready {
                     Some(supervisor.diagnostic())
@@ -272,6 +294,18 @@ impl CoreState {
                 return;
             }
         };
+        if let Some(response) = setup_status_response {
+            if let Some(owner_initialized) = parse_setup_owner_status(response) {
+                self.setup_token_status_checked
+                    .store(true, Ordering::Release);
+                if owner_initialized {
+                    self.setup_token
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
+                }
+            }
+        }
         if next == "stopped" {
             let _auth_operation = self
                 .auth_operation
@@ -1092,15 +1126,31 @@ mod tests {
             status: 200,
             body: br#"{"owner_initialized":true}"#.to_vec(),
         };
-        assert!(super::retain_setup_token_unless_needed(token, Ok(response)).is_none());
+        let (discarded, checked) =
+            super::retain_setup_token_unless_needed(token, Ok(response));
+        assert!(discarded.is_none());
+        assert!(checked);
 
         let token = Some(Secret::new(b"still-needed-bootstrap-token".to_vec()));
         let response = super::CoreHttpResponse {
             status: 200,
             body: br#"{"owner_initialized":false}"#.to_vec(),
         };
-        let retained = super::retain_setup_token_unless_needed(token, Ok(response));
-        assert_eq!(retained.as_ref().map(Secret::as_bytes), Some(&b"still-needed-bootstrap-token"[..]));
+        let (retained, checked) = super::retain_setup_token_unless_needed(token, Ok(response));
+        assert!(checked);
+        assert_eq!(
+            retained.as_ref().map(Secret::as_bytes),
+            Some(&b"still-needed-bootstrap-token"[..])
+        );
+
+        let token = Some(Secret::new(b"retry-after-startup-token".to_vec()));
+        let (retained, checked) =
+            super::retain_setup_token_unless_needed(token, Err("not ready".into()));
+        assert!(!checked);
+        assert_eq!(
+            retained.as_ref().map(Secret::as_bytes),
+            Some(&b"retry-after-startup-token"[..])
+        );
     }
 
     #[test]
