@@ -26,17 +26,26 @@ def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
     read_count = 0
     try:
         while read_count < len(secret):
-            received = raw_stdin.readinto(memoryview(secret)[read_count:])
+            source_view = memoryview(secret)
+            target_view = source_view[read_count:]
+            try:
+                received = raw_stdin.readinto(target_view)
+            finally:
+                target_view.release()
+                source_view.release()
             if received is None or received <= 0:
                 break
             if received > len(secret) - read_count:
                 raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
             read_count += received
-        if (
-            read_count != 65
-            or secret[64] != 10
-            or not all(byte in b"0123456789abcdefABCDEF" for byte in memoryview(secret)[:64])
-        ):
+        source_view = memoryview(secret)
+        hex_view = source_view[:64]
+        try:
+            valid_hex = all(byte in b"0123456789abcdefABCDEF" for byte in hex_view)
+        finally:
+            hex_view.release()
+            source_view.release()
+        if read_count != 65 or secret[64] != 10 or not valid_hex:
             raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
         # Remove the newline in place and return the same mutable allocation.
         secret.pop()
