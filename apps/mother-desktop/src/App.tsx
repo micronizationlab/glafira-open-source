@@ -581,10 +581,17 @@ export default function App() {
         startingMode === "recover" &&
         ownerAuthErrorMessage(error) === "owner_recovery_expired"
       ) {
-        setAuthMode("login");
+        try {
+          const authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+          setAuthMode(authenticated ? "authenticated" : "login");
+          if (authenticated) setActivePage("overview");
+        } catch {
+          setAuthMode("unavailable");
+        }
         setAuthError("");
         setRecoveryNotice(
-          "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Войдите снова; новое восстановление будет отдельной операцией.",
+          "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Текущая активная сессия сохранена; новое восстановление будет отдельной операцией.",
         );
         return;
       }
@@ -607,10 +614,17 @@ export default function App() {
           }
         } catch (statusError) {
           if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
-            setAuthMode("login");
+            try {
+              const authenticated = await invoke<boolean>("owner_session_status");
+              if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+              setAuthMode(authenticated ? "authenticated" : "login");
+              if (authenticated) setActivePage("overview");
+            } catch {
+              setAuthMode("unavailable");
+            }
             setAuthError("");
             setRecoveryNotice(
-              "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Войдите снова; новое восстановление будет отдельной операцией.",
+              "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Текущая активная сессия сохранена; новое восстановление будет отдельной операцией.",
             );
             return;
           }
