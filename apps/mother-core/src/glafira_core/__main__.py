@@ -19,7 +19,12 @@ def main() -> None:
     setup_token_buffer: bytearray | None = None
     if os.environ.pop("GLAFIRA_CORE_SETUP_TOKEN_STDIN", "") == "1":
         setup_token_buffer = bytearray(65)
-        read_count = sys.stdin.buffer.readinto(setup_token_buffer)
+        read_count = 0
+        while read_count < len(setup_token_buffer):
+            received = sys.stdin.buffer.readinto(memoryview(setup_token_buffer)[read_count:])
+            if not received:
+                break
+            read_count += received
         if (
             read_count != 65
             or setup_token_buffer[64] != 10
