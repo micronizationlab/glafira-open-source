@@ -126,6 +126,78 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 503)
 
+    def test_core_bridge_challenge_proves_process_identity_without_disclosing_secret(self) -> None:
+        bridge_secret = bytearray(b"b" * 64)
+        app = create_app(settings=self.settings, bridge_secret=bridge_secret)
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            nonce = "ab" * 32
+            response = client.get(f"/internal/bridge/challenge?nonce={nonce}")
+            expected = hmac.new(
+                bridge_secret, bytes.fromhex(nonce), hashlib.sha256
+            ).hexdigest()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"proof": expected})
+            self.assertEqual(response.headers.get("cache-control"), "no-store")
+            self.assertNotIn(bridge_secret.decode("ascii"), response.text)
+            self.assertEqual(
+                client.get("/internal/bridge/challenge?nonce=not-a-valid-nonce").status_code,
+                400,
+            )
+
+        with self.client() as client:
+            unavailable = client.get(
+                f"/internal/bridge/challenge?nonce={'cd' * 32}"
+            )
+            self.assertEqual(unavailable.status_code, 503)
+
+    def test_desktop_client_id_is_stable_and_replaces_only_its_own_session(self) -> None:
+        secret = "d" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            self.assertEqual(len(client_id), 32)
+            self.assertEqual(
+                client.get("/auth/client-id").json()["client_id"], client_id
+            )
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id},
+            )
+            self.assertEqual(first.status_code, 200)
+            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+
+        # A new Core/TestClient process reads the same persistent client ID.
+        with self.client("e" * 48) as client:
+            self.assertEqual(client.get("/auth/client-id").json()["client_id"], client_id)
+            second = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id},
+            )
+            self.assertEqual(second.status_code, 200)
+            second_headers = {"Authorization": f"Bearer {second.json()['access_token']}"}
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+
+            other_client_id = "o" * 32
+            other = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": other_client_id},
+            )
+            self.assertEqual(other.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+
     def test_owner_session_login_validation_and_revocation(self) -> None:
         secret = "c" * 48
         password = "a sufficiently long owner password"
