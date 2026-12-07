@@ -30,6 +30,10 @@ from .identity import (
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
+# Retain a reservation admission slot until its executor callable actually ends.
+# The 32-slot ceiling matches the global auth-request cap rather than adding a
+# smaller pre-credential gate that could reject an otherwise valid sign-in.
+_AUTH_LOGIN_RESERVATION_SLOTS = threading.BoundedSemaphore(32)
 # Keep revocation paths independent from general unauthenticated auth traffic.
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -50,7 +54,11 @@ _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
+_AUTH_LOGIN_RESERVATION_EXECUTOR = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="glafira-login-reservation"
+)
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
+# Client-ID reads must never queue behind SQLite write reservations for login.
 _AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
@@ -627,6 +635,39 @@ async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     return await loop.run_in_executor(executor, partial(operation, *args))
 
 
+async def _run_auth_with_slot(
+    slots: threading.BoundedSemaphore,
+    executor: ThreadPoolExecutor,
+    operation,
+    *args,
+):
+    """Keep a bounded admission slot until executor work finishes, even on cancellation."""
+    if not slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many concurrent Desktop login reservations",
+            headers={"Retry-After": "1"},
+        )
+    loop = asyncio.get_running_loop()
+    try:
+        future = loop.run_in_executor(executor, partial(operation, *args))
+    except BaseException:
+        slots.release()
+        raise
+    # Shield the executor future from request cancellation. The done callback
+    # retrieves worker failures even when the HTTP waiter has already gone away,
+    # then releases capacity only after the callable has really ended.
+    def finish_reservation(completed: asyncio.Future) -> None:
+        try:
+            if not completed.cancelled():
+                completed.exception()
+        finally:
+            slots.release()
+
+    future.add_done_callback(finish_reservation)
+    return await asyncio.shield(future)
+
+
 _DEVICE_CURSOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 
 
@@ -758,8 +799,13 @@ def create_identity_router(
         try:
             login_generation = None
             if body.client_id is not None:
-                login_generation = await _run_auth(
-                    _AUTH_CLIENT_ID_EXECUTOR,
+                # Keep reservation work bounded even if the HTTP request is
+                # cancelled while its executor callable is still queued/running.
+                # Capacity matches the global auth-request limit; client-ID reads
+                # remain on their independent executor lane.
+                login_generation = await _run_auth_with_slot(
+                    _AUTH_LOGIN_RESERVATION_SLOTS,
+                    _AUTH_LOGIN_RESERVATION_EXECUTOR,
                     _store(request).reserve_desktop_login_generation,
                     body.client_id,
                 )

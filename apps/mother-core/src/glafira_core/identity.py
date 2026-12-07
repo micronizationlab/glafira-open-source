@@ -635,10 +635,12 @@ class IdentityStore:
             return False
         token_hash = _token_hash(token)
         pending_key = f"desktop_login_pending:{request_id}"
-        now = _now()
-        now_stamp = _stamp(now)
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            # Sample expiry time only after acquiring the writer lock. A handoff
+            # that expires while waiting must not be committed with stale time.
+            now = _now()
+            now_stamp = _stamp(now)
             pending_row = connection.execute(
                 "SELECT value FROM core_metadata WHERE key=?",
                 (pending_key,),
@@ -656,10 +658,16 @@ class IdentityStore:
                 except (TypeError, ValueError):
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return False
+                # A credential mismatch is not stale metadata. Preserve the
+                # committed record so a later retry with the original token can
+                # still confirm the successful handoff.
                 if (
                     committed.get("client_id") != client_id
                     or committed.get("token_hash") != token_hash
-                    or not isinstance(committed.get("generation"), int)
+                ):
+                    return False
+                if (
+                    not isinstance(committed.get("generation"), int)
                     or not isinstance(committed.get("expires_at"), str)
                     or committed["expires_at"] <= now_stamp
                 ):
@@ -752,9 +760,9 @@ class IdentityStore:
             return "not_found"
         token_hash = _token_hash(token)
         pending_key = f"desktop_login_pending:{request_id}"
-        now_stamp = _stamp(_now())
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
             pending_row = connection.execute(
                 "SELECT value FROM core_metadata WHERE key=?",
                 (pending_key,),
@@ -772,10 +780,15 @@ class IdentityStore:
                 except (TypeError, ValueError):
                     connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
                     return "not_found"
+                # Do not let a mismatched cancellation request destroy a
+                # committed handoff record that the legitimate client may retry.
                 if (
                     committed.get("client_id") != client_id
                     or committed.get("token_hash") != token_hash
-                    or not isinstance(committed.get("generation"), int)
+                ):
+                    return "not_found"
+                if (
+                    not isinstance(committed.get("generation"), int)
                     or not isinstance(committed.get("expires_at"), str)
                     or committed["expires_at"] <= now_stamp
                 ):

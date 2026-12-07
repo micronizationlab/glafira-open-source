@@ -97,12 +97,18 @@ struct CoreState {
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
+    pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
+    pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
     status_worker: Mutex<Option<JoinHandle<()>>>,
+    #[cfg(test)]
+    refresh_status_test_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    request_lock_test_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Default for CoreState {
@@ -113,12 +119,18 @@ impl Default for CoreState {
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
+            pending_owner_login: Mutex::new(None),
+            pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
             status_worker: Mutex::new(None),
+            #[cfg(test)]
+            refresh_status_test_hook: Mutex::new(None),
+            #[cfg(test)]
+            request_lock_test_hook: Mutex::new(None),
         }
     }
 }
@@ -270,12 +282,12 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        if let Some(supervisor) = self
+        let supervisor = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .as_mut()
-        {
+            .take();
+        if let Some(mut supervisor) = supervisor {
             supervisor.shutdown();
         }
         self.release_desktop_instance_lock();
@@ -369,6 +381,7 @@ impl CoreState {
                 .is_some();
         let mut setup_status_response = None;
         let mut instance_lock_error = None;
+        let mut absent_supervisor_snapshot = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -408,9 +421,24 @@ impl CoreState {
                 });
                 core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
-                return;
+                // Reconcile the no-supervisor state, but publish it only if no
+                // startup worker has replaced this snapshot in the meantime.
+                let current = self.status();
+                absent_supervisor_snapshot = Some(current.clone());
+                current
             }
         };
+        #[cfg(test)]
+        if absent_supervisor_snapshot.is_some() {
+            if let Some(hook) = self
+                .refresh_status_test_hook
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+            {
+                hook();
+            }
+        }
         if let Some(error) = instance_lock_error {
             if error.starts_with("Another GLAFIRA Desktop process") {
                 self.set_unavailable(error);
@@ -447,6 +475,10 @@ impl CoreState {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
+            self.pending_owner_login
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
             let mut supervisor_guard = self
                 .supervisor
                 .lock()
@@ -456,10 +488,7 @@ impl CoreState {
             }
             self.release_desktop_instance_lock();
         }
-        *self
-            .status_snapshot
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = next;
+        self.publish_status_if_unchanged(absent_supervisor_snapshot.as_deref(), next);
     }
 
     fn status(&self) -> String {
@@ -467,6 +496,17 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()
+    }
+
+    fn publish_status_if_unchanged(&self, expected: Option<&str>, next: String) {
+        let mut snapshot = self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if expected.is_some_and(|expected| snapshot.as_str() != expected) {
+            return;
+        }
+        *snapshot = next;
     }
 
     fn shutdown(&self) {
@@ -491,13 +531,13 @@ impl CoreState {
             let _ = worker.join();
         }
 
-        // Serialize shutdown with login/session IPC and revoke the cached
-        // Core session while the child is still alive. This prevents ordinary
-        // Desktop restarts from accumulating orphaned sessions.
-        // Authentication requests have bounded network deadlines. Give an
-        // in-flight login/setup up to 60 seconds to finish, but never wait
-        // indefinitely for the auth mutex during application shutdown.
-        let auth_deadline = Instant::now() + Duration::from_secs(60);
+        // Give an in-flight authentication operation a short grace period.
+        // If it outlives that period, the supervisor mutex becomes a barrier:
+        // core_request_inner re-checks cancellation after acquiring the mutex,
+        // so no queued request can start behind the barrier. Waiting for the
+        // auth mutex after that barrier captures any token published by the
+        // operation that was already in flight before credentials are drained.
+        let auth_deadline = Instant::now() + Duration::from_secs(20);
         let auth_operation = loop {
             match self.auth_operation.try_lock() {
                 Ok(guard) => break Some(guard),
@@ -508,7 +548,11 @@ impl CoreState {
                 Err(std::sync::TryLockError::WouldBlock) => break None,
             }
         };
-        let protected_session_token = if auth_operation.is_some() {
+        // Never wait indefinitely for authentication after the grace period.
+        // If it is still active, skip credential revocation but continue to
+        // acquire the supervisor and stop/reap the child process.
+        let _auth_operation = auth_operation;
+        let protected_session_token = if _auth_operation.is_some() {
             self.protected_owner_session_token
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
@@ -516,28 +560,52 @@ impl CoreState {
         } else {
             None
         };
-        let session_token = protected_session_token
+        let pending_owner_login = if _auth_operation.is_some() {
+            self.pending_owner_login
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+        } else {
+            None
+        };
+        let pending_owner_logout_tokens = if _auth_operation.is_some() {
+            std::mem::take(
+                &mut *self
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()),
+            )
+        } else {
+            Vec::new()
+        };
+        let mut session_tokens = Vec::with_capacity(2 + pending_owner_logout_tokens.len());
+        if let Some(token) = protected_session_token
             .as_ref()
-            .and_then(|token| unprotect_session_token(token).ok());
+            .and_then(|token| unprotect_session_token(token).ok())
+        {
+            session_tokens.push(token);
+        }
+        if let Some(token) = pending_owner_login
+            .as_ref()
+            .and_then(|pending| unprotect_session_token(&pending.protected_token).ok())
+        {
+            session_tokens.push(token);
+        }
+        for protected_token in &pending_owner_logout_tokens {
+            if let Ok(token) = unprotect_session_token(protected_token) {
+                session_tokens.push(token);
+            }
+        }
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
-            // Logout uses the normal four-second Core request deadline. If an
-            // auth operation exceeded the shutdown budget, skip best-effort
-            // revocation and still stop the supervised Core process.
-            if auth_operation.is_some() {
-                if let Some(token) = session_token.as_ref() {
-                    let _ = supervisor.request(
-                        "POST",
-                        "/auth/logout",
-                        None,
-                        Some(token.as_bytes()),
-                        None,
-                    );
-                }
+            // Logout has the normal four-second Core deadline. Retry one
+            // transient transport/overload failure for each retained credential.
+            for token in &session_tokens {
+                revoke_session_during_shutdown(&mut supervisor, token);
             }
             supervisor.shutdown();
         }
@@ -553,6 +621,14 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
         self.release_desktop_instance_lock();
         *self
             .status_snapshot
@@ -575,10 +651,56 @@ fn core_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
+    core_request_inner(state, method, path, setup_token, session_token, body, false)
+}
+
+fn core_request_for_auth_cleanup(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    session_token: &[u8],
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    if method != "POST" || path != "/auth/logout" {
+        return Err("Unsupported Desktop authentication cleanup request".to_string());
+    }
+    core_request_inner(state, method, path, None, Some(session_token), body, true)
+}
+
+fn core_request_inner(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    allow_during_shutdown: bool,
+) -> Result<CoreHttpResponse, String> {
+    // Shutdown rejects new authentication IPC. The only exception is a bounded
+    // commit/cancel reconciliation for a login request that was already sent.
+    if !allow_during_shutdown && state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
     let mut supervisor = state
         .supervisor
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    #[cfg(test)]
+    if !allow_during_shutdown {
+        if let Some(hook) = state
+            .request_lock_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            hook();
+        }
+    }
+    // Re-check under the same mutex used by shutdown's barrier. A request that
+    // passed the fast check before cancellation cannot slip in behind it.
+    if !allow_during_shutdown && state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
     let supervisor = supervisor
         .as_mut()
         .ok_or_else(|| "Core Lite is not ready".to_string())?;
@@ -694,24 +816,154 @@ fn cancel_pending_login(
     request_id: &str,
 ) -> Result<String, String> {
     let body = login_handoff_request_body(client_id, request_id)?;
-    let response = core_request(
-        state,
-        "POST",
-        "/auth/login/cancel",
-        None,
-        Some(token.as_bytes()),
-        Some(body.as_bytes()),
-    )?;
-    if response.status != 200 {
-        return Err(login_response_error(&response));
+    let mut last_error = None;
+    for attempt in 0..2 {
+        if attempt > 0 && state.cancellation.load(Ordering::Acquire) {
+            return Err(last_error.unwrap_or_else(|| "Core shutdown is in progress".to_string()));
+        }
+        match core_request(
+            state,
+            "POST",
+            "/auth/login/cancel",
+            None,
+            Some(token.as_bytes()),
+            Some(body.as_bytes()),
+        ) {
+            Ok(response) if response.status == 401 => return Ok("not_found".to_string()),
+            Ok(response) if response.status == 200 => {
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&response.body).map_err(|_| {
+                        "Core Lite returned an invalid login cancellation response".to_string()
+                    })?;
+                return payload
+                    .get("state")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string());
+            }
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(login_response_error(&response));
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Ok(response) => return Err(login_response_error(&response)),
+            Err(error) if attempt == 0 => {
+                last_error = Some(error);
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Err(error) => return Err(error),
+        }
     }
-    let payload: serde_json::Value = serde_json::from_slice(&response.body)
-        .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
-    payload
-        .get("state")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string())
+    Err(last_error.unwrap_or_else(|| "Desktop login cancellation did not complete".to_string()))
+}
+
+fn store_pending_owner_login(
+    state: &CoreState,
+    pending_login: PendingOwnerLogin,
+) -> Result<(), String> {
+    let mut pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
+    if pending.is_some() {
+        return Err("A previous Desktop login is still awaiting reconciliation".to_string());
+    }
+    *pending = Some(pending_login);
+    Ok(())
+}
+
+fn clear_pending_owner_login(state: &CoreState) {
+    state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+}
+
+fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
+    let pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
+    *state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+    Ok(())
+}
+
+fn reconcile_pending_owner_login(
+    state: &CoreState,
+    promote_committed: bool,
+) -> Result<bool, String> {
+    let mut pending_guard = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(pending) = pending_guard.as_ref() else {
+        return Ok(false);
+    };
+    let token = unprotect_session_token(&pending.protected_token)?;
+    let cancellation_state =
+        cancel_pending_login(state, &token, &pending.client_id, &pending.request_id)?;
+    match cancellation_state.as_str() {
+        "committed" => {
+            let pending = pending_guard
+                .take()
+                .ok_or_else(|| "Desktop pending login state changed unexpectedly".to_string())?;
+            drop(pending_guard);
+            if promote_committed {
+                *state
+                    .protected_owner_session_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+                Ok(true)
+            } else {
+                state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(pending.protected_token);
+                Ok(false)
+            }
+        }
+        "cancelled" => {
+            pending_guard.take();
+            Ok(false)
+        }
+        "not_found" => {
+            // The short-lived handoff record may have expired after a commit
+            // whose reply was lost. Try the bearer token itself before
+            // discarding the only local credential for that session.
+            let response = core_request_for_auth_cleanup(
+                state,
+                "POST",
+                "/auth/logout",
+                token.as_bytes(),
+                None,
+            )?;
+            match response.status {
+                204 | 401 => {
+                    pending_guard.take();
+                    Ok(false)
+                }
+                _ => Err(session_response_error(&response)),
+            }
+        }
+        other => Err(format!(
+            "Core returned an unexpected pending-login state ({other})"
+        )),
+    }
 }
 
 fn commit_pending_login(
@@ -723,6 +975,9 @@ fn commit_pending_login(
     let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
+        if attempt > 0 && state.cancellation.load(Ordering::Acquire) {
+            return Err(last_error.unwrap_or_else(|| "Core shutdown is in progress".to_string()));
+        }
         match core_request(
             state,
             "POST",
@@ -734,11 +989,17 @@ fn commit_pending_login(
             Ok(response) if response.status == 200 => return Ok(()),
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Ok(response) => return Err(login_response_error(&response)),
             Err(error) if attempt == 0 => {
                 last_error = Some(error);
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(error) => return Err(error),
@@ -827,6 +1088,12 @@ fn acquire_desktop_instance_lock(_client_id: &str) -> Result<DesktopInstanceLock
 struct ProtectedSessionToken {
     ciphertext: Secret,
     plaintext_len: usize,
+}
+
+struct PendingOwnerLogin {
+    protected_token: ProtectedSessionToken,
+    client_id: String,
+    request_id: String,
 }
 
 #[cfg(windows)]
@@ -1053,6 +1320,9 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        if reconcile_pending_owner_login(&state, true)? {
+            return Ok(());
+        }
 
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
@@ -1119,17 +1389,33 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                         "Desktop could not protect the token; Core returned an unexpected cancellation state ({state}). {error}"
                     )),
                     Err(cancel_error) => Err(format!(
-                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The previous session was not intentionally replaced."
+                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The pending session will expire automatically."
                     )),
                 };
             }
         };
+        store_pending_owner_login(
+            &state,
+            PendingOwnerLogin {
+                protected_token,
+                client_id: client_id.clone(),
+                request_id: request_id.clone(),
+            },
+        )?;
         if let Err(commit_error) =
             commit_pending_login(&state, &token, &client_id, &request_id)
         {
+            if state.cancellation.load(Ordering::Acquire) {
+                return Err(format!(
+                    "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
+                ));
+            }
             match cancel_pending_login(&state, &token, &client_id, &request_id) {
-                Ok(cancel_state) if cancel_state == "committed" => {}
+                Ok(cancel_state) if cancel_state == "committed" => {
+                    promote_pending_owner_login(&state)?;
+                }
                 Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                    clear_pending_owner_login(&state);
                     return Err(format!(
                         "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
                     ));
@@ -1141,15 +1427,13 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 }
                 Err(cancel_error) => {
                     return Err(format!(
-                        "Desktop login commit outcome is unknown ({commit_error}); cancellation could not be confirmed ({cancel_error})."
+                        "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
                     ));
                 }
             }
+        } else {
+            promote_pending_owner_login(&state)?;
         }
-        *state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
         Ok(())
     })
     .await
@@ -1223,29 +1507,49 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        // Logout is locally final even if Core Lite has stopped or the loopback
-        // request fails. The server-side session may then expire naturally, but
-        // this desktop process must not retain a reusable bearer credential.
-        let protected_token = state
+        reconcile_pending_owner_login(&state, false)?;
+        // Move the current session into the retry queue without replacing it
+        // with a recovered pending-login token. Logout must revoke both.
+        if let Some(active_token) = state
             .protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let Some(protected_token) = protected_token else {
-            return Ok(());
-        };
-        let token = unprotect_session_token(&protected_token)?;
-        let response = core_request(
-            &state,
-            "POST",
-            "/auth/logout",
-            None,
-            Some(token.as_bytes()),
-            None,
-        )?;
-        match response.status {
-            204 | 401 => Ok(()),
-            _ => Err(session_response_error(&response)),
+            .take()
+        {
+            state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(active_token);
+        }
+        loop {
+            let token = {
+                let pending = state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                let Some(protected_token) = pending.first() else {
+                    return Ok(());
+                };
+                unprotect_session_token(protected_token)?
+            };
+            let response = core_request_for_auth_cleanup(
+                &state,
+                "POST",
+                "/auth/logout",
+                token.as_bytes(),
+                None,
+            )?;
+            match response.status {
+                204 | 401 => {
+                    state
+                        .pending_owner_logout_tokens
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .remove(0);
+                }
+                _ => return Err(session_response_error(&response)),
+            }
         }
     })
     .await
@@ -1314,6 +1618,51 @@ fn show_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.set_focus();
+    }
+}
+
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(90);
+
+fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None) {
+            Ok(response) if matches!(response.status, 204 | 401) => return,
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(format!("Core returned HTTP {}", response.status));
+            }
+            Ok(response) => {
+                eprintln!(
+                    "GLAFIRA Core logout failed during shutdown: HTTP {}",
+                    response.status
+                );
+                return;
+            }
+            Err(error) if attempt == 0 => last_error = Some(error),
+            Err(error) => {
+                eprintln!("GLAFIRA Core logout failed during shutdown: {error}");
+                return;
+            }
+        }
+        thread::sleep(Duration::from_millis(150));
+    }
+    if let Some(error) = last_error {
+        eprintln!("GLAFIRA Core logout failed during shutdown after retry: {error}");
+    }
+}
+
+fn wait_for_shutdown_worker(worker: JoinHandle<()>, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while !worker.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if worker.is_finished() {
+        let _ = worker.join();
+        true
+    } else {
+        // Dropping an unfinished JoinHandle detaches it; the process exits
+        // immediately after this bounded wait, even if CoreSupervisor is stuck.
+        false
     }
 }
 
@@ -1420,17 +1769,18 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
+    let shutdown_state = app.state::<Arc<CoreState>>().inner().clone();
     let shutdown_worker = Arc::new(Mutex::new(None::<JoinHandle<()>>));
     let exit_worker = Arc::clone(&shutdown_worker);
-    app.run(move |app, event| {
+    // App::run exits the process directly and never returns, so code after it
+    // cannot join the shutdown worker. run_return hands control back only
+    // after the event loop exits, allowing Core logout/reaping to finish first.
+    let exit_code = app.run_return(move |app, event| {
         if matches!(event, RunEvent::Exit) {
             let mut worker = exit_worker
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
             if worker.is_none() {
-                // Keep the Tauri event loop free: authentication may still be
-                // finishing a bounded Core request. Join cleanup only after the
-                // event loop has returned.
                 let state = app.state::<Arc<CoreState>>().inner().clone();
                 *worker = Some(thread::spawn(move || state.shutdown()));
             }
@@ -1439,10 +1789,16 @@ fn main() {
     let shutdown_worker = shutdown_worker
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .take();
-    if let Some(worker) = shutdown_worker {
-        let _ = worker.join();
+        .take()
+        .unwrap_or_else(|| {
+            // Defensive fallback if the runtime returns without delivering Exit.
+            let state = Arc::clone(&shutdown_state);
+            thread::spawn(move || state.shutdown())
+        });
+    if !wait_for_shutdown_worker(shutdown_worker, SHUTDOWN_WORKER_TIMEOUT) {
+        eprintln!("GLAFIRA Desktop shutdown cleanup reached its bounded wait; exiting");
     }
+    std::process::exit(exit_code);
 }
 
 #[cfg(test)]
@@ -1451,7 +1807,162 @@ mod tests {
         parse_owner_initialized, password_request_body, protect_session_token, tray_action,
         CoreState, Secret, TrayAction,
     };
-    use std::{net::SocketAddr, path::PathBuf};
+    use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn shutdown_worker_wait_is_bounded() {
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (finished_tx, finished_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            finished_tx.send(()).unwrap();
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        let started = std::time::Instant::now();
+        let completed =
+            super::wait_for_shutdown_worker(worker, std::time::Duration::from_millis(50));
+        assert!(!completed);
+        assert!(started.elapsed() >= std::time::Duration::from_millis(50));
+        // Keep the worker blocked until the bounded-wait result is captured;
+        // the test no longer depends on a second thread being scheduled late.
+        release_tx.send(()).unwrap();
+        finished_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+    }
+
+    #[test]
+    fn duplicate_instance_diagnostic_survives_the_next_status_poll() {
+        let state = CoreState::default();
+        let diagnostic = "Another GLAFIRA Desktop process already owns this Core instance";
+        state.set_unavailable(diagnostic.to_string());
+        state.refresh_status();
+        assert_eq!(state.status(), format!("unavailable: {diagnostic}"));
+        assert!(state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
+    fn status_poll_does_not_overwrite_a_newer_startup_diagnostic() {
+        let state = Arc::new(CoreState::default());
+        let diagnostic = "Core Lite data directory unavailable: access denied";
+        let hook_state = Arc::clone(&state);
+        *state
+            .refresh_status_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Box::new(move || {
+            hook_state.set_unavailable(diagnostic.to_string());
+        }));
+
+        state.refresh_status();
+        assert_eq!(state.status(), format!("unavailable: {diagnostic}"));
+    }
+
+    #[test]
+    fn shutdown_rejects_new_core_requests_before_supervisor_access() {
+        let state = CoreState::default();
+        state
+            .cancellation
+            .store(true, std::sync::atomic::Ordering::Release);
+        let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
+    }
+
+    #[test]
+    fn shutdown_rechecks_cancellation_after_acquiring_the_supervisor_lock() {
+        let state = CoreState::default();
+        let cancellation = Arc::clone(&state.cancellation);
+        *state
+            .request_lock_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Box::new(move || {
+            cancellation.store(true, std::sync::atomic::Ordering::Release);
+        }));
+
+        let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
+    }
+
+    #[test]
+    fn shutdown_allows_only_logout_cleanup_requests() {
+        let state = CoreState::default();
+        state
+            .cancellation
+            .store(true, std::sync::atomic::Ordering::Release);
+        let ordinary = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert!(matches!(ordinary, Err(error) if error == "Core shutdown is in progress"));
+
+        let commit = super::core_request_for_auth_cleanup(
+            &state,
+            "POST",
+            "/auth/login/commit",
+            b"session-token",
+            Some(b"{}"),
+        );
+        assert!(
+            matches!(commit, Err(error) if error == "Unsupported Desktop authentication cleanup request")
+        );
+
+        let logout = super::core_request_for_auth_cleanup(
+            &state,
+            "POST",
+            "/auth/logout",
+            b"session-token",
+            None,
+        );
+        assert!(matches!(logout, Err(error) if error == "Core Lite is not ready"));
+
+        let unsupported = super::core_request_for_auth_cleanup(
+            &state,
+            "GET",
+            "/auth/session",
+            b"session-token",
+            Some(b"{}"),
+        );
+        assert!(
+            matches!(unsupported, Err(error) if error == "Unsupported Desktop authentication cleanup request")
+        );
+    }
+
+    #[test]
+    fn shutdown_stops_pending_login_retries_after_the_in_flight_request() {
+        let state = CoreState::default();
+        state
+            .cancellation
+            .store(true, std::sync::atomic::Ordering::Release);
+        let token = Secret::new(b"session-token".to_vec());
+        let started = std::time::Instant::now();
+
+        let commit = super::commit_pending_login(&state, &token, "desktop-client", &"1".repeat(64));
+        assert!(matches!(commit, Err(error) if error == "Core shutdown is in progress"));
+
+        let cancel = super::cancel_pending_login(&state, &token, "desktop-client", &"1".repeat(64));
+        assert!(matches!(cancel, Err(error) if error == "Core shutdown is in progress"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+
+        let late_pending = super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(b"protected".to_vec()),
+                plaintext_len: 9,
+            },
+            client_id: "desktop-client".to_string(),
+            request_id: "1".repeat(64),
+        };
+        let stored = super::store_pending_owner_login(&state, late_pending);
+        assert!(matches!(stored, Err(error) if error == "Core shutdown is in progress"));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
 
     #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {

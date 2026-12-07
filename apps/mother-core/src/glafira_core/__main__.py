@@ -13,27 +13,49 @@ from .app import create_app
 from .config import load_settings
 
 
-def _read_bootstrap_secret() -> bytearray:
-    buffer = bytearray(65)
+def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
+    if raw_stdin is None:
+        buffered_stdin = getattr(sys.stdin, "buffer", None)
+        raw_stdin = getattr(buffered_stdin, "raw", None)
+    if raw_stdin is None or not callable(getattr(raw_stdin, "readinto", None)):
+        raise RuntimeError("Desktop supervisor raw bootstrap pipe is unavailable")
+
+    # Read directly from FileIO/the raw pipe. BufferedReader.readinto can retain
+    # another plaintext copy in its internal buffer after this bytearray is wiped.
+    secret = bytearray(65)
     read_count = 0
-    while read_count < len(buffer):
-        received = sys.stdin.buffer.readinto(memoryview(buffer)[read_count:])
-        if not received:
-            break
-        read_count += received
-    if (
-        read_count != 65
-        or buffer[64] != 10
-        or not all(byte in b"0123456789abcdefABCDEF" for byte in buffer[:64])
-    ):
-        for index in range(len(buffer)):
-            buffer[index] = 0
-        raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
-    secret = bytearray(64)
-    secret[:] = memoryview(buffer)[:64]
-    for index in range(len(buffer)):
-        buffer[index] = 0
-    return secret
+    try:
+        while read_count < len(secret):
+            source_view = memoryview(secret)
+            target_view = source_view[read_count:]
+            try:
+                received = raw_stdin.readinto(target_view)
+            finally:
+                target_view.release()
+                source_view.release()
+            if received is None or received <= 0:
+                break
+            if received > len(secret) - read_count:
+                raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
+            read_count += received
+        source_view = memoryview(secret)
+        hex_view = source_view[:64]
+        try:
+            valid_hex = all(byte in b"0123456789abcdefABCDEF" for byte in hex_view)
+        finally:
+            hex_view.release()
+            source_view.release()
+        if read_count != 65 or secret[64] != 10 or not valid_hex:
+            raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
+        # Remove the newline in place and return the same mutable allocation.
+        secret.pop()
+        return secret
+    except Exception:
+        _clear_secret(secret)
+        raise RuntimeError("Desktop supervisor bootstrap channel is invalid") from None
+    except BaseException:
+        _clear_secret(secret)
+        raise
 
 
 def _clear_secret(secret: bytearray | None) -> None:
@@ -52,13 +74,18 @@ def main() -> None:
         try:
             setup_token = _read_bootstrap_secret()
             bridge_secret = _read_bootstrap_secret()
-        except Exception as error:
+        except BaseException:
+            # KeyboardInterrupt/SystemExit can arrive between the two reads.
+            # Preserve the original exception while clearing any earlier secret.
             _clear_secret(setup_token)
             _clear_secret(bridge_secret)
-            raise RuntimeError("Desktop supervisor bootstrap channel failed") from error
+            raise
 
-    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener: socket.socket | None = None
     try:
+        # Include socket construction in the cleanup scope: even an allocation
+        # or descriptor failure must not leave bootstrap credentials in memory.
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         # On Windows, reserve the endpoint exclusively. No reuse is needed for
         # an ephemeral loopback listener and would weaken endpoint ownership.
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -109,7 +136,8 @@ def main() -> None:
     finally:
         _clear_secret(setup_token)
         _clear_secret(bridge_secret)
-        listener.close()
+        if listener is not None:
+            listener.close()
 
 if __name__ == "__main__":
     main()
