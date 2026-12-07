@@ -2814,7 +2814,7 @@ mod tests {
             serde_json::json!({"recovery_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})
         );
 
-        let control_password = "\\0".repeat(1024);
+        let control_password = "\0".repeat(1024);
         let escaped = super::owner_recovery_request_body(
             Some(&control_password),
             "cccccccccccccccccccccccccccccccc",
