@@ -1529,6 +1529,68 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(final_failure_count, 0)
             self.assertIsNone(failure_marker)
 
+    def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post("/auth/setup", json={"password": password}).status_code,
+                201,
+            )
+            committed_id = "a" * 32
+            committed = client.post(
+                "/v2/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": committed_id,
+                    "attempt_id": "1" * 32,
+                },
+                headers={"Idempotency-Key": committed_id},
+            )
+            self.assertEqual(committed.status_code, 200)
+
+            failed_id = "b" * 32
+            failed_attempt = {
+                "password": "incorrect owner password",
+                "recovery_id": failed_id,
+                "attempt_id": "2" * 32,
+            }
+            failed_headers = {"Idempotency-Key": failed_id}
+            first_failure = client.post(
+                "/v2/auth/sessions/recover",
+                json=failed_attempt,
+                headers=failed_headers,
+            )
+            self.assertEqual(first_failure.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                before_replay = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(before_replay, 1)
+
+            receipt_replay = client.post(
+                "/v2/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": committed_id,
+                    "attempt_id": "3" * 32,
+                },
+                headers={"Idempotency-Key": committed_id},
+            )
+            self.assertEqual(receipt_replay.status_code, 200)
+
+            retried_failure = client.post(
+                "/v2/auth/sessions/recover",
+                json=failed_attempt,
+                headers=failed_headers,
+            )
+            self.assertEqual(retried_failure.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_retry = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_retry, before_replay)
+
     def test_recovery_status_rejects_malformed_expiry_timestamp(self) -> None:
         database = Database(Path(self.directory.name) / "recovery-malformed-expiry.sqlite3")
         database.initialize()
