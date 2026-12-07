@@ -692,7 +692,7 @@ export default function App() {
                   setPendingLogout(cleanupPending);
                   setPendingLogoutError(
                     cleanupPending
-                      ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\\s*/, "")
+                      ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\s*/, "")
                       : "",
                   );
                   setAuthMode("unavailable");
