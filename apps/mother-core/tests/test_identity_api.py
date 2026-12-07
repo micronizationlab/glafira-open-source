@@ -477,19 +477,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             self.assertFalse(store.session_is_valid(token))
 
-    def test_client_id_reads_are_isolated_from_login_reservation_queue(self) -> None:
+    def test_client_id_reads_are_isolated_from_general_auth_work(self) -> None:
         with self.client() as client:
             entered = Event()
             release = Event()
 
-            def block_login_reservation():
+            def block_auth_worker():
                 entered.set()
                 if not release.wait(10):
-                    raise TimeoutError("test reservation worker was not released")
+                    raise TimeoutError("test auth worker was not released")
 
-            reservation = identity_api_module._AUTH_LOGIN_RESERVATION_EXECUTOR.submit(
-                block_login_reservation
-            )
+            reservations = [
+                identity_api_module._AUTH_GENERAL_EXECUTOR.submit(block_auth_worker)
+                for _ in range(8)
+            ]
             self.assertTrue(entered.wait(2))
             try:
                 with ThreadPoolExecutor(max_workers=1) as caller:
@@ -499,7 +500,43 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 self.assertIsInstance(response.json()["client_id"], str)
             finally:
                 release.set()
-            reservation.result(timeout=3)
+            for reservation in reservations:
+                reservation.result(timeout=3)
+
+    def test_orphaned_reservation_does_not_invalidate_pending_handoff(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        request_id = "7" * 64
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            login = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": request_id},
+            )
+            self.assertEqual(login.status_code, 200)
+            token = login.json()["access_token"]
+
+            # A cancelled request can leave a generation counter increment
+            # behind, but only a successful password authentication updates
+            # desktop_login_latest_valid and can supersede a pending handoff.
+            store = IdentityStore(client.app.state.database)
+            self.assertGreater(store.reserve_desktop_login_generation(client_id), 1)
+
+            committed = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": request_id},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(committed.status_code, 200)
+            self.assertEqual(committed.json(), {"committed": True})
 
     def test_cancel_pending_desktop_login_preserves_previous_session(self) -> None:
         secret = "s" * 48
