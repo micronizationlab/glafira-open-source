@@ -77,6 +77,37 @@ class BootstrapEntrypointTests(unittest.TestCase):
         self.assertEqual(len(cleared), 1)
         self.assertEqual(cleared[0], bytearray())
 
+    def test_main_zeroizes_first_secret_if_second_read_is_interrupted(self) -> None:
+        first_secret = bytearray(b"A" * 64)
+        cleared: list[bytearray] = []
+        clear_secret = entrypoint._clear_secret
+        read_count = 0
+
+        def read_secret():
+            nonlocal read_count
+            read_count += 1
+            if read_count == 1:
+                return first_secret
+            raise KeyboardInterrupt
+
+        def capture_and_clear(secret: bytearray | None) -> None:
+            if secret is not None:
+                cleared.append(secret)
+            clear_secret(secret)
+
+        with (
+            patch.object(entrypoint, "load_settings", return_value=object()),
+            patch.object(entrypoint, "_read_bootstrap_secret", side_effect=read_secret),
+            patch.object(entrypoint, "_clear_secret", side_effect=capture_and_clear),
+            patch.dict(entrypoint.os.environ, {"GLAFIRA_CORE_BOOTSTRAP_STDIN": "1"}),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            entrypoint.main()
+
+        self.assertEqual(read_count, 2)
+        self.assertEqual(cleared, [bytearray()])
+        self.assertEqual(first_secret, bytearray())
+
     def test_bootstrap_reader_rejects_truncated_input(self) -> None:
         raw = PartialReadStream(b"A" * 32)
         with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
