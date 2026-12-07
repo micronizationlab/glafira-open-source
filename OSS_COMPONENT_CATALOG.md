@@ -17,6 +17,20 @@
 | Observability/testing | [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector), [Prometheus](https://github.com/prometheus/prometheus), [Grafana](https://github.com/grafana/grafana), [Loki](https://github.com/grafana/loki), [k6](https://github.com/grafana/k6), [Testcontainers](https://github.com/testcontainers/testcontainers-java), [Kermit](https://github.com/touchlab/Kermit) |
 | Deployment/lifecycle | [Moby](https://github.com/moby/moby), [Podman](https://github.com/containers/podman), [Ansible](https://github.com/ansible/ansible), [Caddy](https://github.com/caddyserver/caddy), [Cosign](https://github.com/sigstore/cosign), [Renovate](https://github.com/renovatebot/renovate) |
 
+
+## New Stage 1 research candidates — 2026-12-07
+
+The following entries are explicitly **candidate-stage1** and are not approved dependencies. Approval requires exact version/provenance, license, security, platform and contract-conformance review. See [Stage 1 Component Ledger](docs/specs/component-ledger-stage1.md) and [Stage 1 Quick Wins](docs/specs/stage1-quick-wins.md).
+
+| Status | Candidate | Upstream / source | Scope and mandatory review |
+|---|---|---|---|
+| candidate-stage1 | SyncForge | https://github.com/Arsenoal/syncforge | Kotlin Multiplatform offline sync candidate for Android. Apache-2.0 metadata observed. Verify published artifact provenance, API maturity, Room migrations, backend adapter, durable ACK and tombstone compatibility. |
+| candidate-stage1 | Syncular | https://github.com/syncular/syncular | Apache-2.0; pre-1.0. Rust/TypeScript core with Kotlin/Tauri bindings; documented server integrations are Bun/Node/Cloudflare Workers, not Python/FastAPI. Requires a separate adapter proof-of-concept. |
+| candidate-stage1 | offline-sync-sdk | https://pypi.org/project/offline-sync-sdk/ | Python offline outbox/gateway candidate. Public PyPI documentation describes beta APIs, Python >=3.12 and MIT license. Pin the exact source repository/version and test SQLite atomicity against Core contracts. |
+| candidate-stage1 | local-engine-router | https://github.com/rxxusp/local-engine-router | Local model engine switching candidate. MIT; v0.7.1 observed. Verify process isolation, allowlist, local-only behavior, no-cloud-fallback and secret handling. |
+| candidate-stage1 (deferred; Stage 2 fit) | radlab-llm-router | https://github.com/radlab-dev-group/llm-router | Apache-2.0; v1.1.12 observed. Multi-provider gateway; not to be installed or enabled in Stage 1. Re-evaluate only after Stage 2 is opened. |
+| candidate-stage1 (reference only) | Synora | Upstream identity not verified | User-provided pairing/E2EE reference name. Exact repository, owner, version, license and provenance are missing; do not adopt code or cryptographic primitives until identified and reviewed. |
+
 ## Research constraints recorded
 
 - LiteLLM is a Python proxy/router; do not assume it is an embedded mobile sidecar. Verify core vs commercial/separately licensed features.
