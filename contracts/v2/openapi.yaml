@@ -114,6 +114,71 @@ paths:
         '404':
           description: Operation not found or not visible to caller.
 
+  /v2/auth/sessions/recover:
+    post:
+      security: []
+      operationId: recoverOwnerSessions
+      summary: Revoke active owner sessions exactly once and return a durable receipt
+      description: >
+        The caller generates a cryptographically random 128-bit recovery_id before
+        the first attempt and keeps it in protected native memory until the outcome is known. Every retry
+        MUST reuse the same recovery_id in the request body and Idempotency-Key header.
+        Core verifies the owner password, revokes active sessions and stores the
+        receipt atomically.
+        Replaying the same ID returns the original receipt and MUST NOT revoke
+        sessions created later.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRecoveryRequest'
+      responses:
+        '200':
+          description: Durable recovery operation receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRecoveryReceipt'
+        '401':
+          description: Owner password is invalid.
+        '410':
+          description: Recovery ID is an expired idempotency tombstone; a new recovery ID is required.
+        '503':
+          description: Bounded authentication capacity is temporarily unavailable.
+  /v2/auth/sessions/recover/status:
+    post:
+      security: []
+      operationId: getOwnerSessionRecoveryReceipt
+      summary: Read a committed recovery receipt without repeating revocation
+      description: >
+        Read-only status lookup. The recovery capability is carried in the request
+        body, never in the URL or access logs. The Idempotency-Key header MUST
+        exactly match the recovery_id in the body. This endpoint never starts a
+        recovery operation. Full receipt details expire after 90 days; an idempotency
+        tombstone remains so an expired operation ID can never be replayed.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRecoveryStatusRequest'
+      responses:
+        '200':
+          description: Previously committed recovery receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRecoveryReceipt'
+        '404':
+          description: No recovery operation has committed for this identifier.
+        '410':
+          description: The operation committed earlier but its receipt visibility window expired.
+
   /v2/tasks/{taskId}:
     get:
       operationId: getTask
@@ -277,6 +342,46 @@ components:
           type: string
           format: date-time
         updated_at:
+          type: string
+          format: date-time
+    SessionRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [password, recovery_id]
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+          writeOnly: true
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Stable random 128-bit operation identifier reused unchanged for retries.
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
           type: string
           format: date-time
     EffectState:

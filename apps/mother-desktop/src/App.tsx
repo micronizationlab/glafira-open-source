@@ -8,6 +8,7 @@ import {
 } from "./product";
 import {
   isOwnerRecoveryOutcomeUnknown,
+  isOwnerRecoveryDefinitiveRejection,
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
   submitOwnerLogin,
@@ -576,7 +577,50 @@ export default function App() {
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
+      if (
+        startingMode === "recover" &&
+        ownerAuthErrorMessage(error) === "owner_recovery_expired"
+      ) {
+        setAuthMode("login");
+        setAuthError("");
+        setRecoveryNotice(
+          "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Войдите снова; новое восстановление будет отдельной операцией.",
+        );
+        return;
+      }
       if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
+        // Ask Core for the durable outcome first. A committed receipt is
+        // read-only; a 404 means the original request did not commit, so retry
+        // once with the same ID held in protected native memory.
+        try {
+          let revoked = await invoke<number | null>("owner_recovery_status");
+          if (revoked === null) {
+            revoked = await invoke<number>("owner_recover_sessions", { password });
+          }
+          if (authRevisionRef.current === authRevision && Number.isSafeInteger(revoked) && revoked >= 0) {
+            setPendingLogout(false);
+            setPendingLogoutError("");
+            setAuthMode("login");
+            setAuthError("");
+            setRecoveryNotice("Восстановление подтверждено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+            return;
+          }
+        } catch (statusError) {
+          if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
+            setAuthMode("login");
+            setAuthError("");
+            setRecoveryNotice(
+              "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Войдите снова; новое восстановление будет отдельной операцией.",
+            );
+            return;
+          }
+          if (isOwnerRecoveryDefinitiveRejection(statusError)) {
+            setAuthMode("recover");
+            setAuthError(ownerAuthErrorMessage(statusError));
+            return;
+          }
+          // Keep the same protected ID persisted so the next explicit retry is safe.
+        }
         let authenticated: boolean | undefined;
         try {
           authenticated = await invoke<boolean>("owner_session_status");
@@ -726,16 +770,28 @@ export default function App() {
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
         onRecoveryClick={() => {
+          if (authBusy || authSubmitInFlightRef.current) return;
           if (authMode === "recover") {
             if (pendingLogout) {
               setAuthMode("unavailable");
               return;
             }
-            setAuthError("");
-            setAuthMode("login");
+            authRevisionRef.current += 1;
+            setAuthBusy(true);
+            void invoke<void>("owner_cancel_recovery")
+              .then(() => {
+                setAuthError("");
+                setAuthMode("login");
+                setRecoveryNotice(
+                  "Операция восстановления отменена. Активные сессии не отозваны; следующее восстановление создаст новую операцию.",
+                );
+              })
+              .catch((error) => setAuthError(ownerAuthErrorMessage(error)))
+              .finally(() => setAuthBusy(false));
             return;
           }
           if (!pendingLogout) setAuthError("");
+          setRecoveryNotice("");
           setAuthMode("recover");
         }}
         onLoginClick={() => void handleReturnToLogin()}

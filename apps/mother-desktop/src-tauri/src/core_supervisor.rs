@@ -374,6 +374,7 @@ impl CoreSupervisor {
         setup_token: Option<&[u8]>,
         session_token: Option<&[u8]>,
         body: Option<&[u8]>,
+        idempotency_key: Option<&[u8]>,
     ) -> Result<CoreHttpResponse, String> {
         request_core_inner(
             self.address,
@@ -384,6 +385,7 @@ impl CoreSupervisor {
             setup_token,
             session_token,
             body,
+            idempotency_key,
         )
     }
 
@@ -478,6 +480,7 @@ pub fn request_core(
     setup_token: Option<&[u8]>,
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
     request_core_inner(
         address,
@@ -488,6 +491,7 @@ pub fn request_core(
         setup_token,
         session_token,
         body,
+        idempotency_key,
     )
 }
 
@@ -509,6 +513,7 @@ fn request_core_inner(
     setup_token: Option<&[u8]>,
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
@@ -533,6 +538,9 @@ fn request_core_inner(
     };
     if setup_token.is_some_and(|token| !validate_token(token))
         || session_token.is_some_and(|token| !validate_token(token))
+        || idempotency_key.is_some_and(|key| {
+            key.len() < 16 || key.len() > 128 || !validate_token(key)
+        })
     {
         return Err("invalid local Core credential format".to_string());
     }
@@ -575,6 +583,7 @@ fn request_core_inner(
         None,
         None,
         None,
+        None,
     )?;
     let challenge = read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)?;
     if challenge.status != 200 {
@@ -611,6 +620,7 @@ fn request_core_inner(
         setup_token,
         session_token,
         body,
+        idempotency_key,
     )?;
     read_http_response(&mut reader, Instant::now() + response_timeout_for(path))
 }
@@ -624,6 +634,7 @@ fn write_http_request(
     setup_token: Option<&[u8]>,
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -686,6 +697,11 @@ fn write_http_request(
     if let Some(token) = session_token {
         request.0.extend_from_slice(b"Authorization: Bearer ");
         request.0.extend_from_slice(token);
+        request.0.extend_from_slice(b"\r\n");
+    }
+    if let Some(key) = idempotency_key {
+        request.0.extend_from_slice(b"Idempotency-Key: ");
+        request.0.extend_from_slice(key);
         request.0.extend_from_slice(b"\r\n");
     }
     request.0.extend_from_slice(b"\r\n");
@@ -1236,6 +1252,7 @@ mod tests {
             None,
             None,
             None,
+            None,
         ) {
             Err(error) => assert_eq!(error, "invalid local Core request"),
             Ok(_) => panic!("non-loopback Core request must be rejected before connect"),
@@ -1275,6 +1292,7 @@ mod tests {
             None,
             None,
             Some(b"{\"password\":\"never-send-this\"}"),
+            None,
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
         assert!(
@@ -1330,6 +1348,7 @@ mod tests {
             Some(b"abcdef012345"),
             None,
             None,
+            None,
         )
         .expect("authenticated local Core request");
         assert_eq!(response.status, 200);
@@ -1373,6 +1392,7 @@ mod tests {
             Some(b"setup-token-must-not-leak"),
             None,
             Some(br#"{"password":"a sufficiently long owner password"}"#),
+            None,
         );
         assert!(result.is_err());
         server.join().expect("fake listener test");
@@ -1409,6 +1429,7 @@ mod tests {
                 BRIDGE_SECRET,
                 "GET",
                 "/auth/setup/status",
+                None,
                 None,
                 None,
                 None,

@@ -24,7 +24,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
     IdentityBusyError, IdentityError, IdentityLoginSupersededError,
-    IdentityPairingLimitError, IdentitySessionInvalidError, IdentitySessionLimitError,
+    IdentityPairingLimitError, IdentityRecoveryExpiredError, IdentitySessionInvalidError,
+    IdentitySessionLimitError,
     IdentityStore,
 )
 
@@ -326,7 +327,9 @@ class RequestBodyLimitMiddleware:
 
         if path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
-        elif path == "/auth/sessions/recover":
+        elif path in {"/auth/sessions/recover", "/v2/auth/sessions/recover"} or path.startswith(
+            ("/auth/sessions/recover/", "/v2/auth/sessions/recover/")
+        ):
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
@@ -541,6 +544,17 @@ class SetupTokenState:
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
+
+
+class SessionRecoveryBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=12, max_length=1024)
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class SessionRecoveryStatusBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
 class OwnerLoginBody(BaseModel):
@@ -921,12 +935,24 @@ def create_identity_router(
         _remember_validated_owner_token(token)
         return {"authenticated": True, "expires_in": remaining}
 
+    @router.post("/v2/auth/sessions/recover")
     @router.post("/auth/sessions/recover")
-    async def recover_owner_sessions(body: PasswordBody, request: Request):
-        """Owner-password recovery for lost devices or orphaned login sessions."""
+    async def recover_owner_sessions(
+        body: SessionRecoveryBody,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        """Run or replay one password-authenticated, idempotent session recovery."""
+        response.headers["Cache-Control"] = "no-store"
+        if idempotency_key != body.recovery_id:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
         try:
             revoked = await _run_auth(
-                _AUTH_RECOVERY_EXECUTOR, _store(request).recover_sessions, body.password
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).recover_sessions,
+                body.password,
+                body.recovery_id,
             )
         except IdentityBusyError as error:
             raise HTTPException(
@@ -934,13 +960,67 @@ def create_identity_router(
                 detail="Authentication capacity is temporarily exhausted",
                 headers={"Retry-After": "1"},
             ) from error
+        except IdentityRecoveryExpiredError as error:
+            # Compact the expired receipt into a permanent replay tombstone
+            # before returning the terminal status to Desktop.
+            await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).get_recovery_receipt,
+                body.recovery_id,
+            )
+            raise HTTPException(
+                status_code=410,
+                detail="Recovery receipt expired; start a new recovery operation",
+            ) from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if revoked is None:
-            raise HTTPException(status_code=401, detail="Owner credentials are invalid")
+            raise HTTPException(
+                status_code=401,
+                detail="Owner credentials are invalid or recovery receipt is unavailable",
+            )
+        receipt = await _run_auth(
+            _AUTH_RECOVERY_EXECUTOR,
+            _store(request).get_recovery_receipt,
+            body.recovery_id,
+        )
+        if receipt is None:
+            raise HTTPException(
+                status_code=503,
+                detail="Committed recovery receipt is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            )
         _clear_validated_owner_tokens()
-        return {"revoked_sessions": revoked}
+        return receipt
 
+    @router.post("/v2/auth/sessions/recover/status")
+    @router.post("/auth/sessions/recover/status")
+    async def get_owner_session_recovery_receipt(
+        body: SessionRecoveryStatusBody,
+        request: Request,
+        response: Response,
+        idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
+    ):
+        """Read a committed recovery receipt without putting its capability in the URL."""
+        response.headers["Cache-Control"] = "no-store"
+        if idempotency_key != body.recovery_id:
+            raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
+        try:
+            receipt = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).get_recovery_receipt,
+                body.recovery_id,
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if receipt is None:
+            raise HTTPException(status_code=404, detail="Recovery receipt not found")
+        if receipt.get("status") == "expired":
+            raise HTTPException(
+                status_code=410,
+                detail="Recovery receipt expired; start a new recovery operation",
+            )
+        return receipt
     @router.post("/auth/logout", status_code=204)
     async def logout_owner(
         request: Request,

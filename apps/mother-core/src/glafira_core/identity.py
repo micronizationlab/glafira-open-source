@@ -247,6 +247,9 @@ class IdentityBusyError(IdentityError):
 class IdentitySessionLimitError(IdentityError):
     """The owner already has the maximum number of active sessions."""
 
+class IdentityRecoveryExpiredError(IdentityError):
+    """A completed recovery ID has expired and must never be replayed."""
+
 
 class IdentityLoginSupersededError(IdentityError):
     """A newer valid Desktop login attempt superseded this request."""
@@ -308,6 +311,25 @@ class IdentityStore:
                 (client_id,),
             )
             return client_id
+
+    @staticmethod
+    def _compact_expired_recovery_receipts(connection, now_stamp: str) -> None:
+        """Replace expired receipt details with permanent minimal replay tombstones."""
+        rows = connection.execute(
+            "SELECT key, value FROM core_metadata WHERE key LIKE 'owner_session_recovery:%'"
+        ).fetchall()
+        tombstone = '{"status":"expired"}'
+        for row in rows:
+            try:
+                receipt = json.loads(str(row["value"]))
+            except (TypeError, ValueError):
+                continue
+            expires_at = receipt.get("expires_at") if isinstance(receipt, dict) else None
+            if isinstance(expires_at, str) and expires_at <= now_stamp:
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (tombstone, row["key"]),
+                )
 
     @staticmethod
     def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
@@ -821,14 +843,21 @@ class IdentityStore:
             connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
             return "cancelled"
 
-    def recover_sessions(self, password: str) -> int | None:
-        """Revoke all active sessions after proving the owner's password."""
-        if not isinstance(password, str) or len(password) > 1024:
+    def recover_sessions(self, password: str, recovery_id: str) -> int | None:
+        """Idempotently revoke active sessions for one password-proven recovery operation."""
+        if (
+            not isinstance(recovery_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", recovery_id)
+            or not isinstance(password, str)
+            or len(password) > 1024
+        ):
             return None
         try:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
             return None
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        receipt_key = f"owner_session_recovery:{recovery_key}"
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -857,9 +886,49 @@ class IdentityStore:
                     ).fetchone()
                     if current is None or current["password_hash"] != row["password_hash"]:
                         return None
-                    # Sample time only after the SQLite writer lock is acquired.
                     now = _now()
                     now_stamp = _stamp(now)
+                    self._compact_expired_recovery_receipts(connection, now_stamp)
+                    # A receipt is checked under the same writer lock as revocation.
+                    # Replays of an acknowledged operation never revoke later sessions.
+                    receipt_row = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
+                    ).fetchone()
+                    if valid and receipt_row is not None:
+                        try:
+                            receipt = json.loads(str(receipt_row["value"]))
+                            if not isinstance(receipt, dict):
+                                return None
+                            if receipt.get("status") == "expired":
+                                raise IdentityRecoveryExpiredError(
+                                    "Recovery receipt expired; a new recovery ID is required"
+                                )
+                            expires_at = receipt.get("expires_at")
+                            completed_at = receipt.get("completed_at")
+                            count = receipt.get("revoked_sessions")
+                            if (
+                                isinstance(expires_at, str)
+                                and expires_at > now_stamp
+                                and isinstance(completed_at, str)
+                                and bool(completed_at.strip())
+                                and isinstance(count, int)
+                                and not isinstance(count, bool)
+                                and count >= 0
+                            ):
+                                return count
+                            if isinstance(expires_at, str) and expires_at <= now_stamp:
+                                connection.execute(
+                                    "UPDATE core_metadata SET value=? WHERE key=?",
+                                    ('{"status":"expired"}', receipt_key),
+                                )
+                                raise IdentityRecoveryExpiredError(
+                                    "Recovery receipt expired; a new recovery ID is required"
+                                )
+                        except (TypeError, ValueError):
+                            pass
+                        # A malformed or expired receipt is not permission to
+                        # replay an old operation. Fail closed and require a new ID.
+                        return None
                     cooldown_active = bool(
                         current["locked_until"] and current["locked_until"] > now_stamp
                     )
@@ -900,6 +969,22 @@ class IdentityStore:
                             (now_stamp, now_stamp),
                         )
                         revoked_count = max(0, cursor.rowcount)
+                        receipt = json.dumps(
+                            {
+                                "revoked_sessions": revoked_count,
+                                "completed_at": now_stamp,
+                                "expires_at": _stamp(now + timedelta(days=90)),
+                            },
+                            separators=(",", ":"),
+                            sort_keys=True,
+                        )
+                        connection.execute(
+                            "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                            (receipt_key, receipt),
+                        )
+                        # Expired receipts remain as minimal idempotency tombstones:
+                        # status lookup hides them after 90 days, but an old ID can
+                        # never be reused to revoke sessions created later.
             finally:
                 if transition_started:
                     _end_cooldown_transition()
@@ -925,6 +1010,58 @@ class IdentityStore:
             _AUTH_VERIFY_SLOTS.release()
             if cooldown_ticket is not None:
                 _release_cooldown_admission(cooldown_ticket)
+
+    def get_recovery_receipt(self, recovery_id: str) -> dict[str, Any] | None:
+        """Read a high-entropy recovery receipt without repeating its side effect."""
+        if (
+            not isinstance(recovery_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", recovery_id)
+        ):
+            return None
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        key = f"owner_session_recovery:{recovery_key}"
+        now_stamp = _stamp()
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?", (key,)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            receipt = json.loads(str(row["value"]))
+        except (TypeError, ValueError):
+            return None
+        if not isinstance(receipt, dict):
+            return None
+        if receipt.get("status") == "expired":
+            return {"recovery_id": recovery_id, "status": "expired"}
+        count = receipt.get("revoked_sessions")
+        completed_at = receipt.get("completed_at")
+        expires_at = receipt.get("expires_at")
+        if not isinstance(expires_at, str):
+            return None
+        if expires_at <= now_stamp:
+            tombstone = '{"status":"expired"}'
+            with self.database.connection() as connection:
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (tombstone, key),
+                )
+            return {"recovery_id": recovery_id, "status": "expired"}
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+            or not isinstance(completed_at, str)
+            or not completed_at.strip()
+        ):
+            return None
+        return {
+            "recovery_id": recovery_id,
+            "status": "committed",
+            "revoked_sessions": count,
+            "completed_at": completed_at,
+        }
 
     @staticmethod
     def _verify_password(

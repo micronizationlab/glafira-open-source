@@ -144,7 +144,8 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
+        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
+        "Idempotency-Key"],
     )
 
     @app.middleware("http")
