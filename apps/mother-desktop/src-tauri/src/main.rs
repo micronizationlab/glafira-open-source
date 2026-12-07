@@ -1703,7 +1703,7 @@ fn owner_recovery_request_body(
 
 #[cfg(windows)]
 fn protect_recovery_id_for_storage(secret: &Secret) -> Result<Vec<u8>, String> {
-    let mut input = CRYPT_INTEGER_BLOB {
+    let input = CRYPT_INTEGER_BLOB {
         cbData: u32::try_from(secret.as_bytes().len())
             .map_err(|_| "Recovery identifier is too large".to_string())?,
         pbData: secret.as_bytes().as_ptr() as *mut u8,
@@ -1746,7 +1746,7 @@ fn protect_recovery_id_for_storage(_secret: &Secret) -> Result<Vec<u8>, String> 
 
 #[cfg(windows)]
 fn unprotect_recovery_id_from_storage(encrypted: &[u8]) -> Result<Secret, String> {
-    let mut input = CRYPT_INTEGER_BLOB {
+    let input = CRYPT_INTEGER_BLOB {
         cbData: u32::try_from(encrypted.len())
             .map_err(|_| "Protected recovery record is too large".to_string())?,
         pbData: encrypted.as_ptr() as *mut u8,
@@ -2905,7 +2905,7 @@ mod tests {
         protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
         Secret, TrayAction,
     };
-    use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+    use std::{net::SocketAddr, path::PathBuf, sync::{atomic::Ordering, Arc}};
 
     #[test]
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
