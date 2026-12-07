@@ -14,7 +14,6 @@ import json
 import math
 from functools import partial
 import hmac
-import os
 import re
 import sqlite3
 import threading
@@ -503,11 +502,9 @@ class SetupTokenState:
     """One-process bootstrap credential with explicit best-effort zeroization."""
 
     def __init__(self, token: bytes | bytearray | None = None) -> None:
-        if token is None:
-            token = os.environ.pop(
-                "GLAFIRA_OWNER_SETUP_TOKEN", ""
-            ).encode("utf-8")
-        self._token = bytearray(token)
+        # Bootstrap credentials are accepted only through the explicit
+        # one-shot stdin handoff from the Desktop supervisor.
+        self._token = bytearray(token if token is not None else b"")
         self._lock = threading.Lock()
 
     def available(self) -> bool:
@@ -523,7 +520,6 @@ class SetupTokenState:
             for index in range(len(self._token)):
                 self._token[index] = 0
             self._token.clear()
-        os.environ.pop("GLAFIRA_OWNER_SETUP_TOKEN", None)
 
     def consume_if_owner_exists(self, database) -> None:
         if IdentityStore(database).owner_exists():
@@ -753,6 +749,11 @@ def create_identity_router(setup_token_state: SetupTokenState | None = None) -> 
             raise _sqlite_busy(error) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
+        if body.client_id is not None:
+            # A successful same-installation login revokes that installation's
+            # previous session in SQLite. Drop every cached admission fingerprint
+            # so a revoked bearer cannot retain trusted preflight priority.
+            _clear_validated_owner_tokens()
         _remember_validated_owner_token(token)
         return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
 
