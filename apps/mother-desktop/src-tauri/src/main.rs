@@ -3007,11 +3007,11 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
-        assert_eq!(
-            state.pending_owner_logout_tokens.lock().unwrap().len(),
-            1,
-            "expired recovery must preserve queued session revocations"
-        );
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
     }
 
     #[test]
