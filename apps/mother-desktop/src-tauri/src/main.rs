@@ -896,7 +896,10 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
                         .lock()
                         .unwrap_or_else(|error| error.into_inner())
                         .take();
-                    return Ok(());
+                    return Err(
+                        "Core reports that setup is complete, but this request's password was not confirmed. Try logging in with the password you entered; do not assume setup succeeded."
+                            .to_string(),
+                    );
                 }
                 return Err(request_error);
             }
