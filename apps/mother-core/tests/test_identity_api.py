@@ -444,6 +444,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             older_headers = {"Authorization": f"Bearer {older.json()['access_token']}"}
             newer_headers = {"Authorization": f"Bearer {newer.json()['access_token']}"}
+            self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=newer_headers).status_code, 200)
             stale_commit = client.post(
                 "/auth/login/commit",
                 json={"client_id": client_id, "request_id": older_request_id},
