@@ -155,7 +155,6 @@ impl CoreSupervisor {
 
         let log_path = data_dir.join("core-lite.stderr.log");
         let setup_token = generate_setup_token()?;
-        let setup_token_text = setup_token.as_str()?;
         let mut command = Command::new(executable);
         command
             .current_dir(data_dir)
