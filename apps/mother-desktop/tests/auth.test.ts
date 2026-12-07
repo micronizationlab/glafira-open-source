@@ -7,6 +7,7 @@ import {
   validateOwnerPassword,
   reconcileFailedOwnerLogin,
   requireFreshOwnerLoginOutcome,
+  submitOwnerLogin,
 } from "../src/auth.ts";
 
 test("first-run Core Lite setup selects owner registration", () => {
@@ -48,7 +49,7 @@ test("first-run setup requires an exact password confirmation", () => {
   );
 });
 
-test("a wrong-password retry after a lost login response never accepts the recovered session", async () => {
+test("the production login submission revokes a recovered session after a wrong-password retry", async () => {
   const calls: string[] = [];
   const submittedPassword = "intentionally-wrong-password";
   const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
@@ -62,17 +63,12 @@ test("a wrong-password retry after a lost login response never accepts the recov
     throw new Error(`unexpected auth command: ${command}`);
   };
 
-  let loginOutcome: unknown;
-  let action: Awaited<ReturnType<typeof reconcileFailedOwnerLogin>> | undefined;
-  try {
-    loginOutcome = await invoke<unknown>("owner_login", { password: submittedPassword });
-    requireFreshOwnerLoginOutcome(loginOutcome);
-  } catch {
-    action = await reconcileFailedOwnerLogin(invoke, () => true);
-  }
-
-  assert.equal(loginOutcome, undefined);
-  assert.equal(action, "revoked");
+  const result = await submitOwnerLogin(invoke, submittedPassword, () => true);
+  assert.deepEqual(result, {
+    kind: "rejected",
+    action: "revoked",
+    error: "invalid owner password",
+  });
   assert.deepEqual(calls, ["owner_login", "owner_session_status", "owner_logout"]);
 });
 
@@ -130,6 +126,38 @@ test("a transient session-status failure after fresh login keeps confirmation re
 
   await assert.rejects(() => confirmFreshOwnerSession(invoke), /temporarily unavailable/);
   assert.deepEqual(calls, ["owner_session_status"]);
+});
+
+test("the production login submission leaves a freshly committed session locked when confirmation is transiently unavailable", async () => {
+  const calls: string[] = [];
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_login") return "fresh" as T;
+    if (command === "owner_session_status") throw new Error("Core Lite temporarily unavailable");
+    if (command === "owner_logout") throw new Error("logout must not be called");
+    throw new Error(`unexpected auth command: ${command}`);
+  };
+
+  const result = await submitOwnerLogin(invoke, "correct horse battery", () => true);
+  assert.deepEqual(result, {
+    kind: "confirmation_pending",
+    error: "Core Lite temporarily unavailable",
+  });
+  assert.deepEqual(calls, ["owner_login", "owner_session_status"]);
+});
+
+test("the production login submission reports reconciliation failure for malformed session status", async () => {
+  const calls: string[] = [];
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_login") throw new Error("invalid owner password");
+    if (command === "owner_session_status") return "true" as T;
+    throw new Error(`unexpected auth command: ${command}`);
+  };
+
+  const result = await submitOwnerLogin(invoke, "wrong password supplied", () => true);
+  assert.equal(result.kind, "reconciliation_failed");
+  assert.deepEqual(calls, ["owner_login", "owner_session_status"]);
 });
 
 test("fresh login confirmation rejects an inactive session without revoking it", async () => {
