@@ -371,7 +371,13 @@ impl Drop for CoreSupervisor {
 
 fn generate_setup_token() -> Result<Secret, String> {
     let mut random = [0_u8; 32];
-    fill_random(&mut random)?;
+    if let Err(error) = fill_random(&mut random) {
+        for byte in &mut random {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        compiler_fence(Ordering::SeqCst);
+        return Err(error);
+    }
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut token = Vec::with_capacity(random.len() * 2);
     for byte in &random {
@@ -426,9 +432,12 @@ pub fn request_core(
     const MAX_LINE_BYTES: usize = 2048;
     const MAX_BODY_BYTES: usize = 16384;
 
-    if !matches!(method, "GET" | "POST")
+    if !address.ip().is_loopback()
+        || !matches!(method, "GET" | "POST")
         || !path.starts_with('/')
-        || path.contains(['\\r', '\\n', ' '])
+        || path.contains('\r')
+        || path.contains('\n')
+        || path.contains(' ')
     {
         return Err("invalid local Core request".to_string());
     }
@@ -455,24 +464,24 @@ pub fn request_core(
     }
 
     let mut request = format!(
-        "{method} {path} HTTP/1.1\\r\\nHost: {LOOPBACK_HOST}:{}\\r\\nConnection: close\\r\\nContent-Length: {}\\r\\n",
+        "{method} {path} HTTP/1.1\r\nHost: {LOOPBACK_HOST}:{}\r\nConnection: close\r\nContent-Length: {}\r\n",
         address.port(),
         body_bytes.len()
     );
     if body.is_some() {
-        request.push_str("Content-Type: application/json\\r\\n");
+        request.push_str("Content-Type: application/json\r\n");
     }
     if let Some(token) = setup_token {
         let token = std::str::from_utf8(token)
             .map_err(|_| "invalid setup credential encoding".to_string())?;
-        request.push_str(&format!("X-GLAFIRA-Setup-Token: {token}\\r\\n"));
+        request.push_str(&format!("X-GLAFIRA-Setup-Token: {token}\r\n"));
     }
     if let Some(token) = session_token {
         let token = std::str::from_utf8(token)
             .map_err(|_| "invalid session credential encoding".to_string())?;
-        request.push_str(&format!("Authorization: Bearer {token}\\r\\n"));
+        request.push_str(&format!("Authorization: Bearer {token}\r\n"));
     }
-    request.push_str("\\r\\n");
+    request.push_str("\r\n");
     stream
         .write_all(request.as_bytes())
         .and_then(|_| stream.write_all(body_bytes))
@@ -486,9 +495,11 @@ pub fn request_core(
         .map_err(|_| "Core Lite returned an invalid HTTP status line".to_string())?;
     let mut status_parts = status_text.trim_end().split_ascii_whitespace();
     let version = status_parts.next().unwrap_or_default();
-    let status = status_parts
-        .next()
-        .and_then(|value| value.parse::<u16>().ok())
+    let status_text = status_parts.next().unwrap_or_default();
+    let status = status_text
+        .parse::<u16>()
+        .ok()
+        .filter(|value| (100..=599).contains(value) && status_text.len() == 3)
         .ok_or_else(|| "Core Lite returned an invalid HTTP status".to_string())?;
     if !matches!(version, "HTTP/1.0" | "HTTP/1.1") {
         return Err("Core Lite returned an unsupported HTTP version".to_string());
@@ -504,7 +515,7 @@ pub fn request_core(
         if header_bytes > MAX_HEADER_BYTES {
             return Err("Core Lite response headers are too large".to_string());
         }
-        if line == b"\\r\\n" {
+        if line == b"\r\n" {
             break;
         }
         let header = std::str::from_utf8(&line)
@@ -843,17 +854,17 @@ mod tests {
             let (mut stream, _) = listener.accept().expect("accept local request");
             let mut request = Vec::new();
             let mut byte = [0_u8; 1];
-            while !request.ends_with(b"\\r\\n\\r\\n") {
+            while !request.ends_with(b"\r\n\r\n") {
                 stream.read_exact(&mut byte).expect("read request header");
                 request.push(byte[0]);
                 assert!(request.len() <= 8192);
             }
             let request_text = String::from_utf8(request).expect("UTF-8 request headers");
-            assert!(request_text.contains("X-GLAFIRA-Setup-Token: abcdef012345\\r\\n"));
+            assert!(request_text.contains("X-GLAFIRA-Setup-Token: abcdef012345\r\n"));
             let body = br#"{"owner_initialized":false}"#;
             write!(
                 stream,
-                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 body.len()
             )
             .expect("write response headers");
@@ -887,8 +898,8 @@ mod tests {
         };
 
         for response in [
-            b"HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\nConnection: close\\r\\n\\r\\n0\\r\\n\\r\\n".to_vec(),
-            b"HTTP/1.1 200 OK\\r\\nContent-Length: 20000\\r\\nConnection: close\\r\\n\\r\\n".to_vec(),
+            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".to_vec(),
+            b"HTTP/1.1 200 OK\r\nContent-Length: 20000\r\nConnection: close\r\n\r\n".to_vec(),
         ] {
             let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
             let address = listener.local_addr().expect("local address");
@@ -896,7 +907,7 @@ mod tests {
                 let (mut stream, _) = listener.accept().expect("accept local request");
                 let mut request = Vec::new();
                 let mut byte = [0_u8; 1];
-                while !request.ends_with(b"\\r\\n\\r\\n") {
+                while !request.ends_with(b"\r\n\r\n") {
                     stream.read_exact(&mut byte).expect("read request header");
                     request.push(byte[0]);
                     assert!(request.len() <= 8192);
