@@ -102,6 +102,7 @@ struct CoreState {
     pending_owner_recovery_id: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_recovery_path: Mutex<Option<PathBuf>>,
     pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
+    pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
@@ -127,6 +128,7 @@ impl Default for CoreState {
             pending_owner_recovery_id: Mutex::new(None),
             pending_owner_recovery_path: Mutex::new(None),
             pending_owner_recovery_logout_snapshot: Mutex::new(None),
+            pending_owner_recovery_session_snapshot: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
             pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
@@ -949,6 +951,27 @@ fn owner_recovery_status_body(response: CoreHttpResponse) -> Result<Option<Secre
     Ok(Some(Secret::new(response.body)))
 }
 
+fn retire_recovery_covered_owner_session(state: &CoreState) {
+    let Some(snapshot) = state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    else {
+        return;
+    };
+    let mut active = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if active
+        .as_ref()
+        .is_some_and(|token| token.ciphertext.as_bytes() == snapshot.as_slice())
+    {
+        active.take();
+    }
+}
+
 fn retire_recovery_covered_logout_tokens(state: &CoreState) {
     let Some(snapshot) = state
         .pending_owner_recovery_logout_snapshot
@@ -980,6 +1003,7 @@ fn finalize_owner_recovery(
     // captured before its first request. Remove those queued credentials by
     // protected-blob identity; retain anything added by a later session.
     retire_recovery_covered_logout_tokens(state);
+    retire_recovery_covered_owner_session(state);
     // A receipt can be replayed after the owner has already signed in again.
     // The recovered operation must not discard that newer, still-active session.
     if !preserve_newer_active_session {
@@ -1010,6 +1034,7 @@ fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
     // Core retains an expiry tombstone only for a previously committed receipt,
     // so the original operation's snapshot is safe to retire here as well.
     retire_recovery_covered_logout_tokens(state);
+    retire_recovery_covered_owner_session(state);
     // Expiry is an authoritative Core outcome. Marker cleanup is best-effort;
     // if it fails, subsequent attempts will read the same 410 and retry cleanup.
     let _ = clear_owner_recovery_id(state);
@@ -1803,6 +1828,16 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
         .pending_owner_recovery_logout_snapshot
         .lock()
         .unwrap_or_else(|error| error.into_inner()) = Some(covered);
+    let active_snapshot = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|token| token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = active_snapshot;
     if let Some(path) = path {
         let parent = path
             .parent()
@@ -1853,6 +1888,11 @@ fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
         .take();
     state
         .pending_owner_recovery_logout_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_session_snapshot
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .take();
