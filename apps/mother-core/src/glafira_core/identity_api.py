@@ -37,6 +37,7 @@ _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
@@ -65,6 +66,9 @@ _AUTH_DEVICE_READ_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-read-preflight"
+)
+_AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-device-read-trusted-preflight"
 )
 _AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-preflight"
@@ -110,6 +114,17 @@ def _remember_validated_owner_token(token: str) -> None:
         _VALIDATED_OWNER_TOKEN_CACHE[fingerprint] = now + _VALIDATED_OWNER_TOKEN_TTL_SECONDS
 
 
+def _forget_validated_owner_token(token: str) -> None:
+    fingerprint = _owner_token_fingerprint(token)
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
+
+
+def _clear_validated_owner_tokens() -> None:
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        _VALIDATED_OWNER_TOKEN_CACHE.clear()
+
+
 def _has_recently_validated_owner_token(token: str) -> bool:
     fingerprint = _owner_token_fingerprint(token)
     now = time.monotonic()
@@ -123,10 +138,10 @@ def _has_recently_validated_owner_token(token: str) -> bool:
         return True
 
 
-def _consume_device_claim_attempt(client_host: str) -> tuple[bool, int]:
-    """Apply a bounded per-source sliding fixed-window budget before claim work."""
+def _consume_device_claim_attempt(pairing_code: str) -> tuple[bool, int]:
+    """Apply a bounded per-challenge fixed-window budget before signature work."""
     now = time.monotonic()
-    key = client_host or "unknown"
+    key = hashlib.sha256(pairing_code.encode("utf-8")).hexdigest()
     with _DEVICE_CLAIM_RATE_LIMITER_LOCK:
         window_start, attempts = _DEVICE_CLAIM_RATE_LIMITER.get(key, (now, 0))
         if now - window_start >= _DEVICE_CLAIM_RATE_WINDOW_SECONDS:
@@ -208,7 +223,16 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
-            if not _AUTH_DEVICE_READ_PREFLIGHT_SLOTS.acquire(blocking=False):
+            recently_validated = _has_recently_validated_owner_token(token)
+            read_preflight_slots = (
+                _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS
+                if recently_validated else _AUTH_DEVICE_READ_PREFLIGHT_SLOTS
+            )
+            read_preflight_executor = (
+                _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_EXECUTOR
+                if recently_validated else _AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR
+            )
+            if not read_preflight_slots.acquire(blocking=False):
                 await Response(
                     status_code=429,
                     content="Too many concurrent device authentication checks",
@@ -218,7 +242,7 @@ class RequestBodyLimitMiddleware:
             try:
                 try:
                     is_valid = await _run_auth(
-                        _AUTH_DEVICE_READ_PREFLIGHT_EXECUTOR,
+                        read_preflight_executor,
                         IdentityStore(application.state.database).session_is_valid,
                         token,
                     )
@@ -231,8 +255,9 @@ class RequestBodyLimitMiddleware:
                     )(scope, receive, send)
                     return
             finally:
-                _AUTH_DEVICE_READ_PREFLIGHT_SLOTS.release()
+                read_preflight_slots.release()
             if not is_valid:
+                _forget_validated_owner_token(token)
                 await Response(status_code=401, content="Session is invalid or expired")(
                     scope, receive, send
                 )
@@ -274,16 +299,6 @@ class RequestBodyLimitMiddleware:
         elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
-            client = scope.get("client")
-            client_host = str(client[0]) if client else "unknown"
-            allowed, retry_after = _consume_device_claim_attempt(client_host)
-            if not allowed:
-                await Response(
-                    status_code=429,
-                    content="Too many device pairing claim attempts",
-                    headers={"Retry-After": str(retry_after)},
-                )(scope, receive, send)
-                return
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
@@ -355,6 +370,7 @@ class RequestBodyLimitMiddleware:
             finally:
                 preflight_slots.release()
             if not is_valid:
+                _forget_validated_owner_token(token)
                 await Response(status_code=401, content="Session is invalid or expired")(
                     scope, receive, send
                 )
@@ -634,6 +650,7 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if remaining is None:
+            _forget_validated_owner_token(token)
             raise HTTPException(status_code=401, detail="Session is invalid or expired")
         _remember_validated_owner_token(token)
         return {"authenticated": True, "expires_in": remaining}
@@ -655,6 +672,7 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if revoked is None:
             raise HTTPException(status_code=401, detail="Owner credentials are invalid")
+        _clear_validated_owner_tokens()
         return {"revoked_sessions": revoked}
 
     @router.post("/auth/logout", status_code=204)
@@ -669,7 +687,9 @@ def create_identity_router() -> APIRouter:
                 _AUTH_LOGOUT_EXECUTOR, _store(request).revoke_session, token
             )
             if not revoked:
+                _forget_validated_owner_token(token)
                 raise HTTPException(status_code=401, detail="Session is invalid or expired")
+            _forget_validated_owner_token(token)
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         response.status_code = 204
@@ -732,6 +752,13 @@ def create_identity_router() -> APIRouter:
         It is not the Android LAN Bridge and must not be exposed remotely yet.
         """
         response.headers["Cache-Control"] = "no-store"
+        allowed, retry_after = _consume_device_claim_attempt(body.pairing_code)
+        if not allowed:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many claims for this pairing challenge",
+                headers={"Retry-After": str(retry_after)},
+            )
         try:
             return await _run_auth(
                 _AUTH_DEVICE_CLAIM_EXECUTOR,
