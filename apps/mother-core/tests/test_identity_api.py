@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -10,7 +11,7 @@ import unittest
 from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from threading import Event, Lock
+from threading import BoundedSemaphore, Event, Lock
 from pathlib import Path
 from unittest.mock import patch
 
@@ -476,6 +477,41 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                             self.assertFalse(future.result(timeout=3))
 
             self.assertFalse(store.session_is_valid(token))
+
+    def test_cancelled_reservation_keeps_slot_until_executor_finishes(self) -> None:
+        async def exercise_cancellation() -> None:
+            slots = BoundedSemaphore(1)
+            started = Event()
+            release = Event()
+
+            def blocking_reservation() -> None:
+                started.set()
+                if not release.wait(5):
+                    raise TimeoutError("test reservation worker was not released")
+
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                task = asyncio.create_task(
+                    identity_api_module._run_auth_with_slot(
+                        slots, executor, blocking_reservation
+                    )
+                )
+                self.assertTrue(await asyncio.to_thread(started.wait, 2))
+                task.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await task
+
+                # The HTTP task is gone, but its worker still owns the slot.
+                self.assertFalse(slots.acquire(blocking=False))
+                release.set()
+                for _ in range(100):
+                    if slots.acquire(blocking=False):
+                        slots.release()
+                        break
+                    await asyncio.sleep(0.01)
+                else:
+                    self.fail("reservation slot was not released after worker completion")
+
+        asyncio.run(exercise_cancellation())
 
     def test_client_id_reads_are_isolated_from_general_auth_work(self) -> None:
         with self.client() as client:
