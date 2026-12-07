@@ -1911,6 +1911,45 @@ fn commit_pending_recovery_record(
         .map_err(|_| "Could not commit the protected pending recovery record".to_string())
 }
 
+fn capture_owner_recovery_snapshot(state: &CoreState) {
+    // Capture credentials present immediately before the first recovery POST.
+    // Protected ciphertext identity is sufficient; plaintext tokens are never
+    // decrypted merely to build the recovery snapshot.
+    let covered: Vec<Vec<u8>> = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .map(|token| token.ciphertext.as_bytes().to_vec())
+        .collect();
+    *state
+        .pending_owner_recovery_logout_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(covered);
+    let active_snapshot = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|token| token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = active_snapshot;
+    // A login whose commit response was lost may already be active in Core.
+    // Capture its protected identity too, including when it moved to logout.
+    let pending_login_snapshot = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|login| login.protected_token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = pending_login_snapshot;
+}
+
 fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> {
     if let Some(secret) = load_pending_owner_recovery_id(state)? {
         return Ok(secret);
