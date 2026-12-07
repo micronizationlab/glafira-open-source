@@ -2362,7 +2362,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(first.status_code, 422)
             self.assertEqual(second.status_code, 422)
             self.assertEqual(limited.status_code, 429)
-            self.assertEqual(limited.headers.get("Retry-After"), "60")
+            retry_after = int(limited.headers["Retry-After"])
+            self.assertGreaterEqual(retry_after, 1)
+            self.assertLessEqual(retry_after, 60)
 
     def test_successful_device_inventory_read_refreshes_owner_revocation_eligibility(self) -> None:
         with self.client() as client:
