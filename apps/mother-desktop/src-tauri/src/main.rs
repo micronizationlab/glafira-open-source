@@ -1056,16 +1056,16 @@ mod tests {
     #[test]
     fn startup_discards_setup_token_when_core_reports_existing_owner() {
         let token = Some(Secret::new(b"unused-bootstrap-token".to_vec()));
-        let response = CoreHttpResponse {
+        let response = super::CoreHttpResponse {
             status: 200,
-            body: br#"{\"owner_initialized\":true}"#.to_vec(),
+            body: br#"{"owner_initialized":true}"#.to_vec(),
         };
         assert!(super::retain_setup_token_unless_needed(token, Ok(response)).is_none());
 
         let token = Some(Secret::new(b"still-needed-bootstrap-token".to_vec()));
-        let response = CoreHttpResponse {
+        let response = super::CoreHttpResponse {
             status: 200,
-            body: br#"{\"owner_initialized\":false}"#.to_vec(),
+            body: br#"{"owner_initialized":false}"#.to_vec(),
         };
         let retained = super::retain_setup_token_unless_needed(token, Ok(response));
         assert_eq!(retained.as_ref().map(Secret::as_bytes), Some(&b"still-needed-bootstrap-token"[..]));
