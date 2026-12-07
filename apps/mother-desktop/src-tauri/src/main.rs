@@ -573,13 +573,8 @@ impl CoreState {
             // and revokes the session if the commit succeeded but its reply
             // was lost.
             for token in &session_tokens {
-                let _ = supervisor.request(
-                    "POST",
-                    "/auth/logout",
-                    None,
-                    Some(token.as_bytes()),
-                    None,
-                );
+                let _ =
+                    supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None);
             }
             supervisor.shutdown();
         }
@@ -785,8 +780,10 @@ fn cancel_pending_login(
         ) {
             Ok(response) if response.status == 401 => return Ok("not_found".to_string()),
             Ok(response) if response.status == 200 => {
-                let payload: serde_json::Value = serde_json::from_slice(&response.body)
-                    .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
+                let payload: serde_json::Value =
+                    serde_json::from_slice(&response.body).map_err(|_| {
+                        "Core Lite returned an invalid login cancellation response".to_string()
+                    })?;
                 return payload
                     .get("state")
                     .and_then(serde_json::Value::as_str)
@@ -857,7 +854,9 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
             pending_guard.take();
             Ok(())
         }
-        other => Err(format!("Core returned an unexpected pending-login state ({other})")),
+        other => Err(format!(
+            "Core returned an unexpected pending-login state ({other})"
+        )),
     }
 }
 
@@ -1414,13 +1413,8 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             return Ok(());
         };
         let token = unprotect_session_token(protected_token)?;
-        let response = core_request_for_auth_cleanup(
-            &state,
-            "POST",
-            "/auth/logout",
-            token.as_bytes(),
-            None,
-        )?;
+        let response =
+            core_request_for_auth_cleanup(&state, "POST", "/auth/logout", token.as_bytes(), None)?;
         match response.status {
             204 | 401 => {
                 drop(protected_token_guard);
@@ -1726,7 +1720,9 @@ mod tests {
             b"session-token",
             Some(b"{}"),
         );
-        assert!(matches!(commit, Err(error) if error == "Unsupported Desktop authentication cleanup request"));
+        assert!(
+            matches!(commit, Err(error) if error == "Unsupported Desktop authentication cleanup request")
+        );
 
         let logout = super::core_request_for_auth_cleanup(
             &state,
@@ -1744,7 +1740,9 @@ mod tests {
             b"session-token",
             Some(b"{}"),
         );
-        assert!(matches!(unsupported, Err(error) if error == "Unsupported Desktop authentication cleanup request"));
+        assert!(
+            matches!(unsupported, Err(error) if error == "Unsupported Desktop authentication cleanup request")
+        );
     }
 
     #[test]
@@ -1756,20 +1754,10 @@ mod tests {
         let token = Secret::new(b"session-token".to_vec());
         let started = std::time::Instant::now();
 
-        let commit = super::commit_pending_login(
-            &state,
-            &token,
-            "desktop-client",
-            &"1".repeat(64),
-        );
+        let commit = super::commit_pending_login(&state, &token, "desktop-client", &"1".repeat(64));
         assert!(matches!(commit, Err(error) if error == "Core shutdown is in progress"));
 
-        let cancel = super::cancel_pending_login(
-            &state,
-            &token,
-            "desktop-client",
-            &"1".repeat(64),
-        );
+        let cancel = super::cancel_pending_login(&state, &token, "desktop-client", &"1".repeat(64));
         assert!(matches!(cancel, Err(error) if error == "Core shutdown is in progress"));
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
