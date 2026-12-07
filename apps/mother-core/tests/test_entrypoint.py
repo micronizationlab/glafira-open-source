@@ -11,8 +11,11 @@ class PartialReadStream:
     def __init__(self, payload: bytes, chunk_size: int = 7) -> None:
         self._payload = bytearray(payload)
         self._chunk_size = chunk_size
+        self.read_targets: list[bytearray] = []
 
     def readinto(self, target) -> int:
+        if not any(existing is target for existing in self.read_targets):
+            self.read_targets.append(target)
         count = min(len(target), self._chunk_size, len(self._payload))
         if count:
             target[:count] = self._payload[:count]
@@ -55,12 +58,23 @@ class BootstrapEntrypointTests(unittest.TestCase):
                 entrypoint._read_bootstrap_secret(raw)
 
         self.assertEqual(len(cleared), 1)
-        self.assertEqual(cleared[0], bytearray())
+        self.assertEqual(len(raw.read_targets), 1)
+        self.assertIs(cleared[0], raw.read_targets[0])
+        self.assertEqual(raw.read_targets[0], bytearray())
 
     def test_bootstrap_reader_zeroizes_on_interruption(self) -> None:
-        class InterruptedStream:
-            def readinto(self, _target):
-                raise KeyboardInterrupt
+        class InterruptedAfterPartialReadStream(PartialReadStream):
+            def __init__(self) -> None:
+                super().__init__(b"A" * 64 + b"\\n", chunk_size=7)
+                self.read_count = 0
+
+            def readinto(self, target) -> int:
+                self.read_count += 1
+                if self.read_count > 1:
+                    if not any(existing is target for existing in self.read_targets):
+                        self.read_targets.append(target)
+                    raise KeyboardInterrupt
+                return super().readinto(target)
 
         cleared: list[bytearray] = []
         clear_secret = entrypoint._clear_secret
@@ -70,12 +84,15 @@ class BootstrapEntrypointTests(unittest.TestCase):
                 cleared.append(secret)
             clear_secret(secret)
 
+        raw = InterruptedAfterPartialReadStream()
         with patch.object(entrypoint, "_clear_secret", side_effect=capture_and_clear):
             with self.assertRaises(KeyboardInterrupt):
-                entrypoint._read_bootstrap_secret(InterruptedStream())
+                entrypoint._read_bootstrap_secret(raw)
 
         self.assertEqual(len(cleared), 1)
-        self.assertEqual(cleared[0], bytearray())
+        self.assertEqual(len(raw.read_targets), 1)
+        self.assertIs(cleared[0], raw.read_targets[0])
+        self.assertEqual(raw.read_targets[0], bytearray())
 
     def test_main_zeroizes_first_secret_if_second_read_is_interrupted(self) -> None:
         first_secret = bytearray(b"A" * 64)
