@@ -345,7 +345,23 @@ impl CoreState {
             return;
         }
 
-        let should_check_setup = !self.setup_token_status_checked.load(Ordering::Acquire)
+        let needs_setup_check = !self.setup_token_status_checked.load(Ordering::Acquire)
+            && self
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some();
+        let setup_auth_operation = if needs_setup_check {
+            Some(
+                self.auth_operation
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()),
+            )
+        } else {
+            None
+        };
+        let should_check_setup = setup_auth_operation.is_some()
+            && !self.setup_token_status_checked.load(Ordering::Acquire)
             && self
                 .setup_token
                 .lock()
@@ -418,6 +434,7 @@ impl CoreState {
                 }
             }
         }
+        drop(setup_auth_operation);
         if next == "stopped" {
             let _auth_operation = self
                 .auth_operation
