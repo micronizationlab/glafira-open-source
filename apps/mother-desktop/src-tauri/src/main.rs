@@ -98,7 +98,7 @@ struct CoreState {
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
-    pending_owner_logout_token: Mutex<Option<ProtectedSessionToken>>,
+    pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
@@ -120,7 +120,7 @@ impl Default for CoreState {
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
-            pending_owner_logout_token: Mutex::new(None),
+            pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
@@ -558,13 +558,15 @@ impl CoreState {
         let pending_owner_login = if _auth_operation.is_some() {
             self.pending_owner_login.lock().unwrap_or_else(|error| error.into_inner()).take()
         } else { None };
-        let pending_owner_logout_token = if _auth_operation.is_some() {
-            self.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()).take()
-        } else { None };
-        let mut session_tokens = Vec::with_capacity(3);
+        let pending_owner_logout_tokens = if _auth_operation.is_some() {
+            std::mem::take(&mut *self.pending_owner_logout_tokens.lock().unwrap_or_else(|error| error.into_inner()))
+        } else { Vec::new() };
+        let mut session_tokens = Vec::with_capacity(2 + pending_owner_logout_tokens.len());
         if let Some(token) = protected_session_token.as_ref().and_then(|token| unprotect_session_token(token).ok()) { session_tokens.push(token); }
         if let Some(token) = pending_owner_login.as_ref().and_then(|pending| unprotect_session_token(&pending.protected_token).ok()) { session_tokens.push(token); }
-        if let Some(token) = pending_owner_logout_token.as_ref().and_then(|token| unprotect_session_token(token).ok()) { session_tokens.push(token); }
+        for protected_token in &pending_owner_logout_tokens {
+            if let Ok(token) = unprotect_session_token(protected_token) { session_tokens.push(token); }
+        }
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
@@ -594,10 +596,10 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.pending_owner_logout_token
+        self.pending_owner_logout_tokens
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .take();
+            .clear();
         self.release_desktop_instance_lock();
         *self
             .status_snapshot
@@ -869,7 +871,7 @@ fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
-fn reconcile_pending_owner_login(state: &CoreState) -> Result<bool, String> {
+fn reconcile_pending_owner_login(state: &CoreState, promote_committed: bool) -> Result<bool, String> {
     let mut pending_guard = state
         .pending_owner_login
         .lock()
@@ -886,11 +888,20 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<bool, String> {
                 .take()
                 .ok_or_else(|| "Desktop pending login state changed unexpectedly".to_string())?;
             drop(pending_guard);
-            *state
-                .protected_owner_session_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
-            Ok(true)
+            if promote_committed {
+                *state
+                    .protected_owner_session_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+                Ok(true)
+            } else {
+                state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .push(pending.protected_token);
+                Ok(false)
+            }
         }
         "cancelled" => {
             pending_guard.take();
@@ -1271,7 +1282,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        if reconcile_pending_owner_login(&state)? {
+        if reconcile_pending_owner_login(&state, true)? {
             return Ok(());
         }
 
@@ -1458,55 +1469,49 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        reconcile_pending_owner_login(&state)?;
-        // Move the credential out of active session state before revocation.
-        // Keep it in a dedicated retry slot so shutdown can still revoke it.
-        let has_pending_logout = state
-            .pending_owner_logout_token
+        reconcile_pending_owner_login(&state, false)?;
+        // Move the current session into the retry queue without replacing it
+        // with a recovered pending-login token. Logout must revoke both.
+        if let Some(active_token) = state
+            .protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .is_some();
-        if !has_pending_logout {
-            let protected_token = state
-                .protected_owner_session_token
+            .take()
+        {
+            state
+                .pending_owner_logout_tokens
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .take();
-            let Some(protected_token) = protected_token else {
-                return Ok(());
-            };
-            *state
-                .pending_owner_logout_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
+                .push(active_token);
         }
-        let token = {
-            let pending = state
-                .pending_owner_logout_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let protected_token = pending
-                .as_ref()
-                .ok_or_else(|| "Pending logout credential is unavailable".to_string())?;
-            unprotect_session_token(protected_token)?
-        };
-        let response = core_request_for_auth_cleanup(
-            &state,
-            "POST",
-            "/auth/logout",
-            token.as_bytes(),
-            None,
-        )?;
-        match response.status {
-            204 | 401 => {
-                state
-                    .pending_owner_logout_token
+        loop {
+            let token = {
+                let pending = state
+                    .pending_owner_logout_tokens
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .take();
-                Ok(())
+                    .unwrap_or_else(|error| error.into_inner());
+                let Some(protected_token) = pending.first() else {
+                    return Ok(());
+                };
+                unprotect_session_token(protected_token)?
+            };
+            let response = core_request_for_auth_cleanup(
+                &state,
+                "POST",
+                "/auth/logout",
+                token.as_bytes(),
+                None,
+            )?;
+            match response.status {
+                204 | 401 => {
+                    state
+                        .pending_owner_logout_tokens
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .remove(0);
+                }
+                _ => return Err(session_response_error(&response)),
             }
-            _ => Err(session_response_error(&response)),
         }
     })
     .await
