@@ -1063,7 +1063,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, hex_encode, parse_bound_port, request_core,
-        CoreSupervisor, Secret,
+        CoreSupervisor, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -1074,6 +1074,7 @@ mod tests {
         path::Path,
         process::{self, Command, Stdio},
         sync::{atomic::AtomicBool, Arc},
+        thread,
         time::Duration,
     };
 
