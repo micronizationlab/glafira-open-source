@@ -17,7 +17,7 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
-from .identity_api import RequestBodyLimitMiddleware, create_identity_router
+from .identity_api import RequestBodyLimitMiddleware, SetupTokenState, create_identity_router
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -56,6 +56,7 @@ def create_app(
     *,
     settings: Settings | None = None,
     model_router: ModelRouter | None = None,
+    setup_token: bytes | bytearray | None = None,
 ) -> FastAPI:
     # Explicit settings must remain usable even if ambient process variables are invalid.
     active_settings = settings if settings is not None else load_settings()
@@ -63,12 +64,16 @@ def create_app(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
     ready = False
+    setup_token_state = SetupTokenState(setup_token)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
         OperationJournal(database).cleanup_expired()
+        # If an owner already exists, the fresh bootstrap token is no longer
+        # needed. Consume it before the API begins accepting requests.
+        setup_token_state.consume_if_owner_exists(database)
         ready = True
         try:
             yield
@@ -159,6 +164,6 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-    app.include_router(create_identity_router())
+    app.include_router(create_identity_router(setup_token_state))
 
     return app
