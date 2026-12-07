@@ -1663,7 +1663,7 @@ mod tests {
     }
 
     #[test]
-    fn shutdown_allows_only_bounded_auth_cleanup_requests() {
+    fn shutdown_allows_only_logout_cleanup_requests() {
         let state = CoreState::default();
         state
             .cancellation
@@ -1678,7 +1678,7 @@ mod tests {
             b"session-token",
             Some(b"{}"),
         );
-        assert!(matches!(commit, Err(error) if error == "Core Lite is not ready"));
+        assert!(matches!(commit, Err(error) if error == "Unsupported Desktop authentication cleanup request"));
 
         let logout = super::core_request_for_auth_cleanup(
             &state,
