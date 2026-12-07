@@ -369,6 +369,7 @@ impl CoreState {
                 .is_some();
         let mut setup_status_response = None;
         let mut instance_lock_error = None;
+        let mut absent_supervisor_snapshot = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -408,10 +409,11 @@ impl CoreState {
                 });
                 core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
-                // A missing supervisor is a real status-poll state too. Keep
-                // the diagnostic already published by set_unavailable instead
-                // of returning before the snapshot is reconciled.
-                self.status()
+                // Reconcile the no-supervisor state, but publish it only if no
+                // startup worker has replaced this snapshot in the meantime.
+                let current = self.status();
+                absent_supervisor_snapshot = Some(current.clone());
+                current
             }
         };
         if let Some(error) = instance_lock_error {
@@ -459,10 +461,7 @@ impl CoreState {
             }
             self.release_desktop_instance_lock();
         }
-        *self
-            .status_snapshot
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = next;
+        self.publish_status_if_unchanged(absent_supervisor_snapshot.as_deref(), next);
     }
 
     fn status(&self) -> String {
@@ -470,6 +469,17 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone()
+    }
+
+    fn publish_status_if_unchanged(&self, expected: Option<&str>, next: String) {
+        let mut snapshot = self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if expected.is_some_and(|expected| snapshot.as_str() != expected) {
+            return;
+        }
+        *snapshot = next;
     }
 
     fn shutdown(&self) {
@@ -578,10 +588,34 @@ fn core_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
-    // Shutdown prevents new authentication IPC. An already-running request is
-    // bounded by CoreSupervisor's response deadline; this keeps the auth mutex
-    // releasable before the shutdown cleanup budget expires.
-    if state.cancellation.load(Ordering::Acquire) {
+    core_request_inner(state, method, path, setup_token, session_token, body, false)
+}
+
+fn core_request_for_login_reconciliation(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    session_token: &[u8],
+    body: &[u8],
+) -> Result<CoreHttpResponse, String> {
+    if method != "POST" || !matches!(path, "/auth/login/commit" | "/auth/login/cancel") {
+        return Err("Unsupported Desktop login reconciliation request".to_string());
+    }
+    core_request_inner(state, method, path, None, Some(session_token), Some(body), true)
+}
+
+fn core_request_inner(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    allow_during_shutdown: bool,
+) -> Result<CoreHttpResponse, String> {
+    // Shutdown rejects new authentication IPC. The only exception is a bounded
+    // commit/cancel reconciliation for a login request that was already sent.
+    if !allow_during_shutdown && state.cancellation.load(Ordering::Acquire) {
         return Err("Core shutdown is in progress".to_string());
     }
     let mut supervisor = state
@@ -703,13 +737,12 @@ fn cancel_pending_login(
     request_id: &str,
 ) -> Result<String, String> {
     let body = login_handoff_request_body(client_id, request_id)?;
-    let response = core_request(
+    let response = core_request_for_login_reconciliation(
         state,
         "POST",
         "/auth/login/cancel",
-        None,
-        Some(token.as_bytes()),
-        Some(body.as_bytes()),
+        token.as_bytes(),
+        body.as_bytes(),
     )?;
     if response.status != 200 {
         return Err(login_response_error(&response));
@@ -732,14 +765,27 @@ fn commit_pending_login(
     let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
-        match core_request(
-            state,
-            "POST",
-            "/auth/login/commit",
-            None,
-            Some(token.as_bytes()),
-            Some(body.as_bytes()),
-        ) {
+        let request = if attempt == 0 {
+            core_request(
+                state,
+                "POST",
+                "/auth/login/commit",
+                None,
+                Some(token.as_bytes()),
+                Some(body.as_bytes()),
+            )
+        } else {
+            // A lost first reply is ambiguous: retry the idempotent commit once
+            // even if shutdown began, then let shutdown revoke the cached token.
+            core_request_for_login_reconciliation(
+                state,
+                "POST",
+                "/auth/login/commit",
+                token.as_bytes(),
+                body.as_bytes(),
+            )
+        };
+        match request {
             Ok(response) if response.status == 200 => return Ok(()),
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
