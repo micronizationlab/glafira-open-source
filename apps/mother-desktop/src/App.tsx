@@ -180,6 +180,7 @@ function OwnerAuthScreen({
   onSubmit,
   onRetry,
   onRecoveryClick,
+  onLoginClick,
   onLogout,
 }: {
   mode: OwnerAuthMode;
@@ -194,6 +195,7 @@ function OwnerAuthScreen({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
   onRecoveryClick: () => void;
+  onLoginClick: () => void;
   onLogout: () => void;
 }) {
   const isSetup = mode === "setup";
@@ -251,7 +253,12 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
-            {coreStatus === "ready" && pendingLogout && (
+            {coreStatus === "ready" && !pendingLogout && (
+              <button className="logout-button" type="button" onClick={onLoginClick} disabled={busy}>
+                Вернуться ко входу
+              </button>
+            )}
+            {coreStatus === "ready" && (
               <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
                 Восстановить доступ паролем владельца
               </button>
@@ -674,6 +681,10 @@ export default function App() {
         onRecoveryClick={() => {
           setAuthError("");
           setAuthMode((current) => current === "recover" ? "login" : "recover");
+        }}
+        onLoginClick={() => {
+          setAuthError("");
+          setAuthMode("login");
         }}
         onLogout={() => void handleLogout()}
       />
