@@ -26,6 +26,10 @@ import glafira_core.identity_api as identity_api_module
 
 class OwnerAuthenticationApiTests(unittest.TestCase):
     def setUp(self) -> None:
+        with identity_api_module._DEVICE_CLAIM_RATE_LIMITER_LOCK:
+            identity_api_module._DEVICE_CLAIM_RATE_LIMITER.clear()
+        with identity_api_module._VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+            identity_api_module._VALIDATED_OWNER_TOKEN_CACHE.clear()
         self.directory = tempfile.TemporaryDirectory()
         self.settings = Settings(
             profile="local",
@@ -2348,6 +2352,32 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")
+
+    def test_device_claim_attempts_are_rate_limited_before_request_dispatch(self) -> None:
+        with self.client() as client:
+            with patch.object(identity_api_module, "_DEVICE_CLAIM_RATE_LIMIT", 2):
+                first = client.post("/devices/claim", json={})
+                second = client.post("/devices/claim", json={})
+                limited = client.post("/devices/claim", json={})
+            self.assertEqual(first.status_code, 422)
+            self.assertEqual(second.status_code, 422)
+            self.assertEqual(limited.status_code, 429)
+            self.assertEqual(limited.headers.get("Retry-After"), "60")
+
+    def test_successful_device_inventory_read_refreshes_owner_revocation_eligibility(self) -> None:
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            token = self._owner_session(store)
+            fingerprint = identity_api_module._owner_token_fingerprint(token)
+            with identity_api_module._VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+                identity_api_module._VALIDATED_OWNER_TOKEN_CACHE[fingerprint] = 0.0
+            response = client.get(
+                "/devices", headers={"Authorization": f"Bearer {token}"}
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertTrue(
+                identity_api_module._has_recently_validated_owner_token(token)
+            )
 
     def test_unauthenticated_device_reads_do_not_consume_owner_read_slots(self) -> None:
         class RecordingSemaphore:
