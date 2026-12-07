@@ -1213,7 +1213,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # Deliberately discard the first response to model a committed
             # recovery whose HTTP reply was lost in transit.
             client.post(
-                "/v2/auth/sessions/recover",
+                "/auth/sessions/recover",
                 json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
                 headers={"Idempotency-Key": recovery_id},
             )
@@ -1255,7 +1255,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
             distinct_recovery_id = "b" * 32
             distinct_status = client.post(
-                "/v2/auth/sessions/recover/status",
+                "/auth/sessions/recover/status",
                 json={"recovery_id": distinct_recovery_id},
                 headers={"Idempotency-Key": distinct_recovery_id},
             )
@@ -1783,7 +1783,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             committed_id = "a" * 32
             committed = client.post(
-                "/v2/auth/sessions/recover",
+                "/auth/sessions/recover",
                 json={
                     "password": password,
                     "recovery_id": committed_id,
@@ -1801,7 +1801,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             }
             failed_headers = {"Idempotency-Key": failed_id}
             first_failure = client.post(
-                "/v2/auth/sessions/recover",
+                "/auth/sessions/recover",
                 json=failed_attempt,
                 headers=failed_headers,
             )
@@ -1813,7 +1813,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(before_replay, 1)
 
             receipt_replay = client.post(
-                "/v2/auth/sessions/recover",
+                "/auth/sessions/recover",
                 json={
                     "password": password,
                     "recovery_id": committed_id,
@@ -1824,7 +1824,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(receipt_replay.status_code, 200)
 
             retried_failure = client.post(
-                "/v2/auth/sessions/recover",
+                "/auth/sessions/recover",
                 json=failed_attempt,
                 headers=failed_headers,
             )
@@ -3697,7 +3697,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ):
                 for path in (
                     "/auth/sessions/recover/status",
-                    "/v2/auth/sessions/recover/status",
+                    "/auth/sessions/recover/status",
                 ):
                     with self.subTest(path=path):
                         response = client.post(
