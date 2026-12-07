@@ -783,6 +783,7 @@ fn cancel_pending_login(
             Some(token.as_bytes()),
             Some(body.as_bytes()),
         ) {
+            Ok(response) if response.status == 401 => return Ok("not_found".to_string()),
             Ok(response) if response.status == 200 => {
                 let payload: serde_json::Value = serde_json::from_slice(&response.body)
                     .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
@@ -1714,6 +1715,33 @@ mod tests {
             Some(b"{}"),
         );
         assert!(matches!(unsupported, Err(error) if error == "Unsupported Desktop authentication cleanup request"));
+    }
+
+    #[test]
+    fn shutdown_stops_pending_login_retries_after_the_in_flight_request() {
+        let state = CoreState::default();
+        state
+            .cancellation
+            .store(true, std::sync::atomic::Ordering::Release);
+        let token = Secret::new(b"session-token".to_vec());
+        let started = std::time::Instant::now();
+
+        let commit = super::commit_pending_login(
+            &state,
+            &token,
+            "desktop-client",
+            &"1".repeat(64),
+        );
+        assert!(matches!(commit, Err(error) if error == "Core shutdown is in progress"));
+
+        let cancel = super::cancel_pending_login(
+            &state,
+            &token,
+            "desktop-client",
+            &"1".repeat(64),
+        );
+        assert!(matches!(cancel, Err(error) if error == "Core shutdown is in progress"));
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 
     #[test]
