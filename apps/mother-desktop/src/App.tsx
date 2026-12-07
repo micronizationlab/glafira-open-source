@@ -514,8 +514,11 @@ export default function App() {
     const authRevision = ++authRevisionRef.current;
     // One ID belongs to this logical form submission. Only the automatic
     // retransmission below reuses it; a later submit creates a fresh ID.
-    const recoveryAttemptId = startingMode === "recover"
-      ? window.crypto.randomUUID().replace(/-/g, "")
+    const recoveryAttemptBytes = startingMode === "recover"
+      ? window.crypto.getRandomValues(new Uint8Array(16))
+      : undefined;
+    const recoveryAttemptId = recoveryAttemptBytes
+      ? Array.from(recoveryAttemptBytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
       : undefined;
     let setupCompleted = false;
     setAuthBusy(true);
@@ -611,22 +614,12 @@ export default function App() {
         startingMode === "recover" &&
         ownerAuthErrorMessage(error) === "owner_recovery_expired"
       ) {
-        try {
-          const authenticated = await invoke<boolean>("owner_session_status");
-          if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
-          setPendingLogout(false);
-          setPendingLogoutError("");
-          setAuthMode(authenticated ? "authenticated" : "login");
-          if (authenticated) setActivePage("overview");
-        } catch (statusError) {
-          const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
-          setPendingLogout(cleanupPending);
-          setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
-          setAuthMode("unavailable");
-        }
+        // An expired receipt proves only that the old recovery completed; it
+        // does not authenticate any later session. Keep the workspace locked.
+        setAuthMode("unavailable");
         setAuthError("");
         setRecoveryNotice(
-          "Предыдущее восстановление уже завершилось, но срок его квитанции истёк. Это не подтверждает сохранность более поздних сессий: повторное восстановление без действующей квитанции может отозвать их. Обычный вход очищает прежний идентификатор; последующее восстановление будет новой операцией.",
+          "Срок квитанции предыдущего восстановления истёк. Автоматическая очистка локального идентификатора выполняется по возможности. Если запись осталась, отмените отслеживание восстановления перед новой операцией. Состояние сессии проверяется отдельно.",
         );
         return;
       }
