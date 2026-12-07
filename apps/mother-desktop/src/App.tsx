@@ -462,7 +462,6 @@ export default function App() {
   const handleAuthSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (authSubmitInFlightRef.current || authBusy || !["setup", "login", "recover"].includes(authMode)) return;
-    authSubmitInFlightRef.current = true;
 
     const validation = validateOwnerPassword(
       password,
@@ -478,6 +477,7 @@ export default function App() {
       return;
     }
 
+    authSubmitInFlightRef.current = true;
     const startingMode = authMode;
     const authRevision = ++authRevisionRef.current;
     let setupCompleted = false;
