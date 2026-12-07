@@ -88,6 +88,47 @@ export async function confirmFreshOwnerSession(invoke: OwnerAuthInvoke): Promise
   }
 }
 
+export type OwnerLoginSubmissionResult =
+  | { kind: "accepted" }
+  | { kind: "confirmation_pending"; error: string }
+  | { kind: "rejected"; action: "remain_locked" | "revoked"; error: string }
+  | { kind: "reconciliation_failed"; error: string }
+  | { kind: "stale" };
+
+/**
+ * Production owner-login submission path, including the lost-response recovery
+ * decision. The UI and regression tests use this same function.
+ */
+export async function submitOwnerLogin(
+  invoke: OwnerAuthInvoke,
+  password: string,
+  isCurrent: () => boolean,
+): Promise<OwnerLoginSubmissionResult> {
+  let freshLoginAccepted = false;
+  try {
+    const outcome = await invoke<unknown>("owner_login", { password });
+    requireFreshOwnerLoginOutcome(outcome);
+    freshLoginAccepted = true;
+    await confirmFreshOwnerSession(invoke);
+    return { kind: "accepted" };
+  } catch (error) {
+    const message = ownerAuthErrorMessage(error);
+    if (freshLoginAccepted) {
+      return { kind: "confirmation_pending", error: message };
+    }
+    try {
+      const action = await reconcileFailedOwnerLogin(invoke, isCurrent);
+      if (action === "stale") return { kind: "stale" };
+      return { kind: "rejected", action, error: message };
+    } catch (reconciliationError) {
+      return {
+        kind: "reconciliation_failed",
+        error: ownerAuthErrorMessage(reconciliationError),
+      };
+    }
+  }
+}
+
 /** Reject any native login result that does not explicitly attest fresh password verification. */
 export function requireFreshOwnerLoginOutcome(outcome: unknown): void {
   if (outcome !== "fresh") {
