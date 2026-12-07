@@ -59,6 +59,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertIsNotNone(token)
         return token
 
+    def test_setup_token_state_owns_an_independent_zeroizable_buffer(self) -> None:
+        original = bytearray(b"f" * 48)
+        state = identity_api_module.SetupTokenState(original)
+        for index in range(len(original)):
+            original[index] = 0
+        self.assertTrue(state.available())
+        self.assertTrue(state.matches(b"f" * 48))
+        state.consume()
+        self.assertFalse(state.available())
+
     def test_setup_fails_closed_without_supervisor_token(self) -> None:
         with self.client() as client:
             response = client.post(
