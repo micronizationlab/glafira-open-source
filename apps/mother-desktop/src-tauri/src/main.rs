@@ -526,14 +526,43 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
         let setup_token = setup_token_guard
             .as_ref()
             .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
-        let response = core_request(
+        let response = match core_request(
             &state,
             "POST",
             "/auth/setup",
             Some(setup_token.as_bytes()),
             None,
             Some(body.as_bytes()),
-        )?;
+        ) {
+            Ok(response) => response,
+            Err(request_error) => {
+                // The Core transaction may have committed even if its reply was
+                // lost. Reconcile with the authoritative setup status before
+                // leaving the one-time token available for a misleading retry.
+                let committed = core_request(
+                    &state,
+                    "GET",
+                    "/auth/setup/status",
+                    None,
+                    None,
+                    None,
+                )
+                .ok()
+                .filter(|status| status.status == 200)
+                .and_then(|status| parse_owner_initialized(&status.body).ok())
+                .unwrap_or(false);
+                if committed {
+                    drop(setup_token_guard);
+                    state
+                        .setup_token
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
+                    return Ok(());
+                }
+                return Err(request_error);
+            }
+        };
         drop(setup_token_guard);
         match response.status {
             201 => {
