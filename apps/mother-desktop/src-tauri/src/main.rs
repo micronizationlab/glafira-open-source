@@ -131,6 +131,31 @@ impl CoreState {
             .take();
     }
 
+    fn ensure_desktop_instance_lock(
+        &self,
+        supervisor: &mut CoreSupervisor,
+    ) -> Result<(), String> {
+        if self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        {
+            return Ok(());
+        }
+        let response = supervisor.request("GET", "/auth/client-id", None, None, None)?;
+        if response.status != 200 {
+            return Err(response_error(&response));
+        }
+        let client_id = parse_desktop_client_id(&response.body)?;
+        let lock = acquire_desktop_instance_lock(&client_id)?;
+        *self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(lock);
+        Ok(())
+    }
+
     fn set_starting(&self) {
         if !self.cancellation.load(Ordering::Acquire) {
             *self
@@ -145,41 +170,21 @@ impl CoreState {
             supervisor.shutdown();
             return;
         }
-        let client_id_response =
-            match supervisor.request("GET", "/auth/client-id", None, None, None) {
-                Ok(response) if response.status == 200 => response,
-                Ok(response) => {
-                    let diagnostic = response_error(&response);
-                    supervisor.shutdown();
-                    self.set_unavailable(diagnostic);
-                    return;
-                }
-                Err(error) => {
-                    supervisor.shutdown();
-                    self.set_unavailable(error);
-                    return;
-                }
-            };
-        let client_id = match parse_desktop_client_id(&client_id_response.body) {
-            Ok(client_id) => client_id,
-            Err(error) => {
-                supervisor.shutdown();
-                self.set_unavailable(error);
-                return;
-            }
-        };
-        let instance_lock = match acquire_desktop_instance_lock(&client_id) {
-            Ok(lock) => lock,
-            Err(error) => {
-                supervisor.shutdown();
-                self.set_unavailable(error);
-                return;
-            }
-        };
         let address = supervisor.address();
         let mut setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
+        let mut instance_lock_error = None;
+        if ready {
+            if let Err(error) = self.ensure_desktop_instance_lock(&mut supervisor) {
+                if error.starts_with("Another GLAFIRA Desktop process") {
+                    supervisor.shutdown();
+                    self.set_unavailable(error);
+                    return;
+                }
+                instance_lock_error = Some(error);
+            }
+        }
         let mut setup_status_checked = setup_token.is_none();
         if ready && setup_token.is_some() {
             // Core consumes a fresh bootstrap token during startup when an
@@ -192,21 +197,26 @@ impl CoreState {
         self.setup_token_status_checked
             .store(setup_status_checked, Ordering::Release);
         let running_after = supervisor.is_running();
-        let diagnostic = if running_before && running_after && !ready {
-            Some(supervisor.diagnostic())
-        } else {
-            None
-        };
+        let lock_ready = self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        let ready = ready && lock_ready;
+        let diagnostic = instance_lock_error.or_else(|| {
+            if running_before && running_after && !ready {
+                Some(supervisor.diagnostic())
+            } else {
+                None
+            }
+        });
         let initial_status =
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
         if self.cancellation.load(Ordering::Acquire) {
             supervisor.shutdown();
+            self.release_desktop_instance_lock();
             return;
         }
-        *self
-            .desktop_instance_lock
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(instance_lock);
         let mut setup_guard = self
             .setup_token
             .lock()
@@ -218,10 +228,7 @@ impl CoreState {
         if self.cancellation.load(Ordering::Acquire) {
             drop(supervisor_guard);
             drop(setup_guard);
-            self.desktop_instance_lock
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take();
+            self.release_desktop_instance_lock();
             supervisor.shutdown();
             return;
         }
@@ -345,6 +352,7 @@ impl CoreState {
                 .unwrap_or_else(|error| error.into_inner())
                 .is_some();
         let mut setup_status_response = None;
+        let mut instance_lock_error = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -353,21 +361,51 @@ impl CoreState {
             if let Some(supervisor) = guard.as_mut() {
                 let running_before = supervisor.is_running();
                 let ready = running_before && supervisor.is_ready();
+                if ready
+                    && self
+                        .desktop_instance_lock
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .is_none()
+                {
+                    if let Err(error) = self.ensure_desktop_instance_lock(supervisor) {
+                        instance_lock_error = Some(error);
+                    }
+                }
                 if ready && should_check_setup {
                     setup_status_response =
                         Some(supervisor.request("GET", "/auth/setup/status", None, None, None));
                 }
                 let running_after = supervisor.is_running();
-                let diagnostic = if running_before && running_after && !ready {
-                    Some(supervisor.diagnostic())
-                } else {
-                    None
-                };
-                core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
+                let lock_ready = self
+                    .desktop_instance_lock
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .is_some();
+                let ready = ready && lock_ready;
+                let diagnostic = instance_lock_error.clone().or_else(|| {
+                    if running_before && running_after && !ready {
+                        Some(supervisor.diagnostic())
+                    } else {
+                        None
+                    }
+                });
+                core_status_from_probe(
+                    running_before,
+                    ready,
+                    running_after,
+                    diagnostic.as_deref(),
+                )
             } else {
                 return;
             }
         };
+        if let Some(error) = instance_lock_error {
+            if error.starts_with("Another GLAFIRA Desktop process") {
+                self.set_unavailable(error);
+                return;
+            }
+        }
         if let Some(response) = setup_status_response {
             if let Some(owner_initialized) = parse_setup_owner_status(response) {
                 self.setup_token_status_checked
@@ -404,6 +442,7 @@ impl CoreState {
             if let Some(mut supervisor) = supervisor_guard.take() {
                 supervisor.shutdown();
             }
+            self.release_desktop_instance_lock();
         }
         *self
             .status_snapshot
@@ -741,10 +780,17 @@ fn unprotect_session_token(_token: &ProtectedSessionToken) -> Result<Secret, Str
 
 fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
     if state.cancellation.load(Ordering::Acquire) {
-        Err("GLAFIRA Core is shutting down".to_string())
-    } else {
-        Ok(())
+        return Err("GLAFIRA Core is shutting down".to_string());
     }
+    if state
+        .desktop_instance_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_none()
+    {
+        return Err("Desktop client identity is not ready or another instance is running".to_string());
+    }
+    Ok(())
 }
 
 fn clear_owner_session(state: &CoreState) {
