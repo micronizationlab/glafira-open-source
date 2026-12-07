@@ -1200,7 +1200,7 @@ mod tests {
             let owner_request = read_test_request(&mut reader);
             assert!(owner_request.starts_with("GET /auth/setup/status "));
             // The setup credential is sent only after the HMAC proof was accepted.
-            assert!(owner_request.contains("X-GLAFIRA-Setup-Token: abcdef012345\\r\\n"));
+            assert!(owner_request.contains("X-GLAFIRA-Setup-Token: abcdef012345\r\n"));
             let body = br#"{"owner_initialized":false}"#;
             write_test_response(&mut stream, "200 OK", body, true);
         });
