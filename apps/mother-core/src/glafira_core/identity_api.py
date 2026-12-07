@@ -35,6 +35,7 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+_AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
@@ -178,6 +179,20 @@ class RequestBodyLimitMiddleware:
 
         path = str(scope.get("path", ""))
         method = scope.get("method")
+        if method == "GET" and path == "/internal/bridge/challenge":
+            if not _AUTH_BRIDGE_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent Core identity checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_BRIDGE_REQUEST_SLOTS.release()
+            return
+
         if method == "GET" and path in {
             "/auth/session", "/auth/setup/status", "/auth/client-id"
         }:
@@ -491,7 +506,7 @@ class SetupTokenState:
             token = os.environ.pop(
                 "GLAFIRA_OWNER_SETUP_TOKEN", ""
             ).encode("ascii", errors="ignore")
-        self._token = token if isinstance(token, bytearray) else bytearray(token)
+        self._token = bytearray(token)
         self._lock = threading.Lock()
 
     def available(self) -> bool:
@@ -639,6 +654,23 @@ def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
 def create_identity_router(setup_token_state: SetupTokenState | None = None) -> APIRouter:
     router = APIRouter()
     setup_token_state = setup_token_state or SetupTokenState()
+
+    @router.get("/internal/bridge/challenge")
+    async def prove_core_process_identity(
+        request: Request, response: Response, nonce: str = Query(...)
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if len(nonce) != 64 or any(
+            character not in "0123456789abcdef" for character in nonce
+        ):
+            raise HTTPException(status_code=400, detail="Invalid Core identity challenge")
+        bridge_secret = getattr(request.app.state, "bridge_secret", None)
+        if not isinstance(bridge_secret, bytearray) or len(bridge_secret) != 64:
+            raise HTTPException(status_code=503, detail="Core identity proof is unavailable")
+        proof = hmac.new(
+            bridge_secret, bytes.fromhex(nonce), hashlib.sha256
+        ).hexdigest()
+        return {"proof": proof}
 
     @router.get("/auth/client-id")
     async def get_desktop_client_id(request: Request, response: Response):
