@@ -2531,6 +2531,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "public_key": base64.b64encode(public_key).decode("ascii"),
                 "signature": invalid_signature,
             }
+            with identity_api_module._DEVICE_CLAIM_RATE_LIMITER_LOCK:
+                identity_api_module._DEVICE_CLAIM_RATE_LIMITER.clear()
             with patch.object(identity_api_module, "_DEVICE_CLAIM_RATE_LIMIT", 1):
                 first = client.post(
                     "/devices/claim",
