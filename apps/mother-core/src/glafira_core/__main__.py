@@ -81,8 +81,11 @@ def main() -> None:
             _clear_secret(bridge_secret)
             raise
 
-    listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    listener: socket.socket | None = None
     try:
+        # Include socket construction in the cleanup scope: even an allocation
+        # or descriptor failure must not leave bootstrap credentials in memory.
+        listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         # On Windows, reserve the endpoint exclusively. No reuse is needed for
         # an ephemeral loopback listener and would weaken endpoint ownership.
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
@@ -133,7 +136,8 @@ def main() -> None:
     finally:
         _clear_secret(setup_token)
         _clear_secret(bridge_secret)
-        listener.close()
+        if listener is not None:
+            listener.close()
 
 if __name__ == "__main__":
     main()
