@@ -5,6 +5,7 @@ import {
   resolveOwnerAuthMode,
   validateOwnerPassword,
   reconcileFailedOwnerLogin,
+  requireFreshOwnerLoginOutcome,
 } from "../src/auth.ts";
 
 test("first-run Core Lite setup selects owner registration", () => {
@@ -99,4 +100,11 @@ test("a failed logout keeps failed-login reconciliation in the unavailable path"
   };
   await assert.rejects(() => reconcileFailedOwnerLogin(invoke, () => true), /logout failed/);
   assert.deepEqual(calls, ["owner_session_status", "owner_logout"]);
+});
+
+test("only an explicit fresh native login outcome is accepted", () => {
+  assert.doesNotThrow(() => requireFreshOwnerLoginOutcome("fresh"));
+  assert.throws(() => requireFreshOwnerLoginOutcome("recovered"));
+  assert.throws(() => requireFreshOwnerLoginOutcome(undefined));
+  assert.throws(() => requireFreshOwnerLoginOutcome({ access_token: "must-not-cross-ipc" }));
 });
