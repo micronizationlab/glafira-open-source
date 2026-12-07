@@ -2380,6 +2380,15 @@ async fn owner_recover_sessions(
         if !(12..=1024).contains(&password_length) {
             return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
         }
+        // Reject malformed caller input before creating or persisting any
+        // recovery capability or credential snapshot.
+        if attempt_id.len() != 32
+            || !attempt_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err("Owner recovery attempt identifier is malformed".to_string());
+        }
         // Keep the operation capability inside the protected native layer;
         // renderer state and browser storage never receive it.
         let recovery_id = get_or_create_owner_recovery_id(&state)?;
