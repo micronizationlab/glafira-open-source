@@ -948,7 +948,14 @@ fn finalize_owner_recovery(
         // A pending login may already be committed in Core even if Desktop
         // never received its response. Move its credential into the durable
         // retry queue rather than discarding the only way to revoke it.
-        queue_pending_owner_login_for_logout(state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        if has_pending_login {
+            queue_pending_owner_login_for_logout(state)?;
+        }
     }
     // Pending logout credentials may belong to a later login whose Core
     // commit succeeded but whose response was lost. Keep them until Core
