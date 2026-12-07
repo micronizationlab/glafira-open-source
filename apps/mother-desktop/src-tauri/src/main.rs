@@ -1209,6 +1209,53 @@ fn clear_owner_session(state: &CoreState) {
         .take();
 }
 
+fn stage_owner_session_for_logout(state: &CoreState) {
+    if let Some(active_token) = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    {
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(active_token);
+    }
+}
+
+fn revoke_pending_owner_logout_tokens(state: &CoreState) -> Result<(), String> {
+    loop {
+        let token = {
+            let pending = state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(protected_token) = pending.first() else {
+                return Ok(());
+            };
+            unprotect_session_token(protected_token)?
+        };
+        let response = core_request_for_auth_cleanup(
+            state,
+            "POST",
+            "/auth/logout",
+            token.as_bytes(),
+            None,
+        )?;
+        match response.status {
+            204 | 401 => {
+                state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(0);
+            }
+            _ => return Err(session_response_error(&response)),
+        }
+    }
+}
+
 #[tauri::command]
 async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1346,6 +1393,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        revoke_pending_owner_logout_tokens(&state)?;
         if reconcile_pending_owner_login(&state, true)? {
             return Ok(());
         }
@@ -1534,49 +1582,10 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
         reconcile_pending_owner_login(&state, false)?;
-        // Move the current session into the retry queue without replacing it
-        // with a recovered pending-login token. Logout must revoke both.
-        if let Some(active_token) = state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take()
-        {
-            state
-                .pending_owner_logout_tokens
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .push(active_token);
-        }
-        loop {
-            let token = {
-                let pending = state
-                    .pending_owner_logout_tokens
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let Some(protected_token) = pending.first() else {
-                    return Ok(());
-                };
-                unprotect_session_token(protected_token)?
-            };
-            let response = core_request_for_auth_cleanup(
-                &state,
-                "POST",
-                "/auth/logout",
-                token.as_bytes(),
-                None,
-            )?;
-            match response.status {
-                204 | 401 => {
-                    state
-                        .pending_owner_logout_tokens
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .remove(0);
-                }
-                _ => return Err(session_response_error(&response)),
-            }
-        }
+        // Move the active credential out of session-status state before
+        // attempting revocation; a failed request must not leave Desktop signed in.
+        stage_owner_session_for_logout(&state);
+        revoke_pending_owner_logout_tokens(&state)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1834,6 +1843,34 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn staging_logout_removes_the_active_session_token() {
+        let state = CoreState::default();
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::ProtectedSessionToken {
+            ciphertext: Secret::new(b"protected".to_vec()),
+            plaintext_len: 9,
+        });
+
+        super::stage_owner_session_for_logout(&state);
+
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert_eq!(
+            state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .len(),
+            1
+        );
+    }
 
     #[test]
     fn auth_operation_lock_wait_is_bounded() {
