@@ -720,7 +720,10 @@ fn response_error(response: &CoreHttpResponse) -> String {
 
 fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> {
     if has_pending_login {
-        Err("A previous owner login is unresolved; retry session revocation before signing in.".to_string())
+        Err(
+            "A previous owner login is unresolved; retry session revocation before signing in."
+                .to_string(),
+        )
     } else {
         Ok(())
     }
