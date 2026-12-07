@@ -1974,10 +1974,7 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
     Ok(secret)
 }
 
-fn set_owner_recovery_attempt_id(
-    state: &CoreState,
-    attempt_id: &str,
-) -> Result<Secret, String> {
+fn set_owner_recovery_attempt_id(state: &CoreState, attempt_id: &str) -> Result<Secret, String> {
     if attempt_id.len() != 32
         || !attempt_id
             .bytes()
@@ -2362,7 +2359,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
 }
 
 #[tauri::command]
-async fn owner_recover_sessions(password: String, attempt_id: String, app: tauri::AppHandle) -> Result<usize, String> {
+async fn owner_recover_sessions(
+    password: String,
+    attempt_id: String,
+    app: tauri::AppHandle,
+) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -3357,23 +3358,16 @@ mod tests {
     #[test]
     fn owner_recovery_attempt_identifier_is_replaced_per_submission_and_protected() {
         let state = CoreState::default();
-        let first = super::set_owner_recovery_attempt_id(
-            &state,
-            "11111111111111111111111111111111",
-        )
-        .expect("store first submission identifier");
-        let retry = super::set_owner_recovery_attempt_id(
-            &state,
-            "11111111111111111111111111111111",
-        )
-        .expect("retain identifier for retransmission");
+        let first =
+            super::set_owner_recovery_attempt_id(&state, "11111111111111111111111111111111")
+                .expect("store first submission identifier");
+        let retry =
+            super::set_owner_recovery_attempt_id(&state, "11111111111111111111111111111111")
+                .expect("retain identifier for retransmission");
         assert_eq!(first.as_bytes(), retry.as_bytes());
 
-        let next = super::set_owner_recovery_attempt_id(
-            &state,
-            "22222222222222222222222222222222",
-        )
-        .expect("replace identifier for a new submission");
+        let next = super::set_owner_recovery_attempt_id(&state, "22222222222222222222222222222222")
+            .expect("replace identifier for a new submission");
         assert_ne!(first.as_bytes(), next.as_bytes());
         let pending = state
             .pending_owner_recovery_attempt_id
