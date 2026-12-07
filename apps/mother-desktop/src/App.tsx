@@ -336,6 +336,10 @@ export default function App() {
     const revision = authRevisionRef.current;
     const isCurrent = () => active && revision === authRevisionRef.current;
     if (authBusy) return () => { active = false; };
+    if (pendingLogout) {
+      setAuthMode("unavailable");
+      return () => { active = false; };
+    }
     if (coreStatus !== "ready") {
       const isStarting = coreStatus === "checking" || coreStatus === "starting";
       setAuthMode(isStarting ? "checking" : resolveOwnerAuthMode(false));
@@ -379,7 +383,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [coreStatus, authRefreshKey]);
+  }, [coreStatus, authRefreshKey, pendingLogout]);
 
   useEffect(() => {
     if (authMode !== "authenticated" || coreStatus !== "ready") return;
@@ -475,6 +479,7 @@ export default function App() {
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
       if (loginAttempted && !loginAccepted) {
+        const loginErrorMessage = ownerAuthErrorMessage(error);
         try {
           const authenticated = await invoke<boolean>("owner_session_status");
           if (typeof authenticated !== "boolean") {
@@ -487,7 +492,7 @@ export default function App() {
             setAuthError("");
             return;
           }
-          setAuthError("Core Lite не подтвердило активную сессию. Повторите вход.");
+          setAuthError(loginErrorMessage);
         } catch {
           if (authRevisionRef.current === authRevision) {
             setAuthMode("unavailable");
