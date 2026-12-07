@@ -552,9 +552,8 @@ fn request_core_inner(
     };
     if setup_token.is_some_and(|token| !validate_token(token))
         || session_token.is_some_and(|token| !validate_token(token))
-        || idempotency_key.is_some_and(|key| {
-            key.len() < 16 || key.len() > 128 || !validate_token(key)
-        })
+        || idempotency_key
+            .is_some_and(|key| key.len() < 16 || key.len() > 128 || !validate_token(key))
     {
         return Err("invalid local Core credential format".to_string());
     }
