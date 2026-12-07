@@ -157,6 +157,14 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        if let Some(supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_mut()
+        {
+            supervisor.shutdown();
+        }
     }
 
     fn set_stopped(&self, diagnostic: String) {
@@ -172,6 +180,14 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        if let Some(supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_mut()
+        {
+            supervisor.shutdown();
+        }
         *self
             .status_snapshot
             .lock()
@@ -250,6 +266,14 @@ impl CoreState {
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
+            if let Some(supervisor) = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_mut()
+            {
+                supervisor.shutdown();
+            }
         }
         *self
             .status_snapshot
