@@ -1455,6 +1455,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers=wrong_headers,
             )
             self.assertEqual(repeated_password_new_attempt.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                fresh_attempt_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(fresh_attempt_count, 3)
 
             # A second operation must not overwrite the first operation's
             # retry record; replaying A after B still deduplicates correctly.
@@ -1469,6 +1474,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Idempotency-Key": second_recovery_id},
             )
             self.assertEqual(second_operation.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                second_operation_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(second_operation_count, 4)
             retried_second_guess = client.post(
                 "/auth/sessions/recover",
                 json={
@@ -1483,7 +1493,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 cross_operation_count = connection.execute(
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
                 ).fetchone()["failed_attempts"]
-            self.assertEqual(cross_operation_count, 4)
+            self.assertEqual(cross_operation_count, second_operation_count)
             with client.app.state.database.connection() as connection:
                 stored_failure_marker = connection.execute(
                     "SELECT value FROM core_metadata WHERE key=?",
