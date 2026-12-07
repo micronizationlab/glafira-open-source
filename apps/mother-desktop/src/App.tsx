@@ -10,6 +10,7 @@ import {
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
   reconcileFailedOwnerLogin,
+  requireFreshOwnerLoginOutcome,
   resolveOwnerAuthMode,
   validateOwnerPassword,
   type OwnerAuthMode,
@@ -457,7 +458,8 @@ export default function App() {
         setupCompleted = true;
       }
       loginAttempted = true;
-      await invoke<void>("owner_login", { password });
+      const loginOutcome = await invoke<unknown>("owner_login", { password });
+      requireFreshOwnerLoginOutcome(loginOutcome);
       loginAccepted = true;
       let authenticated: boolean;
       try {
