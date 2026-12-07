@@ -1359,6 +1359,57 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 sum('"status":"expired"' in row["value"] for row in all_receipts),
                 1,
             )
+
+            # A lost 401 followed by a retry with the same operation ID must
+            # count one failed password attempt, while a later correct password
+            # may still complete that operation.
+            failed_recovery_id = "e" * 32
+            wrong_attempt = {
+                "password": "incorrect owner password",
+                "recovery_id": failed_recovery_id,
+            }
+            wrong_headers = {"Idempotency-Key": failed_recovery_id}
+            first_rejection = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(first_rejection.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                first_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(first_failure_count, 1)
+
+            retried_rejection = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_rejection.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                retry_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(retry_failure_count, first_failure_count)
+
+            corrected_attempt = client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": failed_recovery_id},
+                headers=wrong_headers,
+            )
+            self.assertEqual(corrected_attempt.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                final_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                failure_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    ("owner_session_recovery_failure:last",),
+                ).fetchone()
+            self.assertEqual(final_failure_count, 0)
+            self.assertIsNone(failure_marker)
+
     def test_recovery_receipt_followup_handles_sqlite_busy_and_expiry(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
