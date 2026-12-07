@@ -225,11 +225,19 @@ function OwnerAuthScreen({
 
         {isUnavailable && (
           <div className="owner-auth-message">
-            <h1 id="owner-auth-title">{pendingLogout ? "Завершение сессии не подтверждено" : "Core Lite недоступно"}</h1>
+            <h1 id="owner-auth-title">
+              {pendingLogout
+                ? "Завершение сессии не подтверждено"
+                : coreStatus === "ready"
+                  ? "Проверка сессии не завершена"
+                  : "Core Lite недоступно"}
+            </h1>
             <p>
               {pendingLogout
                 ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
-                : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
+                : coreStatus === "ready"
+                  ? "Core Lite запущено, но состояние сессии не подтверждено. Рабочее пространство остаётся закрытым. Повторите проверку."
+                  : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
             </p>
             {!pendingLogout && coreStatusDiagnostic(coreStatus) && (
               <p className="owner-auth-diagnostic" role="status">
