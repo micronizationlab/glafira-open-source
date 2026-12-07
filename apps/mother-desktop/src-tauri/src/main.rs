@@ -22,9 +22,15 @@ use tauri::{
 use core_supervisor::{CoreHttpResponse, CoreSupervisor, Secret};
 
 #[cfg(windows)]
+use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
+#[cfg(windows)]
 use windows_sys::Win32::Security::Cryptography::{
     CryptProtectMemory, CryptUnprotectMemory, CRYPTPROTECTMEMORY_BLOCK_SIZE,
     CRYPTPROTECTMEMORY_SAME_PROCESS,
+};
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{
+    CreateSemaphoreW, ReleaseSemaphore, WaitForSingleObject,
 };
 
 fn resolve_core_data_dir(
@@ -90,7 +96,8 @@ struct CoreState {
     api_address: Mutex<Option<SocketAddr>>,
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
-    protected_owner_session_token: Mutex<Option<Secret>>,
+    protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
+    desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
@@ -106,6 +113,7 @@ impl Default for CoreState {
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
+            desktop_instance_lock: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
@@ -116,6 +124,13 @@ impl Default for CoreState {
 }
 
 impl CoreState {
+    fn release_desktop_instance_lock(&self) {
+        self.desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+    }
+
     fn set_starting(&self) {
         if !self.cancellation.load(Ordering::Acquire) {
             *self
@@ -126,14 +141,41 @@ impl CoreState {
     }
 
     fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
-        let mut guard = self
-            .supervisor
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
         if self.cancellation.load(Ordering::Acquire) {
             supervisor.shutdown();
             return;
         }
+        let client_id_response =
+            match supervisor.request("GET", "/auth/client-id", None, None, None) {
+                Ok(response) if response.status == 200 => response,
+                Ok(response) => {
+                    let diagnostic = response_error(&response);
+                    supervisor.shutdown();
+                    self.set_unavailable(diagnostic);
+                    return;
+                }
+                Err(error) => {
+                    supervisor.shutdown();
+                    self.set_unavailable(error);
+                    return;
+                }
+            };
+        let client_id = match parse_desktop_client_id(&client_id_response.body) {
+            Ok(client_id) => client_id,
+            Err(error) => {
+                supervisor.shutdown();
+                self.set_unavailable(error);
+                return;
+            }
+        };
+        let instance_lock = match acquire_desktop_instance_lock(&client_id) {
+            Ok(lock) => lock,
+            Err(error) => {
+                supervisor.shutdown();
+                self.set_unavailable(error);
+                return;
+            }
+        };
         let address = supervisor.address();
         let mut setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
@@ -157,19 +199,46 @@ impl CoreState {
         };
         let initial_status =
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
+        if self.cancellation.load(Ordering::Acquire) {
+            supervisor.shutdown();
+            return;
+        }
         *self
-            .api_address
+            .desktop_instance_lock
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(address);
-        *self
+            .unwrap_or_else(|error| error.into_inner()) = Some(instance_lock);
+        let mut setup_guard = self
             .setup_token
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = setup_token;
-        *guard = Some(supervisor);
-        *self
+            .unwrap_or_else(|error| error.into_inner());
+        let mut supervisor_guard = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            drop(supervisor_guard);
+            drop(setup_guard);
+            self.desktop_instance_lock
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            supervisor.shutdown();
+            return;
+        }
+        *setup_guard = setup_token;
+        *self.api_address.lock().unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *supervisor_guard = Some(supervisor);
+        drop(supervisor_guard);
+        drop(setup_guard);
+        let mut status_guard = self
             .status_snapshot
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = initial_status;
+            .unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            *status_guard = "stopped".to_string();
+        } else {
+            *status_guard = initial_status;
+        }
     }
 
     fn set_unavailable(&self, diagnostic: String) {
@@ -194,6 +263,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.release_desktop_instance_lock();
         if let Some(supervisor) = self
             .supervisor
             .lock()
@@ -217,6 +287,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.release_desktop_instance_lock();
         if let Some(supervisor) = self
             .supervisor
             .lock()
@@ -431,6 +502,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.release_desktop_instance_lock();
         *self
             .status_snapshot
             .lock()
@@ -547,6 +619,57 @@ fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
         .get("owner_initialized")
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| "Core Lite returned an incomplete setup status".to_string())
+}
+
+#[cfg(windows)]
+struct DesktopInstanceLock {
+    handle: usize,
+}
+
+#[cfg(windows)]
+impl Drop for DesktopInstanceLock {
+    fn drop(&mut self) {
+        let handle = self.handle as *mut std::ffi::c_void;
+        unsafe {
+            let _ = ReleaseSemaphore(handle, 1, std::ptr::null_mut());
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_desktop_instance_lock(client_id: &str) -> Result<DesktopInstanceLock, String> {
+    let name = format!("Local\\GLAFIRA-Desktop-{client_id}");
+    let name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let handle = unsafe { CreateSemaphoreW(std::ptr::null(), 1, 1, name.as_ptr()) };
+    if handle.is_null() {
+        return Err("cannot create the Desktop instance lock".to_string());
+    }
+    match unsafe { WaitForSingleObject(handle, 0) } {
+        WAIT_OBJECT_0 => Ok(DesktopInstanceLock {
+            handle: handle as usize,
+        }),
+        WAIT_TIMEOUT => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            Err("Another GLAFIRA Desktop process is already using this client identity".to_string())
+        }
+        _ => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            Err("cannot acquire the Desktop instance lock".to_string())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+struct DesktopInstanceLock;
+
+#[cfg(not(windows))]
+fn acquire_desktop_instance_lock(_client_id: &str) -> Result<DesktopInstanceLock, String> {
+    Ok(DesktopInstanceLock)
 }
 
 struct ProtectedSessionToken {
@@ -1263,6 +1386,22 @@ mod tests {
         let payload: serde_json::Value =
             serde_json::from_slice(body.as_bytes()).expect("password JSON body");
         assert_eq!(payload["password"], "a sufficiently long owner password");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn desktop_instance_lock_rejects_duplicate_process_for_same_client() {
+        let client_id = format!(
+            "{:032x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        let first = super::acquire_desktop_instance_lock(&client_id).expect("first lock");
+        assert!(super::acquire_desktop_instance_lock(&client_id).is_err());
+        drop(first);
+        assert!(super::acquire_desktop_instance_lock(&client_id).is_ok());
     }
 
     #[cfg(windows)]
