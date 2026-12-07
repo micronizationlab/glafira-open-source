@@ -851,8 +851,8 @@ fn is_rfc3339_datetime(value: &str) -> bool {
         }
     }
     match bytes.get(index) {
-        Some(b'Z') => index += 1,
-        Some(b'+') | Some(b'-') => {
+        Some(&b'Z') => index += 1,
+        Some(&b'+') | Some(&b'-') => {
             index += 1;
             if index + 5 != bytes.len()
                 || bytes.get(index + 2) != Some(&b':')
