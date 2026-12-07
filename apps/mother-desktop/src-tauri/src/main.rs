@@ -1446,7 +1446,24 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             }
             match cancel_pending_login(&state, &token, &client_id, &request_id) {
                 Ok(cancel_state) if cancel_state == "committed" => {
-                    promote_pending_owner_login(&state)?;
+                    // An ambiguous commit must never be reported as a fresh
+                    // password-verified login. Revoke the recovered session
+                    // and leave the renderer behind the login gate.
+                    let pending = state
+                        .pending_owner_login
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take()
+                        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
+                    state
+                        .pending_owner_logout_tokens
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .push(pending.protected_token);
+                    revoke_pending_owner_logout_tokens(&state)?;
+                    return Err(format!(
+                        "Desktop login outcome was ambiguous ({commit_error}); the recovered session was revoked. Enter the password again."
+                    ));
                 }
                 Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
                     clear_pending_owner_login(&state);
