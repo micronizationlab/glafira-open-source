@@ -32,16 +32,21 @@ jobs:
           set -euo pipefail
           missing=0
           declare -A author_logins=()
-          # Fetch the PR commit list once (paginated) instead of making one API
-          # request per commit. Large owner PRs otherwise exhaust the Actions
-          # installation rate limit before the DCO decision can be evaluated.
-          while IFS='|' read -r sha login; do
-            [[ -z "$sha" ]] && continue
-            author_logins["$sha"]="$login"
-          done < <(
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" |
-              jq -r '.[] | [.sha, (.author.login // "")] | join("|")'
-          )
+          # Fetch PR commit authors in bounded pages. The GitHub Actions
+          # installation API quota is shared with other workflows.
+          page=1
+          while :; do
+            page_data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100&page=$page")"
+            page_count="$(jq 'length' <<< "$page_data")"
+            while IFS='|' read -r sha login; do
+              [[ -z "$sha" ]] && continue
+              author_logins["$sha"]="$login"
+            done < <(jq -r '.[] | [.sha, (.author.login // "")] | join("|")' <<< "$page_data")
+            if (( page_count < 100 )); then
+              break
+            fi
+            page=$((page + 1))
+          done
 
           while IFS= read -r commit; do
             [[ -z "$commit" ]] && continue
