@@ -814,7 +814,12 @@ def create_identity_router(
         return {"initialized": True}
 
     @router.post("/auth/login")
-    async def login_owner(body: OwnerLoginBody, request: Request):
+    async def login_owner(
+        body: OwnerLoginBody,
+        request: Request,
+        response: Response,
+    ):
+        response.headers["Cache-Control"] = "no-store"
         if body.request_id is not None and body.client_id is None:
             raise HTTPException(status_code=400, detail="Login recovery requires a Desktop client identity")
         try:
