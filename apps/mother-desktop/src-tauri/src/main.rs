@@ -915,16 +915,25 @@ fn clear_pending_owner_login(state: &CoreState) {
 }
 
 fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
-    let pending = state
+    let mut pending_guard = state
         .pending_owner_login
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
+        .unwrap_or_else(|error| error.into_inner());
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
+    let pending = pending_guard
         .take()
         .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
-    *state
+    let mut active_guard = state
         .protected_owner_session_token
         .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+        .unwrap_or_else(|error| error.into_inner());
+    if state.cancellation.load(Ordering::Acquire) {
+        *pending_guard = Some(pending);
+        return Err("Core shutdown is in progress".to_string());
+    }
+    *active_guard = Some(pending.protected_token);
     Ok(())
 }
 
@@ -944,17 +953,15 @@ fn reconcile_pending_owner_login(
         cancel_pending_login(state, &token, &pending.client_id, &pending.request_id)?;
     match cancellation_state.as_str() {
         "committed" => {
-            let pending = pending_guard
-                .take()
-                .ok_or_else(|| "Desktop pending login state changed unexpectedly".to_string())?;
-            drop(pending_guard);
             if promote_committed {
-                *state
-                    .protected_owner_session_token
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+                drop(pending_guard);
+                promote_pending_owner_login(state)?;
                 Ok(true)
             } else {
+                let pending = pending_guard
+                    .take()
+                    .ok_or_else(|| "Desktop pending login state changed unexpectedly".to_string())?;
+                drop(pending_guard);
                 state
                     .pending_owner_logout_tokens
                     .lock()
