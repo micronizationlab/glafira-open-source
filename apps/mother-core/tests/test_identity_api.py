@@ -237,7 +237,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "/auth/login",
                 json={"password": password, "client_id": other_client_id},
             )
-            self.assertEqual(other.status_code, 200)
+            self.assertEqual(other.status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+            independent = client.post("/auth/login", json={"password": password})
+            self.assertEqual(independent.status_code, 200)
             self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
 
     def test_owner_session_login_validation_and_revocation(self) -> None:
@@ -271,7 +274,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_lost_desktop_login_response_can_be_recovered_once(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
-        client_id = "a" * 32
         request_id = "b" * 64
         with self.client(secret) as client:
             self.assertEqual(
@@ -282,6 +284,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).status_code,
                 201,
             )
+            client_id = client.get("/auth/client-id").json()["client_id"]
             login = client.post(
                 "/auth/login",
                 json={
