@@ -171,6 +171,7 @@ function OwnerAuthScreen({
   mode,
   coreStatus,
   error,
+  notice,
   password,
   confirmation,
   busy,
@@ -186,6 +187,7 @@ function OwnerAuthScreen({
   mode: OwnerAuthMode;
   coreStatus: string;
   error: string;
+  notice: string;
   password: string;
   confirmation: string;
   busy: boolean;
@@ -287,6 +289,9 @@ function OwnerAuthScreen({
               </p>
             </div>
 
+            {mode === "login" && notice && (
+              <p className="owner-auth-success" role="status">{notice}</p>
+            )}
             <label className="owner-auth-label" htmlFor="owner-password">
               Пароль
             </label>
@@ -360,6 +365,7 @@ export default function App() {
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [authError, setAuthError] = useState("");
+  const [recoveryNotice, setRecoveryNotice] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingLogout, setPendingLogout] = useState(false);
   const authRevisionRef = useRef(0);
