@@ -830,12 +830,22 @@ def create_identity_router(
                 detail="Desktop login requires both a client identity and a request identifier",
             )
         try:
+            login_generation = None
+            if body.client_id is not None:
+                login_generation = await _run_auth(
+                    _AUTH_CLIENT_ID_EXECUTOR,
+                    _store(request).reserve_desktop_login_generation,
+                    body.client_id,
+                )
+                if login_generation is None:
+                    raise HTTPException(status_code=401, detail="Desktop client identity is invalid")
             token = await _run_auth(
                 _AUTH_GENERAL_EXECUTOR,
                 _store(request).authenticate,
                 body.password,
                 body.client_id,
                 body.request_id,
+                login_generation,
             )
         except IdentityLoginSupersededError as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
