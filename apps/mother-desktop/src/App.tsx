@@ -632,7 +632,6 @@ export default function App() {
         throw new Error("Core Lite вернул некорректный статус настройки владельца.");
       }
       if (authRevisionRef.current === revision) {
-        setRecoveryNotice("");
         setAuthMode(ownerInitialized ? "login" : "setup");
       }
     } catch (error) {
