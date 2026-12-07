@@ -362,13 +362,29 @@ class IdentityStore:
             )
             return
         tombstone = '{"status":"expired"}'
+        parsed_now = _parse_utc_timestamp(now_stamp)
+        if parsed_now is None:
+            return
         for row in rows:
             try:
                 receipt = json.loads(str(row["value"]))
             except (TypeError, ValueError):
                 continue
-            expires_at = receipt.get("expires_at") if isinstance(receipt, dict) else None
-            if isinstance(expires_at, str) and expires_at <= now_stamp:
+            if not isinstance(receipt, dict) or receipt.get("status") == "expired":
+                continue
+            expires_at = _parse_utc_timestamp(receipt.get("expires_at"))
+            completed_at = _parse_utc_timestamp(receipt.get("completed_at"))
+            count = receipt.get("revoked_sessions")
+            # Never convert malformed data into an authoritative expiry
+            # tombstone. Only a complete, valid receipt can expire.
+            if (
+                expires_at is not None
+                and completed_at is not None
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count >= 0
+                and expires_at <= parsed_now
+            ):
                 connection.execute(
                     "UPDATE core_metadata SET value=? WHERE key=?",
                     (tombstone, row["key"]),
