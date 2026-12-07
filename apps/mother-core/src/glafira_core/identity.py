@@ -931,15 +931,16 @@ class IdentityStore:
                         "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
                     ).fetchone()
                     if valid:
-                        if valid:
-                        connection.execute("DELETE FROM core_metadata WHERE key=?", (failure_key,))
+                        connection.execute(
+                            "DELETE FROM core_metadata WHERE key=?", (failure_key,)
+                        )
                     if valid and receipt_row is not None:
                         try:
                             receipt = json.loads(str(receipt_row["value"]))
                             if not isinstance(receipt, dict):
                                 raise IdentityRecoveryReceiptUnavailableError(
-                                "Stored recovery receipt is malformed"
-                            )
+                                    "Stored recovery receipt is malformed"
+                                )
                             if receipt.get("status") == "expired":
                                 recovery_expired = True
                             else:
