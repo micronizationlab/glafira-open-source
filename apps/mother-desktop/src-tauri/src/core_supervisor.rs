@@ -105,6 +105,20 @@ impl Secret {
         &mut self.0
     }
 
+    /// Append bytes while keeping secret-bearing allocations owned by this
+    /// zeroizing buffer. Callers must reserve capacity before appending secrets.
+    pub fn reserve(&mut self, additional: usize) {
+        self.0.reserve(additional);
+    }
+
+    pub fn push(&mut self, byte: u8) {
+        self.0.push(byte);
+    }
+
+    pub fn extend_from_slice(&mut self, bytes: &[u8]) {
+        self.0.extend_from_slice(bytes);
+    }
+
     pub fn as_str(&self) -> Result<&str, String> {
         std::str::from_utf8(&self.0).map_err(|_| "secret is not valid UTF-8".to_string())
     }
