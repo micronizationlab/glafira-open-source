@@ -270,12 +270,12 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        if let Some(mut supervisor) = self
+        let supervisor = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .take()
-        {
+            .take();
+        if let Some(mut supervisor) = supervisor {
             supervisor.shutdown();
         }
         self.release_desktop_instance_lock();
