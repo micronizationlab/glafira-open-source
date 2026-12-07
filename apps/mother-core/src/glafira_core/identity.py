@@ -1099,19 +1099,25 @@ class IdentityStore:
                                 )
                                 if expires_at is not None and expires_at > now:
                                     if isinstance(stored_attempts, list):
-                                        attempts = [
-                                            item
-                                            for item in stored_attempts
-                                            if isinstance(item, dict)
-                                            and isinstance(item.get("attempt_id_hash"), str)
-                                            and re.fullmatch(
-                                                r"[0-9a-f]{64}", item["attempt_id_hash"]
-                                            )
-                                            and isinstance(item.get("password_fingerprint"), str)
-                                            and re.fullmatch(
-                                                r"[0-9a-f]{64}", item["password_fingerprint"]
-                                            )
-                                        ][-127:]
+                                        for item in stored_attempts:
+                                            if not isinstance(item, dict):
+                                                continue
+                                            attempt_expiry = _parse_utc_timestamp(
+                                                item.get("expires_at")
+                                            ) or expires_at
+                                            if (
+                                                attempt_expiry > now
+                                                and isinstance(item.get("attempt_id_hash"), str)
+                                                and re.fullmatch(
+                                                    r"[0-9a-f]{64}", item["attempt_id_hash"]
+                                                )
+                                                and isinstance(item.get("password_fingerprint"), str)
+                                                and re.fullmatch(
+                                                    r"[0-9a-f]{64}", item["password_fingerprint"]
+                                                )
+                                            ):
+                                                attempts.append(item)
+                                        attempts = attempts[-127:]
                                 else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
@@ -1151,6 +1157,7 @@ class IdentityStore:
                                     {
                                         "attempt_id_hash": attempt_key,
                                         "password_fingerprint": password_fingerprint,
+                                        "expires_at": _stamp(now + timedelta(minutes=5)),
                                     }
                                 )
                                 failure_marker = json.dumps(
