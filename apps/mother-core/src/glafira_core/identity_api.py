@@ -347,10 +347,9 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
         elif path in {
             "/auth/sessions/recover/status",
-            "/v2/auth/sessions/recover/status",
         }:
             request_slots = _AUTH_RECOVERY_STATUS_REQUEST_SLOTS
-        elif path in {"/auth/sessions/recover", "/v2/auth/sessions/recover"}:
+        elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
@@ -973,7 +972,6 @@ def create_identity_router(
         _remember_validated_owner_token(token)
         return {"authenticated": True, "expires_in": remaining}
 
-    @router.post("/v2/auth/sessions/recover")
     @router.post("/auth/sessions/recover")
     async def recover_owner_sessions(
         body: SessionRecoveryBody,
@@ -1061,7 +1059,6 @@ def create_identity_router(
             )
         return receipt
 
-    @router.post("/v2/auth/sessions/recover/status")
     @router.post("/auth/sessions/recover/status")
     async def get_owner_session_recovery_receipt(
         body: SessionRecoveryStatusBody,
