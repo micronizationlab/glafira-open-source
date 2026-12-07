@@ -40,7 +40,7 @@ For model-backed features, the runtime license and model-weight license are sepa
 | [0009](0009-mother-desktop-sync-encryption-decisions.md) | Server Desktop frontend, retained sync/ACK/encryption/worker requirements; local loopback Core and Tauri-supervised Windows Core superseded | Accepted with Stage 1 topology supersession; incorporated into [ADR-0007](0007-core-server-bridge-security-release-decisions.md) |
 
 
-## Proposed Stage 1 clarifications — 2026-12-07
+## Stage 1 clarification and follow-up proposals — 2026-12-07
 
 The Stage 1 phase boundary below was clarified and accepted by the owner on 2026-12-07. ADR-0018 and ADR-0019 remain proposals; their technical refinements do not change the accepted Stage 1 topology.
 
