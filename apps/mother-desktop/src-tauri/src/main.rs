@@ -737,23 +737,37 @@ fn cancel_pending_login(
     request_id: &str,
 ) -> Result<String, String> {
     let body = login_handoff_request_body(client_id, request_id)?;
-    let response = core_request_for_login_reconciliation(
-        state,
-        "POST",
-        "/auth/login/cancel",
-        token.as_bytes(),
-        body.as_bytes(),
-    )?;
-    if response.status != 200 {
-        return Err(login_response_error(&response));
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match core_request_for_login_reconciliation(
+            state,
+            "POST",
+            "/auth/login/cancel",
+            token.as_bytes(),
+            body.as_bytes(),
+        ) {
+            Ok(response) if response.status == 200 => {
+                let payload: serde_json::Value = serde_json::from_slice(&response.body)
+                    .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
+                return payload
+                    .get("state")
+                    .and_then(serde_json::Value::as_str)
+                    .map(str::to_string)
+                    .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string());
+            }
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(login_response_error(&response));
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Ok(response) => return Err(login_response_error(&response)),
+            Err(error) if attempt == 0 => {
+                last_error = Some(error);
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Err(error) => return Err(error),
+        }
     }
-    let payload: serde_json::Value = serde_json::from_slice(&response.body)
-        .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
-    payload
-        .get("state")
-        .and_then(serde_json::Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string())
+    Err(last_error.unwrap_or_else(|| "Desktop login cancellation did not complete".to_string()))
 }
 
 fn commit_pending_login(
