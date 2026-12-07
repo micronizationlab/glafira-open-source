@@ -356,6 +356,25 @@ impl CoreSupervisor {
         self.setup_token.take()
     }
 
+    pub fn request(
+        &mut self,
+        method: &str,
+        path: &str,
+        setup_token: Option<&[u8]>,
+        session_token: Option<&[u8]>,
+        body: Option<&[u8]>,
+    ) -> Result<CoreHttpResponse, String> {
+        request_core_inner(
+            self.address,
+            Some(&mut self.child),
+            method,
+            path,
+            setup_token,
+            session_token,
+            body,
+        )
+    }
+
     pub fn is_running(&mut self) -> bool {
         matches!(self.child.try_wait(), Ok(None))
     }
@@ -443,6 +462,18 @@ pub fn request_core(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
+    request_core_inner(address, None, method, path, setup_token, session_token, body)
+}
+
+fn request_core_inner(
+    address: SocketAddr,
+    mut expected_child: Option<&mut Child>,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
     const MAX_HEADER_BYTES: usize = 8192;
@@ -472,6 +503,14 @@ pub fn request_core(
 
     let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
         .map_err(|_| "Core Lite is unavailable".to_string())?;
+    // Connect first, then re-check the supervised child immediately before any
+    // credential-bearing bytes are written. If Core exited and another local
+    // process acquired its old port, fail closed instead of sending secrets.
+    if let Some(child) = expected_child.as_deref_mut() {
+        if !matches!(child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+    }
     stream
         .set_write_timeout(Some(REQUEST_TIMEOUT))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
@@ -480,26 +519,31 @@ pub fn request_core(
         return Err("local Core request body is too large".to_string());
     }
 
-    let mut request = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {LOOPBACK_HOST}:{}\r\nConnection: close\r\nContent-Length: {}\r\n",
-        address.port(),
-        body_bytes.len()
-    );
+    let mut request = Secret::new(Vec::with_capacity(512));
+    request.0.extend_from_slice(method.as_bytes());
+    request.0.extend_from_slice(b" ");
+    request.0.extend_from_slice(path.as_bytes());
+    request.0.extend_from_slice(b" HTTP/1.1\r\nHost: ");
+    request.0.extend_from_slice(LOOPBACK_HOST.as_bytes());
+    request.0.extend_from_slice(b":");
+    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request.0.extend_from_slice(b"\r\nConnection: close\r\nContent-Length: ");
+    request.0.extend_from_slice(body_bytes.len().to_string().as_bytes());
+    request.0.extend_from_slice(b"\r\n");
     if body.is_some() {
-        request.push_str("Content-Type: application/json\r\n");
+        request.0.extend_from_slice(b"Content-Type: application/json\r\n");
     }
     if let Some(token) = setup_token {
-        let token = std::str::from_utf8(token)
-            .map_err(|_| "invalid setup credential encoding".to_string())?;
-        request.push_str(&format!("X-GLAFIRA-Setup-Token: {token}\r\n"));
+        request.0.extend_from_slice(b"X-GLAFIRA-Setup-Token: ");
+        request.0.extend_from_slice(token);
+        request.0.extend_from_slice(b"\r\n");
     }
     if let Some(token) = session_token {
-        let token = std::str::from_utf8(token)
-            .map_err(|_| "invalid session credential encoding".to_string())?;
-        request.push_str(&format!("Authorization: Bearer {token}\r\n"));
+        request.0.extend_from_slice(b"Authorization: Bearer ");
+        request.0.extend_from_slice(token);
+        request.0.extend_from_slice(b"\r\n");
     }
-    request.push_str("\r\n");
-    let request = Secret::new(request.into_bytes());
+    request.0.extend_from_slice(b"\r\n");
     stream
         .write_all(request.as_bytes())
         .and_then(|_| stream.write_all(body_bytes))
