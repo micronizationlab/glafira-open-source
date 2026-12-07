@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  confirmFreshOwnerSession,
   ownerAuthModeAfterLogout,
   resolveOwnerAuthMode,
   validateOwnerPassword,
@@ -116,6 +117,30 @@ test("a failed logout keeps failed-login reconciliation in the unavailable path"
   };
   await assert.rejects(() => reconcileFailedOwnerLogin(invoke, () => true), /logout failed/);
   assert.deepEqual(calls, ["owner_session_status", "owner_logout"]);
+});
+
+test("a transient session-status failure after fresh login keeps confirmation retryable without logout", async () => {
+  const calls: string[] = [];
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_session_status") throw new Error("Core Lite temporarily unavailable");
+    if (command === "owner_logout") throw new Error("logout must not be called");
+    throw new Error(`unexpected auth command: ${command}`);
+  };
+
+  await assert.rejects(() => confirmFreshOwnerSession(invoke), /temporarily unavailable/);
+  assert.deepEqual(calls, ["owner_session_status"]);
+});
+
+test("fresh login confirmation rejects an inactive session without revoking it", async () => {
+  const calls: string[] = [];
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    return false as T;
+  };
+
+  await assert.rejects(() => confirmFreshOwnerSession(invoke), /не подтвердило вход/);
+  assert.deepEqual(calls, ["owner_session_status"]);
 });
 
 test("only an explicit fresh native login outcome is accepted", () => {
