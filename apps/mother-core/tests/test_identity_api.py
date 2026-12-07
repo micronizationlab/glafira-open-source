@@ -2353,18 +2353,105 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")
 
-    def test_device_claim_attempts_are_rate_limited_before_request_dispatch(self) -> None:
-        with self.client() as client:
-            with patch.object(identity_api_module, "_DEVICE_CLAIM_RATE_LIMIT", 2):
-                first = client.post("/devices/claim", json={})
-                second = client.post("/devices/claim", json={})
-                limited = client.post("/devices/claim", json={})
-            self.assertEqual(first.status_code, 422)
-            self.assertEqual(second.status_code, 422)
+    def test_device_claim_attempts_are_limited_per_pairing_challenge(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+            first_pairing = client.post("/devices/pairing", headers=headers).json()
+            second_pairing = client.post("/devices/pairing", headers=headers).json()
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            invalid_signature = base64.b64encode(
+                private_key.sign(b"not-the-issued-pairing-challenge")
+            ).decode("ascii")
+            body = {
+                "device_name": "Android",
+                "public_key": base64.b64encode(public_key).decode("ascii"),
+                "signature": invalid_signature,
+            }
+            with patch.object(identity_api_module, "_DEVICE_CLAIM_RATE_LIMIT", 1):
+                first = client.post(
+                    "/devices/claim",
+                    json={**body, "pairing_code": first_pairing["pairing_code"]},
+                )
+                unrelated = client.post(
+                    "/devices/claim",
+                    json={**body, "pairing_code": second_pairing["pairing_code"]},
+                )
+                limited = client.post(
+                    "/devices/claim",
+                    json={**body, "pairing_code": first_pairing["pairing_code"]},
+                )
+            self.assertEqual(first.status_code, 409)
+            self.assertEqual(unrelated.status_code, 409)
             self.assertEqual(limited.status_code, 429)
             retry_after = int(limited.headers["Retry-After"])
             self.assertGreaterEqual(retry_after, 1)
             self.assertLessEqual(retry_after, 60)
+
+    def test_recently_validated_owner_inventory_uses_reserved_read_preflight(self) -> None:
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            token = self._owner_session(store)
+            identity_api_module._remember_validated_owner_token(token)
+            with patch.object(
+                identity_api_module,
+                "_AUTH_DEVICE_READ_PREFLIGHT_SLOTS",
+                identity_api_module.threading.BoundedSemaphore(0),
+            ):
+                response = client.get(
+                    "/devices", headers={"Authorization": f"Bearer {token}"}
+                )
+            self.assertEqual(response.status_code, 200)
+
+    def test_revoked_owner_tokens_are_removed_from_reserved_cache(self) -> None:
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            token = self._owner_session(store)
+            identity_api_module._remember_validated_owner_token(token)
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(token))
+            self.assertTrue(store.revoke_session(token))
+            response = client.get(
+                "/devices", headers={"Authorization": f"Bearer {token}"}
+            )
+            self.assertEqual(response.status_code, 401)
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(token))
+
+    def test_logout_invalidates_reserved_owner_token_cache(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            token = client.post("/auth/login", json={"password": password}).json()["access_token"]
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(token))
+            self.assertEqual(
+                client.post(
+                    "/auth/logout", headers={"Authorization": f"Bearer {token}"}
+                ).status_code,
+                204,
+            )
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(token))
 
     def test_successful_device_inventory_read_refreshes_owner_revocation_eligibility(self) -> None:
         with self.client() as client:
