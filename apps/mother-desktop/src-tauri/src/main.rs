@@ -921,14 +921,6 @@ fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result
     })
 }
 
-fn clear_pending_owner_logout_tokens(state: &CoreState) {
-    state
-        .pending_owner_logout_tokens
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .clear();
-}
-
 fn owner_recovery_status_body(response: CoreHttpResponse) -> Result<Option<Secret>, String> {
     if response.status == 404 {
         return Ok(None);
@@ -953,7 +945,10 @@ fn finalize_owner_recovery(
     // The recovered operation must not discard that newer, still-active session.
     if !preserve_newer_active_session {
         clear_owner_session(state);
-        clear_pending_owner_login(state);
+        // A pending login may already be committed in Core even if Desktop
+        // never received its response. Move its credential into the durable
+        // retry queue rather than discarding the only way to revoke it.
+        queue_pending_owner_login_for_logout(state)?;
     }
     // Pending logout credentials may belong to a later login whose Core
     // commit succeeded but whose response was lost. Keep them until Core
@@ -2924,8 +2919,8 @@ mod tests {
             .is_none());
         assert_eq!(
             state.pending_owner_logout_tokens.lock().unwrap().len(),
-            1,
-            "recovery replay must preserve queued credentials until Core confirms revocation"
+            2,
+            "recovery must preserve queued credentials and queue any ambiguous pending login"
         );
     }
 
