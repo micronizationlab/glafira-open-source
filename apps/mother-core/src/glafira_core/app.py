@@ -87,6 +87,7 @@ def create_app(
             yield
         finally:
             ready = False
+            setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
                 bridge_secret_state[index] = 0
             bridge_secret_state.clear()
