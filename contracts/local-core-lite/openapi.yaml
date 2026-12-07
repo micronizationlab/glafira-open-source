@@ -1,0 +1,141 @@
+openapi: 3.1.0
+info:
+  title: GLAFIRA Core Lite Local API
+  version: 1.0.0
+  description: >
+    Loopback-only API used by the native Windows Mother Desktop supervisor.
+    The listener binds to a dynamically selected loopback address and port.
+    Requests are accepted only from a loopback client with a loopback Host
+    header and an explicitly allowed Origin. This contract is not a server
+    or LAN API and must never be published through an ingress.
+x-glafira-local-boundary:
+  listener: loopback-only
+  dynamic_port: true
+  require_loopback_client: true
+  require_loopback_host: true
+  require_allowed_origin: true
+  secrets_in_url: false
+paths:
+  /auth/sessions/recover:
+    post:
+      operationId: recoverOwnerSessionsLocal
+      summary: Revoke owner sessions using the local owner's password
+      description: >
+        The native Desktop creates a random 128-bit recovery_id before the
+        first request and persists it in protected storage. Retransmission of
+        the same password submission reuses its attempt_id. A new explicit
+        password submission uses a new attempt_id. An ambiguous result must be
+        reconciled through the read-only status operation; Desktop must not
+        automatically repeat this password-bearing request.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRecoveryRequest'
+      responses:
+        '200':
+          description: Durable recovery receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRecoveryReceipt'
+        '401':
+          description: Owner password is invalid.
+        '410':
+          description: Recovery receipt expired; a new explicit operation is required.
+        '429':
+          description: Recovery submission capacity is temporarily exhausted.
+        '503':
+          description: >
+            Outcome may be committed. Preserve recovery_id and use the
+            read-only status operation; do not submit the password again.
+  /auth/sessions/recover/status:
+    post:
+      operationId: getOwnerSessionRecoveryReceiptLocal
+      summary: Read a committed local recovery receipt without repeating revocation
+      description: >
+        Read-only lookup. The recovery capability is carried in the request
+        body, never in the URL. This operation never starts or retries recovery.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SessionRecoveryStatusRequest'
+      responses:
+        '200':
+          description: Previously committed recovery receipt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionRecoveryReceipt'
+        '404':
+          description: No committed receipt is visible yet; the original request may still be processing.
+        '410':
+          description: The receipt visibility window expired.
+        '429':
+          description: Receipt lookup capacity is temporarily exhausted.
+        '503':
+          description: Receipt lookup is temporarily unavailable; retry only this read-only operation.
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Must exactly match recovery_id in the request body.
+      schema:
+        type: string
+        pattern: '^[0-9a-f]{32}$'
+  schemas:
+    SessionRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [password, recovery_id, attempt_id]
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+          writeOnly: true
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Stable random 128-bit operation identifier reused unchanged for retries.
+        attempt_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit ID for this password submission.
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
