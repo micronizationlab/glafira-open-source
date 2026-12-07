@@ -44,8 +44,9 @@ _AUTH_LOGIN_RESERVATION_SLOTS = threading.BoundedSemaphore(32)
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
-# Keep receipt reconciliation available while password verification occupies
-# every recovery-submission worker.
+# Status requests have their own middleware admission lane as well as executor,
+# so in-flight password submissions cannot block receipt reconciliation.
+_AUTH_RECOVERY_STATUS_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_RECOVERY_STATUS_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -344,9 +345,12 @@ class RequestBodyLimitMiddleware:
 
         if path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
-        elif path in {"/auth/sessions/recover", "/v2/auth/sessions/recover"} or path.startswith(
-            ("/auth/sessions/recover/", "/v2/auth/sessions/recover/")
-        ):
+        elif path in {
+            "/auth/sessions/recover/status",
+            "/v2/auth/sessions/recover/status",
+        }:
+            request_slots = _AUTH_RECOVERY_STATUS_REQUEST_SLOTS
+        elif path in {"/auth/sessions/recover", "/v2/auth/sessions/recover"}:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
