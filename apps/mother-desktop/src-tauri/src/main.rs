@@ -234,6 +234,10 @@ impl CoreState {
             }
         };
         if next == "stopped" {
+            let _auth_operation = self
+                .auth_operation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
             *self
                 .api_address
                 .lock()
