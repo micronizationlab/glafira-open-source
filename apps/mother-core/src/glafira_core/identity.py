@@ -954,7 +954,7 @@ class IdentityStore:
                     if valid:
                         connection.execute(
                             "DELETE FROM core_metadata WHERE key GLOB ?",
-                            ("owner_session_recovery_failure:%",),
+                            ("owner_session_recovery_failure:*",),
                         )
                     if valid and receipt_row is not None:
                         try:
@@ -1021,7 +1021,7 @@ class IdentityStore:
                             # accumulation before reading this operation's record.
                             marker_rows = connection.execute(
                                 "SELECT key, value FROM core_metadata WHERE key GLOB ?",
-                                ("owner_session_recovery_failure:%",),
+                                ("owner_session_recovery_failure:*",),
                             ).fetchall()
                             active_markers: list[tuple[datetime, str]] = []
                             for stored_row in marker_rows:
