@@ -1092,6 +1092,17 @@ fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .take();
+    // Best-effort deletion prevents an expired capability from being restored
+    // and announced again after restart. The in-memory tombstone remains set
+    // even if Windows denies deletion during this run.
+    let path = state
+        .pending_owner_recovery_path
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(path) = path {
+        let _ = std::fs::remove_file(path);
+    }
     state
         .expired_owner_recovery_marker
         .store(true, Ordering::Release);
@@ -3328,10 +3339,11 @@ mod tests {
             .expect("explicit submission creates a fresh operation");
         assert_ne!(fresh_id.as_bytes(), expired_id.as_bytes());
         assert!(!state.expired_owner_recovery_marker.load(Ordering::Acquire));
-        let stored = state
+        let pending_recovery = state
             .pending_owner_recovery_id
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
+            .unwrap_or_else(|error| error.into_inner());
+        let stored = pending_recovery
             .as_ref()
             .expect("fresh ID stored in protected memory");
         assert_eq!(
