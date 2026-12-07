@@ -591,17 +591,19 @@ fn core_request(
     core_request_inner(state, method, path, setup_token, session_token, body, false)
 }
 
-fn core_request_for_login_reconciliation(
+fn core_request_for_auth_cleanup(
     state: &CoreState,
     method: &str,
     path: &str,
     session_token: &[u8],
-    body: &[u8],
+    body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
-    if method != "POST" || !matches!(path, "/auth/login/commit" | "/auth/login/cancel") {
-        return Err("Unsupported Desktop login reconciliation request".to_string());
+    if method != "POST"
+        || !matches!(path, "/auth/login/commit" | "/auth/login/cancel" | "/auth/logout")
+    {
+        return Err("Unsupported Desktop authentication cleanup request".to_string());
     }
-    core_request_inner(state, method, path, None, Some(session_token), Some(body), true)
+    core_request_inner(state, method, path, None, Some(session_token), body, true)
 }
 
 fn core_request_inner(
@@ -739,12 +741,12 @@ fn cancel_pending_login(
     let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
-        match core_request_for_login_reconciliation(
+        match core_request_for_auth_cleanup(
             state,
             "POST",
             "/auth/login/cancel",
             token.as_bytes(),
-            body.as_bytes(),
+            Some(body.as_bytes()),
         ) {
             Ok(response) if response.status == 200 => {
                 let payload: serde_json::Value = serde_json::from_slice(&response.body)
@@ -791,12 +793,12 @@ fn commit_pending_login(
         } else {
             // A lost first reply is ambiguous: retry the idempotent commit once
             // even if shutdown began, then let shutdown revoke the cached token.
-            core_request_for_login_reconciliation(
+            core_request_for_auth_cleanup(
                 state,
                 "POST",
                 "/auth/login/commit",
                 token.as_bytes(),
-                body.as_bytes(),
+                Some(body.as_bytes()),
             )
         };
         match request {
@@ -1292,28 +1294,29 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        // Logout is locally final even if Core Lite has stopped or the loopback
-        // request fails. The server-side session may then expire naturally, but
-        // this desktop process must not retain a reusable bearer credential.
+        // Keep the only revocation credential cached until Core confirms
+        // logout. Shutdown can then retry if this request loses its reply.
         let protected_token = state
             .protected_owner_session_token
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let Some(protected_token) = protected_token else {
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(protected_token) = protected_token.as_ref() else {
             return Ok(());
         };
-        let token = unprotect_session_token(&protected_token)?;
-        let response = core_request(
+        let token = unprotect_session_token(protected_token)?;
+        let response = core_request_for_auth_cleanup(
             &state,
             "POST",
             "/auth/logout",
-            None,
-            Some(token.as_bytes()),
+            token.as_bytes(),
             None,
         )?;
         match response.status {
-            204 | 401 => Ok(()),
+            204 | 401 => {
+                drop(protected_token);
+                clear_owner_session(&state);
+                Ok(())
+            }
             _ => Err(session_response_error(&response)),
         }
     })
@@ -1570,23 +1573,23 @@ mod tests {
         let ordinary = super::core_request(&state, "GET", "/auth/session", None, None, None);
         assert!(matches!(ordinary, Err(error) if error == "Core shutdown is in progress"));
 
-        let commit = super::core_request_for_login_reconciliation(
+        let commit = super::core_request_for_auth_cleanup(
             &state,
             "POST",
             "/auth/login/commit",
             b"session-token",
-            b"{}",
+            Some(b"{}"),
         );
         assert!(matches!(commit, Err(error) if error == "Core Lite is not ready"));
 
-        let unsupported = super::core_request_for_login_reconciliation(
+        let unsupported = super::core_request_for_auth_cleanup(
             &state,
             "GET",
             "/auth/session",
             b"session-token",
-            b"{}",
+            Some(b"{}"),
         );
-        assert!(matches!(unsupported, Err(error) if error == "Unsupported Desktop login reconciliation request"));
+        assert!(matches!(unsupported, Err(error) if error == "Unsupported Desktop authentication cleanup request"));
     }
 
     #[test]
