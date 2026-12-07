@@ -514,9 +514,9 @@ fn request_core_inner(
     }
     let validate_token = |token: &[u8]| {
         !token.is_empty()
-            && token.iter().all(|byte| {
-                byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
-            })
+            && token
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
     };
     if setup_token.is_some_and(|token| !validate_token(token))
         || session_token.is_some_and(|token| !validate_token(token))
@@ -642,16 +642,26 @@ fn write_http_request(
     request.0.extend_from_slice(b" HTTP/1.1\r\nHost: ");
     request.0.extend_from_slice(LOOPBACK_HOST.as_bytes());
     request.0.extend_from_slice(b":");
-    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request
+        .0
+        .extend_from_slice(address.port().to_string().as_bytes());
     if close_connection {
-        request.0.extend_from_slice(b"\r\nConnection: close\r\nContent-Length: ");
+        request
+            .0
+            .extend_from_slice(b"\r\nConnection: close\r\nContent-Length: ");
     } else {
-        request.0.extend_from_slice(b"\r\nConnection: keep-alive\r\nContent-Length: ");
+        request
+            .0
+            .extend_from_slice(b"\r\nConnection: keep-alive\r\nContent-Length: ");
     }
-    request.0.extend_from_slice(body_bytes.len().to_string().as_bytes());
+    request
+        .0
+        .extend_from_slice(body_bytes.len().to_string().as_bytes());
     request.0.extend_from_slice(b"\r\n");
     if body.is_some() {
-        request.0.extend_from_slice(b"Content-Type: application/json\r\n");
+        request
+            .0
+            .extend_from_slice(b"Content-Type: application/json\r\n");
     }
     if let Some(token) = setup_token {
         request.0.extend_from_slice(b"X-GLAFIRA-Setup-Token: ");
@@ -1051,7 +1061,10 @@ fn with_log(message: String, log_path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{decode_hex, generate_setup_token, hex_encode, parse_bound_port, request_core, CoreSupervisor, Secret};
+    use super::{
+        decode_hex, generate_setup_token, hex_encode, parse_bound_port, request_core,
+        CoreSupervisor, Secret,
+    };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     use std::{
@@ -1066,7 +1079,9 @@ mod tests {
 
     fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
         let mut request_line = String::new();
-        reader.read_line(&mut request_line).expect("read request line");
+        reader
+            .read_line(&mut request_line)
+            .expect("read request line");
         let mut request_text = request_line.clone();
         let mut content_length = 0_usize;
         loop {
@@ -1095,7 +1110,11 @@ mod tests {
         body: &[u8],
         close_connection: bool,
     ) {
-        let connection = if close_connection { "close" } else { "keep-alive" };
+        let connection = if close_connection {
+            "close"
+        } else {
+            "keep-alive"
+        };
         write!(
             stream,
             "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n",
@@ -1107,7 +1126,10 @@ mod tests {
 
     fn challenge_proof(secret: &[u8], request_text: &str) -> String {
         let request_line = request_text.lines().next().expect("challenge request line");
-        let path = request_line.split_ascii_whitespace().nth(1).expect("challenge path");
+        let path = request_line
+            .split_ascii_whitespace()
+            .nth(1)
+            .expect("challenge path");
         let nonce_hex = path.split("nonce=").nth(1).expect("nonce query");
         let nonce = decode_hex(nonce_hex).expect("valid nonce hex");
         let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC key");
@@ -1118,7 +1140,15 @@ mod tests {
     #[test]
     fn local_core_http_client_rejects_non_loopback_addresses_before_connecting() {
         let address = SocketAddr::from(([192, 0, 2, 1], 43123));
-        match request_core(address, b"b".repeat(64).as_slice(), "GET", "/auth/setup/status", None, None, None) {
+        match request_core(
+            address,
+            b"b".repeat(64).as_slice(),
+            "GET",
+            "/auth/setup/status",
+            None,
+            None,
+            None,
+        ) {
             Err(error) => assert_eq!(error, "invalid local Core request"),
             Ok(_) => panic!("non-loopback Core request must be rejected before connect"),
         }
@@ -1144,7 +1174,9 @@ mod tests {
         let _ = child.wait();
 
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind replacement listener");
-        listener.set_nonblocking(true).expect("set nonblocking listener");
+        listener
+            .set_nonblocking(true)
+            .expect("set nonblocking listener");
         let address = listener.local_addr().expect("replacement listener address");
         let result = super::request_core_inner(
             address,
@@ -1178,7 +1210,8 @@ mod tests {
 
     #[test]
     fn local_core_http_client_sends_credentials_only_after_same_connection_proof() {
-        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const BRIDGE_SECRET: &[u8] =
+            b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
         let address = listener.local_addr().expect("local address");
         let server = thread::spawn(move || {
@@ -1213,8 +1246,8 @@ mod tests {
         .expect("authenticated local Core request");
         assert_eq!(response.status, 200);
         assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(&response.body)
-                .expect("JSON response")["owner_initialized"],
+            serde_json::from_slice::<serde_json::Value>(&response.body).expect("JSON response")
+                ["owner_initialized"],
             false
         );
         server.join().expect("test server");
