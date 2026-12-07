@@ -131,10 +131,7 @@ impl CoreState {
             .take();
     }
 
-    fn ensure_desktop_instance_lock(
-        &self,
-        supervisor: &mut CoreSupervisor,
-    ) -> Result<(), String> {
+    fn ensure_desktop_instance_lock(&self, supervisor: &mut CoreSupervisor) -> Result<(), String> {
         if self
             .desktop_instance_lock
             .lock()
@@ -233,7 +230,10 @@ impl CoreState {
             return;
         }
         *setup_guard = setup_token;
-        *self.api_address.lock().unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(address);
         *supervisor_guard = Some(supervisor);
         drop(supervisor_guard);
         drop(setup_guard);
@@ -406,12 +406,7 @@ impl CoreState {
                         None
                     }
                 });
-                core_status_from_probe(
-                    running_before,
-                    ready,
-                    running_after,
-                    diagnostic.as_deref(),
-                )
+                core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
                 return;
             }
@@ -636,15 +631,10 @@ fn generate_login_request_id() -> Result<String, String> {
         encoded.push(HEX[(byte >> 4) as usize]);
         encoded.push(HEX[(byte & 0x0f) as usize]);
     }
-    String::from_utf8(encoded)
-        .map_err(|_| "cannot encode login request identifier".to_string())
+    String::from_utf8(encoded).map_err(|_| "cannot encode login request identifier".to_string())
 }
 
-fn login_request_body(
-    password: &str,
-    client_id: &str,
-    request_id: &str,
-) -> Result<Secret, String> {
+fn login_request_body(password: &str, client_id: &str, request_id: &str) -> Result<Secret, String> {
     let quoted_password = Secret::new(
         serde_json::to_string(password)
             .map_err(|_| "cannot encode owner password".to_string())?
@@ -911,7 +901,9 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
         .unwrap_or_else(|error| error.into_inner())
         .is_none()
     {
-        return Err("Desktop client identity is not ready or another instance is running".to_string());
+        return Err(
+            "Desktop client identity is not ready or another instance is running".to_string(),
+        );
     }
     Ok(())
 }
@@ -1651,9 +1643,8 @@ mod tests {
             serde_json::from_slice(login_body.as_bytes()).expect("login request JSON");
         assert_eq!(login_payload["client_id"], client_id);
         assert_eq!(login_payload["request_id"], request_id);
-        let recovery_body =
-            super::login_recovery_request_body(&client_id, &request_id)
-                .expect("login recovery request body");
+        let recovery_body = super::login_recovery_request_body(&client_id, &request_id)
+            .expect("login recovery request body");
         let recovery_payload: serde_json::Value =
             serde_json::from_slice(recovery_body.as_bytes()).expect("recovery request JSON");
         assert_eq!(recovery_payload["client_id"], client_id);
