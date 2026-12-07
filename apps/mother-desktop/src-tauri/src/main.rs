@@ -998,9 +998,10 @@ fn retire_recovery_covered_pending_login(state: &CoreState) {
         .pending_owner_login
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    if pending_login.as_ref().is_some_and(|login| {
-        login.protected_token.ciphertext.as_bytes() == snapshot.as_slice()
-    }) {
+    if pending_login
+        .as_ref()
+        .is_some_and(|login| login.protected_token.ciphertext.as_bytes() == snapshot.as_slice())
+    {
         pending_login.take();
     }
     drop(pending_login);
@@ -3145,13 +3146,8 @@ mod tests {
         let receipt = format!(
             r#"{{"status":"committed","recovery_id":"{recovery_id}","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":1}}"#
         );
-        let revoked = super::finalize_owner_recovery(
-            &state,
-            receipt.as_bytes(),
-            recovery_id,
-            true,
-        )
-        .expect("finalize confirmed recovery despite unreadable local token");
+        let revoked = super::finalize_owner_recovery(&state, receipt.as_bytes(), recovery_id, true)
+            .expect("finalize confirmed recovery despite unreadable local token");
 
         assert_eq!(revoked, 1);
         assert!(state
@@ -3392,7 +3388,8 @@ mod tests {
             "password with \\\"quotes\\\" and \\\\slashes"
         );
         assert_eq!(parsed["attempt_id"], "11111111111111111111111111111111");
-        let status = super::owner_recovery_request_body(None, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", None);
+        let status =
+            super::owner_recovery_request_body(None, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", None);
         let parsed: serde_json::Value = serde_json::from_slice(status.as_bytes()).unwrap();
         assert_eq!(
             parsed,
