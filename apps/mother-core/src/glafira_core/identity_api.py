@@ -861,7 +861,11 @@ def create_identity_router(
         if body.request_id is not None and body.client_id is not None:
             login_recovery_state.store(body.request_id, body.client_id, token)
         _remember_validated_owner_token(token)
-        return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
+        return {
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": 60 if body.client_id is not None else 43200,
+        }
 
     @router.post("/auth/login/recover")
     async def recover_owner_login(
