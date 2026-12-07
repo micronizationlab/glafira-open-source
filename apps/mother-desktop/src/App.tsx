@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   getModuleGroups,
@@ -305,6 +305,7 @@ export default function App() {
   const [confirmation, setConfirmation] = useState("");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const authRevisionRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -328,6 +329,8 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const revision = authRevisionRef.current;
+    const isCurrent = () => active && revision === authRevisionRef.current;
     if (coreStatus !== "ready") {
       const isStarting = coreStatus === "checking" || coreStatus === "starting";
       setAuthMode(isStarting ? "checking" : resolveOwnerAuthMode(false));
@@ -347,7 +350,7 @@ export default function App() {
         if (typeof ownerInitialized !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус настройки владельца.");
         }
-        if (!active) return;
+        if (!isCurrent()) return;
         if (!ownerInitialized) {
           setAuthMode(resolveOwnerAuthMode(true, false));
           return;
@@ -357,11 +360,11 @@ export default function App() {
         if (typeof authenticated !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус сессии.");
         }
-        if (active) {
+        if (isCurrent()) {
           setAuthMode(resolveOwnerAuthMode(true, true, authenticated));
         }
       } catch (error) {
-        if (active) {
+        if (isCurrent()) {
           setAuthMode("unavailable");
           setAuthError(ownerAuthErrorMessage(error));
         }
@@ -394,7 +397,8 @@ export default function App() {
         }
       }
     };
-    const timer = window.setInterval(() => void verifySession(), 30000);
+    void verifySession();
+    const timer = window.setInterval(() => void verifySession(), 3000);
     return () => {
       active = false;
       window.clearInterval(timer);
@@ -420,7 +424,9 @@ export default function App() {
     }
 
     const startingMode = authMode;
+    const authRevision = ++authRevisionRef.current;
     let setupCompleted = false;
+    let loginAccepted = false;
     setAuthBusy(true);
     setAuthError("");
     try {
@@ -429,27 +435,46 @@ export default function App() {
         setupCompleted = true;
       }
       await invoke<void>("owner_login", { password });
+      loginAccepted = true;
       const authenticated = await invoke<boolean>("owner_session_status");
       if (typeof authenticated !== "boolean" || !authenticated) {
+        try {
+          await invoke<void>("owner_logout");
+        } catch {
+          setAuthMode("unavailable");
+          setAuthError("Вход мог быть выполнен, но Core Lite не подтвердило сессию. Состояние доступа неизвестно; повторите проверку.");
+          return;
+        }
         throw new Error("Core Lite не подтвердило вход. Повторите авторизацию.");
       }
-      setAuthMode("authenticated");
-      setActivePage("overview");
+      if (authRevisionRef.current === authRevision) {
+        setAuthMode("authenticated");
+        setActivePage("overview");
+      }
     } catch (error) {
-      setAuthError(ownerAuthErrorMessage(error));
+      if (authRevisionRef.current !== authRevision) return;
+      if (startingMode === "login" && !loginAccepted) {
+        setAuthError("Результат входа может быть неизвестен: ответ Core Lite не получен. Повторите вход вручную, чтобы сверить состояние сессии.");
+      } else {
+        setAuthError(ownerAuthErrorMessage(error));
+      }
       if (startingMode === "setup") {
         if (setupCompleted) {
           setAuthMode("login");
         } else {
           try {
             const ownerInitialized = await invoke<boolean>("owner_setup_status");
-            if (ownerInitialized) setAuthMode("login");
-            else setAuthMode("setup");
+            if (typeof ownerInitialized !== "boolean") {
+              throw new Error("Core Lite вернул некорректный статус настройки владельца.");
+            }
+            if (authRevisionRef.current === authRevision) {
+              setAuthMode(ownerInitialized ? "login" : "setup");
+            }
           } catch {
-            setAuthMode("unavailable");
+            if (authRevisionRef.current === authRevision) setAuthMode("unavailable");
           }
         }
-      } else {
+      } else if (authRevisionRef.current === authRevision) {
         setAuthMode("login");
       }
     } finally {
@@ -461,6 +486,8 @@ export default function App() {
 
   const handleLogout = async () => {
     if (authBusy) return;
+    ++authRevisionRef.current;
+    setAuthMode("checking");
     setAuthBusy(true);
     setAuthError("");
     try {
@@ -478,7 +505,9 @@ export default function App() {
   };
 
   const handleRetryAuth = () => {
+    ++authRevisionRef.current;
     setAuthError("");
+    setCoreStatus("checking");
     setAuthRefreshKey((current) => current + 1);
   };
 
