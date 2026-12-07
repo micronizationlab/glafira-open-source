@@ -178,7 +178,7 @@ class RequestBodyLimitMiddleware:
 
         path = str(scope.get("path", ""))
         method = scope.get("method")
-        if method == "GET" and path == "/auth/session":
+        if method == "GET" and path in {"/auth/session", "/auth/setup/status"}:
             if not _AUTH_SESSION_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -596,6 +596,24 @@ def create_identity_router() -> APIRouter:
     router = APIRouter()
     configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
 
+    def consume_setup_token() -> None:
+        nonlocal configured_setup_token
+        configured_setup_token = ""
+        os.environ.pop("GLAFIRA_OWNER_SETUP_TOKEN", None)
+
+    @router.get("/auth/setup/status")
+    async def get_owner_setup_status(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            initialized = await _run_auth(
+                _AUTH_SESSION_EXECUTOR, _store(request).owner_exists
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if initialized:
+            consume_setup_token()
+        return {"owner_initialized": initialized}
+
     @router.post("/auth/setup", status_code=201)
     async def setup_owner(
         body: PasswordBody,
@@ -622,9 +640,11 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         except IdentityError as error:
+            consume_setup_token()
             raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Owner password is invalid") from error
+        consume_setup_token()
         return {"initialized": True}
 
     @router.post("/auth/login")
