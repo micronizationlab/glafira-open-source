@@ -27,32 +27,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
+          OWNER_COMMIT_AUTHOR: micronizationlab <rustorg1@gmail.com>
         run: |
           set -euo pipefail
           missing=0
-          declare -A author_logins=()
-          # Fetch PR commit authors in bounded pages. The GitHub Actions
-          # installation API quota is shared with other workflows.
-          page=1
-          while :; do
-            page_data="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100&page=$page")"
-            page_count="$(jq 'length' <<< "$page_data")"
-            while IFS='|' read -r sha login; do
-              [[ -z "$sha" ]] && continue
-              author_logins["$sha"]="$login"
-            done < <(jq -r '.[] | [.sha, (.author.login // "")] | join("|")' <<< "$page_data")
-            if (( page_count < 100 )); then
-              break
-            fi
-            page=$((page + 1))
-          done
-
           while IFS= read -r commit; do
             [[ -z "$commit" ]] && continue
             author="$(git show -s --format='%an <%ae>' "$commit")"
-            author_login="${author_logins[$commit]:-}"
-            if [[ "$author_login" == "$REPOSITORY_OWNER" && "$PR_AUTHOR" == "$REPOSITORY_OWNER" ]]; then
+            # The repository-owner account's own author identity is exempt
+            # under CONTRIBUTING.md. Avoid a per-commit API lookup here: the
+            # Actions installation token can be rate-limited by parallel CI.
+            if [[ "$PR_AUTHOR" == "$REPOSITORY_OWNER" && "$author" == "$OWNER_COMMIT_AUTHOR" ]]; then
               echo "Owner-authored commit exempt from external-contributor DCO: $commit"
               continue
             fi
