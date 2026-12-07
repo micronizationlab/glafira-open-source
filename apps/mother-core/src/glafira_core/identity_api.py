@@ -264,11 +264,12 @@ class RequestBodyLimitMiddleware:
                 return
 
             async def send_and_refresh_owner_cache(message) -> None:
-                if (
-                    message.get("type") == "http.response.start"
-                    and 200 <= int(message.get("status", 0)) < 300
-                ):
-                    _remember_validated_owner_token(token)
+                if message.get("type") == "http.response.start":
+                    status = int(message.get("status", 0))
+                    if 200 <= status < 300:
+                        _remember_validated_owner_token(token)
+                    elif status == 401:
+                        _forget_validated_owner_token(token)
                 await send(message)
 
             if not _AUTH_DEVICE_READ_REQUEST_SLOTS.acquire(blocking=False):
@@ -376,6 +377,17 @@ class RequestBodyLimitMiddleware:
                 )
                 return
             _remember_validated_owner_token(token)
+
+            async def send_and_reconcile_owner_cache(message) -> None:
+                if message.get("type") == "http.response.start":
+                    status = int(message.get("status", 0))
+                    if 200 <= status < 300:
+                        _remember_validated_owner_token(token)
+                    elif status == 401:
+                        _forget_validated_owner_token(token)
+                await send(message)
+
+            send = send_and_reconcile_owner_cache
             if path.startswith("/devices/") and path.endswith("/revoke"):
                 request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
             else:
