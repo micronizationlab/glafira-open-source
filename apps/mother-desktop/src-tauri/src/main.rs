@@ -143,8 +143,7 @@ impl CoreState {
             // Core consumes a fresh bootstrap token during startup when an
             // owner already exists. Confirm that state before retaining a
             // stale Desktop-side copy in memory.
-            let setup_status =
-                supervisor.request("GET", "/auth/setup/status", None, None, None);
+            let setup_status = supervisor.request("GET", "/auth/setup/status", None, None, None);
             (setup_token, setup_status_checked) =
                 retain_setup_token_unless_needed(setup_token, setup_status);
         }
@@ -268,9 +267,7 @@ impl CoreState {
             return;
         }
 
-        let should_check_setup = !self
-            .setup_token_status_checked
-            .load(Ordering::Acquire)
+        let should_check_setup = !self.setup_token_status_checked.load(Ordering::Acquire)
             && self
                 .setup_token
                 .lock()
@@ -382,9 +379,7 @@ impl CoreState {
         let auth_operation = loop {
             match self.auth_operation.try_lock() {
                 Ok(guard) => break Some(guard),
-                Err(std::sync::TryLockError::Poisoned(error)) => {
-                    break Some(error.into_inner())
-                }
+                Err(std::sync::TryLockError::Poisoned(error)) => break Some(error.into_inner()),
                 Err(std::sync::TryLockError::WouldBlock) if Instant::now() < auth_deadline => {
                     thread::sleep(Duration::from_millis(10));
                 }
@@ -694,14 +689,7 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
         let setup_token = setup_token_guard
             .as_ref()
             .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
-        let initial_status = core_request(
-            &state,
-            "GET",
-            "/auth/setup/status",
-            None,
-            None,
-            None,
-        )?;
+        let initial_status = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
         if initial_status.status != 200 {
             return Err(response_error(&initial_status));
         }
@@ -727,15 +715,8 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 // The Core transaction may have committed even if its reply was
                 // lost. Reconcile with the authoritative setup status before
                 // leaving the one-time token available for a misleading retry.
-                let committed = core_request(
-                    &state,
-                    "GET",
-                    "/auth/setup/status",
-                    None,
-                    None,
-                    None,
-                )
-                .ok()
+                let committed = core_request(&state, "GET", "/auth/setup/status", None, None, None)
+                    .ok()
                 .filter(|status| status.status == 200)
                 .and_then(|status| parse_owner_initialized(&status.body).ok())
                 .unwrap_or(false);
@@ -1067,7 +1048,9 @@ fn main() {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
                         Ok(supervisor) => {
-                            core_handle.state::<Arc<CoreState>>().set_supervisor(supervisor);
+                            core_handle
+                                .state::<Arc<CoreState>>()
+                                .set_supervisor(supervisor);
                         }
                         Err(error)
                             if error.starts_with("Core Lite exited after bind announcement:") =>
@@ -1084,12 +1067,16 @@ fn main() {
                 (Err(error), _) => {
                     let diagnostic = format!("Core Lite resource path unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<Arc<CoreState>>().set_unavailable(diagnostic);
+                    core_handle
+                        .state::<Arc<CoreState>>()
+                        .set_unavailable(diagnostic);
                 }
                 (_, Err(error)) => {
                     let diagnostic = format!("Core Lite data directory unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<Arc<CoreState>>().set_unavailable(diagnostic);
+                    core_handle
+                        .state::<Arc<CoreState>>()
+                        .set_unavailable(diagnostic);
                 }
             });
             core_state.set_startup_worker(worker);
@@ -1237,8 +1224,7 @@ mod tests {
             status: 200,
             body: br#"{"owner_initialized":true}"#.to_vec(),
         };
-        let (discarded, checked) =
-            super::retain_setup_token_unless_needed(token, Ok(response));
+        let (discarded, checked) = super::retain_setup_token_unless_needed(token, Ok(response));
         assert!(discarded.is_none());
         assert!(checked);
 
@@ -1285,8 +1271,7 @@ mod tests {
         let token = Secret::new(b"desktop-bearer-token-for-testing".to_vec());
         let protected = super::protect_session_token(&token).expect("protect session token");
         assert_ne!(protected.ciphertext.as_bytes(), token.as_bytes());
-        let restored =
-            super::unprotect_session_token(&protected).expect("unprotect session token");
+        let restored = super::unprotect_session_token(&protected).expect("unprotect session token");
         assert_eq!(restored.as_bytes(), token.as_bytes());
     }
 
