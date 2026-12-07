@@ -1484,6 +1484,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
                 ).fetchone()["failed_attempts"]
             self.assertEqual(cross_operation_count, 4)
+            with client.app.state.database.connection() as connection:
+                stored_failure_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(failed_recovery_id.encode("ascii")).hexdigest(),
+                    ),
+                ).fetchone()["value"]
+            self.assertNotIn("incorrect owner password", stored_failure_marker)
+            self.assertNotIn("44444444444444444444444444444444", stored_failure_marker)
 
             corrected_attempt = client.post(
                 "/auth/sessions/recover",
