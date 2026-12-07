@@ -514,14 +514,11 @@ impl CoreState {
             let _ = worker.join();
         }
 
-        // Serialize shutdown with login/session IPC and revoke the cached
-        // Core session while the child is still alive. This prevents ordinary
-        // Desktop restarts from accumulating orphaned sessions.
-        // Authentication requests have bounded network deadlines. Give an
-        // in-flight login/setup up to 60 seconds to finish, but never wait
-        // indefinitely for the auth mutex during application shutdown.
+        // Serialize shutdown with login/session IPC. Once cancellation is
+        // visible, commit/cancel retries stop; at most one already-started
+        // credential request can remain in flight, within the 60-second wait.
         let auth_deadline = Instant::now() + Duration::from_secs(60);
-        let auth_operation = loop {
+        let _auth_operation = loop {
             match self.auth_operation.try_lock() {
                 Ok(guard) => break Some(guard),
                 Err(std::sync::TryLockError::Poisoned(error)) => break Some(error.into_inner()),
@@ -531,36 +528,47 @@ impl CoreState {
                 Err(std::sync::TryLockError::WouldBlock) => break None,
             }
         };
-        let protected_session_token = if auth_operation.is_some() {
-            self.protected_owner_session_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take()
-        } else {
-            None
-        };
-        let session_token = protected_session_token
+        let protected_session_token = self
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let pending_owner_login = self
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let mut session_tokens = Vec::with_capacity(2);
+        if let Some(token) = protected_session_token
             .as_ref()
-            .and_then(|token| unprotect_session_token(token).ok());
+            .and_then(|token| unprotect_session_token(token).ok())
+        {
+            session_tokens.push(token);
+        }
+        if let Some(token) = pending_owner_login
+            .as_ref()
+            .and_then(|pending| unprotect_session_token(&pending.protected_token).ok())
+        {
+            session_tokens.push(token);
+        }
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
-            // Logout uses the normal four-second Core request deadline. If an
-            // auth operation exceeded the shutdown budget, skip best-effort
-            // revocation and still stop the supervised Core process.
-            if auth_operation.is_some() {
-                if let Some(token) = session_token.as_ref() {
-                    let _ = supervisor.request(
-                        "POST",
-                        "/auth/logout",
-                        None,
-                        Some(token.as_bytes()),
-                        None,
-                    );
-                }
+            // Logout has the normal four-second Core deadline. A pending token
+            // is harmless if its handoff never committed (Core returns 401),
+            // and revokes the session if the commit succeeded but its reply
+            // was lost.
+            for token in &session_tokens {
+                let _ = supervisor.request(
+                    "POST",
+                    "/auth/logout",
+                    None,
+                    Some(token.as_bytes()),
+                    None,
+                );
             }
             supervisor.shutdown();
         }
@@ -573,6 +581,10 @@ impl CoreState {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         self.protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.pending_owner_login
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
