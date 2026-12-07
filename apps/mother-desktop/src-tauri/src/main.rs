@@ -1586,7 +1586,7 @@ mod tests {
     }
 
     #[test]
-    fn login_request_uses_random_recoverable_request_identifier() {
+    fn login_request_uses_random_handoff_request_identifier() {
         let request_id = super::generate_login_request_id().expect("login request ID");
         assert_eq!(request_id.len(), 64);
         assert!(request_id
@@ -1603,13 +1603,13 @@ mod tests {
             serde_json::from_slice(login_body.as_bytes()).expect("login request JSON");
         assert_eq!(login_payload["client_id"], client_id);
         assert_eq!(login_payload["request_id"], request_id);
-        let recovery_body = super::login_handoff_request_body(&client_id, &request_id)
-            .expect("login recovery request body");
-        let recovery_payload: serde_json::Value =
-            serde_json::from_slice(recovery_body.as_bytes()).expect("recovery request JSON");
-        assert_eq!(recovery_payload["client_id"], client_id);
-        assert_eq!(recovery_payload["request_id"], request_id);
-        assert!(recovery_payload.get("password").is_none());
+        let handoff_body = super::login_handoff_request_body(&client_id, &request_id)
+            .expect("login handoff request body");
+        let handoff_payload: serde_json::Value =
+            serde_json::from_slice(handoff_body.as_bytes()).expect("handoff request JSON");
+        assert_eq!(handoff_payload["client_id"], client_id);
+        assert_eq!(handoff_payload["request_id"], request_id);
+        assert!(handoff_payload.get("password").is_none());
     }
 
     #[cfg(windows)]
