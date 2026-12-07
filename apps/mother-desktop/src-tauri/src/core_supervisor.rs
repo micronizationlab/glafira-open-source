@@ -890,9 +890,12 @@ mod tests {
     };
 
     #[test]
-    fn local_core_http_client_rejects_non_loopback_addresses() {
+    fn local_core_http_client_rejects_non_loopback_addresses_before_connecting() {
         let address = SocketAddr::from(([192, 0, 2, 1], 43123));
-        assert!(request_core(address, "GET", "/auth/setup/status", None, None, None).is_err());
+        match request_core(address, "GET", "/auth/setup/status", None, None, None) {
+            Err(error) => assert_eq!(error, "invalid local Core request"),
+            Ok(_) => panic!("non-loopback Core request must be rejected before connect"),
+        }
     }
 
     #[test]
@@ -965,9 +968,15 @@ mod tests {
             thread,
         };
 
-        for response in [
-            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".to_vec(),
-            b"HTTP/1.1 200 OK\r\nContent-Length: 20000\r\nConnection: close\r\n\r\n".to_vec(),
+        for (response, oversized_body) in [
+            (
+                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".to_vec(),
+                None,
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nContent-Length: 20000\r\nConnection: close\r\n\r\n".to_vec(),
+                Some(vec![b'x'; 20000]),
+            ),
         ] {
             let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
             let address = listener.local_addr().expect("local address");
@@ -981,6 +990,9 @@ mod tests {
                     assert!(request.len() <= 8192);
                 }
                 stream.write_all(&response).expect("write malformed response");
+                if let Some(body) = oversized_body {
+                    stream.write_all(&body).expect("write complete oversized response body");
+                }
             });
             assert!(request_core(address, "GET", "/auth/setup/status", None, None, None).is_err());
             server.join().expect("test server");
