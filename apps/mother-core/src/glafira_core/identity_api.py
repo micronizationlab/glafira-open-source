@@ -35,7 +35,6 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
-_AUTH_LOGIN_RESERVATION_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
@@ -54,9 +53,6 @@ _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="g
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
 # Client-ID reads must never queue behind SQLite write reservations for login.
 _AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
-_AUTH_LOGIN_RESERVATION_EXECUTOR = ThreadPoolExecutor(
-    max_workers=1, thread_name_prefix="glafira-login-reservation"
-)
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
@@ -763,20 +759,16 @@ def create_identity_router(
         try:
             login_generation = None
             if body.client_id is not None:
-                if not _AUTH_LOGIN_RESERVATION_SLOTS.acquire(blocking=False):
-                    raise HTTPException(
-                        status_code=429,
-                        detail="Too many concurrent Desktop login reservations",
-                        headers={"Retry-After": "1"},
-                    )
-                try:
-                    login_generation = await _run_auth(
-                        _AUTH_LOGIN_RESERVATION_EXECUTOR,
-                        _store(request).reserve_desktop_login_generation,
-                        body.client_id,
-                    )
-                finally:
-                    _AUTH_LOGIN_RESERVATION_SLOTS.release()
+                # Use the same globally bounded auth lane as the base
+                # implementation. RequestBodyLimitMiddleware already caps
+                # outstanding auth requests; a second four-slot gate here
+                # would let unauthenticated callers reject otherwise valid
+                # Desktop sign-ins before Core can validate their credentials.
+                login_generation = await _run_auth(
+                    _AUTH_GENERAL_EXECUTOR,
+                    _store(request).reserve_desktop_login_generation,
+                    body.client_id,
+                )
                 if login_generation is None:
                     raise HTTPException(status_code=401, detail="Desktop client identity is invalid")
             token = await _run_auth(
