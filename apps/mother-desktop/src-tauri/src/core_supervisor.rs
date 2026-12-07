@@ -621,9 +621,9 @@ fn write_http_request(
     }
     let validate_token = |token: &[u8]| {
         !token.is_empty()
-            && token.iter().all(|byte| {
-                byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
-            })
+            && token
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
     };
     if setup_token.is_some_and(|token| !validate_token(token))
         || session_token.is_some_and(|token| !validate_token(token))
@@ -1255,7 +1255,8 @@ mod tests {
 
     #[test]
     fn fake_loopback_listener_receives_no_credentials_without_valid_core_proof() {
-        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const BRIDGE_SECRET: &[u8] =
+            b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind fake listener");
         let address = listener.local_addr().expect("local address");
         let server = thread::spawn(move || {
@@ -1291,7 +1292,8 @@ mod tests {
 
     #[test]
     fn local_core_http_client_rejects_chunked_and_complete_oversized_responses() {
-        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        const BRIDGE_SECRET: &[u8] =
+            b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         for oversized in [false, true] {
             let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
             let address = listener.local_addr().expect("local address");
