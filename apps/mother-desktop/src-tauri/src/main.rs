@@ -1358,8 +1358,17 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
+#[derive(serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum OwnerLoginOutcome {
+    Fresh,
+}
+
 #[tauri::command]
-async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
+async fn owner_login(
+    password: String,
+    app: tauri::AppHandle,
+) -> Result<OwnerLoginOutcome, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1490,7 +1499,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         } else {
             promote_pending_owner_login(&state)?;
         }
-        Ok(())
+        Ok(OwnerLoginOutcome::Fresh)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1836,6 +1845,15 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+
+    #[test]
+    fn owner_login_outcome_serializes_only_explicit_fresh_authentication() {
+        assert_eq!(
+            serde_json::to_string(&super::OwnerLoginOutcome::Fresh).unwrap(),
+            "\"fresh\""
+        );
+    }
 
     #[test]
     fn ambiguous_pending_login_is_queued_for_revocation_not_promoted() {
