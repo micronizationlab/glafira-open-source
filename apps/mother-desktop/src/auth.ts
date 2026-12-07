@@ -53,12 +53,25 @@ export function ownerAuthErrorMessage(error: unknown): string {
     : "Не удалось выполнить операцию. Проверьте состояние Core Lite и повторите попытку.";
 }
 
+/** Renderer-side recovery after owner_login rejects the password submission. */
+export type OwnerAuthInvoke = <T>(command: string) => Promise<T>;
+export type FailedOwnerLoginAction = "remain_locked" | "revoked" | "stale";
+
 /**
- * A failed password submission must never unlock a session left by an earlier
- * attempt. If a session exists, revoke it before returning to the login form.
+ * A failed password submission is never proof that a session observed
+ * afterwards belongs to the submitted password. Keep the workspace locked;
+ * revoke any session that appeared after the failed IPC call.
  */
-export function ownerLoginFailureAction(
-  sessionAuthenticated: boolean,
-): "revoke" | "remain_locked" {
-  return sessionAuthenticated ? "revoke" : "remain_locked";
+export async function reconcileFailedOwnerLogin(
+  invoke: OwnerAuthInvoke,
+  isCurrent: () => boolean,
+): Promise<FailedOwnerLoginAction> {
+  const authenticated = await invoke<boolean>("owner_session_status");
+  if (typeof authenticated !== "boolean") {
+    throw new Error("Core Lite вернул некорректный статус сессии.");
+  }
+  if (!isCurrent()) return "stale";
+  if (!authenticated) return "remain_locked";
+  await invoke<void>("owner_logout");
+  return isCurrent() ? "revoked" : "stale";
 }
