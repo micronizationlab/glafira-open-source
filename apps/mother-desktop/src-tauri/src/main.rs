@@ -868,9 +868,28 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
                 .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
             Ok(())
         }
-        "cancelled" | "not_found" => {
+        "cancelled" => {
             pending_guard.take();
             Ok(())
+        }
+        "not_found" => {
+            // The short-lived handoff record may have expired after a commit
+            // whose reply was lost. Try the bearer token itself before
+            // discarding the only local credential for that session.
+            let response = core_request_for_auth_cleanup(
+                state,
+                "POST",
+                "/auth/logout",
+                token.as_bytes(),
+                None,
+            )?;
+            match response.status {
+                204 | 401 => {
+                    pending_guard.take();
+                    Ok(())
+                }
+                _ => Err(session_response_error(&response)),
+            }
         }
         other => Err(format!(
             "Core returned an unexpected pending-login state ({other})"
