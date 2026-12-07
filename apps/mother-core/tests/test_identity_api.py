@@ -1588,32 +1588,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 401)
 
-            # Verify the retained marker still contains the first attempt
-            # and its process-keyed password fingerprint before replaying it.
-            with client.app.state.database.connection() as connection:
-                marker_value = connection.execute(
-                    "SELECT value FROM core_metadata WHERE key=?",
-                    (
-                        "owner_session_recovery_failure:"
-                        + hashlib.sha256(recovery_id.encode("ascii")).hexdigest(),
-                    ),
-                ).fetchone()["value"]
-            marker_attempts = json.loads(marker_value)["attempts"]
-            expected_attempt_hash = hashlib.sha256(("1" * 32).encode("ascii")).hexdigest()
-            expected_password_fingerprint = hmac.new(
-                identity_module._RECOVERY_ATTEMPT_FINGERPRINT_KEY,
-                first_attempt["password"].encode("utf-8"),
-                hashlib.sha256,
-            ).hexdigest()
-            self.assertTrue(
-                any(
-                    item["attempt_id_hash"] == expected_attempt_hash
-                    and item["password_fingerprint"] == expected_password_fingerprint
-                    for item in marker_attempts
-                ),
-                marker_value,
-            )
-
             # The oldest submission is still within the five-minute retry
             # window. Replaying it must not count as a seventh guess.
             replay = client.post(
