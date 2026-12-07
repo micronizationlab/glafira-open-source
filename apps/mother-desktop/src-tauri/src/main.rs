@@ -553,19 +553,48 @@ impl CoreState {
         // acquire the supervisor and stop/reap the child process.
         let _auth_operation = auth_operation;
         let protected_session_token = if _auth_operation.is_some() {
-            self.protected_owner_session_token.lock().unwrap_or_else(|error| error.into_inner()).take()
-        } else { None };
+            self.protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+        } else {
+            None
+        };
         let pending_owner_login = if _auth_operation.is_some() {
-            self.pending_owner_login.lock().unwrap_or_else(|error| error.into_inner()).take()
-        } else { None };
+            self.pending_owner_login
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+        } else {
+            None
+        };
         let pending_owner_logout_tokens = if _auth_operation.is_some() {
-            std::mem::take(&mut *self.pending_owner_logout_tokens.lock().unwrap_or_else(|error| error.into_inner()))
-        } else { Vec::new() };
+            std::mem::take(
+                &mut *self
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()),
+            )
+        } else {
+            Vec::new()
+        };
         let mut session_tokens = Vec::with_capacity(2 + pending_owner_logout_tokens.len());
-        if let Some(token) = protected_session_token.as_ref().and_then(|token| unprotect_session_token(token).ok()) { session_tokens.push(token); }
-        if let Some(token) = pending_owner_login.as_ref().and_then(|pending| unprotect_session_token(&pending.protected_token).ok()) { session_tokens.push(token); }
+        if let Some(token) = protected_session_token
+            .as_ref()
+            .and_then(|token| unprotect_session_token(token).ok())
+        {
+            session_tokens.push(token);
+        }
+        if let Some(token) = pending_owner_login
+            .as_ref()
+            .and_then(|pending| unprotect_session_token(&pending.protected_token).ok())
+        {
+            session_tokens.push(token);
+        }
         for protected_token in &pending_owner_logout_tokens {
-            if let Ok(token) = unprotect_session_token(protected_token) { session_tokens.push(token); }
+            if let Ok(token) = unprotect_session_token(protected_token) {
+                session_tokens.push(token);
+            }
         }
         if let Some(mut supervisor) = self
             .supervisor
@@ -822,7 +851,9 @@ fn cancel_pending_login(
             Ok(response) => return Err(login_response_error(&response)),
             Err(error) if attempt == 0 => {
                 last_error = Some(error);
-                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(error) => return Err(error),
@@ -871,7 +902,10 @@ fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
-fn reconcile_pending_owner_login(state: &CoreState, promote_committed: bool) -> Result<bool, String> {
+fn reconcile_pending_owner_login(
+    state: &CoreState,
+    promote_committed: bool,
+) -> Result<bool, String> {
     let mut pending_guard = state
         .pending_owner_login
         .lock()
@@ -955,13 +989,17 @@ fn commit_pending_login(
             Ok(response) if response.status == 200 => return Ok(()),
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
-                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Ok(response) => return Err(login_response_error(&response)),
             Err(error) if attempt == 0 => {
                 last_error = Some(error);
-                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(error) => return Err(error),
@@ -1785,10 +1823,8 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(1))
             .unwrap();
         let started = std::time::Instant::now();
-        let completed = super::wait_for_shutdown_worker(
-            worker,
-            std::time::Duration::from_millis(50),
-        );
+        let completed =
+            super::wait_for_shutdown_worker(worker, std::time::Duration::from_millis(50));
         assert!(!completed);
         assert!(started.elapsed() >= std::time::Duration::from_millis(50));
         // Keep the worker blocked until the bounded-wait result is captured;
