@@ -1424,6 +1424,33 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["failed_attempts"]
             self.assertEqual(after_retry_count, distinct_failure_count)
 
+            # A second operation must not overwrite the first operation's
+            # retry record; replaying A after B still deduplicates correctly.
+            second_recovery_id = "a" * 32
+            second_operation = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "third incorrect owner password",
+                    "recovery_id": second_recovery_id,
+                },
+                headers={"Idempotency-Key": second_recovery_id},
+            )
+            self.assertEqual(second_operation.status_code, 401)
+            retried_second_guess = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "another incorrect owner password",
+                    "recovery_id": failed_recovery_id,
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_second_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                cross_operation_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(cross_operation_count, 3)
+
             corrected_attempt = client.post(
                 "/auth/sessions/recover",
                 json={"password": password, "recovery_id": failed_recovery_id},
