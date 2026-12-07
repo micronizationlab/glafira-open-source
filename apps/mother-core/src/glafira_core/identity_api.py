@@ -664,6 +664,18 @@ async def _require_owner_async(
     return token
 
 
+def _recovery_storage_unavailable(error: sqlite3.OperationalError) -> HTTPException:
+    """Report retryable recovery storage failures without guessing commit state."""
+    return HTTPException(
+        status_code=503,
+        detail=(
+            "Recovery storage is temporarily unavailable; the operation may have committed. "
+            "Reuse the same recovery_id and check its status before starting another operation."
+        ),
+        headers={"Retry-After": "1"},
+    )
+
+
 async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     """Run blocking identity work outside the shared ASGI worker pool."""
     loop = asyncio.get_running_loop()
@@ -1000,7 +1012,7 @@ def create_identity_router(
                 detail="Recovery receipt expired; start a new recovery operation",
             ) from error
         except sqlite3.OperationalError as error:
-            raise _sqlite_busy(error) from error
+            raise _recovery_storage_unavailable(error) from error
         if revoked is None:
             raise HTTPException(
                 status_code=401,
@@ -1031,7 +1043,7 @@ def create_identity_router(
                 headers={"Retry-After": "1"},
             ) from error
         except sqlite3.OperationalError as error:
-            raise _sqlite_busy(error) from error
+            raise _recovery_storage_unavailable(error) from error
         if receipt is None:
             raise HTTPException(
                 status_code=503,
@@ -1078,7 +1090,7 @@ def create_identity_router(
                 headers={"Retry-After": "1"},
             ) from error
         except sqlite3.OperationalError as error:
-            raise _sqlite_busy(error) from error
+            raise _recovery_storage_unavailable(error) from error
         if receipt is None:
             raise HTTPException(status_code=404, detail="Recovery receipt not found")
         if receipt.get("status") == "expired":
