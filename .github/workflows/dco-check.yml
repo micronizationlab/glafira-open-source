@@ -39,8 +39,8 @@ jobs:
             [[ -z "$sha" ]] && continue
             author_logins["$sha"]="$login"
           done < <(
-            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" \
-              --jq '.[] | [.sha, (.author.login // "")] | join("|")'
+            gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/commits?per_page=100" |
+              jq -r '.[] | [.sha, (.author.login // "")] | join("|")'
           )
 
           while IFS= read -r commit; do
