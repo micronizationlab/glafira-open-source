@@ -1692,6 +1692,47 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
             store.get_recovery_receipt(recovery_id)
 
+    def test_successful_login_compacts_expired_recovery_receipts(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "9" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            now = datetime.now(timezone.utc)
+            receipt_key = (
+                "owner_session_recovery:"
+                + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            )
+            expired_receipt = json.dumps(
+                {
+                    "revoked_sessions": 1,
+                    "completed_at": identity_module._stamp(now - timedelta(days=91)),
+                    "expires_at": identity_module._stamp(now - timedelta(days=1)),
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (receipt_key, expired_receipt),
+                )
+
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                stored = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
+                ).fetchone()
+            self.assertEqual(stored["value"], '{"status":"expired"}')
+
     def test_recovery_compaction_does_not_tombstone_malformed_receipt(self) -> None:
         database = Database(Path(self.directory.name) / "recovery-compaction-malformed.sqlite3")
         database.initialize()
