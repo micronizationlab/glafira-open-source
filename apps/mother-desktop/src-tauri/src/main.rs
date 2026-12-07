@@ -1521,6 +1521,34 @@ mod tests {
         assert_eq!(payload["password"], "a sufficiently long owner password");
     }
 
+    #[test]
+    fn login_request_uses_random_recoverable_request_identifier() {
+        let request_id = super::generate_login_request_id().expect("login request ID");
+        assert_eq!(request_id.len(), 64);
+        assert!(request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+        let client_id = "a".repeat(32);
+        let login_body = super::login_request_body(
+            "a sufficiently long owner password",
+            &client_id,
+            &request_id,
+        )
+        .expect("login request body");
+        let login_payload: serde_json::Value =
+            serde_json::from_slice(login_body.as_bytes()).expect("login request JSON");
+        assert_eq!(login_payload["client_id"], client_id);
+        assert_eq!(login_payload["request_id"], request_id);
+        let recovery_body =
+            super::login_recovery_request_body(&client_id, &request_id)
+                .expect("login recovery request body");
+        let recovery_payload: serde_json::Value =
+            serde_json::from_slice(recovery_body.as_bytes()).expect("recovery request JSON");
+        assert_eq!(recovery_payload["client_id"], client_id);
+        assert_eq!(recovery_payload["request_id"], request_id);
+        assert!(recovery_payload.get("password").is_none());
+    }
+
     #[cfg(windows)]
     #[test]
     fn desktop_instance_lock_rejects_duplicate_process_for_same_client() {
