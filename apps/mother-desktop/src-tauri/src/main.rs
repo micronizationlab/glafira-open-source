@@ -135,6 +135,22 @@ impl Default for CoreState {
     }
 }
 
+fn try_lock_auth_operation_until(
+    mutex: &Mutex<()>,
+    deadline: Instant,
+) -> Option<std::sync::MutexGuard<'_, ()>> {
+    loop {
+        match mutex.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(std::sync::TryLockError::Poisoned(error)) => return Some(error.into_inner()),
+            Err(std::sync::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(10));
+            }
+            Err(std::sync::TryLockError::WouldBlock) => return None,
+        }
+    }
+}
+
 impl CoreState {
     fn release_desktop_instance_lock(&self) {
         self.desktop_instance_lock
@@ -531,28 +547,36 @@ impl CoreState {
             let _ = worker.join();
         }
 
-        // Give an in-flight authentication operation a short grace period.
-        // If it outlives that period, the supervisor mutex becomes a barrier:
-        // core_request_inner re-checks cancellation after acquiring the mutex,
-        // so no queued request can start behind the barrier. Waiting for the
-        // auth mutex after that barrier captures any token published by the
-        // operation that was already in flight before credentials are drained.
-        let auth_deadline = Instant::now() + Duration::from_secs(20);
-        let auth_operation = loop {
-            match self.auth_operation.try_lock() {
-                Ok(guard) => break Some(guard),
-                Err(std::sync::TryLockError::Poisoned(error)) => break Some(error.into_inner()),
-                Err(std::sync::TryLockError::WouldBlock) if Instant::now() < auth_deadline => {
-                    thread::sleep(Duration::from_millis(10));
-                }
-                Err(std::sync::TryLockError::WouldBlock) => break None,
-            }
+        // Give authentication a short grace period. If it remains active,
+        // the supervisor mutex acts as a barrier for any request already in
+        // flight; core_request_inner re-checks cancellation after acquiring it.
+        // A second bounded auth-lock wait captures credentials when possible,
+        // but a stuck auth worker must never prevent child reaping.
+        let auth_operation = try_lock_auth_operation_until(
+            &self.auth_operation,
+            Instant::now() + Duration::from_secs(20),
+        );
+        let auth_operation = if auth_operation.is_some() {
+            auth_operation
+        } else {
+            let supervisor_barrier = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            drop(supervisor_barrier);
+            try_lock_auth_operation_until(
+                &self.auth_operation,
+                Instant::now() + Duration::from_secs(5),
+            )
         };
-        // Never wait indefinitely for authentication after the grace period.
-        // If it is still active, skip credential revocation but continue to
-        // acquire the supervisor and stop/reap the child process.
         let _auth_operation = auth_operation;
-        let protected_session_token = if _auth_operation.is_some() {
+        let can_revoke_sessions = _auth_operation.is_some();
+        if !can_revoke_sessions {
+            eprintln!(
+                "GLAFIRA Desktop shutdown: skipping session revocation because authentication did not quiesce"
+            );
+        }
+        let protected_session_token = if can_revoke_sessions {
             self.protected_owner_session_token
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
@@ -560,7 +584,7 @@ impl CoreState {
         } else {
             None
         };
-        let pending_owner_login = if _auth_operation.is_some() {
+        let pending_owner_login = if can_revoke_sessions {
             self.pending_owner_login
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
@@ -568,7 +592,7 @@ impl CoreState {
         } else {
             None
         };
-        let pending_owner_logout_tokens = if _auth_operation.is_some() {
+        let pending_owner_logout_tokens = if can_revoke_sessions {
             std::mem::take(
                 &mut *self
                     .pending_owner_logout_tokens
@@ -609,26 +633,28 @@ impl CoreState {
             }
             supervisor.shutdown();
         }
-        *self
-            .api_address
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = None;
-        self.setup_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        self.protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        self.pending_owner_login
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        self.pending_owner_logout_tokens
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clear();
+        if can_revoke_sessions {
+            *self
+                .api_address
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = None;
+            self.setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.pending_owner_login
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clear();
+        }
         self.release_desktop_instance_lock();
         *self
             .status_snapshot
