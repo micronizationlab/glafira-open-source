@@ -1545,9 +1545,15 @@ fn append_json_string(target: &mut Secret, value: &str) {
 }
 
 fn owner_recovery_request_body(password: Option<&str>, recovery_id: &str) -> Secret {
-    let mut body = Secret::new(Vec::with_capacity(
-        recovery_id.len() + password.map_or(24, |value| value.len() + 38),
-    ));
+    // Every input byte can expand to six ASCII bytes (for example, a control
+    // character encoded as \\u00XX). Reserve the full escaped upper bound
+    // before appending any capability or password bytes, so Vec never moves
+    // an allocation containing partially written secrets.
+    let escaped_capacity = recovery_id
+        .len()
+        .saturating_mul(6)
+        .saturating_add(password.map_or(0, |value| value.len().saturating_mul(6)));
+    let mut body = Secret::new(Vec::with_capacity(escaped_capacity.saturating_add(64)));
     body.extend_from_slice(b"{\"recovery_id\":");
     append_json_string(&mut body, recovery_id);
     if let Some(password) = password {
