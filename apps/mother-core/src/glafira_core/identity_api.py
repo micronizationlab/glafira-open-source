@@ -30,6 +30,10 @@ from .identity import (
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
+# Retain a reservation admission slot until its executor callable actually ends.
+# The 32-slot ceiling matches the global auth-request cap rather than adding a
+# smaller pre-credential gate that could reject an otherwise valid sign-in.
+_AUTH_LOGIN_RESERVATION_SLOTS = threading.BoundedSemaphore(32)
 # Keep revocation paths independent from general unauthenticated auth traffic.
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -628,6 +632,31 @@ async def _run_auth(executor: ThreadPoolExecutor, operation, *args):
     return await loop.run_in_executor(executor, partial(operation, *args))
 
 
+async def _run_auth_with_slot(
+    slots: threading.BoundedSemaphore,
+    executor: ThreadPoolExecutor,
+    operation,
+    *args,
+):
+    """Keep a bounded admission slot until executor work finishes, even on cancellation."""
+    if not slots.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many concurrent Desktop login reservations",
+            headers={"Retry-After": "1"},
+        )
+    loop = asyncio.get_running_loop()
+    try:
+        future = loop.run_in_executor(executor, partial(operation, *args))
+    except BaseException:
+        slots.release()
+        raise
+    # Shield the executor future from request cancellation. The done callback
+    # releases capacity only after the queued/running callable has really ended.
+    future.add_done_callback(lambda _completed: slots.release())
+    return await asyncio.shield(future)
+
+
 _DEVICE_CURSOR_ID_RE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 
 
@@ -759,12 +788,12 @@ def create_identity_router(
         try:
             login_generation = None
             if body.client_id is not None:
-                # Use the same globally bounded auth lane as the base
-                # implementation. RequestBodyLimitMiddleware already caps
-                # outstanding auth requests; a second four-slot gate here
-                # would let unauthenticated callers reject otherwise valid
-                # Desktop sign-ins before Core can validate their credentials.
-                login_generation = await _run_auth(
+                # Keep reservation work bounded even if the HTTP request is
+                # cancelled while its executor callable is still queued/running.
+                # Capacity matches the global auth-request limit; client-ID reads
+                # remain on their independent executor lane.
+                login_generation = await _run_auth_with_slot(
+                    _AUTH_LOGIN_RESERVATION_SLOTS,
                     _AUTH_GENERAL_EXECUTOR,
                     _store(request).reserve_desktop_login_generation,
                     body.client_id,
