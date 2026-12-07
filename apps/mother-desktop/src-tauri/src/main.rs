@@ -97,6 +97,7 @@ struct CoreState {
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
+    pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
@@ -113,6 +114,7 @@ impl Default for CoreState {
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
+            pending_owner_login: Mutex::new(None),
             desktop_instance_lock: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
@@ -898,6 +900,12 @@ fn acquire_desktop_instance_lock(_client_id: &str) -> Result<DesktopInstanceLock
 struct ProtectedSessionToken {
     ciphertext: Secret,
     plaintext_len: usize,
+}
+
+struct PendingOwnerLogin {
+    protected_token: ProtectedSessionToken,
+    client_id: String,
+    request_id: String,
 }
 
 #[cfg(windows)]
