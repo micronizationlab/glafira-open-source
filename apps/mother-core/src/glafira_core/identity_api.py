@@ -51,6 +51,7 @@ _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
+_AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
@@ -677,7 +678,7 @@ def create_identity_router(setup_token_state: SetupTokenState | None = None) -> 
         response.headers["Cache-Control"] = "no-store"
         try:
             client_id = await _run_auth(
-                _AUTH_SESSION_EXECUTOR, _store(request).get_or_create_desktop_client_id
+                _AUTH_CLIENT_ID_EXECUTOR, _store(request).get_or_create_desktop_client_id
             )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
