@@ -913,17 +913,27 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
-    let mut shutdown_worker: Option<JoinHandle<()>> = None;
-    app.run(|app, event| {
-        if matches!(event, RunEvent::Exit) && shutdown_worker.is_none() {
-            // Keep the Tauri event loop free: authentication may still be
-            // finishing a bounded Core request. Join cleanup only after the
-            // event loop has returned.
-            let state = app.state::<Arc<CoreState>>().inner().clone();
-            shutdown_worker = Some(thread::spawn(move || state.shutdown()));
+    let shutdown_worker = Arc::new(Mutex::new(None::<JoinHandle<()>>));
+    let exit_worker = Arc::clone(&shutdown_worker);
+    app.run(move |app, event| {
+        if matches!(event, RunEvent::Exit) {
+            let mut worker = exit_worker
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if worker.is_none() {
+                // Keep the Tauri event loop free: authentication may still be
+                // finishing a bounded Core request. Join cleanup only after the
+                // event loop has returned.
+                let state = app.state::<Arc<CoreState>>().inner().clone();
+                *worker = Some(thread::spawn(move || state.shutdown()));
+            }
         }
     });
-    if let Some(worker) = shutdown_worker {
+    if let Some(worker) = shutdown_worker
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    {
         let _ = worker.join();
     }
 }
