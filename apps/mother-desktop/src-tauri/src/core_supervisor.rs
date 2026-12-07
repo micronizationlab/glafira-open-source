@@ -492,7 +492,8 @@ pub fn request_core(
 }
 
 fn response_timeout_for(path: &str) -> Duration {
-    if path == "/auth/setup" || path.starts_with("/auth/login") || path == "/auth/sessions/recover" {
+    if path == "/auth/setup" || path.starts_with("/auth/login") || path == "/auth/sessions/recover"
+    {
         Duration::from_secs(40)
     } else {
         Duration::from_secs(4)
