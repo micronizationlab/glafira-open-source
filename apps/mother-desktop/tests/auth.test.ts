@@ -50,6 +50,31 @@ test("first-run setup requires an exact password confirmation", () => {
   );
 });
 
+test("a concurrent owner login submission is rejected without starting a second native IPC attempt", async () => {
+  const calls: string[] = [];
+  let releaseLogin: ((outcome: unknown) => void) | undefined;
+  const invoke = async <T>(command: string): Promise<T> => {
+    calls.push(command);
+    if (command === "owner_login") {
+      return await new Promise<unknown>((resolve) => {
+        releaseLogin = resolve;
+      }) as T;
+    }
+    if (command === "owner_session_status") return true as T;
+    throw new Error(`unexpected auth command: ${command}`);
+  };
+
+  const first = submitOwnerLogin(invoke, "correct owner password", () => true);
+  const second = await submitOwnerLogin(invoke, "different second password", () => true);
+  assert.deepEqual(second, { kind: "in_flight" });
+  assert.equal(calls.filter((command) => command === "owner_login").length, 1);
+  assert.ok(releaseLogin);
+  releaseLogin("fresh");
+
+  assert.deepEqual(await first, { kind: "accepted" });
+  assert.deepEqual(calls, ["owner_login", "owner_session_status"]);
+});
+
 test("the production login submission revokes a recovered session after a wrong-password retry", async () => {
   const calls: string[] = [];
   const submittedPassword = "intentionally-wrong-password";
