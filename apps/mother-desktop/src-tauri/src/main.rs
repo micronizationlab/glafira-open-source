@@ -530,14 +530,18 @@ fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
 
 #[tauri::command]
 fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
-    let address = core_address(&state)?;
-    let token_guard = state
+    // Logout is locally final even if Core Lite has stopped or the loopback
+    // request fails. The server-side session may then expire naturally, but
+    // this desktop process must not retain a reusable bearer credential.
+    let token = state
         .owner_session_token
         .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let Some(token) = token_guard.as_ref() else {
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    let Some(token) = token else {
         return Ok(());
     };
+    let address = core_address(&state)?;
     let response = request_core(
         address,
         "POST",
@@ -546,12 +550,8 @@ fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
         Some(token.as_bytes()),
         None,
     )?;
-    drop(token_guard);
     match response.status {
-        204 | 401 => {
-            clear_owner_session(&state);
-            Ok(())
-        }
+        204 | 401 => Ok(()),
         _ => Err(response_error(&response)),
     }
 }
