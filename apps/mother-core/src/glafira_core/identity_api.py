@@ -378,6 +378,8 @@ class RequestBodyLimitMiddleware:
                 return
             _remember_validated_owner_token(token)
 
+            downstream_send = send
+
             async def send_and_reconcile_owner_cache(message) -> None:
                 if message.get("type") == "http.response.start":
                     status = int(message.get("status", 0))
@@ -385,7 +387,7 @@ class RequestBodyLimitMiddleware:
                         _remember_validated_owner_token(token)
                     elif status == 401:
                         _forget_validated_owner_token(token)
-                await send(message)
+                await downstream_send(message)
 
             send = send_and_reconcile_owner_cache
             if path.startswith("/devices/") and path.endswith("/revoke"):
