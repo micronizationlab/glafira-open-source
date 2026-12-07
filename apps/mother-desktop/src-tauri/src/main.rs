@@ -888,6 +888,21 @@ fn clear_pending_owner_login(state: &CoreState) {
         .take();
 }
 
+fn queue_pending_owner_login_for_logout(state: &CoreState) -> Result<(), String> {
+    let pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .push(pending.protected_token);
+    Ok(())
+}
+
 fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
     let pending = state
         .pending_owner_login
@@ -1449,17 +1464,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                     // An ambiguous commit must never be reported as a fresh
                     // password-verified login. Revoke the recovered session
                     // and leave the renderer behind the login gate.
-                    let pending = state
-                        .pending_owner_login
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .take()
-                        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
-                    state
-                        .pending_owner_logout_tokens
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .push(pending.protected_token);
+                    queue_pending_owner_login_for_logout(&state)?;
                     revoke_pending_owner_logout_tokens(&state)?;
                     return Err(format!(
                         "Desktop login outcome was ambiguous ({commit_error}); the recovered session was revoked. Enter the password again."
@@ -1831,6 +1836,35 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn ambiguous_pending_login_is_queued_for_revocation_not_promoted() {
+        let state = CoreState::default();
+        let pending = super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(b"protected-session-token".to_vec()),
+                plaintext_len: 23,
+            },
+            client_id: "desktop-client".to_string(),
+            request_id: "1".repeat(64),
+        };
+        super::store_pending_owner_login(&state, pending).expect("store pending login");
+
+        super::queue_pending_owner_login_for_logout(&state)
+            .expect("queue ambiguous session for revocation");
+
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        let queued = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].ciphertext.as_bytes(), b"protected-session-token");
+    }
 
     #[test]
     fn shutdown_worker_wait_is_bounded() {
