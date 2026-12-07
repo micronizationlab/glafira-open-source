@@ -33,7 +33,8 @@ def main() -> None:
             for index in range(len(setup_token_buffer)):
                 setup_token_buffer[index] = 0
             raise RuntimeError("Desktop supervisor did not provide a valid bootstrap token")
-        setup_token = bytearray(setup_token_buffer[:64])
+        setup_token = bytearray(64)
+        setup_token[:] = memoryview(setup_token_buffer)[:64]
         for index in range(len(setup_token_buffer)):
             setup_token_buffer[index] = 0
 
@@ -49,10 +50,16 @@ def main() -> None:
         listener.setblocking(False)
         bound_host, bound_port = listener.getsockname()
 
-        app = create_app(settings=settings, setup_token=setup_token)
-        if setup_token is not None:
-            for index in range(len(setup_token)):
-                setup_token[index] = 0
+        try:
+            app = create_app(settings=settings, setup_token=setup_token)
+        except Exception:
+            if setup_token is not None:
+                for index in range(len(setup_token)):
+                    setup_token[index] = 0
+            raise
+        # SetupTokenState now owns the mutable buffer and will zeroize it
+        # when setup completes or an existing owner is detected.
+        setup_token = None
 
         config = uvicorn.Config(
             app,
