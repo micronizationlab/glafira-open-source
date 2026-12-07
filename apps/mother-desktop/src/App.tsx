@@ -644,14 +644,16 @@ export default function App() {
           }
         } catch (statusError) {
           if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
-            setPendingLogout(false);
-            setPendingLogoutError("");
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
               if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+              setPendingLogout(false);
+              setPendingLogoutError("");
               setAuthMode(authenticated ? "authenticated" : "login");
               if (authenticated) setActivePage("overview");
-            } catch {
+            } catch (sessionError) {
+              setPendingLogout(true);
+              setPendingLogoutError(ownerAuthErrorMessage(sessionError));
               setAuthMode("unavailable");
             }
             setAuthError("");
