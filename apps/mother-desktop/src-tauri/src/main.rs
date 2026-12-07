@@ -388,6 +388,45 @@ fn password_request_body(password: &str) -> Result<Secret, String> {
     Ok(Secret::new(body))
 }
 
+fn login_request_body(password: &str, client_id: &str) -> Result<Secret, String> {
+    let quoted_password = Secret::new(
+        serde_json::to_string(password)
+            .map_err(|_| "cannot encode owner password".to_string())?
+            .into_bytes(),
+    );
+    let quoted_client_id = Secret::new(
+        serde_json::to_string(client_id)
+            .map_err(|_| "cannot encode Desktop client identity".to_string())?
+            .into_bytes(),
+    );
+    let mut body = Vec::with_capacity(
+        29 + quoted_password.as_bytes().len() + quoted_client_id.as_bytes().len(),
+    );
+    body.extend_from_slice(b"{\"password\":");
+    body.extend_from_slice(quoted_password.as_bytes());
+    body.extend_from_slice(b",\"client_id\":");
+    body.extend_from_slice(quoted_client_id.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn parse_desktop_client_id(body: &[u8]) -> Result<String, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid Desktop client identity".to_string())?;
+    let client_id = value
+        .get("client_id")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "Core Lite omitted the Desktop client identity".to_string())?;
+    if !(32..=64).contains(&client_id.len())
+        || !client_id.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'
+        })
+    {
+        return Err("Core Lite returned an invalid Desktop client identity".to_string());
+    }
+    Ok(client_id.to_string())
+}
+
 fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
     let value: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned an invalid setup status".to_string())?;
@@ -516,7 +555,19 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
     if !(12..=1024).contains(&password_length) {
         return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
     }
-    let body = password_request_body(password_text)?;
+    let client_identity = core_request(
+        &state,
+        "GET",
+        "/auth/client-id",
+        None,
+        None,
+        None,
+    )?;
+    if client_identity.status != 200 {
+        return Err(login_response_error(&client_identity));
+    }
+    let client_id = parse_desktop_client_id(&client_identity.body)?;
+    let body = login_request_body(password_text, &client_id)?;
     let response = core_request(
         &state,
         "POST",
