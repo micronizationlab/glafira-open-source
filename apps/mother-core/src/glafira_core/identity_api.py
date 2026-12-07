@@ -532,7 +532,7 @@ class SetupTokenState:
 
 
 class LoginRecoveryState:
-    """Short-lived, one-time recovery for a login response lost in transport."""
+    """Short-lived in-memory recovery for a login response lost in transport."""
 
     def __init__(self, *, ttl_seconds: float = 60.0, max_entries: int = 32) -> None:
         self._ttl_seconds = ttl_seconds
@@ -561,8 +561,8 @@ class LoginRecoveryState:
         now = time.monotonic()
         with self._lock:
             self._purge_expired_locked(now)
-            # A newer login for this installation replaces its older session,
-            # so older recovery material can no longer produce a valid token.
+            # A newer valid login supersedes this installation's older pending
+            # attempt, so its previous recovery material can no longer be committed.
             stale_ids = [
                 key for key, (stored_client_id, _, _) in self._entries.items()
                 if stored_client_id == client_id or key == request_id
