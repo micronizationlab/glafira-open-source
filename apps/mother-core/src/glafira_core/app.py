@@ -17,6 +17,7 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
+from .identity import IdentityStore
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -80,6 +81,9 @@ def create_app(
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
+        # Advance receipt compaction independently of recovery submissions and
+        # status reads. Each startup processes one bounded page only.
+        IdentityStore(database).compact_expired_recovery_receipts()
         OperationJournal(database).cleanup_expired()
         # If an owner already exists, the fresh bootstrap token is no longer
         # needed. Consume it before the API begins accepting requests.
