@@ -251,6 +251,11 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
+            {coreStatus === "ready" && pendingLogout && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Восстановить доступ паролем владельца
+              </button>
+            )}
             {!pendingLogout && coreStatus === "ready" && (
               <button className="logout-button" type="button" onClick={onLogout} disabled={busy}>
                 Отозвать текущую сессию и вернуться ко входу
