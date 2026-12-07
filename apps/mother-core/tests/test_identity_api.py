@@ -93,16 +93,38 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             self.assertEqual(initialized.status_code, 201)
-            status_after = client.get("/auth/setup/status")
-            self.assertEqual(status_after.status_code, 200)
-            self.assertEqual(status_after.json(), {"owner_initialized": True})
-            self.assertNotIn(secret, status_after.text)
+            # Prove successful setup consumes the token without relying on
+            # the setup-status endpoint as a second token-consumption path.
             repeated = client.post(
                 "/auth/setup",
                 json={"password": password},
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             self.assertEqual(repeated.status_code, 503)
+            status_after = client.get("/auth/setup/status")
+            self.assertEqual(status_after.status_code, 200)
+            self.assertEqual(status_after.json(), {"owner_initialized": True})
+            self.assertNotIn(secret, status_after.text)
+
+    def test_existing_owner_consumes_fresh_setup_token_before_serving(self) -> None:
+        database = Database(self.settings.database_path)
+        database.initialize()
+        IdentityStore(database).setup_owner("a sufficiently long owner password")
+        secret = "z" * 48
+        with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": secret}):
+            app = create_app(settings=self.settings)
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            # Do not call setup/status first: lifespan must consume the token.
+            response = client.post(
+                "/auth/setup",
+                json={"password": "another sufficiently long password"},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(response.status_code, 503)
 
     def test_owner_session_login_validation_and_revocation(self) -> None:
         secret = "c" * 48
