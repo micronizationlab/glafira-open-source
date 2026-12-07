@@ -1406,6 +1406,12 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
         // session it left behind, then require Core to verify this password.
         reconcile_pending_owner_login(&state, false)?;
         revoke_pending_owner_logout_tokens(&state)?;
+        let has_active_session = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_active_owner_session(has_active_session)?;
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
         // owner session cap is enforced without evicting existing sessions.
@@ -1546,12 +1552,6 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             .unwrap_or_else(|error| error.into_inner())
             .len();
         ensure_no_pending_owner_logout_tokens(pending_revocations)?;
-        let has_active_session = state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_some();
-        ensure_no_active_owner_session(has_active_session)?;
 
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
