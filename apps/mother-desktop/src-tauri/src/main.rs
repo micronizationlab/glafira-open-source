@@ -270,11 +270,11 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        if let Some(supervisor) = self
+        if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .as_mut()
+            .take()
         {
             supervisor.shutdown();
         }
@@ -1420,17 +1420,18 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
+    let shutdown_state = app.state::<Arc<CoreState>>().inner().clone();
     let shutdown_worker = Arc::new(Mutex::new(None::<JoinHandle<()>>));
     let exit_worker = Arc::clone(&shutdown_worker);
-    app.run(move |app, event| {
+    // App::run exits the process directly and never returns, so code after it
+    // cannot join the shutdown worker. run_return hands control back only
+    // after the event loop exits, allowing Core logout/reaping to finish first.
+    let exit_code = app.run_return(move |app, event| {
         if matches!(event, RunEvent::Exit) {
             let mut worker = exit_worker
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
             if worker.is_none() {
-                // Keep the Tauri event loop free: authentication may still be
-                // finishing a bounded Core request. Join cleanup only after the
-                // event loop has returned.
                 let state = app.state::<Arc<CoreState>>().inner().clone();
                 *worker = Some(thread::spawn(move || state.shutdown()));
             }
@@ -1442,7 +1443,11 @@ fn main() {
         .take();
     if let Some(worker) = shutdown_worker {
         let _ = worker.join();
+    } else {
+        // Defensive fallback if the runtime returns without delivering Exit.
+        shutdown_state.shutdown();
     }
+    std::process::exit(exit_code);
 }
 
 #[cfg(test)]
