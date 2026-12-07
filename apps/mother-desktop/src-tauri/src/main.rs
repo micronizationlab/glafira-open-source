@@ -1832,6 +1832,22 @@ mod tests {
         let cancel = super::cancel_pending_login(&state, &token, "desktop-client", &"1".repeat(64));
         assert!(matches!(cancel, Err(error) if error == "Core shutdown is in progress"));
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
+
+        let late_pending = super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(b"protected".to_vec()),
+                plaintext_len: 9,
+            },
+            client_id: "desktop-client".to_string(),
+            request_id: "1".repeat(64),
+        };
+        let stored = super::store_pending_owner_login(&state, late_pending);
+        assert!(matches!(stored, Err(error) if error == "Core shutdown is in progress"));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
     }
 
     #[test]
