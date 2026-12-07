@@ -1285,6 +1285,21 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(replay.json()["status"], "committed")
             self.assertTrue(replay.json()["completed_at"])
             self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
+            # An existing receipt must not turn a new wrong-password
+            # submission into an apparent successful recovery.
+            wrong_password_replay = client.post(
+                "/auth/sessions/recover",
+                json={"password": "incorrect owner password", "recovery_id": recovery_id},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(wrong_password_replay.status_code, 401)
+            self.assertEqual(
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {later_token}"},
+                ).status_code,
+                200,
+            )
             # Check the actual session after confirming the cache was retained;
             # this prevents the request itself from hiding a cache eviction.
             self.assertEqual(
