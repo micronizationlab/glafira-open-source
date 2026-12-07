@@ -769,7 +769,7 @@ fn read_http_response(
     })
 }
 
-fn generate_random_secret(length: usize) -> Result<Secret, String> {
+pub(crate) fn generate_random_secret(length: usize) -> Result<Secret, String> {
     let mut bytes = vec![0_u8; length];
     if let Err(error) = fill_random(&mut bytes) {
         for byte in &mut bytes {
