@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 from collections import deque
 import hashlib
+import hmac
 import json
 import logging
 import re
@@ -226,6 +227,18 @@ def _now() -> datetime:
 
 def _stamp(value: datetime | None = None) -> str:
     return (value or _now()).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def _parse_utc_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
 
 
 def _token_hash(value: str) -> str:
@@ -892,7 +905,7 @@ class IdentityStore:
             return None
         recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
         receipt_key = f"owner_session_recovery:{recovery_key}"
-        failure_key = "owner_session_recovery_failure:last"
+        failure_key = f"owner_session_recovery_failure:{recovery_key}"
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -900,6 +913,14 @@ class IdentityStore:
             ).fetchone()
         if row is None:
             return None
+        # A keyed fingerprint distinguishes a retransmission of the same bad
+        # password from a different guess without persisting plaintext or an
+        # offline-verifiable, unkeyed password digest.
+        password_fingerprint = hmac.new(
+            str(row["password_hash"]).encode("utf-8"),
+            password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
         cooldown_ticket, verification_deadline = _acquire_verification_slot(
             self.database, reserve_recovery_slot=True
         )
@@ -932,7 +953,8 @@ class IdentityStore:
                     ).fetchone()
                     if valid:
                         connection.execute(
-                            "DELETE FROM core_metadata WHERE key=?", (failure_key,)
+                            "DELETE FROM core_metadata WHERE key LIKE ?",
+                            ("owner_session_recovery_failure:%",),
                         )
                     if valid and receipt_row is not None:
                         try:
@@ -994,26 +1016,39 @@ class IdentityStore:
                             marker_row = connection.execute(
                                 "SELECT value FROM core_metadata WHERE key=?", (failure_key,)
                             ).fetchone()
-                            marker_active = False
+                            attempt_fingerprints: list[str] = []
                             if marker_row is not None:
                                 try:
                                     marker = json.loads(str(marker_row["value"]))
                                 except (TypeError, ValueError):
                                     marker = {}
-                                marker_active = (
-                                    isinstance(marker, dict)
-                                    and marker.get("recovery_key") == recovery_key
-                                    and isinstance(marker.get("expires_at"), str)
-                                    and marker["expires_at"] > now_stamp
+                                expires_at = (
+                                    _parse_utc_timestamp(marker.get("expires_at"))
+                                    if isinstance(marker, dict)
+                                    else None
                                 )
-                                if not marker_active:
+                                stored_fingerprints = (
+                                    marker.get("attempt_fingerprints", [])
+                                    if isinstance(marker, dict)
+                                    else []
+                                )
+                                if expires_at is not None and expires_at > now:
+                                    if isinstance(stored_fingerprints, list):
+                                        attempt_fingerprints = [
+                                            item
+                                            for item in stored_fingerprints
+                                            if isinstance(item, str)
+                                            and re.fullmatch(r"[0-9a-f]{64}", item)
+                                        ][:5]
+                                else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
                                     )
+                            marker_active = password_fingerprint in attempt_fingerprints
                             if marker_active:
-                                # The same operation already counted this failed
-                                # password attempt; a lost 401 response must not
-                                # count it again when Desktop reconciles by retry.
+                                # A retry of the exact same failed submission is
+                                # deduplicated; a different password for this
+                                # recovery ID remains a distinct authentication attempt.
                                 failure_count = int(current["failed_attempts"])
                                 lock_until = (
                                     current["locked_until"]
@@ -1036,9 +1071,10 @@ class IdentityStore:
                                        updated_at=? WHERE singleton_id=1""",
                                     (failure_count, lock_until, now_stamp),
                                 )
+                                attempt_fingerprints.append(password_fingerprint)
                                 failure_marker = json.dumps(
                                     {
-                                        "recovery_key": recovery_key,
+                                        "attempt_fingerprints": attempt_fingerprints[:5],
                                         "expires_at": _stamp(now + timedelta(minutes=5)),
                                     },
                                     separators=(",", ":"),
@@ -1149,24 +1185,24 @@ class IdentityStore:
         count = receipt.get("revoked_sessions")
         completed_at = receipt.get("completed_at")
         expires_at = receipt.get("expires_at")
-        if not isinstance(expires_at, str):
+        parsed_expiry = _parse_utc_timestamp(expires_at)
+        parsed_completion = _parse_utc_timestamp(completed_at)
+        if parsed_expiry is None or parsed_completion is None:
             raise IdentityRecoveryReceiptUnavailableError(
-                "Stored recovery receipt is missing its expiry"
+                "Stored recovery receipt has invalid timestamps"
             )
-        if expires_at <= now_stamp:
-            # Receipt lookup is deliberately read-only. Tombstone compaction is
-            # performed by the serialized recovery write path, never by status GET.
-            return {"recovery_id": recovery_id, "status": "expired"}
         if (
             not isinstance(count, int)
             or isinstance(count, bool)
             or count < 0
-            or not isinstance(completed_at, str)
-            or not completed_at.strip()
         ):
             raise IdentityRecoveryReceiptUnavailableError(
                 "Stored recovery receipt is incomplete"
             )
+        if parsed_expiry <= _now():
+            # Receipt lookup is deliberately read-only. Tombstone compaction is
+            # performed by the serialized recovery write path, never by status GET.
+            return {"recovery_id": recovery_id, "status": "expired"}
         return {
             "recovery_id": recovery_id,
             "status": "committed",
