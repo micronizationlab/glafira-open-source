@@ -578,7 +578,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             calls_lock = Lock()
             submissions = 0
             original_reservation = IdentityStore.reserve_desktop_login_generation
-            original_run_with_slot = identity_api_module._run_auth_with_slot
+            original_submit = reservation_executor.submit
 
             def tracked_reservation(store, requested_client_id):
                 with calls_lock:
@@ -592,14 +592,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     second_started.set()
                 return original_reservation(store, requested_client_id)
 
-            async def observe_submission(slots, executor, operation, *args):
+            def observe_submit(function, *args, **kwargs):
                 nonlocal submissions
-                self.assertIs(executor, reservation_executor)
+                future = original_submit(function, *args, **kwargs)
                 with calls_lock:
                     submissions += 1
                     if submissions == 2:
                         second_submitted.set()
-                return await original_run_with_slot(slots, executor, operation, *args)
+                return future
 
             with (
                 patch.object(
@@ -608,7 +608,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     autospec=True,
                     side_effect=tracked_reservation,
                 ),
-                patch.object(identity_api_module, "_run_auth_with_slot", new=observe_submission),
+                patch.object(reservation_executor, "submit", side_effect=observe_submit),
             ):
                 with ThreadPoolExecutor(max_workers=2) as callers:
                     first = callers.submit(
