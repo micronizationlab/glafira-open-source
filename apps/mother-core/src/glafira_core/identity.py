@@ -358,6 +358,10 @@ class IdentityStore:
             )
         ):
             return None
+        if client_id is not None:
+            expected_client_id = self.get_or_create_desktop_client_id()
+            if not secrets.compare_digest(client_id, expected_client_id):
+                return None
         try:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
