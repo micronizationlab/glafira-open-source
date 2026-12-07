@@ -2125,6 +2125,11 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner());
         assert_eq!(queued.len(), 1);
         assert_eq!(queued[0].ciphertext.as_bytes(), b"protected-session-token");
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
     }
 
     #[test]
