@@ -718,6 +718,14 @@ fn response_error(response: &CoreHttpResponse) -> String {
     }
 }
 
+fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> {
+    if has_pending_login {
+        Err("A previous owner login is unresolved; retry session revocation before signing in.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
     if pending_count > 0 {
         Err("A previous session revocation is pending; retry logout before signing in.".to_string())
@@ -1589,6 +1597,12 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
         let pending_revocations = state
             .pending_owner_logout_tokens
             .lock()
@@ -1925,6 +1939,12 @@ mod tests {
 
     #[test]
     #[test]
+    #[test]
+    fn session_status_reports_unresolved_pending_login_instead_of_false() {
+        assert!(super::ensure_no_pending_owner_login(true).is_err());
+        assert!(super::ensure_no_pending_owner_login(false).is_ok());
+    }
+
     fn login_is_blocked_while_a_prior_session_revocation_is_pending() {
         assert!(super::ensure_no_pending_owner_logout_tokens(1).is_err());
         assert!(super::ensure_no_pending_owner_logout_tokens(0).is_ok());
