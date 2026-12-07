@@ -1741,7 +1741,7 @@ mod tests {
             &"1".repeat(64),
         );
         assert!(matches!(cancel, Err(error) if error == "Core shutdown is in progress"));
-        assert!(started.elapsed() < Duration::from_secs(1));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
     }
 
     #[test]
