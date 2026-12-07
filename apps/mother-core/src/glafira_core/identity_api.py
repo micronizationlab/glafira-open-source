@@ -148,9 +148,12 @@ def _consume_device_claim_attempt(pairing_code: str) -> tuple[bool, int]:
         if now - window_start >= _DEVICE_CLAIM_RATE_WINDOW_SECONDS:
             window_start, attempts = now, 0
         if attempts >= _DEVICE_CLAIM_RATE_LIMIT:
-            retry_after = max(
-                1,
-                math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+            retry_after = min(
+                max(1, math.ceil(_DEVICE_CLAIM_RATE_WINDOW_SECONDS)),
+                max(
+                    1,
+                    math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+                ),
             )
             return False, retry_after
         if key not in _DEVICE_CLAIM_RATE_LIMITER and (
