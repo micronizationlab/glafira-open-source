@@ -104,6 +104,8 @@ struct CoreState {
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
     status_worker: Mutex<Option<JoinHandle<()>>>,
+    #[cfg(test)]
+    refresh_status_test_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Default for CoreState {
@@ -121,6 +123,8 @@ impl Default for CoreState {
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
             status_worker: Mutex::new(None),
+            #[cfg(test)]
+            refresh_status_test_hook: Mutex::new(None),
         }
     }
 }
@@ -422,6 +426,17 @@ impl CoreState {
                 current
             }
         };
+        #[cfg(test)]
+        if absent_supervisor_snapshot.is_some() {
+            if let Some(hook) = self
+                .refresh_status_test_hook
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+            {
+                hook();
+            }
+        }
         if let Some(error) = instance_lock_error {
             if error.starts_with("Another GLAFIRA Desktop process") {
                 self.set_unavailable(error);
