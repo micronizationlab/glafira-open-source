@@ -475,26 +475,26 @@ fn clear_owner_session(state: &CoreState) {
 async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
-    let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
-    if response.status != 200 {
-        return Err(response_error(&response));
-    }
-    let initialized = parse_owner_initialized(&response.body)?;
-    if initialized {
-        state
+        let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
+        if response.status != 200 {
+            return Err(response_error(&response));
+        }
+        let initialized = parse_owner_initialized(&response.body)?;
+        if initialized {
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+        } else if state
             .setup_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .take();
-    } else if state
-        .setup_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .is_none()
-    {
-        return Err("Первичная настройка недоступна".to_string());
-    }
-    Ok(initialized)
+            .is_none()
+        {
+            return Err("Первичная настройка недоступна".to_string());
+        }
+        Ok(initialized)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -504,48 +504,48 @@ async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
 async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
-    let password = Secret::new(password.into_bytes());
-    let password_text = password.as_str()?;
-    let password_length = password_text.chars().count();
-    if !(12..=1024).contains(&password_length) {
-        return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
-    }
-    let body = password_request_body(password_text)?;
-    let setup_token_guard = state
-        .setup_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let setup_token = setup_token_guard
-        .as_ref()
-        .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
-    let response = core_request(
-        &state,
-        "POST",
-        "/auth/setup",
-        Some(setup_token.as_bytes()),
-        None,
-        Some(body.as_bytes()),
-    )?;
-    drop(setup_token_guard);
-    match response.status {
-        201 => {
-            state
-                .setup_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take();
-            Ok(())
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
         }
-        409 => {
-            state
-                .setup_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take();
-            Err(response_error(&response))
+        let body = password_request_body(password_text)?;
+        let setup_token_guard = state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let setup_token = setup_token_guard
+            .as_ref()
+            .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/setup",
+            Some(setup_token.as_bytes()),
+            None,
+            Some(body.as_bytes()),
+        )?;
+        drop(setup_token_guard);
+        match response.status {
+            201 => {
+                state
+                    .setup_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                Ok(())
+            }
+            409 => {
+                state
+                    .setup_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                Err(response_error(&response))
+            }
+            _ => Err(response_error(&response)),
         }
-        _ => Err(response_error(&response)),
-    }
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -555,63 +555,63 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
 async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
-    let _auth_operation = state
-        .auth_operation
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
 
-    // Core atomically replaces the session for this stable Desktop client ID
-    // only after password verification succeeds. Keep the current token until
-    // the replacement token has been fully validated below.
-    let password = Secret::new(password.into_bytes());
-    let password_text = password.as_str()?;
-    let password_length = password_text.chars().count();
-    if !(12..=1024).contains(&password_length) {
-        return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
-    }
-    let client_identity = core_request(&state, "GET", "/auth/client-id", None, None, None)?;
-    if client_identity.status != 200 {
-        return Err(login_response_error(&client_identity));
-    }
-    let client_id = parse_desktop_client_id(&client_identity.body)?;
-    let body = login_request_body(password_text, &client_id)?;
-    let response = core_request(
-        &state,
-        "POST",
-        "/auth/login",
-        None,
-        None,
-        Some(body.as_bytes()),
-    )?;
-    if response.status != 200 {
-        return Err(login_response_error(&response));
-    }
+        // Core atomically replaces the session for this stable Desktop client ID
+        // only after password verification succeeds. Keep the current token until
+        // the replacement token has been fully validated below.
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+        }
+        let client_identity = core_request(&state, "GET", "/auth/client-id", None, None, None)?;
+        if client_identity.status != 200 {
+            return Err(login_response_error(&client_identity));
+        }
+        let client_id = parse_desktop_client_id(&client_identity.body)?;
+        let body = login_request_body(password_text, &client_id)?;
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/login",
+            None,
+            None,
+            Some(body.as_bytes()),
+        )?;
+        if response.status != 200 {
+            return Err(login_response_error(&response));
+        }
 
-    let response_body = Secret::new(response.body);
-    let mut payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
-        .map_err(|_| "Core Lite returned an invalid login response".to_string())?;
-    let token_value = payload
-        .get_mut("access_token")
-        .map(serde_json::Value::take)
-        .ok_or_else(|| "Core Lite login response omitted its session token".to_string())?;
-    let token = match token_value {
-        serde_json::Value::String(token) => Secret::new(token.into_bytes()),
-        _ => return Err("Core Lite returned an invalid session token".to_string()),
-    };
-    if token.as_bytes().len() < 32
-        || token.as_bytes().len() > 128
-        || !token
-            .as_bytes()
-            .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
-    {
-        return Err("Core Lite returned an invalid session token".to_string());
-    }
-    *state
-        .owner_session_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner()) = Some(token);
-    Ok(())
+        let response_body = Secret::new(response.body);
+        let mut payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
+            .map_err(|_| "Core Lite returned an invalid login response".to_string())?;
+        let token_value = payload
+            .get_mut("access_token")
+            .map(serde_json::Value::take)
+            .ok_or_else(|| "Core Lite login response omitted its session token".to_string())?;
+        let token = match token_value {
+            serde_json::Value::String(token) => Secret::new(token.into_bytes()),
+            _ => return Err("Core Lite returned an invalid session token".to_string()),
+        };
+        if token.as_bytes().len() < 32
+            || token.as_bytes().len() > 128
+            || !token
+                .as_bytes()
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
+        {
+            return Err("Core Lite returned an invalid session token".to_string());
+        }
+        *state
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(token);
+        Ok(())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -621,45 +621,45 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
 async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
-    let _auth_operation = state
-        .auth_operation
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let token_guard = state
-        .owner_session_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    let Some(token) = token_guard.as_ref() else {
-        return Ok(false);
-    };
-    let response = core_request(
-        &state,
-        "GET",
-        "/auth/session",
-        None,
-        Some(token.as_bytes()),
-        None,
-    )?;
-    drop(token_guard);
-    match response.status {
-        200 => {
-            let value: serde_json::Value = serde_json::from_slice(&response.body)
-                .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
-            let authenticated = value
-                .get("authenticated")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false);
-            if !authenticated {
-                clear_owner_session(&state);
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let token_guard = state
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(token) = token_guard.as_ref() else {
+            return Ok(false);
+        };
+        let response = core_request(
+            &state,
+            "GET",
+            "/auth/session",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        drop(token_guard);
+        match response.status {
+            200 => {
+                let value: serde_json::Value = serde_json::from_slice(&response.body)
+                    .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
+                let authenticated = value
+                    .get("authenticated")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                if !authenticated {
+                    clear_owner_session(&state);
+                }
+                Ok(authenticated)
             }
-            Ok(authenticated)
+            401 => {
+                clear_owner_session(&state);
+                Ok(false)
+            }
+            _ => Err(session_response_error(&response)),
         }
-        401 => {
-            clear_owner_session(&state);
-            Ok(false)
-        }
-        _ => Err(session_response_error(&response)),
-    }
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -669,33 +669,33 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
-    let _auth_operation = state
-        .auth_operation
-        .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    // Logout is locally final even if Core Lite has stopped or the loopback
-    // request fails. The server-side session may then expire naturally, but
-    // this desktop process must not retain a reusable bearer credential.
-    let token = state
-        .owner_session_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .take();
-    let Some(token) = token else {
-        return Ok(());
-    };
-    let response = core_request(
-        &state,
-        "POST",
-        "/auth/logout",
-        None,
-        Some(token.as_bytes()),
-        None,
-    )?;
-    match response.status {
-        204 | 401 => Ok(()),
-        _ => Err(session_response_error(&response)),
-    }
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        // Logout is locally final even if Core Lite has stopped or the loopback
+        // request fails. The server-side session may then expire naturally, but
+        // this desktop process must not retain a reusable bearer credential.
+        let token = state
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let Some(token) = token else {
+            return Ok(());
+        };
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/logout",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        match response.status {
+            204 | 401 => Ok(()),
+            _ => Err(session_response_error(&response)),
+        }
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
