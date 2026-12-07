@@ -1061,8 +1061,8 @@ class IdentityStore:
                             return None
                         if not valid:
                             # Markers are short-lived and bounded. Prune expired
-                            # or malformed entries and cap any legacy/corrupt
-                            # accumulation before reading this operation's record.
+                            # or malformed entries before reading this operation's
+                            # record. Live entries are never evicted at capacity.
                             marker_rows = connection.execute(
                                 "SELECT key, value FROM core_metadata WHERE key GLOB ?",
                                 ("owner_session_recovery_failure:*",),
