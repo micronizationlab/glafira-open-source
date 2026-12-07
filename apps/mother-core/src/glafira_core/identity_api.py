@@ -30,7 +30,6 @@ from .identity import (
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
-_AUTH_LOGIN_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 # Keep revocation paths independent from general unauthenticated auth traffic.
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -531,77 +530,6 @@ class SetupTokenState:
             self.consume()
 
 
-class LoginRecoveryState:
-    """Short-lived in-memory recovery for a login response lost in transport."""
-
-    def __init__(self, *, ttl_seconds: float = 60.0, max_entries: int = 32) -> None:
-        self._ttl_seconds = ttl_seconds
-        self._max_entries = max_entries
-        self._lock = threading.Lock()
-        self._entries: dict[str, tuple[str, bytearray, float]] = {}
-
-    @staticmethod
-    def _zeroize(token: bytearray) -> None:
-        for index in range(len(token)):
-            token[index] = 0
-        token.clear()
-
-    def _purge_expired_locked(self, now: float) -> None:
-        expired = [
-            request_id
-            for request_id, (_, _, expires_at) in self._entries.items()
-            if expires_at <= now
-        ]
-        for request_id in expired:
-            _, token, _ = self._entries.pop(request_id)
-            self._zeroize(token)
-
-    def store(self, request_id: str, client_id: str, token: str) -> None:
-        token_buffer = bytearray(token.encode("ascii"))
-        now = time.monotonic()
-        with self._lock:
-            self._purge_expired_locked(now)
-            # A newer valid login supersedes this installation's older pending
-            # attempt, so its previous recovery material can no longer be committed.
-            stale_ids = [
-                key for key, (stored_client_id, _, _) in self._entries.items()
-                if stored_client_id == client_id or key == request_id
-            ]
-            for key in stale_ids:
-                _, stale_token, _ = self._entries.pop(key)
-                self._zeroize(stale_token)
-            while len(self._entries) >= self._max_entries:
-                oldest_id = next(iter(self._entries))
-                _, stale_token, _ = self._entries.pop(oldest_id)
-                self._zeroize(stale_token)
-            self._entries[request_id] = (
-                client_id,
-                token_buffer,
-                now + self._ttl_seconds,
-            )
-
-    def get(self, request_id: str, client_id: str) -> str | None:
-        now = time.monotonic()
-        with self._lock:
-            self._purge_expired_locked(now)
-            entry = self._entries.get(request_id)
-            if entry is None or not hmac.compare_digest(entry[0], client_id):
-                return None
-            return bytes(entry[1]).decode("ascii")
-
-    def clear_request(self, request_id: str) -> None:
-        with self._lock:
-            entry = self._entries.pop(request_id, None)
-            if entry is not None:
-                self._zeroize(entry[1])
-
-    def clear(self) -> None:
-        with self._lock:
-            for _, token_buffer, _ in self._entries.values():
-                self._zeroize(token_buffer)
-            self._entries.clear()
-
-
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
@@ -624,7 +552,7 @@ class OwnerLoginBody(BaseModel):
     )
 
 
-class OwnerLoginRecoveryBody(BaseModel):
+class OwnerLoginHandoffBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     client_id: str = Field(min_length=32, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     request_id: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
@@ -738,11 +666,9 @@ def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
 
 def create_identity_router(
     setup_token_state: SetupTokenState | None = None,
-    login_recovery_state: LoginRecoveryState | None = None,
 ) -> APIRouter:
     router = APIRouter()
     setup_token_state = setup_token_state or SetupTokenState()
-    login_recovery_state = login_recovery_state or LoginRecoveryState()
 
     @router.get("/internal/bridge/challenge")
     async def prove_core_process_identity(
@@ -877,30 +803,9 @@ def create_identity_router(
             "expires_in": 60 if body.client_id is not None else 43200,
         }
 
-    @router.post("/auth/login/recover")
-    async def recover_owner_login(
-        body: OwnerLoginRecoveryBody,
-        response: Response,
-    ):
-        response.headers["Cache-Control"] = "no-store"
-        if not _AUTH_LOGIN_RECOVERY_REQUEST_SLOTS.acquire(blocking=False):
-            raise HTTPException(
-                status_code=429,
-                detail="Too many concurrent login recovery requests",
-                headers={"Retry-After": "1"},
-            )
-        try:
-            token = login_recovery_state.get(body.request_id, body.client_id)
-            if token is None:
-                raise HTTPException(status_code=404, detail="No recoverable login response")
-            _remember_validated_owner_token(token)
-            return {"access_token": token, "token_type": "Bearer", "expires_in": 60}
-        finally:
-            _AUTH_LOGIN_RECOVERY_REQUEST_SLOTS.release()
-
     @router.post("/auth/login/commit")
     async def commit_owner_login(
-        body: OwnerLoginRecoveryBody,
+        body: OwnerLoginHandoffBody,
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
@@ -920,10 +825,8 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if not committed:
-            login_recovery_state.clear_request(body.request_id)
             _forget_validated_owner_token(token)
             raise HTTPException(status_code=409, detail="Desktop login is stale or expired")
-        login_recovery_state.clear_request(body.request_id)
         _remember_validated_owner_token(token)
         return {"committed": True}
 
@@ -946,7 +849,6 @@ def create_identity_router(
             )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
-        login_recovery_state.clear_request(body.request_id)
         if state == "committed":
             _remember_validated_owner_token(token)
         else:
