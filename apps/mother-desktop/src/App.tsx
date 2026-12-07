@@ -251,7 +251,7 @@ function OwnerAuthScreen({
                 {coreStatusDiagnostic(coreStatus)}
               </p>
             )}
-            {(pendingLogout || coreStatus === "ready") && error && (
+            {(pendingLogout || coreStatus === "ready") && (pendingLogout ? pendingLogoutError || error : error) && (
               <p className="owner-auth-error" role="alert">{pendingLogout ? pendingLogoutError || error : error}</p>
             )}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
