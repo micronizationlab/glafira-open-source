@@ -973,22 +973,8 @@ def create_identity_router(
                 headers={"Retry-After": "1"},
             ) from error
         except IdentityRecoveryExpiredError as error:
-            # The store commits the expiry tombstone before raising. A busy
-            # follow-up read is retryable and must not be exposed as HTTP 500.
-            try:
-                await _run_auth(
-                    _AUTH_RECOVERY_EXECUTOR,
-                    _store(request).get_recovery_receipt,
-                    body.recovery_id,
-                )
-            except IdentityBusyError as lookup_error:
-                raise HTTPException(
-                    status_code=503,
-                    detail="Authentication capacity is temporarily exhausted",
-                    headers={"Retry-After": "1"},
-                ) from lookup_error
-            except sqlite3.OperationalError as lookup_error:
-                raise _sqlite_busy(lookup_error) from lookup_error
+            # The store commits the expiry tombstone before raising. Do not
+            # perform a second lookup that could mask the confirmed 410 outcome.
             raise HTTPException(
                 status_code=410,
                 detail="Recovery receipt expired; start a new recovery operation",
