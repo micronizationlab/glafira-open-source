@@ -106,6 +106,8 @@ struct CoreState {
     status_worker: Mutex<Option<JoinHandle<()>>>,
     #[cfg(test)]
     refresh_status_test_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    #[cfg(test)]
+    request_lock_test_hook: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Default for CoreState {
@@ -125,6 +127,8 @@ impl Default for CoreState {
             status_worker: Mutex::new(None),
             #[cfg(test)]
             refresh_status_test_hook: Mutex::new(None),
+            #[cfg(test)]
+            request_lock_test_hook: Mutex::new(None),
         }
     }
 }
@@ -662,6 +666,17 @@ fn core_request_inner(
         .supervisor
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    #[cfg(test)]
+    if !allow_during_shutdown {
+        if let Some(hook) = state
+            .request_lock_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        {
+            hook();
+        }
+    }
     // Re-check under the same mutex used by shutdown's barrier. A request that
     // passed the fast check before cancellation cannot slip in behind it.
     if !allow_during_shutdown && state.cancellation.load(Ordering::Acquire) {
@@ -1792,6 +1807,21 @@ mod tests {
         state
             .cancellation
             .store(true, std::sync::atomic::Ordering::Release);
+        let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
+    }
+
+    #[test]
+    fn shutdown_rechecks_cancellation_after_acquiring_the_supervisor_lock() {
+        let state = CoreState::default();
+        let cancellation = Arc::clone(&state.cancellation);
+        *state
+            .request_lock_test_hook
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Box::new(move || {
+            cancellation.store(true, std::sync::atomic::Ordering::Release);
+        }));
+
         let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
         assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
     }
