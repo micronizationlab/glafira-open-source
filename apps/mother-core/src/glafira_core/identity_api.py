@@ -44,6 +44,9 @@ _AUTH_LOGIN_RESERVATION_SLOTS = threading.BoundedSemaphore(32)
 # These lanes are separately bounded and still pass through body/time limits.
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+# Keep receipt reconciliation available while password verification occupies
+# every recovery-submission worker.
+_AUTH_RECOVERY_STATUS_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
@@ -67,6 +70,9 @@ _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="g
 # Client-ID reads must never queue behind SQLite write reservations for login.
 _AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
+_AUTH_RECOVERY_STATUS_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-recovery-status"
+)
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-claim"
@@ -1051,12 +1057,12 @@ def create_identity_router(
         if idempotency_key != body.recovery_id:
             raise HTTPException(status_code=400, detail="Idempotency-Key must match recovery_id")
         try:
-            receipt = await _run_auth(
-                _AUTH_RECOVERY_EXECUTOR,
+            receipt = await _run_auth_with_slot(
+                _AUTH_RECOVERY_STATUS_SLOTS,
+                _AUTH_RECOVERY_STATUS_EXECUTOR,
                 _store(request).get_recovery_receipt,
                 body.recovery_id,
-            )
-        except IdentityBusyError as error:
+            )        except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
                 detail="Authentication capacity is temporarily exhausted",
