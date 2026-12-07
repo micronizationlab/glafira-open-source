@@ -874,7 +874,7 @@ fn is_rfc3339_datetime(value: &str) -> bool {
 }
 
 fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result<usize, String> {
-    let payload: serde_json::Value = serde_json::from_slice(body)
+    let mut payload: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
     if !payload.is_object() {
         return Err(
@@ -882,39 +882,51 @@ fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result
                 .to_string(),
         );
     }
-    if payload.get("status").and_then(serde_json::Value::as_str) != Some("committed") {
+    // serde_json allocates the echoed capability separately from the response
+    // buffer. Remove and wipe that allocation before any validation can return.
+    let mut echoed_id = payload
+        .as_object_mut()
+        .and_then(|object| object.remove("recovery_id"));
+    let recovery_id_matches = matches!(
+        echoed_id.as_ref(),
+        Some(serde_json::Value::String(value)) if value.as_bytes() == expected_recovery_id.as_bytes()
+    );
+    if let Some(serde_json::Value::String(value)) = echoed_id.as_mut() {
+        // String's bytes are valid UTF-8; zero bytes remain valid for wiping.
+        unsafe { value.as_bytes_mut().fill(0) };
+    }
+    drop(echoed_id);
+
+    let status_committed =
+        payload.get("status").and_then(serde_json::Value::as_str) == Some("committed");
+    let completion_valid = payload
+        .get("completed_at")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(is_rfc3339_datetime);
+    let revoked = payload
+        .get("revoked_sessions")
+        .and_then(serde_json::Value::as_u64);
+    if !status_committed {
         return Err(
             "owner_recovery_outcome_unknown: Core Lite did not confirm a committed recovery"
                 .to_string(),
         );
     }
-    if payload
-        .get("recovery_id")
-        .and_then(serde_json::Value::as_str)
-        != Some(expected_recovery_id)
-    {
+    if !recovery_id_matches {
         return Err(
             "owner_recovery_outcome_unknown: Core Lite returned a receipt for another operation"
                 .to_string(),
         );
     }
-    if !payload
-        .get("completed_at")
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(is_rfc3339_datetime)
-    {
+    if !completion_valid {
         return Err(
             "owner_recovery_outcome_unknown: Core Lite returned an invalid recovery completion time"
                 .to_string(),
         );
     }
-    let revoked = payload
-        .get("revoked_sessions")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count"
-                .to_string()
-        })?;
+    let revoked = revoked.ok_or_else(|| {
+        "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string()
+    })?;
     usize::try_from(revoked).map_err(|_| {
         "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count"
             .to_string()
@@ -960,14 +972,18 @@ fn finalize_owner_recovery(
     // Pending logout credentials may belong to a later login whose Core
     // commit succeeded but whose response was lost. Keep them until Core
     // confirms revocation; recovery replay cannot prove those sessions are dead.
-    clear_owner_recovery_id(state)?;
+    // A valid Core receipt is authoritative even if Windows temporarily
+    // refuses marker deletion. Keeping the marker makes the next retry a
+    // read-only receipt reconciliation rather than a new recovery operation.
+    let _ = clear_owner_recovery_id(state);
     Ok(revoked)
 }
 
 fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
-    // Expiry only ends this recovery capability. Queued session revocations
-    // can still refer to live sessions and must remain retryable.
-    clear_owner_recovery_id(state)
+    // Expiry is an authoritative Core outcome. Marker cleanup is best-effort;
+    // if it fails, subsequent attempts will read the same 410 and retry cleanup.
+    let _ = clear_owner_recovery_id(state);
+    Ok(())
 }
 
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
@@ -1673,16 +1689,27 @@ fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, S
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .clone();
-    let Some(path) = path.filter(|path| path.exists()) else {
+    let Some(path) = path else {
         return Ok(None);
     };
-    let metadata = std::fs::metadata(&path)
+    let mut file = match std::fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("Could not open the protected pending recovery record".to_string()),
+    };
+    let metadata = file.metadata()
         .map_err(|_| "Could not inspect the protected pending recovery record".to_string())?;
     if metadata.len() > 4096 {
         return Err("Protected pending recovery record exceeds its size limit".to_string());
     }
-    let encrypted = std::fs::read(path)
+    let mut encrypted = Vec::with_capacity(metadata.len() as usize);
+    std::io::Read::take(&mut file, 4097)
+        .read_to_end(&mut encrypted)
         .map_err(|_| "Could not read the protected pending recovery record".to_string())?;
+    if encrypted.len() > 4096 {
+        encrypted.fill(0);
+        return Err("Protected pending recovery record exceeds its size limit".to_string());
+    }
     let secret = unprotect_recovery_id_from_storage(&encrypted)?;
     *pending = Some(protect_session_token(&secret)?);
     Ok(Some(secret))
@@ -1912,7 +1939,8 @@ fn finalize_owner_login_commit(
             // best-effort cleanup of an older recovery marker: a filesystem
             // deletion failure must never turn a confirmed login into failure.
             promote_pending_owner_login(state)?;
-            let _ = clear_owner_recovery_id(state);
+            // Do not discard an unresolved recovery capability on login. A
+            // later status check must still be able to reconcile its receipt.
             Ok(OwnerLoginCommitOutcome::Fresh)
         }
         Err(commit_error) if shutting_down => Ok(OwnerLoginCommitOutcome::Failed(format!(
@@ -2095,6 +2123,31 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         let recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
             .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
         let body = owner_recovery_request_body(Some(password_text), recovery_id_text);
+        // Reconcile a persisted operation before sending another
+        // password-authenticated recovery request. A committed receipt is
+        // read-only; only a definitive 404 permits the original POST.
+        let status_body = owner_recovery_request_body(None, recovery_id_text);
+        let status_response = core_request_with_idempotency_key(
+            &state,
+            "POST",
+            "/auth/sessions/recover/status",
+            Some(status_body.as_bytes()),
+            recovery_id.as_bytes(),
+        )
+        .map_err(|error| format!("owner_recovery_outcome_unknown: {error}"))?;
+        if status_response.status == 410 {
+            clear_expired_owner_recovery(&state)?;
+            return Err("owner_recovery_expired".to_string());
+        }
+        if let Some(receipt) = owner_recovery_status_body(status_response)? {
+            let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
+            return finalize_owner_recovery(
+                &state,
+                receipt.as_bytes(),
+                recovery_id_text,
+                preserve_newer_active_session,
+            );
+        }
         let response = match core_request_with_idempotency_key(
             &state,
             "POST",
