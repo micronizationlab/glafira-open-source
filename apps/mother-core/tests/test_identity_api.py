@@ -5,9 +5,9 @@ import hashlib
 import hmac
 import json
 import sqlite3
-import time
 import tempfile
 import unittest
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from threading import Event, Lock
@@ -436,25 +436,41 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 sampled_time.set()
                 return current_time[0]
 
-            with database.connection() as writer:
+            class ConnectionProxy:
+                def __init__(self, connection):
+                    self._connection = connection
+
+                def execute(self, sql, *args, **kwargs):
+                    if sql.strip().upper() == "BEGIN IMMEDIATE":
+                        begin_attempted.set()
+                    return self._connection.execute(sql, *args, **kwargs)
+
+                def __getattr__(self, name):
+                    return getattr(self._connection, name)
+
+            @contextmanager
+            def tracked_connection():
+                with original_connection() as connection:
+                    yield ConnectionProxy(connection)
+
+            begin_attempted = Event()
+            original_connection = database.connection
+            with original_connection() as writer:
                 writer.execute("BEGIN IMMEDIATE")
-                with patch.object(identity_module, "_now", side_effect=fake_now):
-                    with ThreadPoolExecutor(max_workers=1) as executor:
-                        started = Event()
-
-                        def commit():
-                            started.set()
-                            return store.commit_login(token, client_id, request_id)
-
-                        future = executor.submit(commit)
-                        self.assertTrue(started.wait(1))
-                        # The worker must be blocked at BEGIN IMMEDIATE and must
-                        # not sample the handoff clock while the writer lock is held.
-                        self.assertFalse(sampled_time.wait(0.15))
-                        current_time[0] = start + timedelta(seconds=10)
-                        writer.commit()
-                        self.assertTrue(sampled_time.wait(2))
-                        self.assertFalse(future.result(timeout=3))
+                with patch.object(database, "connection", side_effect=tracked_connection):
+                    with patch.object(identity_module, "_now", side_effect=fake_now):
+                        with ThreadPoolExecutor(max_workers=1) as executor:
+                            future = executor.submit(
+                                store.commit_login, token, client_id, request_id
+                            )
+                            # The proxy signals immediately before BEGIN IMMEDIATE
+                            # blocks on the held writer lock.
+                            self.assertTrue(begin_attempted.wait(2))
+                            self.assertFalse(sampled_time.is_set())
+                            current_time[0] = start + timedelta(seconds=10)
+                            writer.commit()
+                            self.assertTrue(sampled_time.wait(2))
+                            self.assertFalse(future.result(timeout=3))
 
             self.assertFalse(store.session_is_valid(token))
 
