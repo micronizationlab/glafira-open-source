@@ -36,6 +36,8 @@ test("owner password validation uses Unicode character count and enforces bounds
   assert.equal(validateOwnerPassword("short-pass"), "too_short");
   assert.equal(validateOwnerPassword("twelve-chars"), null);
   assert.equal(validateOwnerPassword("😀".repeat(12)), null);
+  assert.equal(validateOwnerPassword("😀".repeat(1024)), null);
+  assert.equal(validateOwnerPassword("😀".repeat(1025)), "too_long");
   assert.equal(validateOwnerPassword("a".repeat(1025)), "too_long");
 });
 
