@@ -559,8 +559,8 @@ class PasswordBody(BaseModel):
 
 class SessionRecoveryBody(BaseModel):
     # Core Lite is bundled and launched by its matching Desktop release. The
-    # supported recovery client always sends the operation ID; legacy
-    # password-only recovery requests are intentionally rejected.
+    # supported recovery client always sends both the operation ID and a
+    # per-submission attempt ID; legacy password-only requests are rejected.
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
     recovery_id: str = Field(pattern=r"^[0-9a-f]{32}$")
