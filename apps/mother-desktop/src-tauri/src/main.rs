@@ -786,6 +786,36 @@ fn parse_owner_session_authenticated(body: &[u8]) -> Result<bool, String> {
         .ok_or_else(|| "Core Lite returned an invalid session status".to_string())
 }
 
+fn cached_owner_session_is_active(response: &CoreHttpResponse) -> Result<bool, String> {
+    match response.status {
+        200 => parse_owner_session_authenticated(&response.body),
+        401 => Ok(false),
+        _ => Err(session_response_error(response)),
+    }
+}
+
+fn cached_owner_session_status(state: &CoreState) -> Result<bool, String> {
+    let token = {
+        let token_guard = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(token) = token_guard.as_ref() else {
+            return Ok(false);
+        };
+        unprotect_session_token(token)?
+    };
+    let response = core_request(
+        state,
+        "GET",
+        "/auth/session",
+        None,
+        Some(token.as_bytes()),
+        None,
+    )?;
+    cached_owner_session_is_active(&response)
+}
+
 fn session_response_error(response: &CoreHttpResponse) -> String {
     if response.status == 503 {
         "Core Lite временно занят. Повторите попытку позже".to_string()
@@ -1441,12 +1471,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
         // session it left behind, then require Core to verify this password.
         reconcile_pending_owner_login(&state, false)?;
         revoke_pending_owner_logout_tokens(&state)?;
-        let has_active_session = state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_some();
+        let has_active_session = cached_owner_session_status(&state)?;
         ensure_no_active_owner_session(has_active_session)?;
+        if !has_active_session {
+            clear_owner_session(&state);
+        }
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
         // owner session cap is enforced without evicting existing sessions.
@@ -1642,45 +1671,11 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             .unwrap_or_else(|error| error.into_inner())
             .len();
         ensure_no_pending_owner_logout_tokens(pending_revocations)?;
-        let token = {
-            let token_guard = state
-                .protected_owner_session_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let Some(token) = token_guard.as_ref() else {
-                return Ok(false);
-            };
-            match unprotect_session_token(token) {
-                Ok(token) => token,
-                Err(error) => {
-                    drop(token_guard);
-                    clear_owner_session(&state);
-                    return Err(error);
-                }
-            }
-        };
-        let response = core_request(
-            &state,
-            "GET",
-            "/auth/session",
-            None,
-            Some(token.as_bytes()),
-            None,
-        )?;
-        match response.status {
-            200 => {
-                let authenticated = parse_owner_session_authenticated(&response.body)?;
-                if !authenticated {
-                    clear_owner_session(&state);
-                }
-                Ok(authenticated)
-            }
-            401 => {
-                clear_owner_session(&state);
-                Ok(false)
-            }
-            _ => Err(session_response_error(&response)),
+        let authenticated = cached_owner_session_status(&state)?;
+        if !authenticated {
+            clear_owner_session(&state);
         }
+        Ok(authenticated)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -2052,6 +2047,36 @@ mod tests {
     fn duplicate_login_is_blocked_while_an_owner_session_is_active() {
         assert!(super::ensure_no_active_owner_session(true).is_err());
         assert!(super::ensure_no_active_owner_session(false).is_ok());
+    }
+
+    #[test]
+    fn cached_owner_session_status_clears_only_definitively_invalid_sessions() {
+        let active = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"authenticated":true}"#.to_vec(),
+        };
+        let inactive = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"authenticated":false}"#.to_vec(),
+        };
+        let revoked = super::CoreHttpResponse {
+            status: 401,
+            body: b"invalid or expired".to_vec(),
+        };
+        let unknown = super::CoreHttpResponse {
+            status: 503,
+            body: b"temporarily unavailable".to_vec(),
+        };
+        let malformed = super::CoreHttpResponse {
+            status: 200,
+            body: b"not-json".to_vec(),
+        };
+
+        assert!(super::cached_owner_session_is_active(&active).unwrap());
+        assert!(!super::cached_owner_session_is_active(&inactive).unwrap());
+        assert!(!super::cached_owner_session_is_active(&revoked).unwrap());
+        assert!(super::cached_owner_session_is_active(&unknown).is_err());
+        assert!(super::cached_owner_session_is_active(&malformed).is_err());
     }
 
     #[test]
