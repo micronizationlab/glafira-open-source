@@ -1547,14 +1547,10 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        // Password-authenticated recovery is the escape hatch for orphaned or
+        // unreadable queued session tokens. Keep those credentials until Core
+        // confirms that every active session has been revoked.
         reconcile_pending_owner_login(&state, false)?;
-        revoke_pending_owner_logout_tokens(&state)?;
-        let pending_revocations = state
-            .pending_owner_logout_tokens
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .len();
-        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
 
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
@@ -1588,8 +1584,9 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             return Err(login_response_error(&response));
         }
 
-        // Core revoked every active session after verifying the owner password.
-        clear_owner_session(&state);
+        // A valid success response confirms that Core revoked every active
+        // session. Only now may local session and queued-revocation credentials
+        // be discarded, including tokens that could not be decrypted locally.
         let response_body = Secret::new(response.body);
         let payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
             .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
@@ -1597,8 +1594,15 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             .get("revoked_sessions")
             .and_then(serde_json::Value::as_u64)
             .ok_or_else(|| "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string())?;
-        usize::try_from(revoked)
-            .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())
+        let revoked = usize::try_from(revoked)
+            .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())?;
+        clear_owner_session(&state);
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clear();
+        Ok(revoked)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
