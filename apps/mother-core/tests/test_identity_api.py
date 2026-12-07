@@ -1293,13 +1293,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"Idempotency-Key": recovery_id},
             )
             self.assertEqual(wrong_password_replay.status_code, 401)
-            self.assertEqual(
-                client.get(
-                    "/auth/session",
-                    headers={"Authorization": f"Bearer {later_token}"},
-                ).status_code,
-                200,
-            )
             # Check the actual session after confirming the cache was retained;
             # this prevents the request itself from hiding a cache eviction.
             self.assertEqual(
