@@ -11,6 +11,7 @@ import hashlib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import json
+import math
 from functools import partial
 import hmac
 import os
@@ -78,6 +79,11 @@ _VALIDATED_OWNER_TOKEN_CACHE: dict[str, float] = {}
 _VALIDATED_OWNER_TOKEN_CACHE_LOCK = threading.Lock()
 _VALIDATED_OWNER_TOKEN_TTL_SECONDS = 30.0
 _VALIDATED_OWNER_TOKEN_CACHE_LIMIT = 256
+_DEVICE_CLAIM_RATE_LIMIT = 5
+_DEVICE_CLAIM_RATE_WINDOW_SECONDS = 60.0
+_DEVICE_CLAIM_RATE_LIMITER: dict[str, tuple[float, int]] = {}
+_DEVICE_CLAIM_RATE_LIMITER_LOCK = threading.Lock()
+_DEVICE_CLAIM_RATE_LIMITER_LIMIT = 128
 _BODY_READ_TIMEOUT_SECONDS = 10.0
 _BODY_CHUNK_TIMEOUT_SECONDS = 5.0
 
@@ -115,6 +121,32 @@ def _has_recently_validated_owner_token(token: str) -> bool:
             _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
             return False
         return True
+
+
+def _consume_device_claim_attempt(client_host: str) -> tuple[bool, int]:
+    """Apply a bounded per-source sliding fixed-window budget before claim work."""
+    now = time.monotonic()
+    key = client_host or "unknown"
+    with _DEVICE_CLAIM_RATE_LIMITER_LOCK:
+        window_start, attempts = _DEVICE_CLAIM_RATE_LIMITER.get(key, (now, 0))
+        if now - window_start >= _DEVICE_CLAIM_RATE_WINDOW_SECONDS:
+            window_start, attempts = now, 0
+        if attempts >= _DEVICE_CLAIM_RATE_LIMIT:
+            retry_after = max(
+                1,
+                math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+            )
+            return False, retry_after
+        if key not in _DEVICE_CLAIM_RATE_LIMITER and (
+            len(_DEVICE_CLAIM_RATE_LIMITER) >= _DEVICE_CLAIM_RATE_LIMITER_LIMIT
+        ):
+            oldest_key = min(
+                _DEVICE_CLAIM_RATE_LIMITER,
+                key=lambda item: _DEVICE_CLAIM_RATE_LIMITER[item][0],
+            )
+            _DEVICE_CLAIM_RATE_LIMITER.pop(oldest_key, None)
+        _DEVICE_CLAIM_RATE_LIMITER[key] = (window_start, attempts + 1)
+        return True, 0
 
 
 class RequestBodyLimitMiddleware:
@@ -205,6 +237,15 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
+
+            async def send_and_refresh_owner_cache(message) -> None:
+                if (
+                    message.get("type") == "http.response.start"
+                    and 200 <= int(message.get("status", 0)) < 300
+                ):
+                    _remember_validated_owner_token(token)
+                await send(message)
+
             if not _AUTH_DEVICE_READ_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -213,7 +254,7 @@ class RequestBodyLimitMiddleware:
                 )(scope, receive, send)
                 return
             try:
-                await self.app(scope, receive, send)
+                await self.app(scope, receive, send_and_refresh_owner_cache)
             finally:
                 _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
             return
@@ -233,6 +274,16 @@ class RequestBodyLimitMiddleware:
         elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
+            client = scope.get("client")
+            client_host = str(client[0]) if client else "unknown"
+            allowed, retry_after = _consume_device_claim_attempt(client_host)
+            if not allowed:
+                await Response(
+                    status_code=429,
+                    content="Too many device pairing claim attempts",
+                    headers={"Retry-After": str(retry_after)},
+                )(scope, receive, send)
+                return
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
