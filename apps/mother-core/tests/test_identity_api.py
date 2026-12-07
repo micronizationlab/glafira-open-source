@@ -1540,6 +1540,68 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()
             self.assertIsNotNone(unrelated_marker)
 
+    def test_recovery_retry_history_survives_login_counter_reset(self) -> None:
+        secret = "t" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "f" * 32
+        headers = {"Idempotency-Key": recovery_id}
+        first_attempt = {
+            "password": "incorrect owner password",
+            "recovery_id": recovery_id,
+            "attempt_id": "1" * 32,
+        }
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            # Four distinct guesses fill most of the initial lockout window.
+            for digit in "1234":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+
+            # A successful normal login resets the counter, but must not erase
+            # the still-live retry IDs for the earlier recovery submissions.
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()["failed_attempts"],
+                    0,
+                )
+
+            for digit in "56":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+
+            # The oldest submission is still within the five-minute retry
+            # window. Replaying it must not count as a seventh guess.
+            replay = client.post(
+                "/auth/sessions/recover",
+                json={**first_attempt, "attempt_id": "1" * 32},
+                headers=headers,
+            )
+            self.assertEqual(replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(failure_count, 2)
+
     def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
         secret = "s" * 48
         password = "a sufficiently long owner password"
