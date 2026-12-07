@@ -1772,24 +1772,49 @@ fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, S
 }
 
 #[cfg(windows)]
+fn windows_verbatim_path(path: &std::path::Path) -> Result<Vec<u16>, String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    if !path.is_absolute() {
+        return Err("Pending recovery storage path must be absolute".to_string());
+    }
+    let mut path: Vec<u16> = path.as_os_str().encode_wide().collect();
+    for unit in &mut path {
+        if *unit == b'/' as u16 {
+            *unit = b'\\' as u16;
+        }
+    }
+    let mut result = Vec::with_capacity(path.len() + 8);
+    if path.starts_with(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]) {
+        result.extend_from_slice(&path);
+    } else if path.starts_with(&[b'\\' as u16, b'\\' as u16]) {
+        result.extend_from_slice(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]);
+        result.extend_from_slice(&[b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16]);
+        result.extend_from_slice(&path[2..]);
+    } else if path.len() >= 3
+        && path[0].is_ascii_alphabetic()
+        && path[1] == b':' as u16
+        && path[2] == b'\\' as u16
+    {
+        result.extend_from_slice(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]);
+        result.extend_from_slice(&path);
+    } else {
+        return Err("Pending recovery storage path has an unsupported absolute form".to_string());
+    }
+    result.push(0);
+    Ok(result)
+}
+
+#[cfg(windows)]
 fn commit_pending_recovery_record(
     temporary: &std::path::Path,
     destination: &std::path::Path,
 ) -> Result<(), String> {
-    use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::{
         MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
     };
-    let source: Vec<u16> = temporary
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
-    let target: Vec<u16> = destination
-        .as_os_str()
-        .encode_wide()
-        .chain(std::iter::once(0))
-        .collect();
+    let source = windows_verbatim_path(temporary)?;
+    let target = windows_verbatim_path(destination)?;
     let moved = unsafe {
         MoveFileExW(
             source.as_ptr(),
@@ -2263,9 +2288,11 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         let recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
             .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
         let body = owner_recovery_request_body(Some(password_text), recovery_id_text);
-        // Reconcile a persisted operation before sending another
-        // password-authenticated recovery request. A committed receipt is
-        // read-only; only a definitive 404 permits the original POST.
+        // Reconcile a persisted operation before submitting the password.
+        // A visible receipt is not proof that this newly entered password is
+        // valid: the status endpoint is intentionally read-only and unauthenticated.
+        // Continue with the same idempotency key so Core verifies this password
+        // before returning the prior receipt or committing a new recovery.
         let status_body = owner_recovery_request_body(None, recovery_id_text);
         let status_response = core_request_with_idempotency_key(
             &state,
@@ -2279,15 +2306,7 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             clear_expired_owner_recovery(&state)?;
             return Err("owner_recovery_expired".to_string());
         }
-        if let Some(receipt) = owner_recovery_status_body(status_response)? {
-            let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
-            return finalize_owner_recovery(
-                &state,
-                receipt.as_bytes(),
-                recovery_id_text,
-                preserve_newer_active_session,
-            );
-        }
+        let _previous_receipt = owner_recovery_status_body(status_response)?;
         let response = match core_request_with_idempotency_key(
             &state,
             "POST",
