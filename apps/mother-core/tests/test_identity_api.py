@@ -1360,6 +1360,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(busy.status_code, 503)
             self.assertEqual(busy.headers.get("retry-after"), "1")
 
+            saturated_id = "d" * 32
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=IdentityBusyError("Authentication capacity is temporarily exhausted"),
+            ):
+                saturated = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": saturated_id},
+                    headers={"Idempotency-Key": saturated_id},
+                )
+            self.assertEqual(saturated.status_code, 503)
+            self.assertEqual(saturated.headers.get("retry-after"), "1")
+
             # Simulate expiry between the idempotent replay check and the
             # endpoint's follow-up receipt lookup.
             with patch.object(
