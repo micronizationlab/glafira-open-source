@@ -1565,7 +1565,7 @@ mod tests {
     }
 
     #[test]
-    fn shutdown_allows_only_bounded_login_commit_and_cancel_reconciliation() {
+    fn shutdown_allows_only_bounded_auth_cleanup_requests() {
         let state = CoreState::default();
         state
             .cancellation
@@ -1581,6 +1581,15 @@ mod tests {
             Some(b"{}"),
         );
         assert!(matches!(commit, Err(error) if error == "Core Lite is not ready"));
+
+        let logout = super::core_request_for_auth_cleanup(
+            &state,
+            "POST",
+            "/auth/logout",
+            b"session-token",
+            None,
+        );
+        assert!(matches!(logout, Err(error) if error == "Core Lite is not ready"));
 
         let unsupported = super::core_request_for_auth_cleanup(
             &state,
