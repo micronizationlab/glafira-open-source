@@ -283,6 +283,14 @@ class IdentityStore:
     def get_or_create_desktop_client_id(self) -> str:
         """Return a stable, non-secret identity for this local Desktop/Core pair."""
         with self.database.connection() as connection:
+            # Existing identity reads must not acquire SQLite's writer lock.
+            existing = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
+            ).fetchone()
+            if existing is not None:
+                return str(existing["value"])
+
+            # Recheck after acquiring the lock to serialize concurrent first calls.
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
                 "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
