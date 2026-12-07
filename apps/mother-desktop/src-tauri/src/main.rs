@@ -541,27 +541,9 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         .lock()
         .unwrap_or_else(|error| error.into_inner());
 
-    // Revoke a prior cached session before creating another one. If Core is
-    // unavailable, fail closed rather than silently orphaning another session.
-    let previous_token = state
-        .owner_session_token
-        .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .take();
-    if let Some(token) = previous_token {
-        let response = core_request(
-            &state,
-            "POST",
-            "/auth/logout",
-            None,
-            Some(token.as_bytes()),
-            None,
-        )?;
-        if !matches!(response.status, 204 | 401) {
-            return Err(response_error(&response));
-        }
-    }
-
+    // Core atomically replaces the session for this stable Desktop client ID
+    // only after password verification succeeds. Keep the current token until
+    // the replacement token has been fully validated below.
     let password = Secret::new(password.into_bytes());
     let password_text = password.as_str()?;
     let password_length = password_text.chars().count();
