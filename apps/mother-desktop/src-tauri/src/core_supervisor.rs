@@ -482,6 +482,7 @@ pub fn request_core(
         request.push_str(&format!("Authorization: Bearer {token}\r\n"));
     }
     request.push_str("\r\n");
+    let request = Secret::new(request.into_bytes());
     stream
         .write_all(request.as_bytes())
         .and_then(|_| stream.write_all(body_bytes))
@@ -826,6 +827,12 @@ mod tests {
         process,
         sync::{atomic::AtomicBool, Arc},
     };
+
+    #[test]
+    fn local_core_http_client_rejects_non_loopback_addresses() {
+        let address = SocketAddr::from(([192, 0, 2, 1], 43123));
+        assert!(request_core(address, "GET", "/auth/setup/status", None, None, None).is_err());
+    }
 
     #[test]
     fn setup_tokens_are_unique_hex_and_secret_clear_zeroizes_memory() {
