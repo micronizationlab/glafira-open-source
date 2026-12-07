@@ -1502,6 +1502,55 @@ async fn owner_login(
 }
 
 #[tauri::command]
+async fn owner_recover_sessions(
+    password: String,
+    app: tauri::AppHandle,
+) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        reconcile_pending_owner_login(&state, false)?;
+        revoke_pending_owner_logout_tokens(&state)?;
+
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+        }
+        let body = password_request_body(password_text)?;
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/sessions/recover",
+            None,
+            None,
+            Some(body.as_bytes()),
+        )?;
+        if response.status != 200 {
+            return Err(login_response_error(&response));
+        }
+
+        // Core revoked every active session after verifying the owner password.
+        clear_owner_session(&state);
+        let response_body = Secret::new(response.body);
+        let payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
+            .map_err(|_| "Core Lite returned an invalid session recovery response".to_string())?;
+        let revoked = payload
+            .get("revoked_sessions")
+            .and_then(serde_json::Value::as_u64)
+            .ok_or_else(|| "Core Lite omitted the recovered session count".to_string())?;
+        usize::try_from(revoked)
+            .map_err(|_| "Core Lite returned an invalid recovered session count".to_string())
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+#[tauri::command]
 async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
@@ -1797,6 +1846,7 @@ fn main() {
             owner_setup,
             owner_login,
             owner_session_status,
+            owner_recover_sessions,
             owner_logout
         ])
         .build(tauri::generate_context!())
