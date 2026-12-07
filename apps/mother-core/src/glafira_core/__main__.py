@@ -13,28 +13,37 @@ from .app import create_app
 from .config import load_settings
 
 
-def _read_bootstrap_secret() -> bytearray:
-    buffer = bytearray(65)
-    read_count = 0
-    while read_count < len(buffer):
-        received = sys.stdin.buffer.readinto(memoryview(buffer)[read_count:])
-        if not received:
-            break
-        read_count += received
-    if (
-        read_count != 65
-        or buffer[64] != 10
-        or not all(byte in b"0123456789abcdefABCDEF" for byte in buffer[:64])
-    ):
-        for index in range(len(buffer)):
-            buffer[index] = 0
-        raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
-    secret = bytearray(64)
-    secret[:] = memoryview(buffer)[:64]
-    for index in range(len(buffer)):
-        buffer[index] = 0
-    return secret
+def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
+    if raw_stdin is None:
+        buffered_stdin = getattr(sys.stdin, "buffer", None)
+        raw_stdin = getattr(buffered_stdin, "raw", None)
+    if raw_stdin is None or not callable(getattr(raw_stdin, "readinto", None)):
+        raise RuntimeError("Desktop supervisor raw bootstrap pipe is unavailable")
 
+    # Read directly from FileIO/the raw pipe. BufferedReader.readinto can retain
+    # another plaintext copy in its internal buffer after this bytearray is wiped.
+    secret = bytearray(65)
+    read_count = 0
+    try:
+        while read_count < len(secret):
+            received = raw_stdin.readinto(memoryview(secret)[read_count:])
+            if not received:
+                break
+            if received > len(secret) - read_count:
+                raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
+            read_count += received
+        if (
+            read_count != 65
+            or secret[64] != 10
+            or not all(byte in b"0123456789abcdefABCDEF" for byte in memoryview(secret)[:64])
+        ):
+            raise RuntimeError("Desktop supervisor bootstrap channel is invalid")
+        # Remove the newline in place and return the same mutable allocation.
+        secret.pop()
+        return secret
+    except Exception:
+        _clear_secret(secret)
+        raise RuntimeError("Desktop supervisor bootstrap channel is invalid") from None
 
 def _clear_secret(secret: bytearray | None) -> None:
     if secret is None:
