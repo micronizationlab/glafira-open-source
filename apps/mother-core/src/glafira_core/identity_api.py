@@ -587,9 +587,9 @@ class LoginRecoveryState:
             if entry is None or not hmac.compare_digest(entry[0], client_id):
                 return None
             _, token_buffer, _ = self._entries.pop(request_id)
-            token = bytes(token_buffer).decode("ascii")
+            token_bytes = bytes(token_buffer)
             self._zeroize(token_buffer)
-            return token
+            return token_bytes.decode("ascii")
 
     def clear(self) -> None:
         with self._lock:
