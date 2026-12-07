@@ -491,7 +491,7 @@ class SetupTokenState:
             token = os.environ.pop(
                 "GLAFIRA_OWNER_SETUP_TOKEN", ""
             ).encode("ascii", errors="ignore")
-        self._token = bytearray(token)
+        self._token = token if isinstance(token, bytearray) else bytearray(token)
         self._lock = threading.Lock()
 
     def available(self) -> bool:
