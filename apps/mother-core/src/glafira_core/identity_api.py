@@ -136,6 +136,10 @@ def _forget_validated_owner_token_fingerprints(fingerprints: tuple[str, ...]) ->
         for fingerprint in fingerprints:
             _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
 
+def _clear_validated_owner_tokens() -> None:
+    with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
+        _VALIDATED_OWNER_TOKEN_CACHE.clear()
+
 
 def _has_recently_validated_owner_token(token: str) -> bool:
     fingerprint = _owner_token_fingerprint(token)
