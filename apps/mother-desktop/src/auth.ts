@@ -93,7 +93,8 @@ export type OwnerLoginSubmissionResult =
   | { kind: "confirmation_pending"; error: string }
   | { kind: "rejected"; action: "remain_locked" | "revoked"; error: string }
   | { kind: "reconciliation_failed"; error: string }
-  | { kind: "stale" };
+  | { kind: "stale" }
+  | { kind: "in_flight" };
 
 /**
  * Production owner-login submission path, including the lost-response recovery
@@ -106,7 +107,7 @@ export function submitOwnerLogin(
   password: string,
   isCurrent: () => boolean,
 ): Promise<OwnerLoginSubmissionResult> {
-  if (ownerLoginSubmissionInFlight) return ownerLoginSubmissionInFlight;
+  if (ownerLoginSubmissionInFlight) return Promise.resolve({ kind: "in_flight" });
   const attempt = submitOwnerLoginOnce(invoke, password, isCurrent);
   ownerLoginSubmissionInFlight = attempt;
   void attempt.then(
