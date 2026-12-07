@@ -3000,6 +3000,79 @@ mod tests {
     }
 
     #[test]
+    fn recovery_snapshot_retires_captured_credentials_after_they_move_to_logout_queue() {
+        let state = CoreState::default();
+        let covered_active = vec![11_u8; 16];
+        let covered_pending_login = vec![12_u8; 16];
+        let later_logout = vec![13_u8; 16];
+
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_active.clone());
+        *state
+            .pending_owner_recovery_login_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_pending_login.clone());
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend([
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_active),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_pending_login),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(later_logout.clone()),
+                    plaintext_len: 48,
+                },
+            ]);
+
+        super::retire_recovery_covered_owner_session(&state);
+        super::retire_recovery_covered_pending_login(&state);
+
+        let pending = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].ciphertext.as_bytes(), later_logout.as_slice());
+    }
+
+    #[test]
+    fn recovery_snapshot_captures_pending_login_identity() {
+        let state = CoreState::default();
+        let login = super::PendingOwnerLogin {
+            protected_token: ProtectedSessionToken {
+                ciphertext: Secret::new(vec![21_u8; 16]),
+                plaintext_len: 48,
+            },
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        };
+        super::store_pending_owner_login(&state, login).expect("store pending login");
+
+        super::get_or_create_owner_recovery_id(&state).expect("create recovery operation");
+
+        assert_eq!(
+            *state
+                .pending_owner_recovery_login_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(vec![21_u8; 16]),
+        );
+    }
+
+    #[test]
     fn recovery_snapshot_preserves_a_later_cached_session() {
         let state = CoreState::default();
         let later_active = vec![4_u8; 16];
@@ -3855,6 +3928,32 @@ mod tests {
         assert_eq!(handoff_payload["client_id"], client_id);
         assert_eq!(handoff_payload["request_id"], request_id);
         assert!(handoff_payload.get("password").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_recovery_paths_support_drive_and_unc_paths() {
+        use std::os::windows::ffi::OsStringExt;
+
+        let drive = super::windows_verbatim_path(std::path::Path::new(
+            r"C:\Users\Owner\AppData\Local\GLAFIRA\Mother\pending.dpapi",
+        ))
+        .expect("absolute drive path");
+        let drive = std::ffi::OsString::from_wide(&drive[..drive.len() - 1]);
+        assert_eq!(
+            drive.to_string_lossy(),
+            r"\\?\C:\Users\Owner\AppData\Local\GLAFIRA\Mother\pending.dpapi"
+        );
+
+        let unc = super::windows_verbatim_path(std::path::Path::new(
+            r"\\server\share\GLAFIRA\pending.dpapi",
+        ))
+        .expect("absolute UNC path");
+        let unc = std::ffi::OsString::from_wide(&unc[..unc.len() - 1]);
+        assert_eq!(
+            unc.to_string_lossy(),
+            r"\\?\UNC\server\share\GLAFIRA\pending.dpapi"
+        );
     }
 
     #[cfg(windows)]
