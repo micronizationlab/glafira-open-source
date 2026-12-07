@@ -505,7 +505,7 @@ class SetupTokenState:
         if token is None:
             token = os.environ.pop(
                 "GLAFIRA_OWNER_SETUP_TOKEN", ""
-            ).encode("ascii", errors="ignore")
+            ).encode("utf-8")
         self._token = bytearray(token)
         self._lock = threading.Lock()
 
