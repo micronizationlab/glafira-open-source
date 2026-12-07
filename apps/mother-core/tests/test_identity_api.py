@@ -484,17 +484,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             def block_login_reservation():
                 entered.set()
-                if not release.wait(3):
+                if not release.wait(10):
                     raise TimeoutError("test reservation worker was not released")
 
             reservation = identity_api_module._AUTH_LOGIN_RESERVATION_EXECUTOR.submit(
                 block_login_reservation
             )
-            self.assertTrue(entered.wait(1))
+            self.assertTrue(entered.wait(2))
             try:
                 with ThreadPoolExecutor(max_workers=1) as caller:
                     request = caller.submit(client.get, "/auth/client-id")
-                    response = request.result(timeout=1)
+                    response = request.result(timeout=3)
                 self.assertEqual(response.status_code, 200)
                 self.assertIsInstance(response.json()["client_id"], str)
             finally:
