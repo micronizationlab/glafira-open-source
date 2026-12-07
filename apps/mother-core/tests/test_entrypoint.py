@@ -22,7 +22,7 @@ class PartialReadStream:
 
 class BootstrapEntrypointTests(unittest.TestCase):
     def test_bootstrap_reader_uses_raw_pipe_and_handles_partial_reads(self) -> None:
-        raw = PartialReadStream(b"A" * 64 + b"\\n")
+        raw = PartialReadStream(b"A" * 64 + b"\n")
         buffered = SimpleNamespace(
             raw=raw,
             readinto=lambda _target: self.fail("buffered stdin must not be read"),
