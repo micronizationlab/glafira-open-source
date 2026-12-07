@@ -41,6 +41,10 @@ export function ownerAuthModeAfterLogout(): OwnerAuthMode {
   return "login";
 }
 
+export function isOwnerRecoveryOutcomeUnknown(error: unknown): boolean {
+  return ownerAuthErrorMessage(error).startsWith("owner_recovery_outcome_unknown:");
+}
+
 export function ownerAuthErrorMessage(error: unknown): string {
   const message =
     typeof error === "string"
@@ -92,6 +96,7 @@ export type OwnerLoginSubmissionResult =
   | { kind: "accepted" }
   | { kind: "confirmation_pending"; error: string }
   | { kind: "rejected"; action: "remain_locked" | "revoked"; error: string }
+  | { kind: "existing_session"; error: string }
   | { kind: "reconciliation_failed"; error: string }
   | { kind: "stale" }
   | { kind: "in_flight" };
@@ -135,6 +140,12 @@ async function submitOwnerLoginOnce(
     return { kind: "accepted" };
   } catch (error) {
     const message = ownerAuthErrorMessage(error);
+    if (message.startsWith("owner_login_active_session:")) {
+      return {
+        kind: "existing_session",
+        error: "Уже существует активная сессия. Рабочее пространство не разблокировано; проверьте её состояние или явно завершите сессию.",
+      };
+    }
     if (freshLoginAccepted) {
       return { kind: "confirmation_pending", error: message };
     }
