@@ -1534,7 +1534,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         password = "a sufficiently long owner password"
         with self.client(secret) as client:
             self.assertEqual(
-                client.post("/auth/setup", json={"password": password}).status_code,
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
                 201,
             )
             committed_id = "a" * 32
