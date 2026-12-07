@@ -50,10 +50,10 @@ test("first-run setup requires an exact password confirmation", () => {
 test("a wrong-password retry after a lost login response never accepts the recovered session", async () => {
   const calls: string[] = [];
   const submittedPassword = "intentionally-wrong-password";
-  const invoke = async <T>(command: string): Promise<T> => {
+  const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
     calls.push(command);
     if (command === "owner_login") {
-      assert.equal(submittedPassword, "intentionally-wrong-password");
+      assert.equal(args?.password, submittedPassword);
       throw new Error("invalid owner password");
     }
     if (command === "owner_session_status") return true as T;
@@ -64,7 +64,7 @@ test("a wrong-password retry after a lost login response never accepts the recov
   let loginOutcome: unknown;
   let action: Awaited<ReturnType<typeof reconcileFailedOwnerLogin>> | undefined;
   try {
-    loginOutcome = await invoke<unknown>("owner_login");
+    loginOutcome = await invoke<unknown>("owner_login", { password: submittedPassword });
     requireFreshOwnerLoginOutcome(loginOutcome);
   } catch {
     action = await reconcileFailedOwnerLogin(invoke, () => true);
