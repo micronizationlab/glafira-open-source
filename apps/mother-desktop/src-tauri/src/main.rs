@@ -43,6 +43,21 @@ fn bounded_diagnostic(diagnostic: &str) -> String {
     diagnostic.chars().take(500).collect()
 }
 
+fn retain_setup_token_unless_needed(
+    setup_token: Option<Secret>,
+    status: Result<CoreHttpResponse, String>,
+) -> Option<Secret> {
+    match status {
+        Ok(response)
+            if response.status == 200
+                && parse_owner_initialized(&response.body).unwrap_or(false) =>
+        {
+            None
+        }
+        _ => setup_token,
+    }
+}
+
 fn core_status_from_probe(
     running_before: bool,
     ready: bool,
@@ -109,9 +124,17 @@ impl CoreState {
             return;
         }
         let address = supervisor.address();
-        let setup_token = supervisor.take_setup_token();
+        let mut setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
+        if ready && setup_token.is_some() {
+            // Core consumes a fresh bootstrap token during startup when an
+            // owner already exists. Confirm that state before retaining a
+            // stale Desktop-side copy in memory.
+            let setup_status =
+                supervisor.request("GET", "/auth/setup/status", None, None, None);
+            setup_token = retain_setup_token_unless_needed(setup_token, setup_status);
+        }
         let running_after = supervisor.is_running();
         let diagnostic = if running_before && running_after && !ready {
             Some(supervisor.diagnostic())
@@ -1028,6 +1051,24 @@ mod tests {
             .clone();
         assert!(bounded.starts_with("stopped: "));
         assert!(bounded.len() <= "stopped: ".len() + 500);
+    }
+
+    #[test]
+    fn startup_discards_setup_token_when_core_reports_existing_owner() {
+        let token = Some(Secret::new(b"unused-bootstrap-token".to_vec()));
+        let response = CoreHttpResponse {
+            status: 200,
+            body: br#"{\"owner_initialized\":true}"#.to_vec(),
+        };
+        assert!(super::retain_setup_token_unless_needed(token, Ok(response)).is_none());
+
+        let token = Some(Secret::new(b"still-needed-bootstrap-token".to_vec()));
+        let response = CoreHttpResponse {
+            status: 200,
+            body: br#"{\"owner_initialized\":false}"#.to_vec(),
+        };
+        let retained = super::retain_setup_token_unless_needed(token, Ok(response));
+        assert_eq!(retained.as_ref().map(Secret::as_bytes), Some(&b"still-needed-bootstrap-token"[..]));
     }
 
     #[test]
