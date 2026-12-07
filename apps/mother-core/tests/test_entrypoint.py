@@ -57,6 +57,26 @@ class BootstrapEntrypointTests(unittest.TestCase):
         self.assertEqual(len(cleared), 1)
         self.assertEqual(cleared[0], bytearray())
 
+    def test_bootstrap_reader_zeroizes_on_interruption(self) -> None:
+        class InterruptedStream:
+            def readinto(self, _target):
+                raise KeyboardInterrupt
+
+        cleared: list[bytearray] = []
+        clear_secret = entrypoint._clear_secret
+
+        def capture_and_clear(secret: bytearray | None) -> None:
+            if secret is not None:
+                cleared.append(secret)
+            clear_secret(secret)
+
+        with patch.object(entrypoint, "_clear_secret", side_effect=capture_and_clear):
+            with self.assertRaises(KeyboardInterrupt):
+                entrypoint._read_bootstrap_secret(InterruptedStream())
+
+        self.assertEqual(len(cleared), 1)
+        self.assertEqual(cleared[0], bytearray())
+
     def test_bootstrap_reader_rejects_truncated_input(self) -> None:
         raw = PartialReadStream(b"A" * 32)
         with self.assertRaisesRegex(RuntimeError, "bootstrap channel is invalid"):
