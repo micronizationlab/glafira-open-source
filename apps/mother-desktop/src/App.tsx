@@ -179,6 +179,7 @@ function OwnerAuthScreen({
   onSubmit,
   onRetry,
   onRecoveryClick,
+  onLogout,
 }: {
   mode: OwnerAuthMode;
   coreStatus: string;
@@ -192,6 +193,7 @@ function OwnerAuthScreen({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
   onRecoveryClick: () => void;
+  onLogout: () => void;
 }) {
   const isSetup = mode === "setup";
   const isRecovery = mode === "recover";
@@ -248,6 +250,11 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
+            {!pendingLogout && coreStatus === "ready" && (
+              <button className="logout-button" type="button" onClick={onLogout} disabled={busy}>
+                Отозвать текущую сессию и вернуться ко входу
+              </button>
+            )}
           </div>
         )}
 
@@ -635,6 +642,7 @@ export default function App() {
           setAuthError("");
           setAuthMode((current) => current === "recover" ? "login" : "recover");
         }}
+        onLogout={() => void handleLogout()}
       />
     );
   }
