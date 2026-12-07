@@ -2905,7 +2905,11 @@ mod tests {
         protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
         Secret, TrayAction,
     };
-    use std::{net::SocketAddr, path::PathBuf, sync::{atomic::Ordering, Arc}};
+    use std::{
+        net::SocketAddr,
+        path::PathBuf,
+        sync::{atomic::Ordering, Arc},
+    };
 
     #[test]
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
