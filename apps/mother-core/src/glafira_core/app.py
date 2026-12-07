@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -57,6 +58,7 @@ def create_app(
     settings: Settings | None = None,
     model_router: ModelRouter | None = None,
     setup_token: bytes | bytearray | None = None,
+    bridge_secret: bytes | bytearray | None = None,
 ) -> FastAPI:
     # Explicit settings must remain usable even if ambient process variables are invalid.
     active_settings = settings if settings is not None else load_settings()
@@ -65,6 +67,12 @@ def create_app(
     )
     ready = False
     setup_token_state = SetupTokenState(setup_token)
+    if bridge_secret is None:
+        bridge_secret_state = bytearray(
+            os.environ.pop("GLAFIRA_CORE_BRIDGE_SECRET", "").encode("ascii", errors="ignore")
+        )
+    else:
+        bridge_secret_state = bytearray(bridge_secret)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -79,6 +87,9 @@ def create_app(
             yield
         finally:
             ready = False
+            for index in range(len(bridge_secret_state)):
+                bridge_secret_state[index] = 0
+            bridge_secret_state.clear()
 
     app = FastAPI(
         title="GLAFIRA Mother Core",
@@ -115,6 +126,7 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     app.state.database = database
+    app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
 
