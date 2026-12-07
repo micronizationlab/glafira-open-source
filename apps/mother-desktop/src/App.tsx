@@ -518,6 +518,7 @@ export default function App() {
         }
         if (authRevisionRef.current === authRevision) {
           setPendingLogout(false);
+          setPendingLogoutError("");
           setAuthMode("login");
           setAuthError("");
           setRecoveryNotice("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
@@ -555,6 +556,7 @@ export default function App() {
       if (result.kind === "rejected") {
         if (authRevisionRef.current === authRevision) {
           setPendingLogout(false);
+          setPendingLogoutError("");
           setAuthMode("login");
           setAuthError(
             result.action === "revoked"
@@ -565,9 +567,11 @@ export default function App() {
         return;
       }
       if (authRevisionRef.current === authRevision) {
+        const message = "Не удалось подтвердить и безопасно отозвать предыдущую сессию. " + result.error;
         setPendingLogout(true);
+        setPendingLogoutError(message);
         setAuthMode("unavailable");
-        setAuthError("Не удалось подтвердить и безопасно отозвать предыдущую сессию. Рабочее пространство остаётся закрытым; повторите проверку завершения сессии. " + result.error);
+        setAuthError(message + " Рабочее пространство остаётся закрытым; повторите проверку завершения сессии.");
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
@@ -580,7 +584,7 @@ export default function App() {
           authenticated = undefined;
         }
         if (authRevisionRef.current === authRevision) {
-          setAuthMode(authenticated === false ? "login" : "unavailable");
+          setAuthMode(pendingLogout ? "unavailable" : authenticated === false ? "login" : "unavailable");
           setAuthError(
             "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.",
           );
@@ -650,10 +654,12 @@ export default function App() {
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
+      setPendingLogoutError("");
       setAuthMode(ownerAuthModeAfterLogout());
       setActivePage("overview");
     } catch (error) {
       setPendingLogout(true);
+      setPendingLogoutError(ownerAuthErrorMessage(error));
       setAuthMode("unavailable");
       setAuthError(ownerAuthErrorMessage(error));
     } finally {
