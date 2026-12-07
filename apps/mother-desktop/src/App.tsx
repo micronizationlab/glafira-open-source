@@ -229,7 +229,7 @@ function OwnerAuthScreen({
           <span>{coreStatusLabel(coreStatus)}</span>
         </div>
 
-        {notice && !isChecking && !isUnavailable && mode !== "login" && (
+        {notice && !isChecking && (
           <p className="owner-auth-success" role="status">{notice}</p>
         )}
 
@@ -301,9 +301,6 @@ function OwnerAuthScreen({
               </p>
             </div>
 
-            {notice && (
-              <p className="owner-auth-success" role="status">{notice}</p>
-            )}
             <label className="owner-auth-label" htmlFor="owner-password">
               Пароль
             </label>
@@ -460,14 +457,12 @@ export default function App() {
             );
           }
         } catch (recoveryError) {
-          if (ownerAuthErrorMessage(recoveryError) === "owner_recovery_expired") {
-            if (isCurrent()) {
-              setRecoveryNotice(
-                "Срок квитанции предыдущего восстановления истёк. Состояние текущей сессии проверяется отдельно.",
-              );
-            }
-          } else {
-            throw recoveryError;
+          if (isCurrent()) {
+            setRecoveryNotice(
+              ownerAuthErrorMessage(recoveryError) === "owner_recovery_expired"
+                ? "Срок квитанции предыдущего восстановления истёк. Состояние текущей сессии проверяется отдельно."
+                : "Не удалось прочитать квитанцию восстановления. Состояние текущей сессии будет проверено отдельно; запись операции сохранена.",
+            );
           }
         }
         if (!isCurrent()) return;
@@ -481,7 +476,9 @@ export default function App() {
       } catch (error) {
         if (isCurrent()) {
           setAuthMode("unavailable");
-          setAuthError(ownerAuthErrorMessage(error));
+          setAuthError(
+        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\s*/, ""),
+      );
         }
       }
     };
@@ -661,118 +658,51 @@ export default function App() {
         return;
       }
       if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
-        // Retry through the native recovery command, not the unauthenticated
-        // status endpoint. The native command performs the read-only preflight
-        // and then verifies this submitted password before returning a receipt.
+        // Never repeat a password-bearing recovery request after an ambiguous
+        // outcome. A 404 may race the original transaction; only a later
+        // read-only receipt check can establish its result.
         try {
-          const revoked = await invoke<number>("owner_recover_sessions", {
-            password,
-            attemptId: recoveryAttemptId,
-          });
-          if (authRevisionRef.current === authRevision && Number.isSafeInteger(revoked) && revoked >= 0) {
+          const receiptCount = await invoke<number | null>("owner_recovery_status");
+          if (
+            authRevisionRef.current === authRevision &&
+            typeof receiptCount === "number" &&
+            Number.isSafeInteger(receiptCount) &&
+            receiptCount >= 0
+          ) {
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
-              if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+              if (typeof authenticated !== "boolean") {
+                throw new Error("Core Lite вернул некорректный статус сессии.");
+              }
               setPendingLogout(false);
               setPendingLogoutError("");
               setAuthMode(authenticated ? "authenticated" : "login");
               if (authenticated) setActivePage("overview");
               setAuthError("");
-              setRecoveryNotice("Ранее начатая операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
-            } catch (statusError) {
-              const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
-              setPendingLogout(cleanupPending);
-              setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
+              setRecoveryNotice(
+                "Квитанция восстановления подтверждена проверкой статуса. Отозвано активных сессий: " +
+                  receiptCount +
+                  ".",
+              );
+            } catch {
               setAuthMode("unavailable");
               setAuthError(
-                cleanupPending
-                  ? "Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
-                  : "Квитанция восстановления подтверждена, но Core Lite пока не позволяет проверить текущую сессию. Рабочее пространство остаётся закрытым; повторите проверку.",
+                "Квитанция восстановления найдена, но текущую сессию пока нельзя подтвердить. Рабочее пространство остаётся закрытым; повторите проверку.",
               );
             }
-            return;
-          }
-        } catch (statusError) {
-          if (isOwnerRecoveryOutcomeUnknown(statusError)) {
-            // The native retry may have discarded a receipt found during its
-            // preflight. Reconcile that durable receipt before falling back to
-            // ordinary session status; this does not authenticate the password.
-            try {
-              const receiptCount = await invoke<number | null>("owner_recovery_status");
-              if (
-                authRevisionRef.current === authRevision &&
-                typeof receiptCount === "number" &&
-                Number.isSafeInteger(receiptCount) &&
-                receiptCount >= 0
-              ) {
-                try {
-                  const authenticated = await invoke<boolean>("owner_session_status");
-                  if (typeof authenticated !== "boolean") {
-                    throw new Error("Core Lite вернул некорректный статус сессии.");
-                  }
-                  setPendingLogout(false);
-                  setPendingLogoutError("");
-                  setAuthMode(authenticated ? "authenticated" : "login");
-                  if (authenticated) setActivePage("overview");
-                  setAuthError("");
-                  setRecoveryNotice(
-                    "Ранее подтверждённая квитанция восстановления сверена. Отозвано активных сессий: " +
-                      receiptCount +
-                      ".",
-                  );
-                } catch (sessionError) {
-                  const cleanupPending = isPendingOwnerLogoutCleanup(sessionError);
-                  setPendingLogout(cleanupPending);
-                  setPendingLogoutError(
-                    cleanupPending
-                      ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\s*/, "")
-                      : "",
-                  );
-                  setAuthMode("unavailable");
-                  setAuthError(
-                    cleanupPending
-                      ? "Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
-                      : "Квитанция восстановления подтверждена, но текущую сессию пока нельзя проверить. Рабочее пространство остаётся закрытым.",
-                  );
-                }
-                return;
-              }
-            } catch {
-              // Preserve the existing retry/error handling when receipt lookup
-              // is unavailable or does not return a committed receipt.
-            }
-          }
-          if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
-            // Expiry is not authentication and must not clear pending logout.
-            // A session check belongs to an explicit, separate reconciliation.
+          } else if (authRevisionRef.current === authRevision) {
             setAuthMode("unavailable");
-            setAuthError("");
-            setRecoveryNotice(
-              "Срок квитанции предыдущего восстановления истёк. Автоматическая очистка локального идентификатора выполняется по возможности. Если запись осталась, отмените отслеживание восстановления перед новой операцией. Состояние сессии проверяется отдельно.",
+            setAuthError(
+              "Результат восстановления пока не подтверждён. Квитанция ещё не найдена; исходный запрос мог продолжать обработку. Новая отправка пароля автоматически не выполняется, чтобы не отозвать более поздние сессии. Повторите только проверку статуса.",
             );
-            return;
           }
-          if (isOwnerRecoveryDefinitiveRejection(statusError)) {
-            setAuthMode("recover");
-            setAuthError(ownerAuthErrorMessage(statusError).replace(/^owner_recovery_rejected:\s*/, ""));
-            return;
-          }
-          // Keep the same protected ID persisted so the next explicit retry is safe.
-        }
-        let authenticated: boolean | undefined;
-        try {
-          authenticated = await invoke<boolean>("owner_session_status");
-          if (typeof authenticated !== "boolean") authenticated = undefined;
         } catch {
-          authenticated = undefined;
-        }
-        if (authRevisionRef.current === authRevision) {
-          const recoveryMessage = "Результат операции восстановления пока неизвестен. Проверка существующей квитанции может подтвердить уже выполненный отзыв. Если квитанции ещё нет, повторная отправка с тем же идентификатором может впервые выполнить отзыв всех текущих сессий, включая созданные после первой неудачной попытки. Обычный вход сохраняет этот идентификатор, пока операция не согласована.";
-          if (pendingLogout) {
-            setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
+          if (authRevisionRef.current === authRevision) {
+            setAuthMode("unavailable");
+            setAuthError(
+              "Результат восстановления неизвестен: проверить квитанцию пока не удалось. Рабочее пространство остаётся закрытым. Повторите только проверку статуса; пароль повторно не отправляется.",
+            );
           }
-          setAuthMode(pendingLogout ? "unavailable" : authenticated === false ? "login" : "unavailable");
-          setAuthError(recoveryMessage);
         }
         return;
       }
