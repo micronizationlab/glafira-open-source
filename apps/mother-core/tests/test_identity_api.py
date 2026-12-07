@@ -1331,6 +1331,49 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 sum('"status":"expired"' in row["value"] for row in all_receipts),
                 1,
             )
+    def test_recovery_receipt_followup_handles_sqlite_busy_and_expiry(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "c" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                busy = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": recovery_id},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(busy.status_code, 503)
+            self.assertEqual(busy.headers.get("retry-after"), "1")
+
+            # Simulate expiry between the idempotent replay check and the
+            # endpoint's follow-up receipt lookup.
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                return_value={"status": "expired"},
+            ):
+                expired = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": recovery_id},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(expired.status_code, 410)
+
     def test_invalid_password_cannot_recover_sessions(self) -> None:
         secret = "n" * 48
         password = "a sufficiently long owner password"
