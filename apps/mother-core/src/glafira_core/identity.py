@@ -351,7 +351,7 @@ class IdentityStore:
         cursor = str(cursor_row["value"]) if cursor_row is not None else ""
         rows = connection.execute(
             """SELECT key, value FROM core_metadata
-               WHERE key LIKE 'owner_session_recovery:%' AND key > ?
+               WHERE key GLOB 'owner_session_recovery:*' AND key > ?
                ORDER BY key LIMIT 32""",
             (cursor,),
         ).fetchall()
