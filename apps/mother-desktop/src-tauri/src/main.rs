@@ -812,7 +812,9 @@ fn cancel_pending_login(
             }
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
-                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
+                if state.cancellation.load(Ordering::Acquire) {
+                    return Err("Core shutdown is in progress".to_string());
+                }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Ok(response) => return Err(login_response_error(&response)),
@@ -1459,17 +1461,49 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
         reconcile_pending_owner_login(&state)?;
         // Move the credential out of active session state before revocation.
         // Keep it in a dedicated retry slot so shutdown can still revoke it.
-        let protected_token = state.protected_owner_session_token.lock().unwrap_or_else(|error| error.into_inner()).take();
-        let Some(protected_token) = protected_token else { return Ok(()); };
-        *state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
+        let has_pending_logout = state
+            .pending_owner_logout_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        if !has_pending_logout {
+            let protected_token = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            let Some(protected_token) = protected_token else {
+                return Ok(());
+            };
+            *state
+                .pending_owner_logout_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
+        }
         let token = {
-            let pending = state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner());
-            unprotect_session_token(pending.as_ref().ok_or_else(|| "Pending logout credential is unavailable".to_string())?)?
+            let pending = state
+                .pending_owner_logout_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let protected_token = pending
+                .as_ref()
+                .ok_or_else(|| "Pending logout credential is unavailable".to_string())?;
+            unprotect_session_token(protected_token)?
         };
-        let response = core_request_for_auth_cleanup(&state, "POST", "/auth/logout", token.as_bytes(), None)?;
+        let response = core_request_for_auth_cleanup(
+            &state,
+            "POST",
+            "/auth/logout",
+            token.as_bytes(),
+            None,
+        )?;
         match response.status {
             204 | 401 => {
-                state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()).take();
+                state
+                    .pending_owner_logout_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
                 Ok(())
             }
             _ => Err(session_response_error(&response)),
