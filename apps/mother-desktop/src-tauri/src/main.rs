@@ -335,24 +335,49 @@ impl CoreState {
         // Serialize shutdown with login/session IPC and revoke the cached
         // Core session while the child is still alive. This prevents ordinary
         // Desktop restarts from accumulating orphaned sessions.
-        let _auth_operation = self
-            .auth_operation
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let session_token = self
-            .owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
+        // Authentication requests have bounded network deadlines. Give an
+        // in-flight login/setup up to 60 seconds to finish, but never wait
+        // indefinitely for the auth mutex during application shutdown.
+        let auth_deadline = Instant::now() + Duration::from_secs(60);
+        let auth_operation = loop {
+            match self.auth_operation.try_lock() {
+                Ok(guard) => break Some(guard),
+                Err(std::sync::TryLockError::Poisoned(error)) => {
+                    break Some(error.into_inner())
+                }
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() < auth_deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(std::sync::TryLockError::WouldBlock) => break None,
+            }
+        };
+        let session_token = if auth_operation.is_some() {
+            self.owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+        } else {
+            None
+        };
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
-            if let Some(token) = session_token.as_ref() {
-                let _ =
-                    supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None);
+            // Logout uses the normal four-second Core request deadline. If an
+            // auth operation exceeded the shutdown budget, skip best-effort
+            // revocation and still stop the supervised Core process.
+            if auth_operation.is_some() {
+                if let Some(token) = session_token.as_ref() {
+                    let _ = supervisor.request(
+                        "POST",
+                        "/auth/logout",
+                        None,
+                        Some(token.as_bytes()),
+                        None,
+                    );
+                }
             }
             supervisor.shutdown();
         }
