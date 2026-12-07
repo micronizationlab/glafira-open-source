@@ -830,21 +830,30 @@ export default function App() {
         onRecoveryClick={() => {
           if (authBusy || authSubmitInFlightRef.current) return;
           if (authMode === "recover") {
-            if (pendingLogout) {
-              setAuthMode("unavailable");
-              return;
-            }
+            const keepPendingLogout = pendingLogout;
             authRevisionRef.current += 1;
             setAuthBusy(true);
             void invoke<void>("owner_cancel_recovery")
-              .then(() => {
+              .then(async () => {
                 setAuthError("");
-                setAuthMode("login");
                 setRecoveryNotice(
-                  "Локальное ожидание восстановления отменено. Результат запроса к Core мог уже быть зафиксирован; при необходимости сначала проверьте статус сессий перед новой операцией.",
+                  "Локальное ожидание восстановления отменено. Результат запроса к Core мог уже быть зафиксирован; перед новой операцией проверьте состояние сессии.",
                 );
+                if (keepPendingLogout) {
+                  setAuthMode("unavailable");
+                  return;
+                }
+                const authenticated = await invoke<boolean>("owner_session_status");
+                if (typeof authenticated !== "boolean") {
+                  throw new Error("Core Lite вернул некорректный статус сессии.");
+                }
+                setAuthMode(authenticated ? "authenticated" : "login");
+                if (authenticated) setActivePage("overview");
               })
-              .catch((error) => setAuthError(ownerAuthErrorMessage(error)))
+              .catch((error) => {
+                setAuthMode("unavailable");
+                setAuthError(ownerAuthErrorMessage(error));
+              })
               .finally(() => setAuthBusy(false));
             return;
           }
