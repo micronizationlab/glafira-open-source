@@ -309,10 +309,30 @@ class IdentityStore:
             )
             return client_id
 
+    @staticmethod
+    def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
+        rows = connection.execute(
+            """SELECT key, value FROM core_metadata
+               WHERE key LIKE 'desktop_login_pending:%'
+                  OR key LIKE 'desktop_login_committed:%'"""
+        ).fetchall()
+        for row in rows:
+            try:
+                metadata = json.loads(str(row["value"]))
+            except (TypeError, ValueError):
+                metadata = {}
+            expires_at = metadata.get("expires_at")
+            if not isinstance(expires_at, str) or expires_at <= now_stamp:
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key=?",
+                    (row["key"],),
+                )
+
     def _reserve_desktop_login_generation(self, client_id: str) -> int:
         key = f"desktop_login_generation:{client_id}"
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            self._purge_expired_desktop_login_metadata(connection, _stamp(_now()))
             row = connection.execute(
                 "SELECT value FROM core_metadata WHERE key=?",
                 (key,),
