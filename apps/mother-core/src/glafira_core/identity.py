@@ -631,6 +631,10 @@ class IdentityStore:
             finally:
                 if transition_started:
                     _end_cooldown_transition()
+            if recovery_expired:
+                raise IdentityRecoveryExpiredError(
+                    "Recovery receipt expired; a new recovery ID is required"
+                )
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_authentication_failed",
@@ -891,6 +895,7 @@ class IdentityStore:
                     self._compact_expired_recovery_receipts(connection, now_stamp)
                     # A receipt is checked under the same writer lock as revocation.
                     # Replays of an acknowledged operation never revoke later sessions.
+                    recovery_expired = False
                     receipt_row = connection.execute(
                         "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
                     ).fetchone()
@@ -900,91 +905,90 @@ class IdentityStore:
                             if not isinstance(receipt, dict):
                                 return None
                             if receipt.get("status") == "expired":
-                                raise IdentityRecoveryExpiredError(
-                                    "Recovery receipt expired; a new recovery ID is required"
-                                )
-                            expires_at = receipt.get("expires_at")
-                            completed_at = receipt.get("completed_at")
-                            count = receipt.get("revoked_sessions")
-                            if (
-                                isinstance(expires_at, str)
-                                and expires_at > now_stamp
-                                and isinstance(completed_at, str)
-                                and bool(completed_at.strip())
-                                and isinstance(count, int)
-                                and not isinstance(count, bool)
-                                and count >= 0
-                            ):
-                                return count
-                            if isinstance(expires_at, str) and expires_at <= now_stamp:
-                                connection.execute(
-                                    "UPDATE core_metadata SET value=? WHERE key=?",
-                                    ('{"status":"expired"}', receipt_key),
-                                )
-                                raise IdentityRecoveryExpiredError(
-                                    "Recovery receipt expired; a new recovery ID is required"
-                                )
+                                recovery_expired = True
+                            else:
+                                expires_at = receipt.get("expires_at")
+                                completed_at = receipt.get("completed_at")
+                                count = receipt.get("revoked_sessions")
+                                if (
+                                    isinstance(expires_at, str)
+                                    and expires_at > now_stamp
+                                    and isinstance(completed_at, str)
+                                    and bool(completed_at.strip())
+                                    and isinstance(count, int)
+                                    and not isinstance(count, bool)
+                                    and count >= 0
+                                ):
+                                    return count
+                                if isinstance(expires_at, str) and expires_at <= now_stamp:
+                                    connection.execute(
+                                        "UPDATE core_metadata SET value=? WHERE key=?",
+                                        ('{"status":"expired"}', receipt_key),
+                                    )
+                                    recovery_expired = True
                         except (TypeError, ValueError):
                             pass
-                        # A malformed or expired receipt is not permission to
-                        # replay an old operation. Fail closed and require a new ID.
-                        return None
-                    cooldown_active = bool(
-                        current["locked_until"] and current["locked_until"] > now_stamp
-                    )
-                    if cooldown_active and not valid:
-                        _LOGGER.warning(
-                            "owner_session_recovery_rejected",
-                            extra={
-                                "event": "owner_session_recovery_rejected",
-                                "failed_attempts": int(current["failed_attempts"]),
-                            },
+                        # Malformed receipts fail closed. Expired receipts are
+                        # committed as tombstones before the HTTP layer returns 410.
+                        if not recovery_expired:
+                            return None
+                    if not recovery_expired:
+                        cooldown_active = bool(
+                            current["locked_until"] and current["locked_until"] > now_stamp
                         )
-                        return None
-                    if not valid:
-                        previous_failures = int(current["failed_attempts"])
-                        if current["locked_until"] and current["locked_until"] <= now_stamp:
-                            previous_failures = 0
-                        failure_count = min(previous_failures + 1, 5)
-                        lock_until = (
-                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                        )
-                        if failure_count >= 5 and lock_until is not None:
-                            _begin_cooldown_transition()
-                            transition_started = True
-                        connection.execute(
-                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                               updated_at=? WHERE singleton_id=1""",
-                            (failure_count, lock_until, now_stamp),
-                        )
-                    else:
-                        connection.execute(
-                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                               updated_at=? WHERE singleton_id=1""",
-                            (now_stamp,),
-                        )
-                        cursor = connection.execute(
-                            """UPDATE auth_sessions SET revoked_at=?
-                               WHERE revoked_at IS NULL AND expires_at > ?""",
-                            (now_stamp, now_stamp),
-                        )
-                        revoked_count = max(0, cursor.rowcount)
-                        receipt = json.dumps(
-                            {
-                                "revoked_sessions": revoked_count,
-                                "completed_at": now_stamp,
-                                "expires_at": _stamp(now + timedelta(days=90)),
-                            },
-                            separators=(",", ":"),
-                            sort_keys=True,
-                        )
-                        connection.execute(
-                            "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
-                            (receipt_key, receipt),
-                        )
-                        # Expired receipts remain as minimal idempotency tombstones:
-                        # status lookup hides them after 90 days, but an old ID can
-                        # never be reused to revoke sessions created later.
+                        if cooldown_active and not valid:
+                            _LOGGER.warning(
+                                "owner_session_recovery_rejected",
+                                extra={
+                                    "event": "owner_session_recovery_rejected",
+                                    "failed_attempts": int(current["failed_attempts"]),
+                                },
+                            )
+                            return None
+                        if not valid:
+                            previous_failures = int(current["failed_attempts"])
+                            if current["locked_until"] and current["locked_until"] <= now_stamp:
+                                previous_failures = 0
+                            failure_count = min(previous_failures + 1, 5)
+                            lock_until = (
+                                _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                            )
+                            if failure_count >= 5 and lock_until is not None:
+                                _begin_cooldown_transition()
+                                transition_started = True
+                            connection.execute(
+                                """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                   updated_at=? WHERE singleton_id=1""",
+                                (failure_count, lock_until, now_stamp),
+                            )
+                        else:
+                            connection.execute(
+                                """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                                   updated_at=? WHERE singleton_id=1""",
+                                (now_stamp,),
+                            )
+                            cursor = connection.execute(
+                                """UPDATE auth_sessions SET revoked_at=?
+                                   WHERE revoked_at IS NULL AND expires_at > ?""",
+                                (now_stamp, now_stamp),
+                            )
+                            revoked_count = max(0, cursor.rowcount)
+                            receipt = json.dumps(
+                                {
+                                    "revoked_sessions": revoked_count,
+                                    "completed_at": now_stamp,
+                                    "expires_at": _stamp(now + timedelta(days=90)),
+                                },
+                                separators=(",", ":"),
+                                sort_keys=True,
+                            )
+                            connection.execute(
+                                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                                (receipt_key, receipt),
+                            )
+                            # Expired receipts remain as minimal idempotency tombstones:
+                            # status lookup hides them after 90 days, but an old ID can
+                            # never be reused to revoke sessions created later.
             finally:
                 if transition_started:
                     _end_cooldown_transition()
