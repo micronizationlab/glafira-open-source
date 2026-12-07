@@ -7,6 +7,7 @@ import {
   type NavigationModule,
 } from "./product";
 import {
+  isOwnerRecoveryOutcomeUnknown,
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
   submitOwnerLogin,
@@ -520,6 +521,13 @@ export default function App() {
         }
         return;
       }
+      if (result.kind === "existing_session") {
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode("unavailable");
+          setAuthError(result.error);
+        }
+        return;
+      }
       if (result.kind === "rejected") {
         if (authRevisionRef.current === authRevision) {
           setPendingLogout(false);
@@ -539,6 +547,22 @@ export default function App() {
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
+      if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
+        let authenticated: boolean | undefined;
+        try {
+          authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") authenticated = undefined;
+        } catch {
+          authenticated = undefined;
+        }
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode(authenticated === false ? "login" : "unavailable");
+          setAuthError(
+            "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.",
+          );
+        }
+        return;
+      }
       setAuthError(ownerAuthErrorMessage(error));
       if (startingMode === "setup") {
         if (setupCompleted) {
