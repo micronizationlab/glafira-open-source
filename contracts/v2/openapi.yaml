@@ -149,8 +149,23 @@ paths:
           description: Owner password is invalid.
         '410':
           description: Recovery ID is an expired idempotency tombstone; a new recovery ID is required.
+        '429':
+          description: Recovery submission capacity is temporarily exhausted; retry the same logical submission with the same recovery_id and attempt_id.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
         '503':
-          description: Bounded authentication capacity is temporarily unavailable.
+          description: >
+            Authentication capacity is temporarily unavailable, or revocation committed
+            but the follow-up receipt read was busy. The outcome may be committed.
+            Keep the same recovery_id, check its status, and do not start a new operation.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
   /v2/auth/sessions/recover/status:
     post:
       security: []
@@ -181,6 +196,13 @@ paths:
           description: No recovery operation has committed for this identifier.
         '410':
           description: The operation committed earlier but its receipt visibility window expired.
+        '429':
+          description: Receipt lookup capacity is temporarily exhausted; retry the same recovery_id.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying.
+              schema:
+                type: integer
         '503':
           description: >
             Authentication capacity is exhausted, or the stored receipt is unreadable.
