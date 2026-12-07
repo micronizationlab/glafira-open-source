@@ -100,6 +100,9 @@ struct CoreState {
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_recovery_id: Mutex<Option<ProtectedSessionToken>>,
+    // A 410 tombstone retires the old operation without requiring immediate
+    // deletion of its DPAPI file. The next explicit submission replaces it.
+    expired_owner_recovery_marker: AtomicBool,
     pending_owner_recovery_path: Mutex<Option<PathBuf>>,
     pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
     pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
@@ -128,6 +131,7 @@ impl Default for CoreState {
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
             pending_owner_recovery_id: Mutex::new(None),
+            expired_owner_recovery_marker: AtomicBool::new(false),
             pending_owner_recovery_path: Mutex::new(None),
             pending_owner_recovery_logout_snapshot: Mutex::new(None),
             pending_owner_recovery_session_snapshot: Mutex::new(None),
@@ -1079,9 +1083,20 @@ fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
     retire_recovery_covered_logout_tokens(state);
     retire_recovery_covered_owner_session(state);
     retire_recovery_covered_pending_login(state);
-    // Expiry is an authoritative Core outcome. Marker cleanup is best-effort;
-    // if it fails, subsequent attempts will read the same 410 and retry cleanup.
-    let _ = clear_owner_recovery_id(state);
+    // Do not make a new operation in this 410 handler. Retire the stale ID in
+    // memory and mark the durable file as expired; the next explicit submit
+    // must atomically replace that file with a fresh protected capability.
+    state
+        .pending_owner_recovery_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_attempt_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state.expired_owner_recovery_marker.store(true, Ordering::Release);
     Ok(())
 }
 
@@ -1785,6 +1800,11 @@ fn unprotect_recovery_id_from_storage(_encrypted: &[u8]) -> Result<Secret, Strin
 }
 
 fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, String> {
+    // Once Core has authoritatively expired this operation, never reload its
+    // stale on-disk capability as the ID for a new explicit submission.
+    if state.expired_owner_recovery_marker.load(Ordering::Acquire) {
+        return Ok(None);
+    }
     let mut pending = state
         .pending_owner_recovery_id
         .lock()
@@ -1971,6 +1991,9 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
         .pending_owner_recovery_id
         .lock()
         .unwrap_or_else(|error| error.into_inner()) = Some(protect_session_token(&secret)?);
+    // The new protected record is durable before the expired marker is
+    // forgotten, so a restart cannot resurrect the previous operation.
+    state.expired_owner_recovery_marker.store(false, Ordering::Release);
     Ok(secret)
 }
 
@@ -2031,6 +2054,7 @@ fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .take();
+    state.expired_owner_recovery_marker.store(false, Ordering::Release);
     Ok(())
 }
 
@@ -3270,6 +3294,36 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_empty());
+    }
+
+    #[test]
+    fn explicit_recovery_after_expiry_uses_a_fresh_id_without_reloading_stale_marker() {
+        let state = CoreState::default();
+        let expired_id = super::Secret::new(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_vec());
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(super::protect_session_token(&expired_id).expect("protect expired ID"));
+        super::clear_expired_owner_recovery(&state).expect("retire expired operation");
+        assert!(state.expired_owner_recovery_marker.load(Ordering::Acquire));
+
+        let fresh_id = super::get_or_create_owner_recovery_id(&state)
+            .expect("explicit submission creates a fresh operation");
+        assert_ne!(fresh_id.as_bytes(), expired_id.as_bytes());
+        assert!(!state.expired_owner_recovery_marker.load(Ordering::Acquire));
+        let stored = state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .expect("fresh ID stored in protected memory");
+        assert_eq!(
+            super::unprotect_session_token(stored)
+                .expect("unprotect fresh ID")
+                .as_bytes(),
+            fresh_id.as_bytes()
+        );
     }
 
     #[test]
