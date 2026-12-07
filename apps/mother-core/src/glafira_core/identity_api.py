@@ -54,6 +54,9 @@ _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
+_AUTH_LOGIN_RESERVATION_EXECUTOR = ThreadPoolExecutor(
+    max_workers=1, thread_name_prefix="glafira-login-reservation"
+)
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
 # Client-ID reads must never queue behind SQLite write reservations for login.
 _AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
@@ -652,8 +655,16 @@ async def _run_auth_with_slot(
         slots.release()
         raise
     # Shield the executor future from request cancellation. The done callback
-    # releases capacity only after the queued/running callable has really ended.
-    future.add_done_callback(lambda _completed: slots.release())
+    # retrieves worker failures even when the HTTP waiter has already gone away,
+    # then releases capacity only after the callable has really ended.
+    def finish_reservation(completed: asyncio.Future) -> None:
+        try:
+            if not completed.cancelled():
+                completed.exception()
+        finally:
+            slots.release()
+
+    future.add_done_callback(finish_reservation)
     return await asyncio.shield(future)
 
 
@@ -794,7 +805,7 @@ def create_identity_router(
                 # remain on their independent executor lane.
                 login_generation = await _run_auth_with_slot(
                     _AUTH_LOGIN_RESERVATION_SLOTS,
-                    _AUTH_GENERAL_EXECUTOR,
+                    _AUTH_LOGIN_RESERVATION_EXECUTOR,
                     _store(request).reserve_desktop_login_generation,
                     body.client_id,
                 )
