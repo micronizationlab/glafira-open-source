@@ -660,6 +660,55 @@ export default function App() {
             return;
           }
         } catch (statusError) {
+          if (isOwnerRecoveryOutcomeUnknown(statusError)) {
+            // The native retry may have discarded a receipt found during its
+            // preflight. Reconcile that durable receipt before falling back to
+            // ordinary session status; this does not authenticate the password.
+            try {
+              const receiptCount = await invoke<number | null>("owner_recovery_status");
+              if (
+                authRevisionRef.current === authRevision &&
+                typeof receiptCount === "number" &&
+                Number.isSafeInteger(receiptCount) &&
+                receiptCount >= 0
+              ) {
+                try {
+                  const authenticated = await invoke<boolean>("owner_session_status");
+                  if (typeof authenticated !== "boolean") {
+                    throw new Error("Core Lite вернул некорректный статус сессии.");
+                  }
+                  setPendingLogout(false);
+                  setPendingLogoutError("");
+                  setAuthMode(authenticated ? "authenticated" : "login");
+                  if (authenticated) setActivePage("overview");
+                  setAuthError("");
+                  setRecoveryNotice(
+                    "Ранее подтверждённая квитанция восстановления сверена. Отозвано активных сессий: " +
+                      receiptCount +
+                      ".",
+                  );
+                } catch (sessionError) {
+                  const cleanupPending = isPendingOwnerLogoutCleanup(sessionError);
+                  setPendingLogout(cleanupPending);
+                  setPendingLogoutError(
+                    cleanupPending
+                      ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\\s*/, "")
+                      : "",
+                  );
+                  setAuthMode("unavailable");
+                  setAuthError(
+                    cleanupPending
+                      ? "Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
+                      : "Квитанция восстановления подтверждена, но текущую сессию пока нельзя проверить. Рабочее пространство остаётся закрытым.",
+                  );
+                }
+                return;
+              }
+            } catch {
+              // Preserve the existing retry/error handling when receipt lookup
+              // is unavailable or does not return a committed receipt.
+            }
+          }
           if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
