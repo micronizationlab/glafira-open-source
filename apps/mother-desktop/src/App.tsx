@@ -7,6 +7,7 @@ import {
   type NavigationModule,
 } from "./product";
 import {
+  confirmFreshOwnerSession,
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
   reconcileFailedOwnerLogin,
@@ -461,26 +462,16 @@ export default function App() {
       const loginOutcome = await invoke<unknown>("owner_login", { password });
       requireFreshOwnerLoginOutcome(loginOutcome);
       loginAccepted = true;
-      let authenticated: boolean;
       try {
-        authenticated = await invoke<boolean>("owner_session_status");
-        if (typeof authenticated !== "boolean") {
-          throw new Error("Core Lite вернул некорректный статус сессии.");
-        }
-      } catch {
-        try {
-          await invoke<void>("owner_logout");
-          setPendingLogout(false);
-        } catch {
-          setPendingLogout(true);
+        await confirmFreshOwnerSession(invoke);
+      } catch (error) {
+        // A transient status-read failure is not a request to revoke the
+        // freshly committed session. Stay locked and let the owner retry.
+        if (authRevisionRef.current === authRevision) {
           setAuthMode("unavailable");
-          setAuthError("Вход мог быть выполнен, но Core Lite не подтвердило сессию. Состояние доступа неизвестно; повторите проверку.");
-          return;
+          setAuthError(ownerAuthErrorMessage(error));
         }
-        throw new Error("Core Lite не смогло подтвердить вход. Активная сессия отозвана; повторите авторизацию.");
-      }
-      if (!authenticated) {
-        throw new Error("Core Lite не подтвердило вход. Повторите авторизацию.");
+        return;
       }
       if (authRevisionRef.current === authRevision) {
         setAuthMode("authenticated");
