@@ -1487,7 +1487,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             corrected_attempt = client.post(
                 "/auth/sessions/recover",
-                json={"password": password, "recovery_id": failed_recovery_id, "attempt_id": "77777777777777777777777777777777"},
+                json={
+                    "password": password,
+                    "recovery_id": failed_recovery_id,
+                    "attempt_id": "77777777777777777777777777777777",
+                },
                 headers=wrong_headers,
             )
             self.assertEqual(corrected_attempt.status_code, 200)
