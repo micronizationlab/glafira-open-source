@@ -41,7 +41,7 @@ class BootstrapEntrypointTests(unittest.TestCase):
             entrypoint._read_bootstrap_secret(raw)
 
     def test_invalid_bootstrap_zeroizes_the_mutable_input_buffer(self) -> None:
-        raw = PartialReadStream(b"Z" * 64 + b"\\n")
+        raw = PartialReadStream(b"Z" * 64 + b"\n")
         cleared: list[bytearray] = []
         clear_secret = entrypoint._clear_secret
 
