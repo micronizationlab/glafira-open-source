@@ -1062,9 +1062,9 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
 
-        // Core atomically replaces the session for this stable Desktop client ID
-        // only after password verification succeeds. Keep the current token until
-        // the replacement token has been fully validated below.
+        // Core stages a short-lived replacement session without revoking the
+        // current one. Desktop commits the replacement only after DPAPI protection
+        // succeeds, so a local protection failure cannot log out the owner.
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
         let password_length = password_text.chars().count();
@@ -1123,7 +1123,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 }
                 recovery_response.ok_or_else(|| {
                     format!(
-                        "Login response was lost ({login_error}); Core could not recover its committed token ({}). Retry login; a successful retry replaces this installation's previous session.",
+                        "Login response was lost ({login_error}); Core could not recover its pending login token ({}). Retry login; a successful retry replaces this installation's previous session.",
                         recovery_error.unwrap_or_else(|| "no recoverable login response".to_string())
                     )
                 })?
