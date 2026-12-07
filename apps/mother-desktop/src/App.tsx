@@ -685,13 +685,19 @@ export default function App() {
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
         onRecoveryClick={() => {
-          setAuthError("");
-          setAuthMode((current) => current === "recover" ? "login" : "recover");
+          if (authMode === "recover") {
+            if (pendingLogout) {
+              setAuthMode("unavailable");
+              return;
+            }
+            setAuthError("");
+            setAuthMode("login");
+            return;
+          }
+          if (!pendingLogout) setAuthError("");
+          setAuthMode("recover");
         }}
-        onLoginClick={() => {
-          setAuthError("");
-          setAuthMode("login");
-        }}
+        onLoginClick={() => void handleReturnToLogin()}
         onLogout={() => void handleLogout()}
       />
     );
