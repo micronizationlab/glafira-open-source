@@ -499,6 +499,7 @@ fn request_core_inner(
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
+    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
 
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -542,7 +543,9 @@ fn request_core_inner(
     stream
         .set_write_timeout(Some(REQUEST_TIMEOUT))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
-    let mut reader = BufReader::new(stream);
+    // Keep only one unread byte internally so a bearer response is not copied
+    // into a second, long-lived BufReader allocation.
+    let mut reader = BufReader::with_capacity(1, stream);
 
     // Prove that the listener is the supervised Core process before sending
     // any setup, password or bearer credential. The proof is verified on this
@@ -597,7 +600,12 @@ fn request_core_inner(
         session_token,
         body,
     )?;
-    read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)
+    let response_timeout = if path == "/auth/login" {
+        LOGIN_RESPONSE_TIMEOUT
+    } else {
+        REQUEST_TIMEOUT
+    };
+    read_http_response(&mut reader, Instant::now() + response_timeout)
 }
 
 fn write_http_request(
@@ -1033,16 +1041,33 @@ fn read_http_bytes(
 ) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(length);
     while body.len() < length {
-        let remaining = deadline.checked_duration_since(Instant::now())?;
-        if remaining.is_zero() {
+        let remaining = match deadline.checked_duration_since(Instant::now()) {
+            Some(remaining) if !remaining.is_zero() => remaining,
+            _ => {
+                zeroize_bytes(&mut body);
+                return None;
+            }
+        };
+        if reader.get_ref().set_read_timeout(Some(remaining)).is_err() {
+            zeroize_bytes(&mut body);
             return None;
         }
-        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
         let mut byte = [0_u8; 1];
-        reader.read_exact(&mut byte).ok()?;
+        if reader.read_exact(&mut byte).is_err() {
+            zeroize_bytes(&mut body);
+            return None;
+        }
         body.push(byte[0]);
     }
     Some(body)
+}
+
+fn zeroize_bytes(bytes: &mut [u8]) {
+    for byte in bytes {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
 }
 
 fn with_log(message: String, log_path: &Path) -> String {
@@ -1079,15 +1104,21 @@ mod tests {
     };
 
     fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
-        let mut request_line = String::new();
         reader
+            .get_ref()
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .expect("set bounded test read timeout");
+        let mut request_line = String::new();
+        let bytes = reader
             .read_line(&mut request_line)
             .expect("read request line");
+        assert_ne!(bytes, 0, "client closed before sending a request line");
         let mut request_text = request_line.clone();
         let mut content_length = 0_usize;
         loop {
             let mut header = String::new();
-            reader.read_line(&mut header).expect("read request header");
+            let bytes = reader.read_line(&mut header).expect("read request header");
+            assert_ne!(bytes, 0, "client closed before completing request headers");
             request_text.push_str(&header);
             if header == "\r\n" {
                 break;
