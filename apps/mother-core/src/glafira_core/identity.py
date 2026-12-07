@@ -973,11 +973,6 @@ class IdentityStore:
                     receipt_row = connection.execute(
                         "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
                     ).fetchone()
-                    if valid:
-                        connection.execute(
-                            "DELETE FROM core_metadata WHERE key GLOB ?",
-                            ("owner_session_recovery_failure:*",),
-                        )
                     if valid and receipt_row is not None:
                         try:
                             receipt = json.loads(str(receipt_row["value"]))
@@ -1021,6 +1016,13 @@ class IdentityStore:
                                 "Stored recovery receipt is malformed"
                             )
                     if valid and receipt_row is None:
+                        # A new password-verified recovery resets prior failed
+                        # submissions. Receipt replays must preserve unrelated
+                        # failure markers so their retransmissions remain idempotent.
+                        connection.execute(
+                            "DELETE FROM core_metadata WHERE key GLOB ?",
+                            ("owner_session_recovery_failure:*",),
+                        )
                         # A bounded page of unrelated old receipts is compacted
                         # only for a new, password-verified recovery operation.
                         self._compact_expired_recovery_receipts(connection, now_stamp)
