@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{compiler_fence, AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
         Arc,
     },
@@ -88,9 +88,44 @@ impl Drop for WindowsProcessJob {
     }
 }
 
+pub struct Secret(Vec<u8>);
+
+impl Secret {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self(bytes)
+    }
+
+    pub fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+
+    pub fn as_str(&self) -> Result<&str, String> {
+        std::str::from_utf8(&self.0).map_err(|_| "secret is not valid UTF-8".to_string())
+    }
+
+    pub fn clear(&mut self) {
+        for byte in &mut self.0 {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        compiler_fence(Ordering::SeqCst);
+    }
+}
+
+impl Drop for Secret {
+    fn drop(&mut self) {
+        self.clear();
+    }
+}
+
+pub struct CoreHttpResponse {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
 pub struct CoreSupervisor {
     child: Child,
     address: SocketAddr,
+    setup_token: Option<Secret>,
     #[cfg(test)]
     endpoint: String,
     stdout_reader: Option<JoinHandle<()>>,
@@ -119,6 +154,8 @@ impl CoreSupervisor {
             .map_err(|error| format!("cannot create Core Lite data directory: {error}"))?;
 
         let log_path = data_dir.join("core-lite.stderr.log");
+        let setup_token = generate_setup_token()?;
+        let setup_token_text = setup_token.as_str()?;
         let mut command = Command::new(executable);
         command
             .current_dir(data_dir)
@@ -129,7 +166,8 @@ impl CoreSupervisor {
             .env("GLAFIRA_CORE_PROFILE", "local")
             .env("GLAFIRA_CORE_HOST", LOOPBACK_HOST)
             .env("GLAFIRA_CORE_PORT", "0")
-            .env("GLAFIRA_DATA_DIR", data_dir);
+            .env("GLAFIRA_DATA_DIR", data_dir)
+            .env("GLAFIRA_OWNER_SETUP_TOKEN", setup_token_text);
 
         // Do not pass the desktop process's arbitrary environment or credentials
         // into the Core process. Only Windows system and temporary-directory values
@@ -277,6 +315,7 @@ impl CoreSupervisor {
         Ok(Self {
             child,
             address: SocketAddr::from(([127, 0, 0, 1], port)),
+            setup_token: Some(setup_token),
             #[cfg(test)]
             endpoint: format!("http://{LOOPBACK_HOST}:{port}"),
             stdout_reader,
@@ -290,6 +329,14 @@ impl CoreSupervisor {
     #[cfg(test)]
     pub fn endpoint(&self) -> &str {
         &self.endpoint
+    }
+
+    pub fn address(&self) -> SocketAddr {
+        self.address
+    }
+
+    pub fn take_setup_token(&mut self) -> Option<Secret> {
+        self.setup_token.take()
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -320,6 +367,184 @@ impl Drop for CoreSupervisor {
     fn drop(&mut self) {
         self.shutdown();
     }
+}
+
+fn generate_setup_token() -> Result<Secret, String> {
+    let mut random = [0_u8; 32];
+    fill_random(&mut random)?;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut token = Vec::with_capacity(random.len() * 2);
+    for byte in &random {
+        token.push(HEX[(byte >> 4) as usize]);
+        token.push(HEX[(byte & 0x0f) as usize]);
+    }
+    for byte in &mut random {
+        unsafe { std::ptr::write_volatile(byte, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+    Ok(Secret::new(token))
+}
+
+#[cfg(windows)]
+fn fill_random(output: &mut [u8]) -> Result<(), String> {
+    use windows_sys::Win32::Security::Cryptography::{
+        BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+    };
+    let status = unsafe {
+        BCryptGenRandom(
+            std::ptr::null_mut(),
+            output.as_mut_ptr(),
+            output.len() as u32,
+            BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+        )
+    };
+    if status == 0 {
+        Ok(())
+    } else {
+        Err("Windows cryptographic random generator failed".to_string())
+    }
+}
+
+#[cfg(not(windows))]
+fn fill_random(output: &mut [u8]) -> Result<(), String> {
+    File::open("/dev/urandom")
+        .and_then(|mut source| source.read_exact(output))
+        .map_err(|_| "operating-system cryptographic random generator failed".to_string())
+}
+
+pub fn request_core(
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
+    const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
+    const MAX_HEADER_BYTES: usize = 8192;
+    const MAX_LINE_BYTES: usize = 2048;
+    const MAX_BODY_BYTES: usize = 16384;
+
+    if !matches!(method, "GET" | "POST")
+        || !path.starts_with('/')
+        || path.contains(['\\r', '\\n', ' '])
+    {
+        return Err("invalid local Core request".to_string());
+    }
+    let validate_token = |token: &[u8]| {
+        !token.is_empty()
+            && token.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
+            })
+    };
+    if setup_token.is_some_and(|token| !validate_token(token))
+        || session_token.is_some_and(|token| !validate_token(token))
+    {
+        return Err("invalid local Core credential format".to_string());
+    }
+
+    let mut stream = TcpStream::connect_timeout(&address, CONNECT_TIMEOUT)
+        .map_err(|_| "Core Lite is unavailable".to_string())?;
+    stream
+        .set_write_timeout(Some(REQUEST_TIMEOUT))
+        .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+    let body_bytes = body.unwrap_or_default();
+    if body_bytes.len() > MAX_BODY_BYTES {
+        return Err("local Core request body is too large".to_string());
+    }
+
+    let mut request = format!(
+        "{method} {path} HTTP/1.1\\r\\nHost: {LOOPBACK_HOST}:{}\\r\\nConnection: close\\r\\nContent-Length: {}\\r\\n",
+        address.port(),
+        body_bytes.len()
+    );
+    if body.is_some() {
+        request.push_str("Content-Type: application/json\\r\\n");
+    }
+    if let Some(token) = setup_token {
+        let token = std::str::from_utf8(token)
+            .map_err(|_| "invalid setup credential encoding".to_string())?;
+        request.push_str(&format!("X-GLAFIRA-Setup-Token: {token}\\r\\n"));
+    }
+    if let Some(token) = session_token {
+        let token = std::str::from_utf8(token)
+            .map_err(|_| "invalid session credential encoding".to_string())?;
+        request.push_str(&format!("Authorization: Bearer {token}\\r\\n"));
+    }
+    request.push_str("\\r\\n");
+    stream
+        .write_all(request.as_bytes())
+        .and_then(|_| stream.write_all(body_bytes))
+        .map_err(|_| "cannot send request to Core Lite".to_string())?;
+
+    let deadline = Instant::now() + REQUEST_TIMEOUT;
+    let mut reader = BufReader::new(stream);
+    let status_line = read_http_line(&mut reader, deadline, MAX_LINE_BYTES)
+        .ok_or_else(|| "Core Lite response timed out or was malformed".to_string())?;
+    let status_text = std::str::from_utf8(&status_line)
+        .map_err(|_| "Core Lite returned an invalid HTTP status line".to_string())?;
+    let mut status_parts = status_text.trim_end().split_ascii_whitespace();
+    let version = status_parts.next().unwrap_or_default();
+    let status = status_parts
+        .next()
+        .and_then(|value| value.parse::<u16>().ok())
+        .ok_or_else(|| "Core Lite returned an invalid HTTP status".to_string())?;
+    if !matches!(version, "HTTP/1.0" | "HTTP/1.1") {
+        return Err("Core Lite returned an unsupported HTTP version".to_string());
+    }
+
+    let mut header_bytes = status_line.len();
+    let mut content_length = None;
+    let mut transfer_encoding = false;
+    loop {
+        let line = read_http_line(&mut reader, deadline, MAX_LINE_BYTES)
+            .ok_or_else(|| "Core Lite response headers are incomplete".to_string())?;
+        header_bytes = header_bytes.saturating_add(line.len());
+        if header_bytes > MAX_HEADER_BYTES {
+            return Err("Core Lite response headers are too large".to_string());
+        }
+        if line == b"\\r\\n" {
+            break;
+        }
+        let header = std::str::from_utf8(&line)
+            .map_err(|_| "Core Lite returned an invalid response header".to_string())?;
+        let (name, value) = header
+            .trim_end()
+            .split_once(':')
+            .ok_or_else(|| "Core Lite returned a malformed response header".to_string())?;
+        if name.eq_ignore_ascii_case("transfer-encoding") {
+            transfer_encoding = true;
+        }
+        if name.eq_ignore_ascii_case("content-length") {
+            if content_length.is_some() {
+                return Err("Core Lite returned duplicate content lengths".to_string());
+            }
+            content_length = Some(
+                value
+                    .trim()
+                    .parse::<usize>()
+                    .map_err(|_| "Core Lite returned an invalid content length".to_string())?,
+            );
+        }
+    }
+    if transfer_encoding {
+        return Err("Core Lite returned an unsupported transfer encoding".to_string());
+    }
+    let length = match content_length {
+        Some(length) => length,
+        None if status == 204 => 0,
+        None => return Err("Core Lite response omitted content length".to_string()),
+    };
+    if length > MAX_BODY_BYTES {
+        return Err("Core Lite response body is too large".to_string());
+    }
+    let response_body = read_http_bytes(&mut reader, deadline, length)
+        .ok_or_else(|| "Core Lite response body is incomplete".to_string())?;
+    Ok(CoreHttpResponse {
+        status,
+        body: response_body,
+    })
 }
 
 fn terminate(child: &mut Child) {
@@ -582,7 +807,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_bound_port, CoreSupervisor};
+    use super::{generate_setup_token, parse_bound_port, request_core, CoreSupervisor, Secret};
     use std::{
         env, fs,
         io::Cursor,
@@ -590,6 +815,98 @@ mod tests {
         process,
         sync::{atomic::AtomicBool, Arc},
     };
+
+    #[test]
+    fn setup_tokens_are_unique_hex_and_secret_clear_zeroizes_memory() {
+        let first = generate_setup_token().expect("OS CSPRNG should be available");
+        let second = generate_setup_token().expect("OS CSPRNG should be available");
+        assert_eq!(first.as_bytes().len(), 64);
+        assert!(first.as_bytes().iter().all(u8::is_ascii_hexdigit));
+        assert_ne!(first.as_bytes(), second.as_bytes());
+
+        let mut secret = Secret::new(b"short-lived-secret".to_vec());
+        secret.clear();
+        assert!(secret.as_bytes().iter().all(|byte| *byte == 0));
+    }
+
+    #[test]
+    fn local_core_http_client_sends_setup_token_and_bounds_response() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+            thread,
+        };
+
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
+        let address = listener.local_addr().expect("local address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept local request");
+            let mut request = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !request.ends_with(b"\\r\\n\\r\\n") {
+                stream.read_exact(&mut byte).expect("read request header");
+                request.push(byte[0]);
+                assert!(request.len() <= 8192);
+            }
+            let request_text = String::from_utf8(request).expect("UTF-8 request headers");
+            assert!(request_text.contains("X-GLAFIRA-Setup-Token: abcdef012345\\r\\n"));
+            let body = br#"{"owner_initialized":false}"#;
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                body.len()
+            )
+            .expect("write response headers");
+            stream.write_all(body).expect("write response body");
+        });
+
+        let response = request_core(
+            address,
+            "GET",
+            "/auth/setup/status",
+            Some(b"abcdef012345"),
+            None,
+            None,
+        )
+        .expect("bounded local Core request");
+        assert_eq!(response.status, 200);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&response.body)
+                .expect("JSON response")["owner_initialized"],
+            false
+        );
+        server.join().expect("test server");
+    }
+
+    #[test]
+    fn local_core_http_client_rejects_chunked_and_oversized_responses() {
+        use std::{
+            io::{Read, Write},
+            net::TcpListener,
+            thread,
+        };
+
+        for response in [
+            b"HTTP/1.1 200 OK\\r\\nTransfer-Encoding: chunked\\r\\nConnection: close\\r\\n\\r\\n0\\r\\n\\r\\n".to_vec(),
+            b"HTTP/1.1 200 OK\\r\\nContent-Length: 20000\\r\\nConnection: close\\r\\n\\r\\n".to_vec(),
+        ] {
+            let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
+            let address = listener.local_addr().expect("local address");
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept local request");
+                let mut request = Vec::new();
+                let mut byte = [0_u8; 1];
+                while !request.ends_with(b"\\r\\n\\r\\n") {
+                    stream.read_exact(&mut byte).expect("read request header");
+                    request.push(byte[0]);
+                    assert!(request.len() <= 8192);
+                }
+                stream.write_all(&response).expect("write malformed response");
+            });
+            assert!(request_core(address, "GET", "/auth/setup/status", None, None, None).is_err());
+            server.join().expect("test server");
+        }
+    }
 
     #[test]
     fn accepts_python_default_json_whitespace_in_startup_record() {
