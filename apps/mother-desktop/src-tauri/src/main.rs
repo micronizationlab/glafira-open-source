@@ -1528,6 +1528,16 @@ mod tests {
     }
 
     #[test]
+    fn status_poll_does_not_overwrite_a_newer_startup_diagnostic() {
+        let state = CoreState::default();
+        let observed = state.status();
+        let diagnostic = "Core Lite data directory unavailable: access denied";
+        state.set_unavailable(diagnostic.to_string());
+        state.publish_status_if_unchanged(Some(&observed), observed);
+        assert_eq!(state.status(), format!("unavailable: {diagnostic}"));
+    }
+
+    #[test]
     fn shutdown_rejects_new_core_requests_before_supervisor_access() {
         let state = CoreState::default();
         state
@@ -1535,6 +1545,34 @@ mod tests {
             .store(true, std::sync::atomic::Ordering::Release);
         let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
         assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
+    }
+
+    #[test]
+    fn shutdown_allows_only_bounded_login_commit_and_cancel_reconciliation() {
+        let state = CoreState::default();
+        state
+            .cancellation
+            .store(true, std::sync::atomic::Ordering::Release);
+        let ordinary = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert!(matches!(ordinary, Err(error) if error == "Core shutdown is in progress"));
+
+        let commit = super::core_request_for_login_reconciliation(
+            &state,
+            "POST",
+            "/auth/login/commit",
+            b"session-token",
+            b"{}",
+        );
+        assert!(matches!(commit, Err(error) if error == "Core Lite is not ready"));
+
+        let unsupported = super::core_request_for_login_reconciliation(
+            &state,
+            "GET",
+            "/auth/session",
+            b"session-token",
+            b"{}",
+        );
+        assert!(matches!(unsupported, Err(error) if error == "Unsupported Desktop login reconciliation request"));
     }
 
     #[test]
