@@ -178,7 +178,9 @@ class RequestBodyLimitMiddleware:
 
         path = str(scope.get("path", ""))
         method = scope.get("method")
-        if method == "GET" and path in {"/auth/session", "/auth/setup/status"}:
+        if method == "GET" and path in {
+            "/auth/session", "/auth/setup/status", "/auth/client-id"
+        }:
             if not _AUTH_SESSION_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -486,7 +488,9 @@ class SetupTokenState:
 
     def __init__(self, token: bytes | bytearray | None = None) -> None:
         if token is None:
-            token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "").encode("ascii", errors="ignore")
+            token = os.environ.pop(
+                "GLAFIRA_OWNER_SETUP_TOKEN", ""
+            ).encode("ascii", errors="ignore")
         self._token = bytearray(token)
         self._lock = threading.Lock()
 
@@ -513,6 +517,17 @@ class SetupTokenState:
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
+
+
+class OwnerLoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=12, max_length=1024)
+    client_id: str | None = Field(
+        default=None,
+        min_length=32,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]+$",
+    )
 
 
 class DeviceClaimBody(BaseModel):
@@ -625,6 +640,17 @@ def create_identity_router(setup_token_state: SetupTokenState | None = None) -> 
     router = APIRouter()
     setup_token_state = setup_token_state or SetupTokenState()
 
+    @router.get("/auth/client-id")
+    async def get_desktop_client_id(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            client_id = await _run_auth(
+                _AUTH_SESSION_EXECUTOR, _store(request).get_or_create_desktop_client_id
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"client_id": client_id}
+
     @router.get("/auth/setup/status")
     async def get_owner_setup_status(request: Request, response: Response):
         response.headers["Cache-Control"] = "no-store"
@@ -671,9 +697,14 @@ def create_identity_router(setup_token_state: SetupTokenState | None = None) -> 
         return {"initialized": True}
 
     @router.post("/auth/login")
-    async def login_owner(body: PasswordBody, request: Request):
+    async def login_owner(body: OwnerLoginBody, request: Request):
         try:
-            token = await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).authenticate, body.password)
+            token = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).authenticate,
+                body.password,
+                body.client_id,
+            )
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
