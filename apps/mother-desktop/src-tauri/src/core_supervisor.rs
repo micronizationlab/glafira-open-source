@@ -1047,7 +1047,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{generate_setup_token, parse_bound_port, request_core, CoreSupervisor, Secret};
+    use super::{decode_hex, generate_setup_token, hex_encode, parse_bound_port, request_core, CoreSupervisor, Secret};
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     use std::{
