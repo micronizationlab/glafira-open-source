@@ -47,16 +47,32 @@ test("first-run setup requires an exact password confirmation", () => {
   );
 });
 
-test("a failed password retry after a lost login response revokes the recovered session", async () => {
+test("a wrong-password retry after a lost login response never accepts the recovered session", async () => {
   const calls: string[] = [];
+  const submittedPassword = "intentionally-wrong-password";
   const invoke = async <T>(command: string): Promise<T> => {
     calls.push(command);
+    if (command === "owner_login") {
+      assert.equal(submittedPassword, "intentionally-wrong-password");
+      throw new Error("invalid owner password");
+    }
     if (command === "owner_session_status") return true as T;
-    return undefined as T;
+    if (command === "owner_logout") return undefined as T;
+    throw new Error(`unexpected auth command: ${command}`);
   };
-  const action = await reconcileFailedOwnerLogin(invoke, () => true);
+
+  let loginOutcome: unknown;
+  let action: Awaited<ReturnType<typeof reconcileFailedOwnerLogin>> | undefined;
+  try {
+    loginOutcome = await invoke<unknown>("owner_login");
+    requireFreshOwnerLoginOutcome(loginOutcome);
+  } catch {
+    action = await reconcileFailedOwnerLogin(invoke, () => true);
+  }
+
+  assert.equal(loginOutcome, undefined);
   assert.equal(action, "revoked");
-  assert.deepEqual(calls, ["owner_session_status", "owner_logout"]);
+  assert.deepEqual(calls, ["owner_login", "owner_session_status", "owner_logout"]);
 });
 
 test("a failed password retry with no active session remains behind the login gate", async () => {
