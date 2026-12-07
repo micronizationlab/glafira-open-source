@@ -2812,6 +2812,89 @@ mod tests {
     }
 
     #[test]
+    fn recovery_snapshot_retires_only_credentials_present_when_operation_started() {
+        let state = CoreState::default();
+        let covered_logout = vec![1_u8; 16];
+        let later_logout = vec![2_u8; 16];
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend([
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_logout.clone()),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(later_logout.clone()),
+                    plaintext_len: 48,
+                },
+            ]);
+        *state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![covered_logout]);
+        let covered_active = vec![3_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(covered_active.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_active);
+
+        super::retire_recovery_covered_logout_tokens(&state);
+        super::retire_recovery_covered_owner_session(&state);
+
+        let pending = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].ciphertext.as_bytes(), later_logout.as_slice());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
+    fn recovery_snapshot_preserves_a_later_cached_session() {
+        let state = CoreState::default();
+        let later_active = vec![4_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(later_active.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![5_u8; 16]);
+
+        super::retire_recovery_covered_owner_session(&state);
+
+        assert_eq!(
+            state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()
+                .expect("later active session is retained")
+                .ciphertext
+                .as_bytes(),
+            later_active.as_slice()
+        );
+    }
+
+    #[test]
     fn owner_recovery_receipt_requires_matching_id_status_and_completion_time() {
         let expected_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
         let valid = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
