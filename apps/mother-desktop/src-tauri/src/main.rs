@@ -739,7 +739,7 @@ fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), Str
 
 fn ensure_no_active_owner_session(has_active_session: bool) -> Result<(), String> {
     if has_active_session {
-        Err("An owner session is already active; confirm or revoke it before starting another login.".to_string())
+        Err("owner_login_active_session: an owner session is already active; confirm or revoke it before starting another login.".to_string())
     } else {
         Ok(())
     }
@@ -1563,14 +1563,27 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
         }
         let body = password_request_body(password_text)?;
-        let response = core_request(
+        let response = match core_request(
             &state,
             "POST",
             "/auth/sessions/recover",
             None,
             None,
             Some(body.as_bytes()),
-        )?;
+        ) {
+            Ok(response) => response,
+            Err(error) => {
+                return Err(format!(
+                    "owner_recovery_outcome_unknown: {error}"
+                ));
+            }
+        };
+        if response.status >= 500 {
+            return Err(format!(
+                "owner_recovery_outcome_unknown: {}",
+                login_response_error(&response)
+            ));
+        }
         if response.status != 200 {
             return Err(login_response_error(&response));
         }
@@ -1579,13 +1592,13 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         clear_owner_session(&state);
         let response_body = Secret::new(response.body);
         let payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
-            .map_err(|_| "Core Lite returned an invalid session recovery response".to_string())?;
+            .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
         let revoked = payload
             .get("revoked_sessions")
             .and_then(serde_json::Value::as_u64)
-            .ok_or_else(|| "Core Lite omitted the recovered session count".to_string())?;
+            .ok_or_else(|| "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string())?;
         usize::try_from(revoked)
-            .map_err(|_| "Core Lite returned an invalid recovered session count".to_string())
+            ..map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
