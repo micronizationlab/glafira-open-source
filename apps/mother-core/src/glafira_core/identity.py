@@ -325,6 +325,20 @@ class IdentityStore:
             )
             return generation
 
+    def reserve_desktop_login_generation(self, client_id: str) -> int | None:
+        if not isinstance(client_id, str) or not 32 <= len(client_id) <= 64:
+            return None
+        if not all(
+            character.isascii()
+            and (character.isalnum() or character in "-_")
+            for character in client_id
+        ):
+            return None
+        expected_client_id = self.get_or_create_desktop_client_id()
+        if not secrets.compare_digest(client_id, expected_client_id):
+            return None
+        return self._reserve_desktop_login_generation(client_id)
+
     def setup_owner(self, password: str) -> None:
         self._validate_password(password)
         # Do not spend Argon2 memory on repeated setup attempts. The shared
@@ -365,16 +379,18 @@ class IdentityStore:
         password: str,
         client_id: str | None = None,
         request_id: str | None = None,
+        login_generation: int | None = None,
     ) -> str | None:
-        # _authenticate reserves login/cooldown order before waiting for a
-        # bounded Argon2 slot, so a retry cannot be overtaken by stale work.
-        return self._authenticate(password, client_id, request_id)
+        # The API reserves a generation before queuing expensive verification;
+        # direct callers retain the same ordering through the fallback below.
+        return self._authenticate(password, client_id, request_id, login_generation)
 
     def _authenticate(
         self,
         password: str,
         client_id: str | None = None,
         request_id: str | None = None,
+        login_generation: int | None = None,
     ) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
             return None
@@ -394,7 +410,10 @@ class IdentityStore:
                 return None
             if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
                 return None
-            login_generation = self._reserve_desktop_login_generation(client_id)
+            if login_generation is None:
+                login_generation = self._reserve_desktop_login_generation(client_id)
+            if not isinstance(login_generation, int) or login_generation < 1:
+                return None
         else:
             if request_id is not None:
                 return None
