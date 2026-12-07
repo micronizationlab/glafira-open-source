@@ -608,9 +608,7 @@ fn core_request_for_auth_cleanup(
     session_token: &[u8],
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
-    if method != "POST"
-        || !matches!(path, "/auth/login/commit" | "/auth/login/cancel" | "/auth/logout")
-    {
+    if method != "POST" || path != "/auth/logout" {
         return Err("Unsupported Desktop authentication cleanup request".to_string());
     }
     core_request_inner(state, method, path, None, Some(session_token), body, true)
@@ -751,11 +749,15 @@ fn cancel_pending_login(
     let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
-        match core_request_for_auth_cleanup(
+        if attempt > 0 && state.cancellation.load(Ordering::Acquire) {
+            return Err(last_error.unwrap_or_else(|| "Core shutdown is in progress".to_string()));
+        }
+        match core_request(
             state,
             "POST",
             "/auth/login/cancel",
-            token.as_bytes(),
+            None,
+            Some(token.as_bytes()),
             Some(body.as_bytes()),
         ) {
             Ok(response) if response.status == 200 => {
@@ -791,27 +793,17 @@ fn commit_pending_login(
     let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
-        let request = if attempt == 0 {
-            core_request(
-                state,
-                "POST",
-                "/auth/login/commit",
-                None,
-                Some(token.as_bytes()),
-                Some(body.as_bytes()),
-            )
-        } else {
-            // A lost first reply is ambiguous: retry the idempotent commit once
-            // even if shutdown began, then let shutdown revoke the cached token.
-            core_request_for_auth_cleanup(
-                state,
-                "POST",
-                "/auth/login/commit",
-                token.as_bytes(),
-                Some(body.as_bytes()),
-            )
-        };
-        match request {
+        if attempt > 0 && state.cancellation.load(Ordering::Acquire) {
+            return Err(last_error.unwrap_or_else(|| "Core shutdown is in progress".to_string()));
+        }
+        match core_request(
+            state,
+            "POST",
+            "/auth/login/commit",
+            None,
+            Some(token.as_bytes()),
+            Some(body.as_bytes()),
+        ) {
             Ok(response) if response.status == 200 => return Ok(()),
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
