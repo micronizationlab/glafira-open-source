@@ -1602,6 +1602,139 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["failed_attempts"]
             self.assertEqual(failure_count, 2)
 
+    def test_recovery_retry_history_capacity_preserves_live_attempts(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        bad_password = "incorrect owner password"
+        recovery_id = "c" * 32
+        first_attempt_id = f"{1:032x}"
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        marker_key = f"owner_session_recovery_failure:{recovery_key}"
+        expires_at = identity_module._stamp(datetime.now(timezone.utc) + timedelta(minutes=5))
+        fingerprint = hmac.new(
+            identity_module._RECOVERY_ATTEMPT_FINGERPRINT_KEY,
+            bad_password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        attempts = [
+            {
+                "attempt_id_hash": hashlib.sha256(f"{index:032x}".encode("ascii")).hexdigest(),
+                "password_fingerprint": fingerprint,
+                "expires_at": expires_at,
+            }
+            for index in range(1, 128)
+        ]
+        marker = json.dumps({"attempts": attempts, "expires_at": expires_at})
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL WHERE singleton_id=1"
+                )
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (marker_key, marker),
+                )
+
+            full_capacity = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": "f" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(full_capacity.status_code, 503)
+
+            replay = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": first_attempt_id,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                retained = json.loads(
+                    connection.execute("SELECT value FROM core_metadata WHERE key=?", (marker_key,)).fetchone()["value"]
+                )["attempts"]
+            self.assertEqual(failure_count, 2)
+            self.assertEqual(len(retained), 127)
+            self.assertEqual(retained[0]["attempt_id_hash"], hashlib.sha256(first_attempt_id.encode("ascii")).hexdigest())
+
+    def test_global_recovery_retry_marker_capacity_does_not_evict_live_records(self) -> None:
+        secret = "g" * 48
+        password = "a sufficiently long owner password"
+        bad_password = "incorrect owner password"
+        expires_at = identity_module._stamp(datetime.now(timezone.utc) + timedelta(minutes=5))
+        fingerprint = hmac.new(
+            identity_module._RECOVERY_ATTEMPT_FINGERPRINT_KEY,
+            bad_password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL WHERE singleton_id=1"
+                )
+                for index in range(1, 128):
+                    recovery_id = f"{index:032x}"
+                    key = "owner_session_recovery_failure:" + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+                    attempt_id = f"{index:032x}"
+                    marker = json.dumps({
+                        "attempts": [{
+                            "attempt_id_hash": hashlib.sha256(attempt_id.encode("ascii")).hexdigest(),
+                            "password_fingerprint": fingerprint,
+                            "expires_at": expires_at,
+                        }],
+                        "expires_at": expires_at,
+                    })
+                    connection.execute(
+                        "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                        (key, marker),
+                    )
+
+            recovery_id = "f" * 32
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": "e" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(response.status_code, 503)
+            with client.app.state.database.connection() as connection:
+                failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                marker_count = connection.execute(
+                    "SELECT COUNT(*) AS count FROM core_metadata WHERE key GLOB 'owner_session_recovery_failure:*'"
+                ).fetchone()["count"]
+            self.assertEqual(failure_count, 2)
+            self.assertEqual(marker_count, 127)
     def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
         secret = "s" * 48
         password = "a sufficiently long owner password"
