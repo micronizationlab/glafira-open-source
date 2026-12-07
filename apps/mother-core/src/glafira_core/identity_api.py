@@ -1035,6 +1035,12 @@ def create_identity_router(
                 _store(request).get_recovery_receipt,
                 body.recovery_id,
             )
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if receipt is None:
