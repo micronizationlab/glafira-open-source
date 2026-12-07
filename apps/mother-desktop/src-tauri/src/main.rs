@@ -1488,7 +1488,7 @@ mod tests {
             .cancellation
             .store(true, std::sync::atomic::Ordering::Release);
         let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
-        assert_eq!(result, Err("Core shutdown is in progress".to_string()));
+        assert!(matches!(result, Err(error) if error == "Core shutdown is in progress"));
     }
 
     #[test]
