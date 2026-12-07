@@ -99,7 +99,28 @@ export type OwnerLoginSubmissionResult =
  * Production owner-login submission path, including the lost-response recovery
  * decision. The UI and regression tests use this same function.
  */
-export async function submitOwnerLogin(
+let ownerLoginSubmissionInFlight: Promise<OwnerLoginSubmissionResult> | null = null;
+
+export function submitOwnerLogin(
+  invoke: OwnerAuthInvoke,
+  password: string,
+  isCurrent: () => boolean,
+): Promise<OwnerLoginSubmissionResult> {
+  if (ownerLoginSubmissionInFlight) return ownerLoginSubmissionInFlight;
+  const attempt = submitOwnerLoginOnce(invoke, password, isCurrent);
+  ownerLoginSubmissionInFlight = attempt;
+  void attempt.then(
+    () => {
+      if (ownerLoginSubmissionInFlight === attempt) ownerLoginSubmissionInFlight = null;
+    },
+    () => {
+      if (ownerLoginSubmissionInFlight === attempt) ownerLoginSubmissionInFlight = null;
+    },
+  );
+  return attempt;
+}
+
+async function submitOwnerLoginOnce(
   invoke: OwnerAuthInvoke,
   password: string,
   isCurrent: () => boolean,
