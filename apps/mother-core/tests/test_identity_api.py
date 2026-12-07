@@ -268,6 +268,65 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
+    def test_lost_desktop_login_response_can_be_recovered_once(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        client_id = "a" * 32
+        request_id = "b" * 64
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post(
+                "/auth/login",
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": request_id,
+                },
+            )
+            self.assertEqual(login.status_code, 200)
+            original_token = login.json()["access_token"]
+            wrong_client = client.post(
+                "/auth/login/recover",
+                json={"client_id": "c" * 32, "request_id": request_id},
+            )
+            self.assertEqual(wrong_client.status_code, 404)
+            recovered = client.post(
+                "/auth/login/recover",
+                json={"client_id": client_id, "request_id": request_id},
+            )
+            self.assertEqual(recovered.status_code, 200)
+            self.assertEqual(recovered.headers.get("cache-control"), "no-store")
+            self.assertEqual(recovered.json()["access_token"], original_token)
+            self.assertEqual(
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {recovered.json()['access_token']}"},
+                ).status_code,
+                200,
+            )
+            self.assertEqual(
+                client.post(
+                    "/auth/login/recover",
+                    json={"client_id": client_id, "request_id": request_id},
+                ).status_code,
+                404,
+            )
+
+    def test_login_recovery_state_expires_and_zeroizes_entries(self) -> None:
+        state = identity_api_module.LoginRecoveryState(ttl_seconds=5)
+        with patch.object(identity_api_module.time, "monotonic", return_value=100.0):
+            state.store("d" * 64, "e" * 32, "one-time-token")
+        with patch.object(identity_api_module.time, "monotonic", return_value=106.0):
+            self.assertIsNone(state.take("d" * 64, "e" * 32))
+        self.assertEqual(state._entries, {})
+
     def test_logout_rejects_an_expired_session_without_revoking_it(self) -> None:
         secret = "x" * 48
         password = "a sufficiently long owner password"
