@@ -502,6 +502,7 @@ export default function App() {
     let setupCompleted = false;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryNotice("");
     try {
       if (startingMode === "setup") {
         await invoke<void>("owner_setup", { password });
@@ -515,7 +516,8 @@ export default function App() {
         if (authRevisionRef.current === authRevision) {
           setPendingLogout(false);
           setAuthMode("login");
-          setAuthError("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+          setAuthError("");
+          setRecoveryNotice("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
         }
         return;
       }
@@ -676,6 +678,7 @@ export default function App() {
         mode={visibleMode}
         coreStatus={coreStatus}
         error={authError}
+        notice={recoveryNotice}
         password={password}
         confirmation={confirmation}
         busy={authBusy}
