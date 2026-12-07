@@ -14,8 +14,9 @@ class PartialReadStream:
         self.read_targets: list[bytearray] = []
 
     def readinto(self, target) -> int:
-        if not any(existing is target for existing in self.read_targets):
-            self.read_targets.append(target)
+        buffer = target.obj if isinstance(target, memoryview) else target
+        if not any(existing is buffer for existing in self.read_targets):
+            self.read_targets.append(buffer)
         count = min(len(target), self._chunk_size, len(self._payload))
         if count:
             target[:count] = self._payload[:count]
@@ -71,8 +72,9 @@ class BootstrapEntrypointTests(unittest.TestCase):
             def readinto(self, target) -> int:
                 self.read_count += 1
                 if self.read_count > 1:
-                    if not any(existing is target for existing in self.read_targets):
-                        self.read_targets.append(target)
+                    buffer = target.obj if isinstance(target, memoryview) else target
+                    if not any(existing is buffer for existing in self.read_targets):
+                        self.read_targets.append(buffer)
                     raise KeyboardInterrupt
                 return super().readinto(target)
 
