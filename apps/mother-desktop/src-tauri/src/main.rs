@@ -104,7 +104,7 @@ struct CoreState {
     pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
     pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
     pending_owner_recovery_login_snapshot: Mutex<Option<Vec<u8>>>,
-    pending_owner_recovery_attempt_id: Mutex<Option<Secret>>,
+    pending_owner_recovery_attempt_id: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
@@ -1974,23 +1974,23 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
     Ok(secret)
 }
 
-fn get_or_create_owner_recovery_attempt_id(state: &CoreState) -> Result<Secret, String> {
-    let mut pending = state
+fn set_owner_recovery_attempt_id(
+    state: &CoreState,
+    attempt_id: &str,
+) -> Result<Secret, String> {
+    if attempt_id.len() != 32
+        || !attempt_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("Owner recovery attempt identifier is malformed".to_string());
+    }
+    let secret = Secret::new(attempt_id.as_bytes().to_vec());
+    let protected = protect_session_token(&secret)?;
+    *state
         .pending_owner_recovery_attempt_id
         .lock()
-        .unwrap_or_else(|error| error.into_inner());
-    if let Some(existing) = pending.as_ref() {
-        return Ok(Secret::new(existing.as_bytes().to_vec()));
-    }
-    let random = generate_random_secret(16)?;
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut attempt_id = Vec::with_capacity(32);
-    for byte in random.as_bytes() {
-        attempt_id.push(HEX[(byte >> 4) as usize]);
-        attempt_id.push(HEX[(byte & 0x0f) as usize]);
-    }
-    let secret = Secret::new(attempt_id);
-    *pending = Some(Secret::new(secret.as_bytes().to_vec()));
+        .unwrap_or_else(|error| error.into_inner()) = Some(protected);
     Ok(secret)
 }
 
@@ -2362,7 +2362,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
 }
 
 #[tauri::command]
-async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Result<usize, String> {
+async fn owner_recover_sessions(password: String, attempt_id: String, app: tauri::AppHandle) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -2384,7 +2384,7 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         let recovery_id = get_or_create_owner_recovery_id(&state)?;
         let recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
             .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
-        let attempt_id = get_or_create_owner_recovery_attempt_id(&state)?;
+        let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
         let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
             .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
         let body = owner_recovery_request_body(
@@ -3353,25 +3353,34 @@ mod tests {
             .is_some());
     }
 
+    #[cfg(windows)]
     #[test]
-    fn owner_recovery_attempt_identifier_is_stable_until_cleared() {
+    fn owner_recovery_attempt_identifier_is_replaced_per_submission_and_protected() {
         let state = CoreState::default();
-        let first = super::get_or_create_owner_recovery_attempt_id(&state)
-            .expect("create attempt identifier");
-        let retry = super::get_or_create_owner_recovery_attempt_id(&state)
-            .expect("reuse attempt identifier");
+        let first = super::set_owner_recovery_attempt_id(
+            &state,
+            "11111111111111111111111111111111",
+        )
+        .expect("store first submission identifier");
+        let retry = super::set_owner_recovery_attempt_id(
+            &state,
+            "11111111111111111111111111111111",
+        )
+        .expect("retain identifier for retransmission");
         assert_eq!(first.as_bytes(), retry.as_bytes());
-        assert_eq!(first.as_bytes().len(), 32);
-        assert!(first.as_bytes().iter().all(u8::is_ascii_hexdigit));
 
-        state
+        let next = super::set_owner_recovery_attempt_id(
+            &state,
+            "22222222222222222222222222222222",
+        )
+        .expect("replace identifier for a new submission");
+        assert_ne!(first.as_bytes(), next.as_bytes());
+        let pending = state
             .pending_owner_recovery_attempt_id
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let next = super::get_or_create_owner_recovery_attempt_id(&state)
-            .expect("create next user attempt identifier");
-        assert_ne!(first.as_bytes(), next.as_bytes());
+            .unwrap_or_else(|error| error.into_inner());
+        let protected = pending.as_ref().expect("protected attempt identifier");
+        assert_ne!(protected.ciphertext.as_bytes(), next.as_bytes());
     }
 
     #[test]
