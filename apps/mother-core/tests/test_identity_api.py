@@ -1713,6 +1713,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)
             self.assertIn("auth_sessions", tables)
+            auth_session_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(auth_sessions)")
+            }
+            self.assertIn("client_id", auth_session_columns)
             self.assertIn("trusted_devices", tables)
             self.assertIn("pairing_codes", tables)
             self.assertIn("identity_events", tables)
