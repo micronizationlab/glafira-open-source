@@ -1092,9 +1092,13 @@ class IdentityStore:
                                             for item in stored_attempts
                                             if isinstance(item, dict)
                                             and isinstance(item.get("attempt_id_hash"), str)
-                                            and re.fullmatch(r"[0-9a-f]{64}", item["attempt_id_hash"])
+                                            and re.fullmatch(
+                                                r"[0-9a-f]{64}", item["attempt_id_hash"]
+                                            )
                                             and isinstance(item.get("password_fingerprint"), str)
-                                            and re.fullmatch(r"[0-9a-f]{64}", item["password_fingerprint"])
+                                            and re.fullmatch(
+                                                r"[0-9a-f]{64}", item["password_fingerprint"]
+                                            )
                                         ][:5]
                                 else:
                                     connection.execute(
