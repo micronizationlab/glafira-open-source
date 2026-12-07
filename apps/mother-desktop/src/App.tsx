@@ -172,6 +172,7 @@ function OwnerAuthScreen({
   coreStatus,
   error,
   notice,
+  pendingLogoutError,
   password,
   confirmation,
   busy,
@@ -188,6 +189,7 @@ function OwnerAuthScreen({
   coreStatus: string;
   error: string;
   notice: string;
+  pendingLogoutError: string;
   password: string;
   confirmation: string;
   busy: boolean;
@@ -250,7 +252,7 @@ function OwnerAuthScreen({
               </p>
             )}
             {(pendingLogout || coreStatus === "ready") && error && (
-              <p className="owner-auth-error" role="alert">{error}</p>
+              <p className="owner-auth-error" role="alert">{pendingLogout ? pendingLogoutError || error : error}</p>
             )}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
@@ -368,6 +370,7 @@ export default function App() {
   const [recoveryNotice, setRecoveryNotice] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingLogout, setPendingLogout] = useState(false);
+  const [pendingLogoutError, setPendingLogoutError] = useState("");
   const authRevisionRef = useRef(0);
   const authSubmitInFlightRef = useRef(false);
 
@@ -703,6 +706,7 @@ export default function App() {
         coreStatus={coreStatus}
         error={authError}
         notice={recoveryNotice}
+        pendingLogoutError={pendingLogoutError}
         password={password}
         confirmation={confirmation}
         busy={authBusy}
