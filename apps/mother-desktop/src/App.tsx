@@ -614,6 +614,30 @@ export default function App() {
     }
   };
 
+  const handleReturnToLogin = async () => {
+    if (authBusy || pendingLogout) return;
+    const revision = ++authRevisionRef.current;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const ownerInitialized = await invoke<boolean>("owner_setup_status");
+      if (typeof ownerInitialized !== "boolean") {
+        throw new Error("Core Lite вернул некорректный статус настройки владельца.");
+      }
+      if (authRevisionRef.current === revision) {
+        setRecoveryNotice("");
+        setAuthMode(ownerInitialized ? "login" : "setup");
+      }
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        setAuthMode("unavailable");
+        setAuthError(ownerAuthErrorMessage(error));
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const handleLogout = async () => {
     if (authBusy) return;
     ++authRevisionRef.current;
