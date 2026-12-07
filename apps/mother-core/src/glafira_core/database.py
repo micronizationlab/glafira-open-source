@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 11
+SCHEMA_VERSION = 12
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -420,6 +420,20 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 11")
 
+    @staticmethod
+    def _migrate_v11_to_v12(connection: sqlite3.Connection) -> None:
+        """Associate owner sessions with a stable local Desktop installation."""
+        connection.execute("ALTER TABLE auth_sessions ADD COLUMN client_id TEXT")
+        connection.execute(
+            "CREATE INDEX idx_auth_sessions_client "
+            "ON auth_sessions(client_id, revoked_at, expires_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "12"),
+        )
+        connection.execute("PRAGMA user_version = 12")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -504,6 +518,9 @@ class Database:
                         current_version = 10
                     if current_version == 10:
                         self._migrate_v10_to_v11(connection)
+                        current_version = 11
+                    if current_version == 11:
+                        self._migrate_v11_to_v12(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
