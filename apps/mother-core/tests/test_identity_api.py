@@ -515,11 +515,17 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
     def test_client_id_reads_are_isolated_from_general_auth_work(self) -> None:
         with self.client() as client:
-            entered = Event()
+            entered_count = 0
+            entered_lock = Lock()
+            all_entered = Event()
             release = Event()
 
             def block_auth_worker():
-                entered.set()
+                nonlocal entered_count
+                with entered_lock:
+                    entered_count += 1
+                    if entered_count == 8:
+                        all_entered.set()
                 if not release.wait(10):
                     raise TimeoutError("test auth worker was not released")
 
@@ -527,7 +533,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 identity_api_module._AUTH_GENERAL_EXECUTOR.submit(block_auth_worker)
                 for _ in range(8)
             ]
-            self.assertTrue(entered.wait(2))
+            self.assertTrue(all_entered.wait(2))
             try:
                 with ThreadPoolExecutor(max_workers=1) as caller:
                     request = caller.submit(client.get, "/auth/client-id")
