@@ -1175,7 +1175,7 @@ class IdentityStore:
                                 )
                                 failure_marker = json.dumps(
                                     {
-                                        "attempts": attempts[-5:],
+                                        "attempts": attempts[-127:],
                                         "expires_at": _stamp(now + timedelta(minutes=5)),
                                     },
                                     separators=(",", ":"),
