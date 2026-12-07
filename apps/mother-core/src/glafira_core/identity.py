@@ -510,6 +510,33 @@ class IdentityStore:
                                    ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                                 (latest_key, str(login_generation)),
                             )
+                            pending_rows = connection.execute(
+                                """SELECT key, value FROM core_metadata
+                                   WHERE key LIKE 'desktop_login_pending:%'"""
+                            ).fetchall()
+                            for pending_row in pending_rows:
+                                try:
+                                    previous_pending = json.loads(str(pending_row["value"]))
+                                except (TypeError, ValueError):
+                                    continue
+                                previous_generation = previous_pending.get("generation")
+                                previous_token_hash = previous_pending.get("token_hash")
+                                if (
+                                    previous_pending.get("client_id") == client_id
+                                    and isinstance(previous_generation, int)
+                                    and previous_generation < login_generation
+                                ):
+                                    if isinstance(previous_token_hash, str):
+                                        connection.execute(
+                                            """UPDATE auth_sessions SET revoked_at=?
+                                               WHERE token_hash=? AND client_id=?
+                                                 AND revoked_at IS NULL""",
+                                            (now_stamp, previous_token_hash, client_id),
+                                        )
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?",
+                                        (pending_row["key"],),
+                                    )
                         connection.execute(
                             """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
                                updated_at=? WHERE singleton_id=1""",
