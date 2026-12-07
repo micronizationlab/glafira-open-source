@@ -54,7 +54,7 @@ export function ownerAuthErrorMessage(error: unknown): string {
 }
 
 /** Renderer-side recovery after owner_login rejects the password submission. */
-export type OwnerAuthInvoke = <T>(command: string) => Promise<T>;
+export type OwnerAuthInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 export type FailedOwnerLoginAction = "remain_locked" | "revoked" | "stale";
 
 /**
