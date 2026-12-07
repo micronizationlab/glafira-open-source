@@ -481,6 +481,35 @@ class RequestBodyLimitMiddleware:
             request_slots.release()
 
 
+class SetupTokenState:
+    """One-process bootstrap credential with explicit best-effort zeroization."""
+
+    def __init__(self, token: bytes | bytearray | None = None) -> None:
+        if token is None:
+            token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "").encode("ascii", errors="ignore")
+        self._token = bytearray(token)
+        self._lock = threading.Lock()
+
+    def available(self) -> bool:
+        with self._lock:
+            return len(self._token) >= 32
+
+    def matches(self, provided: bytes) -> bool:
+        with self._lock:
+            return len(self._token) >= 32 and hmac.compare_digest(provided, self._token)
+
+    def consume(self) -> None:
+        with self._lock:
+            for index in range(len(self._token)):
+                self._token[index] = 0
+            self._token.clear()
+        os.environ.pop("GLAFIRA_OWNER_SETUP_TOKEN", None)
+
+    def consume_if_owner_exists(self, database) -> None:
+        if IdentityStore(database).owner_exists():
+            self.consume()
+
+
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
@@ -592,14 +621,9 @@ def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
         raise HTTPException(status_code=400, detail="Invalid device cursor") from error
 
 
-def create_identity_router() -> APIRouter:
+def create_identity_router(setup_token_state: SetupTokenState | None = None) -> APIRouter:
     router = APIRouter()
-    configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
-
-    def consume_setup_token() -> None:
-        nonlocal configured_setup_token
-        configured_setup_token = ""
-        os.environ.pop("GLAFIRA_OWNER_SETUP_TOKEN", None)
+    setup_token_state = setup_token_state or SetupTokenState()
 
     @router.get("/auth/setup/status")
     async def get_owner_setup_status(request: Request, response: Response):
@@ -611,7 +635,7 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         if initialized:
-            consume_setup_token()
+            setup_token_state.consume()
         return {"owner_initialized": initialized}
 
     @router.post("/auth/setup", status_code=201)
@@ -620,14 +644,13 @@ def create_identity_router() -> APIRouter:
         request: Request,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
-        if len(configured_setup_token) < 32:
+        if not setup_token_state.available():
             raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
         try:
             provided_token = setup_token.encode("ascii") if isinstance(setup_token, str) else b""
-            expected_token = configured_setup_token.encode("ascii")
         except UnicodeEncodeError:
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
-        if not hmac.compare_digest(provided_token, expected_token):
+        if not setup_token_state.matches(provided_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
             await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password)
@@ -640,11 +663,11 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         except IdentityError as error:
-            consume_setup_token()
+            setup_token_state.consume()
             raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Owner password is invalid") from error
-        consume_setup_token()
+        setup_token_state.consume()
         return {"initialized": True}
 
     @router.post("/auth/login")
