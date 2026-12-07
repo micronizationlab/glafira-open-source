@@ -303,7 +303,6 @@ function OwnerAuthScreen({
               type="password"
               autoComplete={isSetup ? "new-password" : "current-password"}
               minLength={12}
-              maxLength={2048}
               required
               value={password}
               onChange={(event) => onPasswordChange(event.currentTarget.value)}
@@ -321,8 +320,7 @@ function OwnerAuthScreen({
                   type="password"
                   autoComplete="new-password"
                   minLength={12}
-                  maxLength={2048}
-                  required
+                      required
                   value={confirmation}
                   onChange={(event) => onConfirmationChange(event.currentTarget.value)}
                   disabled={busy}
