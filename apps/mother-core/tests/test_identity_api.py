@@ -1240,7 +1240,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={"password": password, "recovery_id": recovery_id},
                 headers={"Idempotency-Key": recovery_id},
             )
-            self.assertEqual(malformed_replay.status_code, 401)
+            self.assertEqual(malformed_replay.status_code, 503)
             with client.app.state.database.connection() as connection:
                 connection.execute(
                     "UPDATE core_metadata SET value=? WHERE key=?",
@@ -1285,6 +1285,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "glafira_core.identity._now",
                 return_value=datetime.now(timezone.utc) + timedelta(days=91),
             ):
+                # Create a session at the advanced clock so it is still live
+                # while the original recovery receipt is expired.
+                later_login_at_expiry = client.post("/auth/login", json={"password": password})
+                self.assertEqual(later_login_at_expiry.status_code, 200)
+                later_token_at_expiry = later_login_at_expiry.json()["access_token"]
                 expired = client.post(
                     "/auth/sessions/recover/status",
                     json={"recovery_id": recovery_id},
@@ -1297,6 +1302,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     headers={"Idempotency-Key": recovery_id},
                 )
                 self.assertEqual(expired_replay.status_code, 410)
+                self.assertEqual(
+                    client.get(
+                        "/auth/session",
+                        headers={"Authorization": f"Bearer {later_token_at_expiry}"},
+                    ).status_code,
+                    200,
+                )
                 with client.app.state.database.connection() as connection:
                     expired_tombstone = connection.execute(
                         "SELECT value FROM core_metadata WHERE key=?",
