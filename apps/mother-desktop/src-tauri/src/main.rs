@@ -729,6 +729,25 @@ fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> 
     }
 }
 
+fn parse_owner_recovery_count(body: &[u8]) -> Result<usize, String> {
+    let payload: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
+    let revoked = payload
+        .get("revoked_sessions")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string())?;
+    usize::try_from(revoked)
+        .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())
+}
+
+fn clear_pending_owner_logout_tokens(state: &CoreState) {
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
+}
+
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
     if pending_count > 0 {
         Err("A previous session revocation is pending; retry logout before signing in.".to_string())
@@ -1588,20 +1607,9 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         // session. Only now may local session and queued-revocation credentials
         // be discarded, including tokens that could not be decrypted locally.
         let response_body = Secret::new(response.body);
-        let payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
-            .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
-        let revoked = payload
-            .get("revoked_sessions")
-            .and_then(serde_json::Value::as_u64)
-            .ok_or_else(|| "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string())?;
-        let revoked = usize::try_from(revoked)
-            .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())?;
+        let revoked = parse_owner_recovery_count(response_body.as_bytes())?;
         clear_owner_session(&state);
-        state
-            .pending_owner_logout_tokens
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clear();
+        clear_pending_owner_logout_tokens(&state);
         Ok(revoked)
     })
     .await
@@ -1960,6 +1968,33 @@ mod tests {
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
         assert!(super::ensure_no_pending_owner_login(true).is_err());
         assert!(super::ensure_no_pending_owner_login(false).is_ok());
+    }
+
+    #[test]
+    fn owner_recovery_response_must_be_valid_before_queued_tokens_are_cleared() {
+        assert_eq!(
+            super::parse_owner_recovery_count(br#"{"revoked_sessions":3}"#).unwrap(),
+            3
+        );
+        assert!(super::parse_owner_recovery_count(br#"{"revoked_sessions":-1}"#).is_err());
+        assert!(super::parse_owner_recovery_count(br#"{}"#).is_err());
+        assert!(super::parse_owner_recovery_count(b"not-json").is_err());
+
+        let state = super::CoreState::default();
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(super::ProtectedSessionToken {
+                ciphertext: super::Secret::new(vec![1; 16]),
+                plaintext_len: 1,
+            });
+        super::clear_pending_owner_logout_tokens(&state);
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
     }
 
     #[test]
