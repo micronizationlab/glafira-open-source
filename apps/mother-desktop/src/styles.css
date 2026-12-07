@@ -210,7 +210,7 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   align-items: center;
   gap: 10px;
   margin: 21px 0 24px;
-  color: #78887e;
+  color: #52645a;
   font-size: 11px;
 }
 .owner-auth-message h1 {
@@ -222,7 +222,7 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
 }
 .owner-auth-message p {
   margin: 0;
-  color: #829187;
+  color: #52645a;
   font-size: 12px;
   line-height: 1.7;
 }
@@ -253,10 +253,22 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   border-color: #58b987;
   box-shadow: 0 0 0 3px rgba(88,185,135,.15);
 }
+.owner-auth-input:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+@media (forced-colors: active) {
+  .owner-auth-input:focus-visible {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+    border-color: FieldText;
+    box-shadow: none;
+  }
+}
 .owner-auth-input:disabled { opacity: .65; }
 .owner-auth-hint {
   margin: 0 0 4px;
-  color: #93a097;
+  color: #52645a;
   font-size: 10px;
   line-height: 1.5;
 }
@@ -277,16 +289,16 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   justify-content: center;
   margin-top: 9px;
   padding: 0 17px;
-  border: 1px solid #23945f;
+  border: 1px solid #145b3c;
   border-radius: 10px;
-  background: linear-gradient(180deg,#2bb878,#209c65);
+  background: linear-gradient(180deg,#18794e,#145f3f);
   box-shadow: 0 4px 12px rgba(32,156,101,.16),inset 0 1px 0 rgba(255,255,255,.28);
   color: white;
   cursor: pointer;
   font-size: 12px;
   font-weight: 700;
 }
-.auth-primary-button:hover:not(:disabled) { filter: brightness(1.03); }
+.auth-primary-button:hover:not(:disabled) { background: linear-gradient(180deg,#145f3f,#104d34); }
 .auth-primary-button:disabled { cursor: wait; opacity: .65; }
 .logout-button {
   min-height: 32px;
