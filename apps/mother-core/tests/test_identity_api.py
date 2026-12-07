@@ -299,7 +299,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
-    def test_lost_desktop_login_response_can_be_recovered_once(self) -> None:
+    def test_lost_desktop_login_response_is_recoverable_until_commit(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
         request_id = "b" * 64
@@ -354,6 +354,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers=token_headers,
             )
             self.assertEqual(repeated_commit.status_code, 200)
+            cancel_after_commit = client.post(
+                "/auth/login/cancel",
+                json={"client_id": client_id, "request_id": request_id},
+                headers=token_headers,
+            )
+            self.assertEqual(cancel_after_commit.status_code, 200)
+            self.assertEqual(cancel_after_commit.json()["state"], "committed")
             self.assertEqual(
                 client.get("/auth/session", headers=token_headers).status_code,
                 200,
