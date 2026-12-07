@@ -794,8 +794,6 @@ def create_identity_router(
             # Desktop sessions remain pending until DPAPI protection succeeds
             # and the client explicitly commits the replacement token.
             _clear_validated_owner_tokens()
-        if body.request_id is not None and body.client_id is not None:
-            login_recovery_state.store(body.request_id, body.client_id, token)
         _remember_validated_owner_token(token)
         return {
             "access_token": token,
@@ -832,7 +830,7 @@ def create_identity_router(
 
     @router.post("/auth/login/cancel")
     async def cancel_owner_login(
-        body: OwnerLoginRecoveryBody,
+        body: OwnerLoginHandoffBody,
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
