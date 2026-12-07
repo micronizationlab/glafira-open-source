@@ -402,7 +402,6 @@ export default function App() {
         }
       }
     };
-    void verifySession();
     let timer: number | undefined;
     const verifyAndSchedule = async () => {
       await verifySession();
