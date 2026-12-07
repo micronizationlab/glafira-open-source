@@ -1323,7 +1323,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     ).fetchone()
                 self.assertEqual(expired_tombstone["value"], '{"status":"expired"}')
             self.assertEqual(
-                client.get("/auth/session", headers={"Authorization": f"Bearer {later_token}"}).status_code,
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {later_token_at_expiry}"},
+                ).status_code,
                 200,
             )
             second_id = "b" * 32
