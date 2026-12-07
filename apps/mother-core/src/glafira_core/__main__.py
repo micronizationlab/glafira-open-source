@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import sys
 
 import uvicorn
 
@@ -14,6 +15,23 @@ from .config import load_settings
 
 def main() -> None:
     settings = load_settings()
+    setup_token: bytearray | None = None
+    setup_token_buffer: bytearray | None = None
+    if os.environ.pop("GLAFIRA_CORE_SETUP_TOKEN_STDIN", "") == "1":
+        setup_token_buffer = bytearray(65)
+        read_count = sys.stdin.buffer.readinto(setup_token_buffer)
+        if (
+            read_count != 65
+            or setup_token_buffer[64] != 10
+            or not all(byte in b"0123456789abcdefABCDEF" for byte in setup_token_buffer[:64])
+        ):
+            for index in range(len(setup_token_buffer)):
+                setup_token_buffer[index] = 0
+            raise RuntimeError("Desktop supervisor did not provide a valid bootstrap token")
+        setup_token = bytearray(setup_token_buffer[:64])
+        for index in range(len(setup_token_buffer)):
+            setup_token_buffer[index] = 0
+
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         # On Windows, reserve the endpoint exclusively. No reuse is needed for
@@ -26,8 +44,13 @@ def main() -> None:
         listener.setblocking(False)
         bound_host, bound_port = listener.getsockname()
 
+        app = create_app(settings=settings, setup_token=setup_token)
+        if setup_token is not None:
+            for index in range(len(setup_token)):
+                setup_token[index] = 0
+
         config = uvicorn.Config(
-            create_app(settings=settings),
+            app,
             host=settings.host,
             port=int(bound_port),
             log_level="info",
