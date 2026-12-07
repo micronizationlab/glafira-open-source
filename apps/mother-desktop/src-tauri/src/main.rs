@@ -2183,8 +2183,7 @@ mod tests {
         let state = CoreState::default();
         super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
 
-        let outcome =
-            super::finalize_owner_login_commit(&state, Ok(()), None, false).unwrap();
+        let outcome = super::finalize_owner_login_commit(&state, Ok(()), None, false).unwrap();
 
         assert_eq!(outcome, super::OwnerLoginCommitOutcome::Fresh);
         assert!(state
@@ -2252,10 +2251,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(matches!(
-            outcome,
-            super::OwnerLoginCommitOutcome::Failed(_)
-        ));
+        assert!(matches!(outcome, super::OwnerLoginCommitOutcome::Failed(_)));
         assert!(state
             .pending_owner_login
             .lock()
