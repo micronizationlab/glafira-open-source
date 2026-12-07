@@ -1436,11 +1436,11 @@ fn main() {
             }
         }
     });
-    if let Some(worker) = shutdown_worker
+    let shutdown_worker = shutdown_worker
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .take()
-    {
+        .take();
+    if let Some(worker) = shutdown_worker {
         let _ = worker.join();
     }
 }
@@ -1448,7 +1448,8 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_owner_initialized, password_request_body, tray_action, CoreState, Secret, TrayAction,
+        parse_owner_initialized, password_request_body, protect_session_token, tray_action,
+        CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf};
 
