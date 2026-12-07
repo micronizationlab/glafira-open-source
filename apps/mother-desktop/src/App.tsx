@@ -8,7 +8,6 @@ import {
 } from "./product";
 import {
   ownerAuthErrorMessage,
-  ownerLoginFailureAction,
   ownerAuthModeAfterLogout,
   reconcileFailedOwnerLogin,
   resolveOwnerAuthMode,
