@@ -10,6 +10,7 @@ import {
   ownerAuthErrorMessage,
   ownerLoginFailureAction,
   ownerAuthModeAfterLogout,
+  reconcileFailedOwnerLogin,
   resolveOwnerAuthMode,
   validateOwnerPassword,
   type OwnerAuthMode,
@@ -489,17 +490,13 @@ export default function App() {
       if (loginAttempted && !loginAccepted) {
         const loginErrorMessage = ownerAuthErrorMessage(error);
         try {
-          const authenticated = await invoke<boolean>("owner_session_status");
-          if (typeof authenticated !== "boolean") {
-            throw new Error("Core Lite вернул некорректный статус сессии.");
-          }
-          if (authRevisionRef.current !== authRevision) return;
-          if (ownerLoginFailureAction(authenticated) === "revoke") {
-            // A previously committed session is not evidence that the password
-            // in this failed submission was accepted. Revoke it and keep the
-            // workspace closed; the owner must perform a fresh login.
-            await invoke<void>("owner_logout");
-            if (authRevisionRef.current !== authRevision) return;
+          const action = await reconcileFailedOwnerLogin(
+            invoke,
+            () => authRevisionRef.current === authRevision,
+          );
+          if (action === "stale") return;
+          if (action === "revoked") {
+            // A recovered session is not proof that this password was accepted.
             setPendingLogout(false);
             setAuthMode("login");
             setAuthError("Предыдущая сессия отозвана. Повторите вход с паролем.");
