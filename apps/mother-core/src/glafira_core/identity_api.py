@@ -23,8 +23,9 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
-    IdentityBusyError, IdentityError, IdentityPairingLimitError,
-    IdentitySessionInvalidError, IdentitySessionLimitError, IdentityStore,
+    IdentityBusyError, IdentityError, IdentityLoginSupersededError,
+    IdentityPairingLimitError, IdentitySessionInvalidError, IdentitySessionLimitError,
+    IdentityStore,
 )
 
 
@@ -579,17 +580,20 @@ class LoginRecoveryState:
                 now + self._ttl_seconds,
             )
 
-    def take(self, request_id: str, client_id: str) -> str | None:
+    def get(self, request_id: str, client_id: str) -> str | None:
         now = time.monotonic()
         with self._lock:
             self._purge_expired_locked(now)
             entry = self._entries.get(request_id)
             if entry is None or not hmac.compare_digest(entry[0], client_id):
                 return None
-            _, token_buffer, _ = self._entries.pop(request_id)
-            token_bytes = bytes(token_buffer)
-            self._zeroize(token_buffer)
-            return token_bytes.decode("ascii")
+            return bytes(entry[1]).decode("ascii")
+
+    def clear_request(self, request_id: str) -> None:
+        with self._lock:
+            entry = self._entries.pop(request_id, None)
+            if entry is not None:
+                self._zeroize(entry[1])
 
     def clear(self) -> None:
         with self._lock:
@@ -820,15 +824,21 @@ def create_identity_router(
         response: Response,
     ):
         response.headers["Cache-Control"] = "no-store"
-        if body.request_id is not None and body.client_id is None:
-            raise HTTPException(status_code=400, detail="Login recovery requires a Desktop client identity")
+        if (body.request_id is None) != (body.client_id is None):
+            raise HTTPException(
+                status_code=400,
+                detail="Desktop login requires both a client identity and a request identifier",
+            )
         try:
             token = await _run_auth(
                 _AUTH_GENERAL_EXECUTOR,
                 _store(request).authenticate,
                 body.password,
                 body.client_id,
+                body.request_id,
             )
+        except IdentityLoginSupersededError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -845,9 +855,8 @@ def create_identity_router(
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
         if body.client_id is not None:
-            # A successful same-installation login revokes that installation's
-            # previous session in SQLite. Drop every cached admission fingerprint
-            # so a revoked bearer cannot retain trusted preflight priority.
+            # Desktop sessions remain pending until DPAPI protection succeeds
+            # and the client explicitly commits the replacement token.
             _clear_validated_owner_tokens()
         if body.request_id is not None and body.client_id is not None:
             login_recovery_state.store(body.request_id, body.client_id, token)
@@ -867,13 +876,67 @@ def create_identity_router(
                 headers={"Retry-After": "1"},
             )
         try:
-            token = login_recovery_state.take(body.request_id, body.client_id)
+            token = login_recovery_state.get(body.request_id, body.client_id)
             if token is None:
                 raise HTTPException(status_code=404, detail="No recoverable login response")
             _remember_validated_owner_token(token)
-            return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
+            return {"access_token": token, "token_type": "Bearer", "expires_in": 60}
         finally:
             _AUTH_LOGIN_RECOVERY_REQUEST_SLOTS.release()
+
+    @router.post("/auth/login/commit")
+    async def commit_owner_login(
+        body: OwnerLoginRecoveryBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            committed = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).commit_login,
+                token,
+                body.client_id,
+                body.request_id,
+            )
+        except IdentityLoginSupersededError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if not committed:
+            raise HTTPException(status_code=409, detail="Desktop login is stale or expired")
+        login_recovery_state.clear_request(body.request_id)
+        _remember_validated_owner_token(token)
+        return {"committed": True}
+
+    @router.post("/auth/login/cancel")
+    async def cancel_owner_login(
+        body: OwnerLoginRecoveryBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            state = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).cancel_login,
+                token,
+                body.client_id,
+                body.request_id,
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if state in {"cancelled", "committed"}:
+            login_recovery_state.clear_request(body.request_id)
+        if state == "cancelled":
+            _forget_validated_owner_token(token)
+        else:
+            _remember_validated_owner_token(token)
+        return {"state": state}
 
     @router.get("/auth/session")
     async def get_owner_session(
