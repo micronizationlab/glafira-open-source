@@ -1974,7 +1974,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn owner_recovery_clears_local_sessions_only_after_a_valid_core_confirmation() {
         let state = super::CoreState::default();
         let protected_token = || super::ProtectedSessionToken {
