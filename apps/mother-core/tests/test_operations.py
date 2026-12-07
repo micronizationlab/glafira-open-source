@@ -43,7 +43,7 @@ class OperationJournalTests(unittest.TestCase):
         return self.journal.record(**values)
 
     def test_schema_v11(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 11)
+        self.assertEqual(SCHEMA_VERSION, 12
         with self.database.connection() as connection:
             tables = {
                 row["name"]
