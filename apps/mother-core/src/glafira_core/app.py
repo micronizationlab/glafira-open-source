@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ipaddress
-import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -67,12 +66,11 @@ def create_app(
     )
     ready = False
     setup_token_state = SetupTokenState(setup_token)
-    if bridge_secret is None:
-        bridge_secret_state = bytearray(
-            os.environ.pop("GLAFIRA_CORE_BRIDGE_SECRET", "").encode("ascii", errors="ignore")
-        )
-    else:
-        bridge_secret_state = bytearray(bridge_secret)
+    # The bridge secret is accepted only from the supervisor's one-shot
+    # stdin handoff; ambient environment variables are never credentials.
+    bridge_secret_state = bytearray(
+        bridge_secret if bridge_secret is not None else b""
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
