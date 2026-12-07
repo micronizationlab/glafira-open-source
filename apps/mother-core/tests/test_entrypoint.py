@@ -65,7 +65,7 @@ class BootstrapEntrypointTests(unittest.TestCase):
     def test_bootstrap_reader_zeroizes_on_interruption(self) -> None:
         class InterruptedAfterPartialReadStream(PartialReadStream):
             def __init__(self) -> None:
-                super().__init__(b"A" * 64 + b"\\n", chunk_size=7)
+                super().__init__(b"A" * 64 + b"\n", chunk_size=7)
                 self.read_count = 0
 
             def readinto(self, target) -> int:
