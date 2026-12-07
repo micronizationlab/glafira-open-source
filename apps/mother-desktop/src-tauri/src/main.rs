@@ -646,14 +646,21 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         }
         let client_id = parse_desktop_client_id(&client_identity.body)?;
         let body = login_request_body(password_text, &client_id)?;
-        let response = core_request(
+        let response = match core_request(
             &state,
             "POST",
             "/auth/login",
             None,
             None,
             Some(body.as_bytes()),
-        )?;
+        ) {
+            Ok(response) => response,
+            Err(error) => {
+                return Err(format!(
+                    "Не удалось подтвердить вход ({error}). Если Core получил запрос, сессия могла быть создана; повторите вход вручную. Автоматический повтор отключён."
+                ));
+            }
+        };
         if response.status != 200 {
             return Err(login_response_error(&response));
         }
