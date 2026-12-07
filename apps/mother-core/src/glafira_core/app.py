@@ -17,7 +17,12 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
-from .identity_api import RequestBodyLimitMiddleware, SetupTokenState, create_identity_router
+from .identity_api import (
+    LoginRecoveryState,
+    RequestBodyLimitMiddleware,
+    SetupTokenState,
+    create_identity_router,
+)
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -66,6 +71,7 @@ def create_app(
     )
     ready = False
     setup_token_state = SetupTokenState(setup_token)
+    login_recovery_state = LoginRecoveryState()
     # The bridge secret is accepted only from the supervisor's one-shot
     # stdin handoff; ambient environment variables are never credentials.
     bridge_secret_state = bytearray(
@@ -86,6 +92,7 @@ def create_app(
         finally:
             ready = False
             setup_token_state.consume()
+            login_recovery_state.clear()
             for index in range(len(bridge_secret_state)):
                 bridge_secret_state[index] = 0
             bridge_secret_state.clear()
@@ -175,6 +182,6 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-    app.include_router(create_identity_router(setup_token_state))
+    app.include_router(create_identity_router(setup_token_state, login_recovery_state))
 
     return app
