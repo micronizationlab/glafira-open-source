@@ -953,7 +953,7 @@ class IdentityStore:
                     ).fetchone()
                     if valid:
                         connection.execute(
-                            "DELETE FROM core_metadata WHERE key LIKE ?",
+                            "DELETE FROM core_metadata WHERE key GLOB ?",
                             ("owner_session_recovery_failure:%",),
                         )
                     if valid and receipt_row is not None:
@@ -1020,7 +1020,7 @@ class IdentityStore:
                             # or malformed entries and cap any legacy/corrupt
                             # accumulation before reading this operation's record.
                             marker_rows = connection.execute(
-                                "SELECT key, value FROM core_metadata WHERE key LIKE ?",
+                                "SELECT key, value FROM core_metadata WHERE key GLOB ?",
                                 ("owner_session_recovery_failure:%",),
                             ).fetchall()
                             active_markers: list[tuple[datetime, str]] = []
