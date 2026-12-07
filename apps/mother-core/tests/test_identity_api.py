@@ -1393,6 +1393,37 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["failed_attempts"]
             self.assertEqual(retry_failure_count, first_failure_count)
 
+            # A different password is a distinct guess even when the caller
+            # reuses the same recovery operation identifier.
+            different_guess = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "another incorrect owner password",
+                    "recovery_id": failed_recovery_id,
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(different_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                distinct_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(distinct_failure_count, 2)
+
+            # A retry of either already-counted password remains deduplicated,
+            # even after another failed password submission for this operation.
+            retried_first_guess = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_first_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_retry_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_retry_count, distinct_failure_count)
+
             corrected_attempt = client.post(
                 "/auth/sessions/recover",
                 json={"password": password, "recovery_id": failed_recovery_id},
@@ -1405,10 +1436,37 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["failed_attempts"]
                 failure_marker = connection.execute(
                     "SELECT value FROM core_metadata WHERE key=?",
-                    ("owner_session_recovery_failure:last",),
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(failed_recovery_id.encode("ascii")).hexdigest(),
+                    ),
                 ).fetchone()
             self.assertEqual(final_failure_count, 0)
             self.assertIsNone(failure_marker)
+
+    def test_recovery_status_rejects_malformed_expiry_timestamp(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-malformed-expiry.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        recovery_id = "f" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (
+                    f"owner_session_recovery:{recovery_key}",
+                    json.dumps(
+                        {
+                            "revoked_sessions": 1,
+                            "completed_at": identity_module._stamp(),
+                            "expires_at": "",
+                        }
+                    ),
+                ),
+            )
+
+        with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
+            store.get_recovery_receipt(recovery_id)
 
     def test_recovery_receipt_followup_handles_sqlite_busy_and_expiry(self) -> None:
         secret = "r" * 48
