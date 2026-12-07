@@ -586,6 +586,34 @@ class IdentityStore:
                 (pending_key,),
             ).fetchone()
             if pending_row is None:
+                committed_key = f"desktop_login_committed:{request_id}"
+                committed_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (committed_key,),
+                ).fetchone()
+                if committed_row is None:
+                    return False
+                try:
+                    committed = json.loads(str(committed_row["value"]))
+                except (TypeError, ValueError):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return False
+                if (
+                    committed.get("client_id") != client_id
+                    or committed.get("token_hash") != token_hash
+                    or not isinstance(committed.get("generation"), int)
+                    or not isinstance(committed.get("expires_at"), str)
+                    or committed["expires_at"] <= now_stamp
+                ):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return False
+                latest_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (f"desktop_login_latest_valid:{client_id}",),
+                ).fetchone()
+                latest_generation = int(latest_row["value"]) if latest_row else 0
+                if latest_generation != committed["generation"]:
+                    return False
                 existing = connection.execute(
                     """SELECT revoked_at, expires_at FROM auth_sessions
                        WHERE token_hash=? AND client_id=?""",
@@ -648,6 +676,36 @@ class IdentityStore:
                 (now_stamp, client_id, token_hash, now_stamp),
             )
             connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+            committed_prefix = "desktop_login_committed:%"
+            committed_rows = connection.execute(
+                "SELECT key, value FROM core_metadata WHERE key LIKE ?",
+                (committed_prefix,),
+            ).fetchall()
+            for committed_row in committed_rows:
+                try:
+                    previous = json.loads(str(committed_row["value"]))
+                except (TypeError, ValueError):
+                    continue
+                if previous.get("client_id") == client_id:
+                    connection.execute(
+                        "DELETE FROM core_metadata WHERE key=?",
+                        (committed_row["key"],),
+                    )
+            committed_value = json.dumps(
+                {
+                    "client_id": client_id,
+                    "token_hash": token_hash,
+                    "generation": pending["generation"],
+                    "expires_at": _stamp(now + timedelta(seconds=60)),
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            connection.execute(
+                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (f"desktop_login_committed:{request_id}", committed_value),
+            )
             return True
 
     def cancel_login(self, token: str, client_id: str, request_id: str) -> str:
@@ -669,13 +727,40 @@ class IdentityStore:
                 (pending_key,),
             ).fetchone()
             if pending_row is None:
+                committed_key = f"desktop_login_committed:{request_id}"
+                committed_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (committed_key,),
+                ).fetchone()
+                if committed_row is None:
+                    return "not_found"
+                try:
+                    committed = json.loads(str(committed_row["value"]))
+                except (TypeError, ValueError):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return "not_found"
+                if (
+                    committed.get("client_id") != client_id
+                    or committed.get("token_hash") != token_hash
+                    or not isinstance(committed.get("generation"), int)
+                    or not isinstance(committed.get("expires_at"), str)
+                    or committed["expires_at"] <= now_stamp
+                ):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return "not_found"
+                latest_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (f"desktop_login_latest_valid:{client_id}",),
+                ).fetchone()
+                latest_generation = int(latest_row["value"]) if latest_row else 0
                 existing = connection.execute(
                     """SELECT revoked_at, expires_at FROM auth_sessions
                        WHERE token_hash=? AND client_id=?""",
                     (token_hash, client_id),
                 ).fetchone()
                 if (
-                    existing is not None
+                    latest_generation == committed["generation"]
+                    and existing is not None
                     and existing["revoked_at"] is None
                     and existing["expires_at"] > now_stamp
                 ):
