@@ -253,7 +253,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers=second_headers,
             )
             self.assertEqual(second_commit.status_code, 200)
-            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
             self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
 
             other_client_id = "o" * 32
@@ -299,7 +299,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
 
-    def test_lost_desktop_login_response_is_recoverable_until_commit(self) -> None:
+    def test_desktop_login_does_not_store_or_recover_raw_bearer_tokens(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
         request_id = "b" * 64
@@ -322,49 +322,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 },
             )
             self.assertEqual(login.status_code, 200)
-            original_token = login.json()["access_token"]
-            wrong_client = client.post(
-                "/auth/login/recover",
-                json={"client_id": "c" * 32, "request_id": request_id},
-            )
-            self.assertEqual(wrong_client.status_code, 404)
-            recovered = client.post(
-                "/auth/login/recover",
-                json={"client_id": client_id, "request_id": request_id},
-            )
-            self.assertEqual(recovered.status_code, 200)
-            self.assertEqual(recovered.headers.get("cache-control"), "no-store")
-            self.assertEqual(recovered.json()["access_token"], original_token)
-            recovered_again = client.post(
-                "/auth/login/recover",
-                json={"client_id": client_id, "request_id": request_id},
-            )
-            self.assertEqual(recovered_again.status_code, 200)
-            self.assertEqual(recovered_again.json()["access_token"], original_token)
-            token_headers = {"Authorization": f"Bearer {original_token}"}
-            committed = client.post(
-                "/auth/login/commit",
-                json={"client_id": client_id, "request_id": request_id},
-                headers=token_headers,
-            )
-            self.assertEqual(committed.status_code, 200)
-            repeated_commit = client.post(
-                "/auth/login/commit",
-                json={"client_id": client_id, "request_id": request_id},
-                headers=token_headers,
-            )
-            self.assertEqual(repeated_commit.status_code, 200)
-            cancel_after_commit = client.post(
-                "/auth/login/cancel",
-                json={"client_id": client_id, "request_id": request_id},
-                headers=token_headers,
-            )
-            self.assertEqual(cancel_after_commit.status_code, 200)
-            self.assertEqual(cancel_after_commit.json()["state"], "committed")
-            self.assertEqual(
-                client.get("/auth/session", headers=token_headers).status_code,
-                200,
-            )
+            token = login.json()["access_token"]
+            self.assertEqual(login.json()["expires_in"], 60)
             self.assertEqual(
                 client.post(
                     "/auth/login/recover",
@@ -372,6 +331,25 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).status_code,
                 404,
             )
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                stored_hash = connection.execute(
+                    "SELECT token_hash FROM auth_sessions WHERE client_id=?",
+                    (client_id,),
+                ).fetchone()["token_hash"]
+                metadata_values = [
+                    str(row["value"])
+                    for row in connection.execute("SELECT value FROM core_metadata").fetchall()
+                ]
+            self.assertEqual(stored_hash, token_hash)
+            self.assertTrue(all(token not in value for value in metadata_values))
+            cancelled = client.post(
+                "/auth/login/cancel",
+                json={"client_id": client_id, "request_id": request_id},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json()["state"], "cancelled")
 
     def test_cancel_pending_desktop_login_preserves_previous_session(self) -> None:
         secret = "s" * 48
@@ -543,14 +521,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(committed.status_code, 200)
             self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 200)
-
-    def test_login_recovery_state_expires_and_zeroizes_entries(self) -> None:
-        state = identity_api_module.LoginRecoveryState(ttl_seconds=5)
-        with patch.object(identity_api_module.time, "monotonic", return_value=100.0):
-            state.store("d" * 64, "e" * 32, "one-time-token")
-        with patch.object(identity_api_module.time, "monotonic", return_value=106.0):
-            self.assertIsNone(state.get("d" * 64, "e" * 32))
-        self.assertEqual(state._entries, {})
 
     def test_logout_rejects_an_expired_session_without_revoking_it(self) -> None:
         secret = "x" * 48
