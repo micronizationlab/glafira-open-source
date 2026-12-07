@@ -359,7 +359,12 @@ components:
           writeOnly: true
         recovery_id:
           type: string
-          pattern: '^[0-9a-f]{32}
+          pattern: '^[0-9a-f]{32}$'
+          description: Stable random 128-bit operation identifier reused unchanged for retries.
+        attempt_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit identifier reused only for retransmission of the same password submission; a new submission uses a new identifier.
     SessionRecoveryStatusRequest:
       type: object
       additionalProperties: false
