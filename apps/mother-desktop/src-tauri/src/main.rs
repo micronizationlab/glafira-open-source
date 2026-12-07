@@ -475,6 +475,10 @@ fn clear_owner_session(state: &CoreState) {
 async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
         if response.status != 200 {
             return Err(response_error(&response));
@@ -504,6 +508,10 @@ async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
 async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<CoreState>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         let password = Secret::new(password.into_bytes());
         let password_text = password.as_str()?;
         let password_length = password_text.chars().count();
