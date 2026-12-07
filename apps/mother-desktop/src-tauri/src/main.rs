@@ -98,6 +98,7 @@ struct CoreState {
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
+    pending_owner_logout_token: Mutex<Option<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
@@ -119,6 +120,7 @@ impl Default for CoreState {
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
+            pending_owner_logout_token: Mutex::new(None),
             desktop_instance_lock: Mutex::new(None),
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
@@ -546,41 +548,23 @@ impl CoreState {
                 Err(std::sync::TryLockError::WouldBlock) => break None,
             }
         };
-        let _auth_operation = if let Some(guard) = auth_operation {
-            guard
-        } else {
-            let supervisor_barrier = self
-                .supervisor
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            drop(supervisor_barrier);
-            self.auth_operation
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-        };
-        let protected_session_token = self
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let pending_owner_login = self
-            .pending_owner_login
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let mut session_tokens = Vec::with_capacity(2);
-        if let Some(token) = protected_session_token
-            .as_ref()
-            .and_then(|token| unprotect_session_token(token).ok())
-        {
-            session_tokens.push(token);
-        }
-        if let Some(token) = pending_owner_login
-            .as_ref()
-            .and_then(|pending| unprotect_session_token(&pending.protected_token).ok())
-        {
-            session_tokens.push(token);
-        }
+        // Never wait indefinitely for authentication after the grace period.
+        // If it is still active, skip credential revocation but continue to
+        // acquire the supervisor and stop/reap the child process.
+        let _auth_operation = auth_operation;
+        let protected_session_token = if _auth_operation.is_some() {
+            self.protected_owner_session_token.lock().unwrap_or_else(|error| error.into_inner()).take()
+        } else { None };
+        let pending_owner_login = if _auth_operation.is_some() {
+            self.pending_owner_login.lock().unwrap_or_else(|error| error.into_inner()).take()
+        } else { None };
+        let pending_owner_logout_token = if _auth_operation.is_some() {
+            self.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()).take()
+        } else { None };
+        let mut session_tokens = Vec::with_capacity(3);
+        if let Some(token) = protected_session_token.as_ref().and_then(|token| unprotect_session_token(token).ok()) { session_tokens.push(token); }
+        if let Some(token) = pending_owner_login.as_ref().and_then(|pending| unprotect_session_token(&pending.protected_token).ok()) { session_tokens.push(token); }
+        if let Some(token) = pending_owner_logout_token.as_ref().and_then(|token| unprotect_session_token(token).ok()) { session_tokens.push(token); }
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
@@ -607,6 +591,10 @@ impl CoreState {
             .unwrap_or_else(|error| error.into_inner())
             .take();
         self.pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.pending_owner_logout_token
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
@@ -824,11 +812,13 @@ fn cancel_pending_login(
             }
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
+                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Ok(response) => return Err(login_response_error(&response)),
             Err(error) if attempt == 0 => {
                 last_error = Some(error);
+                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(error) => return Err(error),
@@ -877,13 +867,13 @@ fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
-fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
+fn reconcile_pending_owner_login(state: &CoreState) -> Result<bool, String> {
     let mut pending_guard = state
         .pending_owner_login
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     let Some(pending) = pending_guard.as_ref() else {
-        return Ok(());
+        return Ok(false);
     };
     let token = unprotect_session_token(&pending.protected_token)?;
     let cancellation_state =
@@ -898,11 +888,11 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
                 .protected_owner_session_token
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
-            Ok(())
+            Ok(true)
         }
         "cancelled" => {
             pending_guard.take();
-            Ok(())
+            Ok(false)
         }
         "not_found" => {
             // The short-lived handoff record may have expired after a commit
@@ -918,7 +908,7 @@ fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
             match response.status {
                 204 | 401 => {
                     pending_guard.take();
-                    Ok(())
+                    Ok(false)
                 }
                 _ => Err(session_response_error(&response)),
             }
@@ -952,11 +942,13 @@ fn commit_pending_login(
             Ok(response) if response.status == 200 => return Ok(()),
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(login_response_error(&response));
+                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Ok(response) => return Err(login_response_error(&response)),
             Err(error) if attempt == 0 => {
                 last_error = Some(error);
+                if state.cancellation.load(Ordering::Acquire) { return Err("Core shutdown is in progress".to_string()); }
                 std::thread::sleep(Duration::from_millis(150));
             }
             Err(error) => return Err(error),
@@ -1277,7 +1269,9 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        reconcile_pending_owner_login(&state)?;
+        if reconcile_pending_owner_login(&state)? {
+            return Ok(());
+        }
 
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
@@ -1463,22 +1457,19 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
         reconcile_pending_owner_login(&state)?;
-        // Keep the only revocation credential cached until Core confirms
-        // logout. Shutdown can then retry if this request loses its reply.
-        let protected_token_guard = state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        let Some(protected_token) = protected_token_guard.as_ref() else {
-            return Ok(());
+        // Move the credential out of active session state before revocation.
+        // Keep it in a dedicated retry slot so shutdown can still revoke it.
+        let protected_token = state.protected_owner_session_token.lock().unwrap_or_else(|error| error.into_inner()).take();
+        let Some(protected_token) = protected_token else { return Ok(()); };
+        *state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
+        let token = {
+            let pending = state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner());
+            unprotect_session_token(pending.as_ref().ok_or_else(|| "Pending logout credential is unavailable".to_string())?)?
         };
-        let token = unprotect_session_token(protected_token)?;
-        let response =
-            core_request_for_auth_cleanup(&state, "POST", "/auth/logout", token.as_bytes(), None)?;
+        let response = core_request_for_auth_cleanup(&state, "POST", "/auth/logout", token.as_bytes(), None)?;
         match response.status {
             204 | 401 => {
-                drop(protected_token_guard);
-                clear_owner_session(&state);
+                state.pending_owner_logout_token.lock().unwrap_or_else(|error| error.into_inner()).take();
                 Ok(())
             }
             _ => Err(session_response_error(&response)),
