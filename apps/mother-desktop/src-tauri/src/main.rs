@@ -727,8 +727,10 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::{tray_action, TrayAction};
-    use std::path::PathBuf;
+    use super::{
+        parse_owner_initialized, password_request_body, tray_action, CoreState, Secret, TrayAction,
+    };
+    use std::{net::SocketAddr, path::PathBuf};
 
     #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {
@@ -813,6 +815,62 @@ mod tests {
             .clone();
         assert!(bounded.starts_with("stopped: "));
         assert!(bounded.len() <= "stopped: ".len() + 500);
+    }
+
+    #[test]
+    fn setup_status_parser_accepts_only_the_owner_initialized_flag() {
+        assert!(!parse_owner_initialized(br#"{"owner_initialized":false}"#).unwrap());
+        assert!(parse_owner_initialized(br#"{"owner_initialized":true}"#).unwrap());
+        assert!(parse_owner_initialized(br#"{"setup_token":"secret"}"#).is_err());
+    }
+
+    #[test]
+    fn password_request_body_is_valid_json_without_returning_password_separately() {
+        let body = password_request_body("a sufficiently long owner password").unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_slice(body.as_bytes()).expect("password JSON body");
+        assert_eq!(
+            payload["password"],
+            "a sufficiently long owner password"
+        );
+    }
+
+    #[test]
+    fn shutdown_clears_setup_and_session_secrets_and_loopback_address() {
+        let state = CoreState::default();
+        *state
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(SocketAddr::from(([127, 0, 0, 1], 43123)));
+        *state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(Secret::new(b"ephemeral-setup-token".to_vec()));
+        *state
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(Secret::new(b"ephemeral-session-token".to_vec()));
+
+        state.shutdown();
+
+        assert!(state
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
     }
 
     #[test]
