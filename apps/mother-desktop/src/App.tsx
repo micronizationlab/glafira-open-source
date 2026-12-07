@@ -581,6 +581,8 @@ export default function App() {
         startingMode === "recover" &&
         ownerAuthErrorMessage(error) === "owner_recovery_expired"
       ) {
+        setPendingLogout(false);
+        setPendingLogoutError("");
         try {
           const authenticated = await invoke<boolean>("owner_session_status");
           if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
@@ -614,6 +616,8 @@ export default function App() {
           }
         } catch (statusError) {
           if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
+            setPendingLogout(false);
+            setPendingLogoutError("");
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
               if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
@@ -643,7 +647,7 @@ export default function App() {
           authenticated = undefined;
         }
         if (authRevisionRef.current === authRevision) {
-          const recoveryMessage = "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.";
+          const recoveryMessage = "Core могло уже завершить эту операцию отзыва сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если результат всё ещё неясен, явно повторите проверку той же операции — повтор вернёт её исходную квитанцию и не затронет сессии, созданные позднее.";
           if (pendingLogout) {
             setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
           }
@@ -797,7 +801,7 @@ export default function App() {
                 setAuthError("");
                 setAuthMode("login");
                 setRecoveryNotice(
-                  "Операция восстановления отменена. Активные сессии не отозваны; следующее восстановление создаст новую операцию.",
+                  "Локальное ожидание восстановления отменено. Результат запроса к Core мог уже быть зафиксирован; при необходимости сначала проверьте статус сессий перед новой операцией.",
                 );
               })
               .catch((error) => setAuthError(ownerAuthErrorMessage(error)))
