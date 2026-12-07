@@ -1041,6 +1041,16 @@ fn read_http_bytes(
 ) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(length);
     while body.len() < length {
+        // A larger BufReader is used by the unauthenticated readiness probe.
+        // It may already hold body bytes after the header terminator. Consume
+        // those bytes first; authenticated requests use a one-byte reader so
+        // credential-bearing response data is not prefetched into its buffer.
+        let buffered_len = reader.buffer().len().min(length - body.len());
+        if buffered_len > 0 {
+            body.extend_from_slice(&reader.buffer()[..buffered_len]);
+            reader.consume(buffered_len);
+            continue;
+        }
         let remaining = match deadline.checked_duration_since(Instant::now()) {
             Some(remaining) if !remaining.is_zero() => remaining,
             _ => {
@@ -1088,7 +1098,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_hex, generate_setup_token, hex_encode, parse_bound_port, request_core,
+        decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
         CoreSupervisor, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
@@ -1168,6 +1178,30 @@ mod tests {
         let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC key");
         mac.update(&nonce);
         hex_encode(&mac.finalize().into_bytes())
+    }
+
+    #[test]
+    fn readiness_probe_reads_body_buffered_with_response_headers() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind readiness listener");
+        let address = listener.local_addr().expect("read readiness address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept readiness probe");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .expect("set readiness request timeout");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone readiness stream"));
+            let _request = read_test_request(&mut reader);
+            let body = b"{\"status\":\"ready\"}";
+            let mut response = format!(
+                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                body.len()
+            )
+            .into_bytes();
+            response.extend_from_slice(body);
+            stream.write_all(&response).expect("write combined readiness response");
+        });
+        assert!(health_ready(address));
+        server.join().expect("readiness server thread");
     }
 
     #[test]
