@@ -969,22 +969,25 @@ class IdentityStore:
                                 expires_at = receipt.get("expires_at")
                                 completed_at = receipt.get("completed_at")
                                 count = receipt.get("revoked_sessions")
+                                parsed_expiry = _parse_utc_timestamp(expires_at)
+                                parsed_completion = _parse_utc_timestamp(completed_at)
                                 if (
-                                    isinstance(expires_at, str)
-                                    and expires_at > now_stamp
-                                    and isinstance(completed_at, str)
-                                    and bool(completed_at.strip())
-                                    and isinstance(count, int)
-                                    and not isinstance(count, bool)
-                                    and count >= 0
+                                    parsed_expiry is None
+                                    or parsed_completion is None
+                                    or not isinstance(count, int)
+                                    or isinstance(count, bool)
+                                    or count < 0
                                 ):
-                                    return RecoveryCount(count, newly_committed=False)
-                                if isinstance(expires_at, str) and expires_at <= now_stamp:
-                                    connection.execute(
-                                        "UPDATE core_metadata SET value=? WHERE key=?",
-                                        ('{"status":"expired"}', receipt_key),
+                                    raise IdentityRecoveryReceiptUnavailableError(
+                                        "Stored recovery receipt is malformed"
                                     )
-                                    recovery_expired = True
+                                if parsed_expiry > now:
+                                    return RecoveryCount(count, newly_committed=False)
+                                connection.execute(
+                                    "UPDATE core_metadata SET value=? WHERE key=?",
+                                    ('{"status":"expired"}', receipt_key),
+                                )
+                                recovery_expired = True
                         except (TypeError, ValueError) as error:
                             raise IdentityRecoveryReceiptUnavailableError(
                                 "Stored recovery receipt is unreadable"
