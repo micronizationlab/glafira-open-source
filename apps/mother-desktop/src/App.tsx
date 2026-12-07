@@ -172,6 +172,7 @@ function OwnerAuthScreen({
   password,
   confirmation,
   busy,
+  pendingLogout,
   onPasswordChange,
   onConfirmationChange,
   onSubmit,
@@ -183,6 +184,7 @@ function OwnerAuthScreen({
   password: string;
   confirmation: string;
   busy: boolean;
+  pendingLogout: boolean;
   onPasswordChange: (value: string) => void;
   onConfirmationChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -199,7 +201,7 @@ function OwnerAuthScreen({
           <FlowerMark />
           <div className="brand-copy">
             <strong>GLAFIRA</strong>
-            <span>SERVER DESKTOP</span>
+            <span>{productName.toUpperCase()}</span>
           </div>
         </div>
 
@@ -217,14 +219,15 @@ function OwnerAuthScreen({
 
         {isUnavailable && (
           <div className="owner-auth-message">
-            <h1 id="owner-auth-title">Core Lite недоступно</h1>
+            <h1 id="owner-auth-title">{pendingLogout ? "Завершение сессии не подтверждено" : "Core Lite недоступно"}</h1>
             <p>
-              Пока локальное ядро не подтвердит готовность, рабочие модули закрыты.
-              Проверьте запуск GLAFIRA Core Lite и повторите проверку.
+              {pendingLogout
+                ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
+                : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
             </p>
             {error && <p className="owner-auth-error" role="alert">{error}</p>}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
-              Повторить проверку
+              {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
           </div>
         )}
@@ -305,6 +308,7 @@ export default function App() {
   const [confirmation, setConfirmation] = useState("");
   const [authError, setAuthError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [pendingLogout, setPendingLogout] = useState(false);
   const authRevisionRef = useRef(0);
 
   useEffect(() => {
@@ -375,7 +379,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [coreStatus, authRefreshKey, authBusy]);
+  }, [coreStatus, authRefreshKey]);
 
   useEffect(() => {
     if (authMode !== "authenticated" || coreStatus !== "ready") return;
@@ -399,10 +403,15 @@ export default function App() {
       }
     };
     void verifySession();
-    const timer = window.setInterval(() => void verifySession(), 3000);
+    let timer: number | undefined;
+    const verifyAndSchedule = async () => {
+      await verifySession();
+      if (active) timer = window.setTimeout(() => void verifyAndSchedule(), 3000);
+    };
+    void verifyAndSchedule();
     return () => {
       active = false;
-      window.clearInterval(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [authMode, coreStatus]);
 
@@ -448,7 +457,9 @@ export default function App() {
       } catch {
         try {
           await invoke<void>("owner_logout");
+          setPendingLogout(false);
         } catch {
+          setPendingLogout(true);
           setAuthMode("unavailable");
           setAuthError("Вход мог быть выполнен, но Core Lite не подтвердило сессию. Состояние доступа неизвестно; повторите проверку.");
           return;
@@ -522,6 +533,27 @@ export default function App() {
     setAuthError("");
     try {
       await invoke<void>("owner_logout");
+      setPendingLogout(false);
+      setAuthMode(ownerAuthModeAfterLogout());
+      setActivePage("overview");
+    } catch (error) {
+      setPendingLogout(true);
+      setAuthMode("unavailable");
+      setAuthError(ownerAuthErrorMessage(error));
+    } finally {
+      setPassword("");
+      setConfirmation("");
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRetryLogout = async () => {
+    if (authBusy || !pendingLogout) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      await invoke<void>("owner_logout");
+      setPendingLogout(false);
       setAuthMode(ownerAuthModeAfterLogout());
       setActivePage("overview");
     } catch (error) {
@@ -535,6 +567,10 @@ export default function App() {
   };
 
   const handleRetryAuth = () => {
+    if (pendingLogout) {
+      void handleRetryLogout();
+      return;
+    }
     ++authRevisionRef.current;
     setAuthError("");
     setCoreStatus("checking");
@@ -556,6 +592,7 @@ export default function App() {
         password={password}
         confirmation={confirmation}
         busy={authBusy}
+        pendingLogout={pendingLogout}
         onPasswordChange={setPassword}
         onConfirmationChange={setConfirmation}
         onSubmit={handleAuthSubmit}
