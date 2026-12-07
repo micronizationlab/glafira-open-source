@@ -44,8 +44,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.directory.cleanup()
 
     def client(self, setup_token: str = "", *, settings: Settings | None = None) -> TestClient:
-        with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": setup_token}):
-            app = create_app(settings=settings if settings is not None else self.settings)
+        app = create_app(
+            settings=settings if settings is not None else self.settings,
+            setup_token=setup_token.encode("utf-8") if setup_token else None,
+        )
         return TestClient(
             app,
             base_url="http://127.0.0.1",
@@ -77,6 +79,31 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"X-GLAFIRA-Setup-Token": "x" * 48},
             )
         self.assertEqual(response.status_code, 503)
+
+    def test_environment_variables_are_not_bootstrap_or_bridge_credentials(self) -> None:
+        setup_secret = "v" * 48
+        bridge_secret = "a" * 64
+        with patch.dict(
+            "os.environ",
+            {
+                "GLAFIRA_OWNER_SETUP_TOKEN": setup_secret,
+                "GLAFIRA_CORE_BRIDGE_SECRET": bridge_secret,
+            },
+        ):
+            app = create_app(settings=self.settings)
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": "a sufficiently long owner password"},
+                headers={"X-GLAFIRA-Setup-Token": setup_secret},
+            )
+            challenge = client.get(f"/internal/bridge/challenge?nonce={'ab' * 32}")
+        self.assertEqual(setup.status_code, 503)
+        self.assertEqual(challenge.status_code, 503)
 
     def test_setup_requires_exact_bootstrap_token_and_is_one_time(self) -> None:
         secret = "a" * 48
@@ -122,8 +149,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         database.initialize()
         IdentityStore(database).setup_owner("a sufficiently long owner password")
         secret = "z" * 48
-        with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": secret}):
-            app = create_app(settings=self.settings)
+        app = create_app(settings=self.settings, setup_token=secret.encode("utf-8"))
         with TestClient(
             app,
             base_url="http://127.0.0.1",
@@ -187,7 +213,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={"password": password, "client_id": client_id},
             )
             self.assertEqual(first.status_code, 200)
-            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+            first_token = first.json()["access_token"]
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(first_token))
+            first_headers = {"Authorization": f"Bearer {first_token}"}
 
         # A new Core/TestClient process reads the same persistent client ID.
         with self.client("e" * 48) as client:
@@ -197,7 +225,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={"password": password, "client_id": client_id},
             )
             self.assertEqual(second.status_code, 200)
-            second_headers = {"Authorization": f"Bearer {second.json()['access_token']}"}
+            second_token = second.json()["access_token"]
+            second_headers = {"Authorization": f"Bearer {second_token}"}
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(first_token))
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(second_token))
             self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
 
