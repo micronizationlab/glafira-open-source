@@ -500,6 +500,7 @@ export default function App() {
           throw new Error("Core Lite вернул некорректное число отозванных сессий.");
         }
         if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
           setAuthMode("login");
           setAuthError("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
         }
