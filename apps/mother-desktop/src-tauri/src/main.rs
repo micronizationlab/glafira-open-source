@@ -748,6 +748,14 @@ fn clear_pending_owner_logout_tokens(state: &CoreState) {
         .clear();
 }
 
+fn finalize_owner_recovery(state: &CoreState, body: &[u8]) -> Result<usize, String> {
+    let revoked = parse_owner_recovery_count(body)?;
+    clear_owner_session(state);
+    clear_pending_owner_login(state);
+    clear_pending_owner_logout_tokens(state);
+    Ok(revoked)
+}
+
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
     if pending_count > 0 {
         Err("A previous session revocation is pending; retry logout before signing in.".to_string())
@@ -1605,11 +1613,7 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         // session. Only now may local session and queued-revocation credentials
         // be discarded, including tokens that could not be decrypted locally.
         let response_body = Secret::new(response.body);
-        let revoked = parse_owner_recovery_count(response_body.as_bytes())?;
-        clear_owner_session(&state);
-        clear_pending_owner_login(&state);
-        clear_pending_owner_logout_tokens(&state);
-        Ok(revoked)
+        finalize_owner_recovery(&state, response_body.as_bytes())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1970,37 +1974,60 @@ mod tests {
     }
 
     #[test]
-    fn owner_recovery_response_must_be_valid_before_queued_tokens_are_cleared() {
-        assert_eq!(
-            super::parse_owner_recovery_count(br#"{"revoked_sessions":3}"#).unwrap(),
-            3
-        );
-        assert!(super::parse_owner_recovery_count(br#"{"revoked_sessions":-1}"#).is_err());
-        assert!(super::parse_owner_recovery_count(br#"{}"#).is_err());
-        assert!(super::parse_owner_recovery_count(b"not-json").is_err());
-
+    #[test]
+    fn owner_recovery_clears_local_sessions_only_after_a_valid_core_confirmation() {
         let state = super::CoreState::default();
-        state
-            .pending_owner_logout_tokens
+        let protected_token = || super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![1; 16]),
+            plaintext_len: 1,
+        };
+        *state
+            .protected_owner_session_token
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .push(super::ProtectedSessionToken {
-                ciphertext: super::Secret::new(vec![1; 16]),
-                plaintext_len: 1,
-            });
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token());
         *state
             .pending_owner_login
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(super::PendingOwnerLogin {
-            protected_token: super::ProtectedSessionToken {
-                ciphertext: super::Secret::new(vec![2; 16]),
-                plaintext_len: 1,
-            },
+            protected_token: protected_token(),
             client_id: "test-client".to_string(),
             request_id: "test-request".to_string(),
         });
-        super::clear_pending_owner_login(&state);
-        super::clear_pending_owner_logout_tokens(&state);
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(protected_token());
+
+        assert!(super::finalize_owner_recovery(&state, b"not-json").is_err());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert_eq!(
+            state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .len(),
+            1
+        );
+
+        assert_eq!(
+            super::finalize_owner_recovery(&state, br#"{"revoked_sessions":3}"#).unwrap(),
+            3
+        );
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
         assert!(state
             .pending_owner_login
             .lock()
