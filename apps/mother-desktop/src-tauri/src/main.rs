@@ -966,6 +966,38 @@ fn reconcile_pending_owner_login(
     }
 }
 
+fn revoke_pending_owner_logout_tokens(state: &CoreState) -> Result<(), String> {
+    loop {
+        let token = {
+            let pending = state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(protected_token) = pending.first() else {
+                return Ok(());
+            };
+            unprotect_session_token(protected_token)?
+        };
+        let response = core_request_for_auth_cleanup(
+            state,
+            "POST",
+            "/auth/logout",
+            token.as_bytes(),
+            None,
+        )?;
+        match response.status {
+            204 | 401 => {
+                state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(0);
+            }
+            _ => return Err(session_response_error(&response)),
+        }
+    }
+}
+
 fn commit_pending_login(
     state: &CoreState,
     token: &Secret,
@@ -1320,9 +1352,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        if reconcile_pending_owner_login(&state, true)? {
-            return Ok(());
-        }
+        // A pending attempt is never promoted as the result of a new
+        // password submission. Reconcile it as cleanup, revoke any committed
+        // session it left behind, then require Core to verify this password.
+        reconcile_pending_owner_login(&state, false)?;
+        revoke_pending_owner_logout_tokens(&state)?;
 
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
@@ -1522,35 +1556,7 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
                 .unwrap_or_else(|error| error.into_inner())
                 .push(active_token);
         }
-        loop {
-            let token = {
-                let pending = state
-                    .pending_owner_logout_tokens
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let Some(protected_token) = pending.first() else {
-                    return Ok(());
-                };
-                unprotect_session_token(protected_token)?
-            };
-            let response = core_request_for_auth_cleanup(
-                &state,
-                "POST",
-                "/auth/logout",
-                token.as_bytes(),
-                None,
-            )?;
-            match response.status {
-                204 | 401 => {
-                    state
-                        .pending_owner_logout_tokens
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .remove(0);
-                }
-                _ => return Err(session_response_error(&response)),
-            }
-        }
+        revoke_pending_owner_logout_tokens(&state)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?

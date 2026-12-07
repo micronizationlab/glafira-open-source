@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   ownerAuthModeAfterLogout,
+  ownerLoginFailureAction,
   resolveOwnerAuthMode,
   validateOwnerPassword,
 } from "../src/auth.ts";
@@ -43,4 +44,12 @@ test("first-run setup requires an exact password confirmation", () => {
     validateOwnerPassword("correct horse battery", "correct horse battery!"),
     "confirmation_mismatch",
   );
+});
+
+test("a failed password retry revokes a previously active session instead of unlocking", () => {
+  assert.equal(ownerLoginFailureAction(true), "revoke");
+});
+
+test("a failed password retry with no active session remains behind the login gate", () => {
+  assert.equal(ownerLoginFailureAction(false), "remain_locked");
 });

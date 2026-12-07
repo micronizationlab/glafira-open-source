@@ -8,6 +8,7 @@ import {
 } from "./product";
 import {
   ownerAuthErrorMessage,
+  ownerLoginFailureAction,
   ownerAuthModeAfterLogout,
   resolveOwnerAuthMode,
   validateOwnerPassword,
@@ -493,17 +494,25 @@ export default function App() {
             throw new Error("Core Lite вернул некорректный статус сессии.");
           }
           if (authRevisionRef.current !== authRevision) return;
-          if (authenticated) {
-            setAuthMode("authenticated");
-            setActivePage("overview");
-            setAuthError("");
+          if (ownerLoginFailureAction(authenticated) === "revoke") {
+            // A previously committed session is not evidence that the password
+            // in this failed submission was accepted. Revoke it and keep the
+            // workspace closed; the owner must perform a fresh login.
+            await invoke<void>("owner_logout");
+            if (authRevisionRef.current !== authRevision) return;
+            setPendingLogout(false);
+            setAuthMode("login");
+            setAuthError("Предыдущая сессия отозвана. Повторите вход с паролем.");
             return;
           }
           setAuthError(loginErrorMessage);
         } catch {
           if (authRevisionRef.current === authRevision) {
+            // The session state is ambiguous. Force logout reconciliation on
+            // the next retry instead of allowing the auth refresh to unlock it.
+            setPendingLogout(true);
             setAuthMode("unavailable");
-            setAuthError("Не удалось сверить результат входа с Core Lite. Рабочее пространство остаётся закрытым; повторите проверку состояния.");
+            setAuthError("Не удалось подтвердить и безопасно отозвать предыдущую сессию. Рабочее пространство остаётся закрытым; повторите проверку завершения сессии.");
           }
           return;
         }

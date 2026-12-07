@@ -52,3 +52,13 @@ export function ownerAuthErrorMessage(error: unknown): string {
     ? normalized.slice(0, 300)
     : "Не удалось выполнить операцию. Проверьте состояние Core Lite и повторите попытку.";
 }
+
+/**
+ * A failed password submission must never unlock a session left by an earlier
+ * attempt. If a session exists, revoke it before returning to the login form.
+ */
+export function ownerLoginFailureAction(
+  sessionAuthenticated: boolean,
+): "revoke" | "remain_locked" {
+  return sessionAuthenticated ? "revoke" : "remain_locked";
+}
