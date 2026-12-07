@@ -867,29 +867,29 @@ fn main() {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
                         Ok(supervisor) => {
-                            core_handle.state::<CoreState>().set_supervisor(supervisor);
+                            core_handle.state::<Arc<CoreState>>().set_supervisor(supervisor);
                         }
                         Err(error)
                             if error.starts_with("Core Lite exited after bind announcement:") =>
                         {
                             eprintln!("GLAFIRA Core Lite stopped during startup: {error}");
-                            core_handle.state::<CoreState>().set_stopped(error);
+                            core_handle.state::<Arc<CoreState>>().set_stopped(error);
                         }
                         Err(error) => {
                             eprintln!("GLAFIRA Core Lite unavailable: {error}");
-                            core_handle.state::<CoreState>().set_unavailable(error);
+                            core_handle.state::<Arc<CoreState>>().set_unavailable(error);
                         }
                     }
                 }
                 (Err(error), _) => {
                     let diagnostic = format!("Core Lite resource path unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                    core_handle.state::<Arc<CoreState>>().set_unavailable(diagnostic);
                 }
                 (_, Err(error)) => {
                     let diagnostic = format!("Core Lite data directory unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                    core_handle.state::<Arc<CoreState>>().set_unavailable(diagnostic);
                 }
             });
             core_state.set_startup_worker(worker);
