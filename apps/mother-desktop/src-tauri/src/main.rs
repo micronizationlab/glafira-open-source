@@ -270,7 +270,6 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.release_desktop_instance_lock();
         if let Some(supervisor) = self
             .supervisor
             .lock()
@@ -279,6 +278,7 @@ impl CoreState {
         {
             supervisor.shutdown();
         }
+        self.release_desktop_instance_lock();
     }
 
     fn set_stopped(&self, diagnostic: String) {
@@ -294,7 +294,6 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        self.release_desktop_instance_lock();
         if let Some(supervisor) = self
             .supervisor
             .lock()
@@ -303,6 +302,7 @@ impl CoreState {
         {
             supervisor.shutdown();
         }
+        self.release_desktop_instance_lock();
         *self
             .status_snapshot
             .lock()
