@@ -558,6 +558,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_desktop_login_reservations_follow_request_submission_order(self) -> None:
         secret = "q" * 48
         password = "a sufficiently long owner password"
+        reservation_executor = identity_api_module._AUTH_LOGIN_RESERVATION_EXECUTOR
+        self.assertEqual(reservation_executor._max_workers, 1)
         with self.client(secret) as client:
             self.assertEqual(
                 client.post(
@@ -569,11 +571,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             client_id = client.get("/auth/client-id").json()["client_id"]
             first_started = Event()
+            second_submitted = Event()
             second_started = Event()
             release_first = Event()
             calls = []
             calls_lock = Lock()
+            submissions = 0
             original_reservation = IdentityStore.reserve_desktop_login_generation
+            original_run_with_slot = identity_api_module._run_auth_with_slot
 
             def tracked_reservation(store, requested_client_id):
                 with calls_lock:
@@ -587,11 +592,23 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     second_started.set()
                 return original_reservation(store, requested_client_id)
 
-            with patch.object(
-                IdentityStore,
-                "reserve_desktop_login_generation",
-                autospec=True,
-                side_effect=tracked_reservation,
+            async def observe_submission(slots, executor, operation, *args):
+                nonlocal submissions
+                self.assertIs(executor, reservation_executor)
+                with calls_lock:
+                    submissions += 1
+                    if submissions == 2:
+                        second_submitted.set()
+                return await original_run_with_slot(slots, executor, operation, *args)
+
+            with (
+                patch.object(
+                    IdentityStore,
+                    "reserve_desktop_login_generation",
+                    autospec=True,
+                    side_effect=tracked_reservation,
+                ),
+                patch.object(identity_api_module, "_run_auth_with_slot", new=observe_submission),
             ):
                 with ThreadPoolExecutor(max_workers=2) as callers:
                     first = callers.submit(
@@ -613,7 +630,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                             "request_id": "2" * 64,
                         },
                     )
-                    self.assertFalse(second_started.wait(0.1))
+                    self.assertTrue(second_submitted.wait(2))
+                    self.assertFalse(second_started.is_set())
                     release_first.set()
                     first_response = first.result(timeout=8)
                     second_response = second.result(timeout=8)
