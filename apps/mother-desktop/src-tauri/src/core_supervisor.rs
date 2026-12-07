@@ -499,7 +499,7 @@ fn request_core_inner(
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
-    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(35);
+    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(40);
 
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1053,7 +1053,9 @@ fn read_http_bytes(
             return None;
         }
         let mut byte = [0_u8; 1];
-        if reader.read_exact(&mut byte).is_err() {
+        // Read the credential-bearing body directly from the socket. The
+        // one-byte BufReader is used only for status/header parsing.
+        if reader.get_mut().read_exact(&mut byte).is_err() {
             zeroize_bytes(&mut body);
             return None;
         }
@@ -1067,7 +1069,6 @@ fn zeroize_bytes(bytes: &mut [u8]) {
         unsafe { std::ptr::write_volatile(byte, 0) };
     }
     compiler_fence(Ordering::SeqCst);
-}
 }
 
 fn with_log(message: String, log_path: &Path) -> String {
