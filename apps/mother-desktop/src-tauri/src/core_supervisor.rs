@@ -1202,7 +1202,9 @@ mod tests {
             )
             .into_bytes();
             response.extend_from_slice(body);
-            stream.write_all(&response).expect("write combined readiness response");
+            stream
+                .write_all(&response)
+                .expect("write combined readiness response");
         });
         assert!(health_ready(address));
         server.join().expect("readiness server thread");
