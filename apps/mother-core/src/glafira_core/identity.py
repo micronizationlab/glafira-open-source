@@ -280,6 +280,22 @@ class IdentityStore:
                 "SELECT 1 FROM owner_credentials WHERE singleton_id=1"
             ).fetchone() is not None
 
+    def get_or_create_desktop_client_id(self) -> str:
+        """Return a stable, non-secret identity for this local Desktop/Core pair."""
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
+            ).fetchone()
+            if existing is not None:
+                return str(existing["value"])
+            client_id = secrets.token_urlsafe(24)
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES ('desktop_client_id', ?)",
+                (client_id,),
+            )
+            return client_id
+
     def setup_owner(self, password: str) -> None:
         self._validate_password(password)
         # Do not spend Argon2 memory on repeated setup attempts. The shared
@@ -315,14 +331,24 @@ class IdentityStore:
         finally:
             _AUTH_VERIFY_SLOTS.release()
 
-    def authenticate(self, password: str) -> str | None:
+    def authenticate(self, password: str, client_id: str | None = None) -> str | None:
         # _authenticate reserves cooldown order before waiting for a bounded
         # Argon2 slot, so a valid owner is queued rather than rejected by a full
         # semaphore.
-        return self._authenticate(password)
+        return self._authenticate(password, client_id)
 
-    def _authenticate(self, password: str) -> str | None:
+    def _authenticate(self, password: str, client_id: str | None = None) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
+            return None
+        if client_id is not None and (
+            not isinstance(client_id, str)
+            or not 32 <= len(client_id) <= 64
+            or not all(
+                character.isascii()
+                and (character.isalnum() or character in "-_")
+                for character in client_id
+            )
+        ):
             return None
         try:
             password.encode("utf-8", errors="strict")
@@ -385,6 +411,14 @@ class IdentityStore:
                                updated_at=? WHERE singleton_id=1""",
                             (now_stamp,),
                         )
+                        if client_id is not None:
+                            # A stable Desktop installation replaces only its
+                            # previous session; other paired clients are untouched.
+                            connection.execute(
+                                """UPDATE auth_sessions SET revoked_at=?
+                                   WHERE client_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                                (now_stamp, client_id, now_stamp),
+                            )
                         connection.execute(
                             "DELETE FROM auth_sessions WHERE revoked_at IS NOT NULL OR expires_at <= ?",
                             (now_stamp,),
@@ -398,10 +432,16 @@ class IdentityStore:
                                 "Maximum active owner sessions reached"
                             )
                         connection.execute(
-                            "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
-                            "VALUES (?, ?, ?, ?)",
-                            (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
-                             _stamp(now + _SESSION_LIFETIME)),
+                            """INSERT INTO auth_sessions(
+                                   session_id, token_hash, created_at, expires_at, client_id
+                               ) VALUES (?, ?, ?, ?, ?)""",
+                            (
+                                secrets.token_urlsafe(18),
+                                _token_hash(token),
+                                now_stamp,
+                                _stamp(now + _SESSION_LIFETIME),
+                                client_id,
+                            ),
                         )
                     else:
                         previous_failures = int(current["failed_attempts"])
