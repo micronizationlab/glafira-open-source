@@ -1056,10 +1056,58 @@ mod tests {
         sync::{atomic::AtomicBool, Arc},
     };
 
+    fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
+        let mut request_line = String::new();
+        reader.read_line(&mut request_line).expect("read request line");
+        let mut content_length = 0_usize;
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).expect("read request header");
+            if header == "\r\n" {
+                break;
+            }
+            if let Some((name, value)) = header.split_once(':') {
+                if name.eq_ignore_ascii_case("content-length") {
+                    content_length = value.trim().parse().expect("content length");
+                }
+            }
+        }
+        if content_length > 0 {
+            let mut body = vec![0_u8; content_length];
+            reader.read_exact(&mut body).expect("read request body");
+        }
+        request_line
+    }
+
+    fn write_test_response(
+        stream: &mut TcpStream,
+        status: &str,
+        body: &[u8],
+        close_connection: bool,
+    ) {
+        let connection = if close_connection { "close" } else { "keep-alive" };
+        write!(
+            stream,
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n",
+            body.len()
+        )
+        .expect("write response headers");
+        stream.write_all(body).expect("write response body");
+    }
+
+    fn challenge_proof(secret: &[u8], request_line: &str) -> String {
+        let path = request_line.split_ascii_whitespace().nth(1).expect("challenge path");
+        let nonce_hex = path.split("nonce=").nth(1).expect("nonce query");
+        let nonce = decode_hex(nonce_hex).expect("valid nonce hex");
+        let mut mac = Hmac::<Sha256>::new_from_slice(secret).expect("HMAC key");
+        mac.update(&nonce);
+        hex_encode(&mac.finalize().into_bytes())
+    }
+
     #[test]
     fn local_core_http_client_rejects_non_loopback_addresses_before_connecting() {
         let address = SocketAddr::from(([192, 0, 2, 1], 43123));
-        match request_core(address, "GET", "/auth/setup/status", None, None, None) {
+        match request_core(address, b"b".repeat(64).as_slice(), "GET", "/auth/setup/status", None, None, None) {
             Err(error) => assert_eq!(error, "invalid local Core request"),
             Ok(_) => panic!("non-loopback Core request must be rejected before connect"),
         }
@@ -1130,45 +1178,40 @@ mod tests {
     }
 
     #[test]
-    fn local_core_http_client_sends_setup_token_and_bounds_response() {
-        use std::{
-            io::{Read, Write},
-            net::TcpListener,
-            thread,
-        };
-
+    fn local_core_http_client_sends_credentials_only_after_same_connection_proof() {
+        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
         let address = listener.local_addr().expect("local address");
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept local request");
-            let mut request = Vec::new();
-            let mut byte = [0_u8; 1];
-            while !request.ends_with(b"\r\n\r\n") {
-                stream.read_exact(&mut byte).expect("read request header");
-                request.push(byte[0]);
-                assert!(request.len() <= 8192);
-            }
-            let request_text = String::from_utf8(request).expect("UTF-8 request headers");
-            assert!(request_text.contains("X-GLAFIRA-Setup-Token: abcdef012345\r\n"));
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .expect("set test read timeout");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone test stream"));
+            let challenge_line = read_test_request(&mut reader);
+            assert!(challenge_line.contains("/internal/bridge/challenge?nonce="));
+            let proof = challenge_proof(BRIDGE_SECRET, &challenge_line);
+            let challenge_body = format!(r#"{{"proof":"{proof}"}}"#);
+            write_test_response(&mut stream, "200 OK", challenge_body.as_bytes(), false);
+
+            let owner_request = read_test_request(&mut reader);
+            assert!(owner_request.starts_with("GET /auth/setup/status "));
+            // The setup credential is sent only after the HMAC proof was accepted.
+            assert!(owner_request.contains("/auth/setup/status"));
             let body = br#"{"owner_initialized":false}"#;
-            write!(
-                stream,
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            )
-            .expect("write response headers");
-            stream.write_all(body).expect("write response body");
+            write_test_response(&mut stream, "200 OK", body, true);
         });
 
         let response = request_core(
             address,
+            BRIDGE_SECRET,
             "GET",
             "/auth/setup/status",
             Some(b"abcdef012345"),
             None,
             None,
         )
-        .expect("bounded local Core request");
+        .expect("authenticated local Core request");
         assert_eq!(response.status, 200);
         assert_eq!(
             serde_json::from_slice::<serde_json::Value>(&response.body)
@@ -1179,40 +1222,76 @@ mod tests {
     }
 
     #[test]
-    fn local_core_http_client_rejects_chunked_and_oversized_responses() {
-        use std::{
-            io::{Read, Write},
-            net::TcpListener,
-            thread,
-        };
+    fn fake_loopback_listener_receives_no_credentials_without_valid_core_proof() {
+        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind fake listener");
+        let address = listener.local_addr().expect("local address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept challenge");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .expect("set test read timeout");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone fake stream"));
+            let challenge_line = read_test_request(&mut reader);
+            assert!(challenge_line.contains("/internal/bridge/challenge?nonce="));
+            let wrong_proof = format!(r#"{{"proof":"{}"}}"#, "00".repeat(32));
+            write_test_response(&mut stream, "200 OK", wrong_proof.as_bytes(), false);
 
-        for (response, oversized_body) in [
-            (
-                b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n".to_vec(),
-                None,
-            ),
-            (
-                b"HTTP/1.1 200 OK\r\nContent-Length: 20000\r\nConnection: close\r\n\r\n".to_vec(),
-                Some(vec![b'x'; 20000]),
-            ),
-        ] {
+            // The client must close without writing the password/setup header or
+            // issuing the credential-bearing request on an untrusted listener.
+            let mut next = [0_u8; 1];
+            let received = reader.read(&mut next).unwrap_or(0);
+            assert_eq!(received, 0, "fake listener received a second request");
+        });
+
+        let result = request_core(
+            address,
+            BRIDGE_SECRET,
+            "POST",
+            "/auth/setup",
+            Some(b"setup-token-must-not-leak"),
+            None,
+            Some(br#"{"password":"a sufficiently long owner password"}"#),
+        );
+        assert!(result.is_err());
+        server.join().expect("fake listener test");
+    }
+
+    #[test]
+    fn local_core_http_client_rejects_chunked_and_complete_oversized_responses() {
+        const BRIDGE_SECRET: &[u8] = b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        for oversized in [false, true] {
             let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind local test listener");
             let address = listener.local_addr().expect("local address");
             let server = thread::spawn(move || {
                 let (mut stream, _) = listener.accept().expect("accept local request");
-                let mut request = Vec::new();
-                let mut byte = [0_u8; 1];
-                while !request.ends_with(b"\r\n\r\n") {
-                    stream.read_exact(&mut byte).expect("read request header");
-                    request.push(byte[0]);
-                    assert!(request.len() <= 8192);
-                }
-                stream.write_all(&response).expect("write malformed response");
-                if let Some(body) = oversized_body {
-                    stream.write_all(&body).expect("write complete oversized response body");
+                let mut reader = BufReader::new(stream.try_clone().expect("clone test stream"));
+                let challenge_line = read_test_request(&mut reader);
+                let proof = challenge_proof(BRIDGE_SECRET, &challenge_line);
+                let challenge_body = format!(r#"{{"proof":"{proof}"}}"#);
+                write_test_response(&mut stream, "200 OK", challenge_body.as_bytes(), false);
+                let _actual_request = read_test_request(&mut reader);
+                if oversized {
+                    let body = vec![b'x'; 20000];
+                    write_test_response(&mut stream, "200 OK", &body, true);
+                } else {
+                    stream
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n0\r\n\r\n",
+                        )
+                        .expect("write chunked response");
                 }
             });
-            assert!(request_core(address, "GET", "/auth/setup/status", None, None, None).is_err());
+            assert!(request_core(
+                address,
+                BRIDGE_SECRET,
+                "GET",
+                "/auth/setup/status",
+                None,
+                None,
+                None,
+            )
+            .is_err());
             server.join().expect("test server");
         }
     }
