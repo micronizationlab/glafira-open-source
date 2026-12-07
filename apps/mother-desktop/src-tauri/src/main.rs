@@ -1784,18 +1784,16 @@ mod tests {
         started_rx
             .recv_timeout(std::time::Duration::from_secs(1))
             .unwrap();
-        let releaser = std::thread::spawn(move || {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-            release_tx.send(()).unwrap();
-        });
-
         let started = std::time::Instant::now();
-        assert!(!super::wait_for_shutdown_worker(
+        let completed = super::wait_for_shutdown_worker(
             worker,
             std::time::Duration::from_millis(50),
-        ));
+        );
+        assert!(!completed);
         assert!(started.elapsed() >= std::time::Duration::from_millis(50));
-        releaser.join().unwrap();
+        // Keep the worker blocked until the bounded-wait result is captured;
+        // the test no longer depends on a second thread being scheduled late.
+        release_tx.send(()).unwrap();
         finished_rx
             .recv_timeout(std::time::Duration::from_secs(1))
             .unwrap();
