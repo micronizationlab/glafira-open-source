@@ -378,7 +378,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             committed = client.post("/auth/login/commit", json=body, headers=headers)
             self.assertEqual(committed.status_code, 200)
 
-            wrong_headers = {"Authorization": f"Bearer {'z' * len(token)}"}
+            other_login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(other_login.status_code, 200)
+            other_token = other_login.json()["access_token"]
+            wrong_headers = {"Authorization": f"Bearer {other_token}"}
             wrong_commit = client.post(
                 "/auth/login/commit", json=body, headers=wrong_headers
             )
