@@ -245,7 +245,7 @@ function OwnerAuthScreen({
           </div>
         )}
 
-        {(mode === "setup" || mode === "login") && (
+        {(mode === "setup" || mode === "login" || isRecovery) && (
           <form className="owner-auth-form" onSubmit={onSubmit} noValidate>
             <div className="owner-auth-message">
               <div className="panel-eyebrow">ЛОКАЛЬНАЯ УЧЁТНАЯ ЗАПИСЬ</div>
