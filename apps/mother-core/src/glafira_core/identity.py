@@ -1023,9 +1023,12 @@ class IdentityStore:
                         # A new password-verified recovery resets prior failed
                         # submissions. Receipt replays must preserve unrelated
                         # failure markers so their retransmissions remain idempotent.
+                        # Retire only this operation's failed-attempt
+                        # history. Other operations may still have an in-flight
+                        # 401 response whose retransmission must remain idempotent.
                         connection.execute(
-                            "DELETE FROM core_metadata WHERE key GLOB ?",
-                            ("owner_session_recovery_failure:*",),
+                            "DELETE FROM core_metadata WHERE key=?",
+                            (failure_key,),
                         )
                         # A bounded page of unrelated old receipts is compacted
                         # only for a new, password-verified recovery operation.
@@ -1108,7 +1111,7 @@ class IdentityStore:
                                             and re.fullmatch(
                                                 r"[0-9a-f]{64}", item["password_fingerprint"]
                                             )
-                                        ][-5:]
+                                        ][-127:]
                                 else:
                                     connection.execute(
                                         "DELETE FROM core_metadata WHERE key=?", (failure_key,)
