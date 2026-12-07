@@ -7,11 +7,9 @@ import {
   type NavigationModule,
 } from "./product";
 import {
-  confirmFreshOwnerSession,
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
-  reconcileFailedOwnerLogin,
-  requireFreshOwnerLoginOutcome,
+  submitOwnerLogin,
   resolveOwnerAuthMode,
   validateOwnerPassword,
   type OwnerAuthMode,
@@ -474,8 +472,6 @@ export default function App() {
     const startingMode = authMode;
     const authRevision = ++authRevisionRef.current;
     let setupCompleted = false;
-    let loginAttempted = false;
-    let loginAccepted = false;
     setAuthBusy(true);
     setAuthError("");
     try {
@@ -494,56 +490,47 @@ export default function App() {
         }
         return;
       }
-      loginAttempted = true;
-      const loginOutcome = await invoke<unknown>("owner_login", { password });
-      requireFreshOwnerLoginOutcome(loginOutcome);
-      loginAccepted = true;
-      try {
-        await confirmFreshOwnerSession(invoke);
-      } catch (error) {
-        // A transient status-read failure is not a request to revoke the
-        // freshly committed session. Stay locked and let the owner retry.
+
+      const result = await submitOwnerLogin(
+        invoke,
+        password,
+        () => authRevisionRef.current === authRevision,
+      );
+      if (result.kind === "stale") return;
+      if (result.kind === "accepted") {
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode("authenticated");
+          setActivePage("overview");
+        }
+        return;
+      }
+      if (result.kind === "confirmation_pending") {
         if (authRevisionRef.current === authRevision) {
           setAuthMode("unavailable");
-          setAuthError(ownerAuthErrorMessage(error));
+          setAuthError(result.error);
+        }
+        return;
+      }
+      if (result.kind === "rejected") {
+        if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
+          setAuthMode("login");
+          setAuthError(
+            result.action === "revoked"
+              ? "Предыдущая сессия отозвана. Повторите вход с паролем."
+              : result.error,
+          );
         }
         return;
       }
       if (authRevisionRef.current === authRevision) {
-        setAuthMode("authenticated");
-        setActivePage("overview");
+        setPendingLogout(true);
+        setAuthMode("unavailable");
+        setAuthError("Не удалось подтвердить и безопасно отозвать предыдущую сессию. Рабочее пространство остаётся закрытым; повторите проверку завершения сессии. " + result.error);
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
-      if (loginAttempted && !loginAccepted) {
-        const loginErrorMessage = ownerAuthErrorMessage(error);
-        try {
-          const action = await reconcileFailedOwnerLogin(
-            invoke,
-            () => authRevisionRef.current === authRevision,
-          );
-          if (action === "stale") return;
-          if (action === "revoked") {
-            // A recovered session is not proof that this password was accepted.
-            setPendingLogout(false);
-            setAuthMode("login");
-            setAuthError("Предыдущая сессия отозвана. Повторите вход с паролем.");
-            return;
-          }
-          setAuthError(loginErrorMessage);
-        } catch {
-          if (authRevisionRef.current === authRevision) {
-            // The session state is ambiguous. Force logout reconciliation on
-            // the next retry instead of allowing the auth refresh to unlock it.
-            setPendingLogout(true);
-            setAuthMode("unavailable");
-            setAuthError("Не удалось подтвердить и безопасно отозвать предыдущую сессию. Рабочее пространство остаётся закрытым; повторите проверку завершения сессии.");
-          }
-          return;
-        }
-      } else {
-        setAuthError(ownerAuthErrorMessage(error));
-      }
+      setAuthError(ownerAuthErrorMessage(error));
       if (startingMode === "setup") {
         if (setupCompleted) {
           setAuthMode("login");
