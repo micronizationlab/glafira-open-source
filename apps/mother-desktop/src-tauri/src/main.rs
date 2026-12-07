@@ -19,7 +19,7 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::{request_core, CoreHttpResponse, CoreSupervisor, Secret};
+use core_supervisor::{CoreHttpResponse, CoreSupervisor, Secret};
 
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
