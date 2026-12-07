@@ -1041,12 +1041,8 @@ class IdentityStore:
         if not isinstance(expires_at, str):
             return None
         if expires_at <= now_stamp:
-            tombstone = '{"status":"expired"}'
-            with self.database.connection() as connection:
-                connection.execute(
-                    "UPDATE core_metadata SET value=? WHERE key=?",
-                    (tombstone, key),
-                )
+            # Receipt lookup is deliberately read-only. Tombstone compaction is
+            # performed by the serialized recovery write path, never by status GET.
             return {"recovery_id": recovery_id, "status": "expired"}
         if (
             not isinstance(count, int)
