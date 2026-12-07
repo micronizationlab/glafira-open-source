@@ -993,13 +993,8 @@ fn revoke_pending_owner_logout_tokens(state: &CoreState) -> Result<(), String> {
             };
             unprotect_session_token(protected_token)?
         };
-        let response = core_request_for_auth_cleanup(
-            state,
-            "POST",
-            "/auth/logout",
-            token.as_bytes(),
-            None,
-        )?;
+        let response =
+            core_request_for_auth_cleanup(state, "POST", "/auth/logout", token.as_bytes(), None)?;
         match response.status {
             204 | 401 => {
                 state
@@ -1361,10 +1356,7 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
 const OWNER_LOGIN_OUTCOME_FRESH: &str = "fresh";
 
 #[tauri::command]
-async fn owner_login(
-    password: String,
-    app: tauri::AppHandle,
-) -> Result<String, String> {
+async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1502,10 +1494,7 @@ async fn owner_login(
 }
 
 #[tauri::command]
-async fn owner_recover_sessions(
-    password: String,
-    app: tauri::AppHandle,
-) -> Result<usize, String> {
+async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1891,7 +1880,6 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
-
 
     #[test]
     fn owner_login_outcome_is_explicit_fresh_value() {
