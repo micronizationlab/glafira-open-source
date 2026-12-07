@@ -1059,10 +1059,12 @@ mod tests {
     fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
         let mut request_line = String::new();
         reader.read_line(&mut request_line).expect("read request line");
+        let mut request_text = request_line.clone();
         let mut content_length = 0_usize;
         loop {
             let mut header = String::new();
             reader.read_line(&mut header).expect("read request header");
+            request_text.push_str(&header);
             if header == "\r\n" {
                 break;
             }
@@ -1076,7 +1078,7 @@ mod tests {
             let mut body = vec![0_u8; content_length];
             reader.read_exact(&mut body).expect("read request body");
         }
-        request_line
+        request_text
     }
 
     fn write_test_response(
@@ -1095,7 +1097,8 @@ mod tests {
         stream.write_all(body).expect("write response body");
     }
 
-    fn challenge_proof(secret: &[u8], request_line: &str) -> String {
+    fn challenge_proof(secret: &[u8], request_text: &str) -> String {
+        let request_line = request_text.lines().next().expect("challenge request line");
         let path = request_line.split_ascii_whitespace().nth(1).expect("challenge path");
         let nonce_hex = path.split("nonce=").nth(1).expect("nonce query");
         let nonce = decode_hex(nonce_hex).expect("valid nonce hex");
@@ -1197,7 +1200,7 @@ mod tests {
             let owner_request = read_test_request(&mut reader);
             assert!(owner_request.starts_with("GET /auth/setup/status "));
             // The setup credential is sent only after the HMAC proof was accepted.
-            assert!(owner_request.contains("/auth/setup/status"));
+            assert!(owner_request.contains("X-GLAFIRA-Setup-Token: abcdef012345\\r\\n"));
             let body = br#"{"owner_initialized":false}"#;
             write_test_response(&mut stream, "200 OK", body, true);
         });
