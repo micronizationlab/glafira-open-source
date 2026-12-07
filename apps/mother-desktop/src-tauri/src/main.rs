@@ -19,7 +19,7 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::{CoreHttpResponse, CoreSupervisor, Secret};
+use core_supervisor::{generate_random_secret, CoreHttpResponse, CoreSupervisor, Secret};
 
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -612,7 +612,23 @@ fn password_request_body(password: &str) -> Result<Secret, String> {
     Ok(Secret::new(body))
 }
 
-fn login_request_body(password: &str, client_id: &str) -> Result<Secret, String> {
+fn generate_login_request_id() -> Result<String, String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let random = generate_random_secret(32)?;
+    let mut encoded = Vec::with_capacity(64);
+    for byte in random.as_bytes() {
+        encoded.push(HEX[(byte >> 4) as usize]);
+        encoded.push(HEX[(byte & 0x0f) as usize]);
+    }
+    String::from_utf8(encoded)
+        .map_err(|_| "cannot encode login request identifier".to_string())
+}
+
+fn login_request_body(
+    password: &str,
+    client_id: &str,
+    request_id: &str,
+) -> Result<Secret, String> {
     let quoted_password = Secret::new(
         serde_json::to_string(password)
             .map_err(|_| "cannot encode owner password".to_string())?
@@ -623,13 +639,44 @@ fn login_request_body(password: &str, client_id: &str) -> Result<Secret, String>
             .map_err(|_| "cannot encode Desktop client identity".to_string())?
             .into_bytes(),
     );
+    let quoted_request_id = Secret::new(
+        serde_json::to_string(request_id)
+            .map_err(|_| "cannot encode login request identifier".to_string())?
+            .into_bytes(),
+    );
     let mut body = Vec::with_capacity(
-        29 + quoted_password.as_bytes().len() + quoted_client_id.as_bytes().len(),
+        48 + quoted_password.as_bytes().len()
+            + quoted_client_id.as_bytes().len()
+            + quoted_request_id.as_bytes().len(),
     );
     body.extend_from_slice(b"{\"password\":");
     body.extend_from_slice(quoted_password.as_bytes());
     body.extend_from_slice(b",\"client_id\":");
     body.extend_from_slice(quoted_client_id.as_bytes());
+    body.extend_from_slice(b",\"request_id\":");
+    body.extend_from_slice(quoted_request_id.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn login_recovery_request_body(client_id: &str, request_id: &str) -> Result<Secret, String> {
+    let quoted_client_id = Secret::new(
+        serde_json::to_string(client_id)
+            .map_err(|_| "cannot encode Desktop client identity".to_string())?
+            .into_bytes(),
+    );
+    let quoted_request_id = Secret::new(
+        serde_json::to_string(request_id)
+            .map_err(|_| "cannot encode login request identifier".to_string())?
+            .into_bytes(),
+    );
+    let mut body = Vec::with_capacity(
+        32 + quoted_client_id.as_bytes().len() + quoted_request_id.as_bytes().len(),
+    );
+    body.extend_from_slice(b"{\"client_id\":");
+    body.extend_from_slice(quoted_client_id.as_bytes());
+    body.extend_from_slice(b",\"request_id\":");
+    body.extend_from_slice(quoted_request_id.as_bytes());
     body.push(b'}');
     Ok(Secret::new(body))
 }
@@ -953,7 +1000,8 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             return Err(login_response_error(&client_identity));
         }
         let client_id = parse_desktop_client_id(&client_identity.body)?;
-        let body = login_request_body(password_text, &client_id)?;
+        let request_id = generate_login_request_id()?;
+        let body = login_request_body(password_text, &client_id, &request_id)?;
         let response = match core_request(
             &state,
             "POST",
@@ -963,10 +1011,46 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             Some(body.as_bytes()),
         ) {
             Ok(response) => response,
-            Err(error) => {
-                return Err(format!(
-                    "Не удалось подтвердить вход ({error}). Если Core получил запрос, сессия могла быть создана; повторите вход вручную. Автоматический повтор отключён."
-                ));
+            Err(login_error) => {
+                let recovery_body = login_recovery_request_body(&client_id, &request_id)?;
+                let mut recovery_response = None;
+                let mut recovery_error = None;
+                for attempt in 0..2 {
+                    match core_request(
+                        &state,
+                        "POST",
+                        "/auth/login/recover",
+                        None,
+                        None,
+                        Some(recovery_body.as_bytes()),
+                    ) {
+                        Ok(response) if response.status == 200 => {
+                            recovery_response = Some(response);
+                            break;
+                        }
+                        Ok(response)
+                            if attempt == 0
+                                && matches!(response.status, 404 | 429 | 503) =>
+                        {
+                            recovery_error = Some(login_response_error(&response));
+                            std::thread::sleep(Duration::from_millis(150));
+                        }
+                        Ok(response) => {
+                            recovery_error = Some(login_response_error(&response));
+                            break;
+                        }
+                        Err(error) => {
+                            recovery_error = Some(error);
+                            break;
+                        }
+                    }
+                }
+                recovery_response.ok_or_else(|| {
+                    format!(
+                        "Login response was lost ({login_error}); Core could not recover its committed token ({}). Retry login; a successful retry replaces this installation's previous session.",
+                        recovery_error.unwrap_or_else(|| "no recoverable login response".to_string())
+                    )
+                })?
             }
         };
         if response.status != 200 {
