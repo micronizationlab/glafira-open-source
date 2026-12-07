@@ -1058,17 +1058,10 @@ fn finalize_owner_recovery(
     // The recovered operation must not discard that newer, still-active session.
     if !preserve_newer_active_session {
         clear_owner_session(state);
-        // A pending login may already be committed in Core even if Desktop
-        // never received its response. Move its credential into the durable
-        // retry queue rather than discarding the only way to revoke it.
-        let has_pending_login = state
-            .pending_owner_login
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_some();
-        if has_pending_login {
-            queue_pending_owner_login_for_logout(state)?;
-        }
+        // A pending login created after this recovery began is outside the
+        // operation's credential snapshot. Its commit outcome is independent:
+        // leave it pending for the dedicated login reconciliation path rather
+        // than letting this older receipt enqueue and revoke a newer session.
     }
     // Pending logout credentials may belong to a later login whose Core
     // commit succeeded but whose response was lost. Keep them until Core
@@ -3605,11 +3598,13 @@ mod tests {
             .pending_owner_login
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .is_none());
+            .is_some(),
+            "a pending login created after the recovery snapshot must remain available for its own reconciliation"
+        );
         assert_eq!(
             state.pending_owner_logout_tokens.lock().unwrap().len(),
-            2,
-            "recovery must preserve queued credentials and queue any ambiguous pending login"
+            1,
+            "an older recovery receipt must not queue a newer pending login for revocation"
         );
     }
 
