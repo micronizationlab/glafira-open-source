@@ -943,7 +943,7 @@ mod tests {
             "/auth/login",
             None,
             None,
-            Some(b"{\\"password\\":\\"never-send-this\\\"}"),
+            Some(b"{\"password\":\"never-send-this\"}"),
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
         server.join().expect("replacement listener test");
