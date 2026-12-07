@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 from collections import deque
 import hashlib
+import json
 import logging
 import re
 import secrets
@@ -247,6 +248,10 @@ class IdentitySessionLimitError(IdentityError):
     """The owner already has the maximum number of active sessions."""
 
 
+class IdentityLoginSupersededError(IdentityError):
+    """A newer valid Desktop login attempt superseded this request."""
+
+
 class IdentityPairingLimitError(IdentityError):
     """The owner already has the maximum number of active pairing challenges."""
 
@@ -279,6 +284,80 @@ class IdentityStore:
             return connection.execute(
                 "SELECT 1 FROM owner_credentials WHERE singleton_id=1"
             ).fetchone() is not None
+
+    def get_or_create_desktop_client_id(self) -> str:
+        """Return a stable, non-secret identity for this local Desktop/Core pair."""
+        with self.database.connection() as connection:
+            # Existing identity reads must not acquire SQLite's writer lock.
+            existing = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
+            ).fetchone()
+            if existing is not None:
+                return str(existing["value"])
+
+            # Recheck after acquiring the lock to serialize concurrent first calls.
+            connection.execute("BEGIN IMMEDIATE")
+            existing = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
+            ).fetchone()
+            if existing is not None:
+                return str(existing["value"])
+            client_id = secrets.token_urlsafe(24)
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES ('desktop_client_id', ?)",
+                (client_id,),
+            )
+            return client_id
+
+    @staticmethod
+    def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
+        rows = connection.execute(
+            """SELECT key, value FROM core_metadata
+               WHERE key LIKE 'desktop_login_pending:%'
+                  OR key LIKE 'desktop_login_committed:%'"""
+        ).fetchall()
+        for row in rows:
+            try:
+                metadata = json.loads(str(row["value"]))
+            except (TypeError, ValueError):
+                metadata = {}
+            expires_at = metadata.get("expires_at")
+            if not isinstance(expires_at, str) or expires_at <= now_stamp:
+                connection.execute(
+                    "DELETE FROM core_metadata WHERE key=?",
+                    (row["key"],),
+                )
+
+    def _reserve_desktop_login_generation(self, client_id: str) -> int:
+        key = f"desktop_login_generation:{client_id}"
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._purge_expired_desktop_login_metadata(connection, _stamp(_now()))
+            row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (key,),
+            ).fetchone()
+            generation = int(row["value"]) + 1 if row is not None else 1
+            connection.execute(
+                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (key, str(generation)),
+            )
+            return generation
+
+    def reserve_desktop_login_generation(self, client_id: str) -> int | None:
+        if not isinstance(client_id, str) or not 32 <= len(client_id) <= 64:
+            return None
+        if not all(
+            character.isascii()
+            and (character.isalnum() or character in "-_")
+            for character in client_id
+        ):
+            return None
+        expected_client_id = self.get_or_create_desktop_client_id()
+        if not secrets.compare_digest(client_id, expected_client_id):
+            return None
+        return self._reserve_desktop_login_generation(client_id)
 
     def setup_owner(self, password: str) -> None:
         self._validate_password(password)
@@ -315,15 +394,50 @@ class IdentityStore:
         finally:
             _AUTH_VERIFY_SLOTS.release()
 
-    def authenticate(self, password: str) -> str | None:
-        # _authenticate reserves cooldown order before waiting for a bounded
-        # Argon2 slot, so a valid owner is queued rather than rejected by a full
-        # semaphore.
-        return self._authenticate(password)
+    def authenticate(
+        self,
+        password: str,
+        client_id: str | None = None,
+        request_id: str | None = None,
+        login_generation: int | None = None,
+    ) -> str | None:
+        # The API reserves a generation before queuing expensive verification;
+        # direct callers retain the same ordering through the fallback below.
+        return self._authenticate(password, client_id, request_id, login_generation)
 
-    def _authenticate(self, password: str) -> str | None:
+    def _authenticate(
+        self,
+        password: str,
+        client_id: str | None = None,
+        request_id: str | None = None,
+        login_generation: int | None = None,
+    ) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
             return None
+        if client_id is not None and (
+            not isinstance(client_id, str)
+            or not 32 <= len(client_id) <= 64
+            or not all(
+                character.isascii()
+                and (character.isalnum() or character in "-_")
+                for character in client_id
+            )
+        ):
+            return None
+        if client_id is not None:
+            expected_client_id = self.get_or_create_desktop_client_id()
+            if not secrets.compare_digest(client_id, expected_client_id):
+                return None
+            if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+                return None
+            if login_generation is None:
+                login_generation = self._reserve_desktop_login_generation(client_id)
+            if not isinstance(login_generation, int) or login_generation < 1:
+                return None
+        else:
+            if request_id is not None:
+                return None
+            login_generation = None
         try:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
@@ -380,6 +494,49 @@ class IdentityStore:
                         return None
     
                     if valid:
+                        if client_id is not None and login_generation is not None:
+                            latest_key = f"desktop_login_latest_valid:{client_id}"
+                            latest_row = connection.execute(
+                                "SELECT value FROM core_metadata WHERE key=?",
+                                (latest_key,),
+                            ).fetchone()
+                            latest_generation = int(latest_row["value"]) if latest_row else 0
+                            if latest_generation > login_generation:
+                                raise IdentityLoginSupersededError(
+                                    "A newer Desktop login attempt superseded this request"
+                                )
+                            connection.execute(
+                                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                                (latest_key, str(login_generation)),
+                            )
+                            pending_rows = connection.execute(
+                                """SELECT key, value FROM core_metadata
+                                   WHERE key LIKE 'desktop_login_pending:%'"""
+                            ).fetchall()
+                            for pending_row in pending_rows:
+                                try:
+                                    previous_pending = json.loads(str(pending_row["value"]))
+                                except (TypeError, ValueError):
+                                    continue
+                                previous_generation = previous_pending.get("generation")
+                                previous_token_hash = previous_pending.get("token_hash")
+                                if (
+                                    previous_pending.get("client_id") == client_id
+                                    and isinstance(previous_generation, int)
+                                    and previous_generation < login_generation
+                                ):
+                                    if isinstance(previous_token_hash, str):
+                                        connection.execute(
+                                            """UPDATE auth_sessions SET revoked_at=?
+                                               WHERE token_hash=? AND client_id=?
+                                                 AND revoked_at IS NULL""",
+                                            (now_stamp, previous_token_hash, client_id),
+                                        )
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?",
+                                        (pending_row["key"],),
+                                    )
                         connection.execute(
                             """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
                                updated_at=? WHERE singleton_id=1""",
@@ -397,12 +554,41 @@ class IdentityStore:
                             raise IdentitySessionLimitError(
                                 "Maximum active owner sessions reached"
                             )
-                        connection.execute(
-                            "INSERT INTO auth_sessions(session_id, token_hash, created_at, expires_at) "
-                            "VALUES (?, ?, ?, ?)",
-                            (secrets.token_urlsafe(18), _token_hash(token), now_stamp,
-                             _stamp(now + _SESSION_LIFETIME)),
+                        token_hash = _token_hash(token)
+                        expires_at = (
+                            now + timedelta(seconds=60)
+                            if client_id is not None
+                            else now + _SESSION_LIFETIME
                         )
+                        connection.execute(
+                            """INSERT INTO auth_sessions(
+                                   session_id, token_hash, created_at, expires_at, client_id
+                               ) VALUES (?, ?, ?, ?, ?)""",
+                            (
+                                secrets.token_urlsafe(18),
+                                token_hash,
+                                now_stamp,
+                                _stamp(expires_at),
+                                client_id,
+                            ),
+                        )
+                        if client_id is not None and request_id is not None and login_generation is not None:
+                            pending_key = f"desktop_login_pending:{request_id}"
+                            pending_value = json.dumps(
+                                {
+                                    "client_id": client_id,
+                                    "token_hash": token_hash,
+                                    "generation": login_generation,
+                                    "expires_at": _stamp(expires_at),
+                                },
+                                separators=(",", ":"),
+                                sort_keys=True,
+                            )
+                            connection.execute(
+                                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                                (pending_key, pending_value),
+                            )
                     else:
                         previous_failures = int(current["failed_attempts"])
                         if current["locked_until"] and current["locked_until"] <= now_stamp:
@@ -437,6 +623,190 @@ class IdentityStore:
             _AUTH_VERIFY_SLOTS.release()
             if cooldown_ticket is not None:
                 _release_cooldown_admission(cooldown_ticket)
+
+    def commit_login(self, token: str, client_id: str, request_id: str) -> bool:
+        if not isinstance(token, str) or not token:
+            return False
+        if not isinstance(client_id, str) or not secrets.compare_digest(
+            client_id, self.get_or_create_desktop_client_id()
+        ):
+            return False
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            return False
+        token_hash = _token_hash(token)
+        pending_key = f"desktop_login_pending:{request_id}"
+        now = _now()
+        now_stamp = _stamp(now)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (pending_key,),
+            ).fetchone()
+            if pending_row is None:
+                committed_key = f"desktop_login_committed:{request_id}"
+                committed_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (committed_key,),
+                ).fetchone()
+                if committed_row is None:
+                    return False
+                try:
+                    committed = json.loads(str(committed_row["value"]))
+                except (TypeError, ValueError):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return False
+                if (
+                    committed.get("client_id") != client_id
+                    or committed.get("token_hash") != token_hash
+                    or not isinstance(committed.get("generation"), int)
+                    or not isinstance(committed.get("expires_at"), str)
+                    or committed["expires_at"] <= now_stamp
+                ):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return False
+                existing = connection.execute(
+                    """SELECT revoked_at, expires_at FROM auth_sessions
+                       WHERE token_hash=? AND client_id=?""",
+                    (token_hash, client_id),
+                ).fetchone()
+                return bool(
+                    existing is not None
+                    and existing["revoked_at"] is None
+                    and existing["expires_at"] > now_stamp
+                )
+            try:
+                pending = json.loads(str(pending_row["value"]))
+            except (TypeError, ValueError):
+                return False
+            if (
+                pending.get("client_id") != client_id
+                or pending.get("token_hash") != token_hash
+                or not isinstance(pending.get("generation"), int)
+                or not isinstance(pending.get("expires_at"), str)
+            ):
+                return False
+            if pending["expires_at"] <= now_stamp:
+                connection.execute(
+                    """UPDATE auth_sessions SET revoked_at=?
+                       WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                    (now_stamp, token_hash, client_id),
+                )
+                connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+                return False
+            latest_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (f"desktop_login_latest_valid:{client_id}",),
+            ).fetchone()
+            latest_generation = int(latest_row["value"]) if latest_row else 0
+            if latest_generation != pending["generation"]:
+                connection.execute(
+                    """UPDATE auth_sessions SET revoked_at=?
+                       WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                    (now_stamp, token_hash, client_id),
+                )
+                connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+                return False
+            session = connection.execute(
+                """SELECT session_id FROM auth_sessions
+                   WHERE token_hash=? AND client_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (token_hash, client_id, now_stamp),
+            ).fetchone()
+            if session is None:
+                connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+                return False
+            connection.execute(
+                """UPDATE auth_sessions SET expires_at=?
+                   WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                (_stamp(now + _SESSION_LIFETIME), token_hash, client_id),
+            )
+            # Do not revoke any previously committed owner session here.
+            # The session cap is enforced before staging; only an explicit
+            # password-authenticated recovery operation may reclaim capacity.
+            connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+            committed_value = json.dumps(
+                {
+                    "client_id": client_id,
+                    "token_hash": token_hash,
+                    "generation": pending["generation"],
+                    "expires_at": _stamp(now + timedelta(seconds=60)),
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            connection.execute(
+                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                   ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
+                (f"desktop_login_committed:{request_id}", committed_value),
+            )
+            return True
+
+    def cancel_login(self, token: str, client_id: str, request_id: str) -> str:
+        if not isinstance(token, str) or not token:
+            return "not_found"
+        if not isinstance(client_id, str) or not secrets.compare_digest(
+            client_id, self.get_or_create_desktop_client_id()
+        ):
+            return "not_found"
+        if not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{64}", request_id):
+            return "not_found"
+        token_hash = _token_hash(token)
+        pending_key = f"desktop_login_pending:{request_id}"
+        now_stamp = _stamp(_now())
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            pending_row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (pending_key,),
+            ).fetchone()
+            if pending_row is None:
+                committed_key = f"desktop_login_committed:{request_id}"
+                committed_row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (committed_key,),
+                ).fetchone()
+                if committed_row is None:
+                    return "not_found"
+                try:
+                    committed = json.loads(str(committed_row["value"]))
+                except (TypeError, ValueError):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return "not_found"
+                if (
+                    committed.get("client_id") != client_id
+                    or committed.get("token_hash") != token_hash
+                    or not isinstance(committed.get("generation"), int)
+                    or not isinstance(committed.get("expires_at"), str)
+                    or committed["expires_at"] <= now_stamp
+                ):
+                    connection.execute("DELETE FROM core_metadata WHERE key=?", (committed_key,))
+                    return "not_found"
+                existing = connection.execute(
+                    """SELECT revoked_at, expires_at FROM auth_sessions
+                       WHERE token_hash=? AND client_id=?""",
+                    (token_hash, client_id),
+                ).fetchone()
+                if (
+                    existing is not None
+                    and existing["revoked_at"] is None
+                    and existing["expires_at"] > now_stamp
+                ):
+                    return "committed"
+                return "not_found"
+            try:
+                pending = json.loads(str(pending_row["value"]))
+            except (TypeError, ValueError):
+                connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+                return "not_found"
+            if pending.get("client_id") != client_id or pending.get("token_hash") != token_hash:
+                return "not_found"
+            connection.execute(
+                """UPDATE auth_sessions SET revoked_at=?
+                   WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                (now_stamp, token_hash, client_id),
+            )
+            connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
+            return "cancelled"
 
     def recover_sessions(self, password: str) -> int | None:
         """Revoke all active sessions after proving the owner's password."""

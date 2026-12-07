@@ -14,7 +14,6 @@ import json
 import math
 from functools import partial
 import hmac
-import os
 import re
 import sqlite3
 import threading
@@ -24,8 +23,9 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
-    IdentityBusyError, IdentityError, IdentityPairingLimitError,
-    IdentitySessionInvalidError, IdentitySessionLimitError, IdentityStore,
+    IdentityBusyError, IdentityError, IdentityLoginSupersededError,
+    IdentityPairingLimitError, IdentitySessionInvalidError, IdentitySessionLimitError,
+    IdentityStore,
 )
 
 
@@ -35,6 +35,7 @@ _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
 _AUTH_LOGOUT_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_RECOVERY_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
+_AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
@@ -50,6 +51,7 @@ _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # authentication saturation cannot starve readiness or unrelated API routes.
 _AUTH_GENERAL_EXECUTOR = ThreadPoolExecutor(max_workers=8, thread_name_prefix="glafira-auth")
 _AUTH_SESSION_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-session")
+_AUTH_CLIENT_ID_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="glafira-client-id")
 _AUTH_RECOVERY_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-recovery")
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
@@ -147,9 +149,12 @@ def _consume_device_claim_attempt(pairing_code: str) -> tuple[bool, int]:
         if now - window_start >= _DEVICE_CLAIM_RATE_WINDOW_SECONDS:
             window_start, attempts = now, 0
         if attempts >= _DEVICE_CLAIM_RATE_LIMIT:
-            retry_after = max(
-                1,
-                math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+            retry_after = min(
+                max(1, math.ceil(_DEVICE_CLAIM_RATE_WINDOW_SECONDS)),
+                max(
+                    1,
+                    math.ceil(window_start + _DEVICE_CLAIM_RATE_WINDOW_SECONDS - now),
+                ),
             )
             return False, retry_after
         if key not in _DEVICE_CLAIM_RATE_LIMITER and (
@@ -178,7 +183,23 @@ class RequestBodyLimitMiddleware:
 
         path = str(scope.get("path", ""))
         method = scope.get("method")
-        if method == "GET" and path == "/auth/session":
+        if method == "GET" and path == "/internal/bridge/challenge":
+            if not _AUTH_BRIDGE_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent Core identity checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_BRIDGE_REQUEST_SLOTS.release()
+            return
+
+        if method == "GET" and path in {
+            "/auth/session", "/auth/setup/status", "/auth/client-id"
+        }:
             if not _AUTH_SESSION_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -481,9 +502,60 @@ class RequestBodyLimitMiddleware:
             request_slots.release()
 
 
+class SetupTokenState:
+    """One-process bootstrap credential with explicit best-effort zeroization."""
+
+    def __init__(self, token: bytes | bytearray | None = None) -> None:
+        # Bootstrap credentials are accepted only through the explicit
+        # one-shot stdin handoff from the Desktop supervisor.
+        self._token = bytearray(token if token is not None else b"")
+        self._lock = threading.Lock()
+
+    def available(self) -> bool:
+        with self._lock:
+            return len(self._token) >= 32
+
+    def matches(self, provided: bytes) -> bool:
+        with self._lock:
+            return len(self._token) >= 32 and hmac.compare_digest(provided, self._token)
+
+    def consume(self) -> None:
+        with self._lock:
+            for index in range(len(self._token)):
+                self._token[index] = 0
+            self._token.clear()
+
+    def consume_if_owner_exists(self, database) -> None:
+        if IdentityStore(database).owner_exists():
+            self.consume()
+
+
 class PasswordBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     password: str = Field(min_length=12, max_length=1024)
+
+
+class OwnerLoginBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=12, max_length=1024)
+    client_id: str | None = Field(
+        default=None,
+        min_length=32,
+        max_length=64,
+        pattern=r"^[A-Za-z0-9_-]+$",
+    )
+    request_id: str | None = Field(
+        default=None,
+        min_length=64,
+        max_length=64,
+        pattern=r"^[0-9a-f]{64}$",
+    )
+
+
+class OwnerLoginHandoffBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    client_id: str = Field(min_length=32, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+    request_id: str = Field(min_length=64, max_length=64, pattern=r"^[0-9a-f]{64}$")
 
 
 class DeviceClaimBody(BaseModel):
@@ -592,9 +664,52 @@ def _decode_device_cursor(cursor: str | None) -> tuple[str, str] | None:
         raise HTTPException(status_code=400, detail="Invalid device cursor") from error
 
 
-def create_identity_router() -> APIRouter:
+def create_identity_router(
+    setup_token_state: SetupTokenState | None = None,
+) -> APIRouter:
     router = APIRouter()
-    configured_setup_token = os.environ.get("GLAFIRA_OWNER_SETUP_TOKEN", "")
+    setup_token_state = setup_token_state or SetupTokenState()
+
+    @router.get("/internal/bridge/challenge")
+    async def prove_core_process_identity(
+        request: Request, response: Response, nonce: str = Query(...)
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if len(nonce) != 64 or any(
+            character not in "0123456789abcdef" for character in nonce
+        ):
+            raise HTTPException(status_code=400, detail="Invalid Core identity challenge")
+        bridge_secret = getattr(request.app.state, "bridge_secret", None)
+        if not isinstance(bridge_secret, bytearray) or len(bridge_secret) != 64:
+            raise HTTPException(status_code=503, detail="Core identity proof is unavailable")
+        proof = hmac.new(
+            bridge_secret, bytes.fromhex(nonce), hashlib.sha256
+        ).hexdigest()
+        return {"proof": proof}
+
+    @router.get("/auth/client-id")
+    async def get_desktop_client_id(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            client_id = await _run_auth(
+                _AUTH_CLIENT_ID_EXECUTOR, _store(request).get_or_create_desktop_client_id
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {"client_id": client_id}
+
+    @router.get("/auth/setup/status")
+    async def get_owner_setup_status(request: Request, response: Response):
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            initialized = await _run_auth(
+                _AUTH_SESSION_EXECUTOR, _store(request).owner_exists
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if initialized:
+            setup_token_state.consume()
+        return {"owner_initialized": initialized}
 
     @router.post("/auth/setup", status_code=201)
     async def setup_owner(
@@ -602,14 +717,13 @@ def create_identity_router() -> APIRouter:
         request: Request,
         setup_token: str | None = Header(default=None, alias="X-GLAFIRA-Setup-Token"),
     ):
-        if len(configured_setup_token) < 32:
+        if not setup_token_state.available():
             raise HTTPException(status_code=503, detail="Trusted setup channel is not configured")
         try:
             provided_token = setup_token.encode("ascii") if isinstance(setup_token, str) else b""
-            expected_token = configured_setup_token.encode("ascii")
         except UnicodeEncodeError:
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
-        if not hmac.compare_digest(provided_token, expected_token):
+        if not setup_token_state.matches(provided_token):
             raise HTTPException(status_code=403, detail="Bootstrap token is invalid")
         try:
             await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).setup_owner, body.password)
@@ -622,15 +736,45 @@ def create_identity_router() -> APIRouter:
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         except IdentityError as error:
+            setup_token_state.consume()
             raise HTTPException(status_code=409, detail="Owner credentials are already initialized") from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Owner password is invalid") from error
+        setup_token_state.consume()
         return {"initialized": True}
 
     @router.post("/auth/login")
-    async def login_owner(body: PasswordBody, request: Request):
+    async def login_owner(
+        body: OwnerLoginBody,
+        request: Request,
+        response: Response,
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if (body.request_id is None) != (body.client_id is None):
+            raise HTTPException(
+                status_code=400,
+                detail="Desktop login requires both a client identity and a request identifier",
+            )
         try:
-            token = await _run_auth(_AUTH_GENERAL_EXECUTOR, _store(request).authenticate, body.password)
+            login_generation = None
+            if body.client_id is not None:
+                login_generation = await _run_auth(
+                    _AUTH_CLIENT_ID_EXECUTOR,
+                    _store(request).reserve_desktop_login_generation,
+                    body.client_id,
+                )
+                if login_generation is None:
+                    raise HTTPException(status_code=401, detail="Desktop client identity is invalid")
+            token = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).authenticate,
+                body.password,
+                body.client_id,
+                body.request_id,
+                login_generation,
+            )
+        except IdentityLoginSupersededError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
         except IdentityBusyError as error:
             raise HTTPException(
                 status_code=503,
@@ -646,8 +790,68 @@ def create_identity_router() -> APIRouter:
             raise _sqlite_busy(error) from error
         if token is None:
             raise HTTPException(status_code=401, detail="Credentials are invalid or login is temporarily unavailable")
+        if body.client_id is not None:
+            # Desktop sessions remain pending until DPAPI protection succeeds
+            # and the client explicitly commits the replacement token.
+            _clear_validated_owner_tokens()
         _remember_validated_owner_token(token)
-        return {"access_token": token, "token_type": "Bearer", "expires_in": 43200}
+        return {
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": 60 if body.client_id is not None else 43200,
+        }
+
+    @router.post("/auth/login/commit")
+    async def commit_owner_login(
+        body: OwnerLoginHandoffBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            committed = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).commit_login,
+                token,
+                body.client_id,
+                body.request_id,
+            )
+        except IdentityLoginSupersededError as error:
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if not committed:
+            _forget_validated_owner_token(token)
+            raise HTTPException(status_code=409, detail="Desktop login is stale or expired")
+        _remember_validated_owner_token(token)
+        return {"committed": True}
+
+    @router.post("/auth/login/cancel")
+    async def cancel_owner_login(
+        body: OwnerLoginHandoffBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            state = await _run_auth(
+                _AUTH_GENERAL_EXECUTOR,
+                _store(request).cancel_login,
+                token,
+                body.client_id,
+                body.request_id,
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if state == "committed":
+            _remember_validated_owner_token(token)
+        else:
+            _forget_validated_owner_token(token)
+        return {"state": state}
 
     @router.get("/auth/session")
     async def get_owner_session(

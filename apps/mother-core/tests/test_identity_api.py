@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import hmac
 import sqlite3
 import tempfile
 import unittest
@@ -43,8 +44,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.directory.cleanup()
 
     def client(self, setup_token: str = "", *, settings: Settings | None = None) -> TestClient:
-        with patch.dict("os.environ", {"GLAFIRA_OWNER_SETUP_TOKEN": setup_token}):
-            app = create_app(settings=settings if settings is not None else self.settings)
+        app = create_app(
+            settings=settings if settings is not None else self.settings,
+            setup_token=setup_token.encode("utf-8") if setup_token else None,
+        )
         return TestClient(
             app,
             base_url="http://127.0.0.1",
@@ -58,6 +61,16 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertIsNotNone(token)
         return token
 
+    def test_setup_token_state_owns_an_independent_zeroizable_buffer(self) -> None:
+        original = bytearray(b"f" * 48)
+        state = identity_api_module.SetupTokenState(original)
+        for index in range(len(original)):
+            original[index] = 0
+        self.assertTrue(state.available())
+        self.assertTrue(state.matches(b"f" * 48))
+        state.consume()
+        self.assertFalse(state.available())
+
     def test_setup_fails_closed_without_supervisor_token(self) -> None:
         with self.client() as client:
             response = client.post(
@@ -67,10 +80,39 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 503)
 
+    def test_environment_variables_are_not_bootstrap_or_bridge_credentials(self) -> None:
+        setup_secret = "v" * 48
+        bridge_secret = "a" * 64
+        with patch.dict(
+            "os.environ",
+            {
+                "GLAFIRA_OWNER_SETUP_TOKEN": setup_secret,
+                "GLAFIRA_CORE_BRIDGE_SECRET": bridge_secret,
+            },
+        ):
+            app = create_app(settings=self.settings)
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": "a sufficiently long owner password"},
+                headers={"X-GLAFIRA-Setup-Token": setup_secret},
+            )
+            challenge = client.get(f"/internal/bridge/challenge?nonce={'ab' * 32}")
+        self.assertEqual(setup.status_code, 503)
+        self.assertEqual(challenge.status_code, 503)
+
     def test_setup_requires_exact_bootstrap_token_and_is_one_time(self) -> None:
         secret = "a" * 48
         with self.client(secret) as client:
             password = "a sufficiently long owner password"
+            status_before = client.get("/auth/setup/status")
+            self.assertEqual(status_before.status_code, 200)
+            self.assertEqual(status_before.json(), {"owner_initialized": False})
+            self.assertNotIn(secret, status_before.text)
             denied = client.post(
                 "/auth/setup",
                 json={"password": password},
@@ -89,12 +131,145 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
             self.assertEqual(initialized.status_code, 201)
+            # Prove successful setup consumes the token without relying on
+            # the setup-status endpoint as a second token-consumption path.
             repeated = client.post(
                 "/auth/setup",
                 json={"password": password},
                 headers={"X-GLAFIRA-Setup-Token": secret},
             )
-            self.assertEqual(repeated.status_code, 409)
+            self.assertEqual(repeated.status_code, 503)
+            status_after = client.get("/auth/setup/status")
+            self.assertEqual(status_after.status_code, 200)
+            self.assertEqual(status_after.json(), {"owner_initialized": True})
+            self.assertNotIn(secret, status_after.text)
+
+    def test_existing_owner_consumes_fresh_setup_token_before_serving(self) -> None:
+        database = Database(self.settings.database_path)
+        database.initialize()
+        IdentityStore(database).setup_owner("a sufficiently long owner password")
+        secret = "z" * 48
+        app = create_app(settings=self.settings, setup_token=secret.encode("utf-8"))
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            # Do not call setup/status first: lifespan must consume the token.
+            response = client.post(
+                "/auth/setup",
+                json={"password": "another sufficiently long password"},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(response.status_code, 503)
+
+    def test_core_bridge_challenge_proves_process_identity_without_disclosing_secret(self) -> None:
+        bridge_secret = bytearray(b"b" * 64)
+        app = create_app(settings=self.settings, bridge_secret=bridge_secret)
+        with TestClient(
+            app,
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        ) as client:
+            nonce = "ab" * 32
+            response = client.get(f"/internal/bridge/challenge?nonce={nonce}")
+            expected = hmac.new(
+                bridge_secret, bytes.fromhex(nonce), hashlib.sha256
+            ).hexdigest()
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {"proof": expected})
+            self.assertEqual(response.headers.get("cache-control"), "no-store")
+            self.assertNotIn(bridge_secret.decode("ascii"), response.text)
+            self.assertEqual(
+                client.get("/internal/bridge/challenge?nonce=not-a-valid-nonce").status_code,
+                400,
+            )
+
+        with self.client() as client:
+            unavailable = client.get(
+                f"/internal/bridge/challenge?nonce={'cd' * 32}"
+            )
+            self.assertEqual(unavailable.status_code, 503)
+
+    def test_desktop_client_id_is_stable_and_replaces_only_its_own_session(self) -> None:
+        secret = "d" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            self.assertEqual(len(client_id), 32)
+            self.assertEqual(
+                client.get("/auth/client-id").json()["client_id"], client_id
+            )
+            first_request_id = "1" * 64
+            first = client.post(
+                "/auth/login",
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": first_request_id,
+                },
+            )
+            self.assertEqual(first.status_code, 200)
+            first_token = first.json()["access_token"]
+            first_headers = {"Authorization": f"Bearer {first_token}"}
+            first_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": first_request_id},
+                headers=first_headers,
+            )
+            self.assertEqual(first_commit.status_code, 200)
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(first_token))
+
+        # A new Core/TestClient process reads the same persistent client ID.
+        with self.client("e" * 48) as client:
+            self.assertEqual(client.get("/auth/client-id").json()["client_id"], client_id)
+            second_request_id = "2" * 64
+            second = client.post(
+                "/auth/login",
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": second_request_id,
+                },
+            )
+            self.assertEqual(second.status_code, 200)
+            second_token = second.json()["access_token"]
+            second_headers = {"Authorization": f"Bearer {second_token}"}
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(first_token))
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(second_token))
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+            second_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": second_request_id},
+                headers=second_headers,
+            )
+            self.assertEqual(second_commit.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+
+            other_client_id = "o" * 32
+            other = client.post(
+                "/auth/login",
+                json={
+                    "password": password,
+                    "client_id": other_client_id,
+                    "request_id": "f" * 64,
+                },
+            )
+            self.assertEqual(other.status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
+            independent = client.post("/auth/login", json={"password": password})
+            self.assertEqual(independent.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 200)
 
     def test_owner_session_login_validation_and_revocation(self) -> None:
         secret = "c" * 48
@@ -123,6 +298,229 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             # A replayed or concurrent logout cannot report a second success.
             self.assertEqual(client.post("/auth/logout", headers=headers).status_code, 401)
             self.assertEqual(client.get("/auth/session", headers=headers).status_code, 401)
+
+    def test_desktop_login_does_not_store_or_recover_raw_bearer_tokens(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        request_id = "b" * 64
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            login = client.post(
+                "/auth/login",
+                json={
+                    "password": password,
+                    "client_id": client_id,
+                    "request_id": request_id,
+                },
+            )
+            self.assertEqual(login.status_code, 200)
+            token = login.json()["access_token"]
+            self.assertEqual(login.json()["expires_in"], 60)
+            self.assertEqual(
+                client.post(
+                    "/auth/login/recover",
+                    json={"client_id": client_id, "request_id": request_id},
+                ).status_code,
+                404,
+            )
+            token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+            with client.app.state.database.connection() as connection:
+                stored_hash = connection.execute(
+                    "SELECT token_hash FROM auth_sessions WHERE client_id=?",
+                    (client_id,),
+                ).fetchone()["token_hash"]
+                metadata_values = [
+                    str(row["value"])
+                    for row in connection.execute("SELECT value FROM core_metadata").fetchall()
+                ]
+            self.assertEqual(stored_hash, token_hash)
+            self.assertTrue(all(token not in value for value in metadata_values))
+            cancelled = client.post(
+                "/auth/login/cancel",
+                json={"client_id": client_id, "request_id": request_id},
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json()["state"], "cancelled")
+
+    def test_cancel_pending_desktop_login_preserves_previous_session(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "3" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            first_token = first.json()["access_token"]
+            first_headers = {"Authorization": f"Bearer {first_token}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+
+            second_request_id = "4" * 64
+            second = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": second_request_id},
+            )
+            second_token = second.json()["access_token"]
+            second_headers = {"Authorization": f"Bearer {second_token}"}
+            cancelled = client.post(
+                "/auth/login/cancel",
+                json={"client_id": client_id, "request_id": second_request_id},
+                headers=second_headers,
+            )
+            self.assertEqual(cancelled.status_code, 200)
+            self.assertEqual(cancelled.json()["state"], "cancelled")
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=second_headers).status_code, 401)
+
+    def test_newer_valid_desktop_login_supersedes_older_pending_commit(self) -> None:
+        secret = "t" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            older_request_id = "5" * 64
+            newer_request_id = "6" * 64
+            older = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": older_request_id},
+            )
+            newer = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": newer_request_id},
+            )
+            older_headers = {"Authorization": f"Bearer {older.json()['access_token']}"}
+            newer_headers = {"Authorization": f"Bearer {newer.json()['access_token']}"}
+            self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=newer_headers).status_code, 200)
+            stale_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": older_request_id},
+                headers=older_headers,
+            )
+            self.assertEqual(stale_commit.status_code, 409)
+            current_commit = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": newer_request_id},
+                headers=newer_headers,
+            )
+            self.assertEqual(current_commit.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 401)
+            self.assertEqual(client.get("/auth/session", headers=newer_headers).status_code, 200)
+
+    def test_expired_pending_login_preserves_previous_committed_session(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "9" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+
+            pending_request_id = "a" * 64
+            pending = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": pending_request_id},
+            )
+            pending_headers = {"Authorization": f"Bearer {pending.json()['access_token']}"}
+            future = identity_module._now() + timedelta(seconds=61)
+            with patch.object(identity_module, "_now", return_value=future):
+                expired_commit = client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": pending_request_id},
+                    headers=pending_headers,
+                )
+            self.assertEqual(expired_commit.status_code, 409)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=pending_headers).status_code, 401)
+
+    def test_invalid_newer_login_does_not_supersede_valid_pending_login(self) -> None:
+        secret = "u" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            older_request_id = "7" * 64
+            newer_request_id = "8" * 64
+            older = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": older_request_id},
+            )
+            self.assertEqual(older.status_code, 200)
+            newer_invalid = client.post(
+                "/auth/login",
+                json={
+                    "password": "an incorrect owner password",
+                    "client_id": client_id,
+                    "request_id": newer_request_id,
+                },
+            )
+            self.assertEqual(newer_invalid.status_code, 401)
+            older_headers = {"Authorization": f"Bearer {older.json()['access_token']}"}
+            committed = client.post(
+                "/auth/login/commit",
+                json={"client_id": client_id, "request_id": older_request_id},
+                headers=older_headers,
+            )
+            self.assertEqual(committed.status_code, 200)
+            self.assertEqual(client.get("/auth/session", headers=older_headers).status_code, 200)
 
     def test_logout_rejects_an_expired_session_without_revoking_it(self) -> None:
         secret = "x" * 48
@@ -319,6 +717,46 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
                 200,
             )
+
+    def test_desktop_login_at_session_cap_does_not_evict_existing_session(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            first_request_id = "c" * 64
+            first = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": first_request_id},
+            )
+            self.assertEqual(first.status_code, 200)
+            first_headers = {"Authorization": f"Bearer {first.json()['access_token']}"}
+            self.assertEqual(
+                client.post(
+                    "/auth/login/commit",
+                    json={"client_id": client_id, "request_id": first_request_id},
+                    headers=first_headers,
+                ).status_code,
+                200,
+            )
+            with patch.object(identity_module, "_MAX_ACTIVE_SESSIONS", 1):
+                limited = client.post(
+                    "/auth/login",
+                    json={
+                        "password": password,
+                        "client_id": client_id,
+                        "request_id": "d" * 64,
+                    },
+                )
+            self.assertEqual(limited.status_code, 409)
+            self.assertEqual(client.get("/auth/session", headers=first_headers).status_code, 200)
 
     def test_cooldown_does_not_lock_owner_out_and_failed_attempts_do_not_extend_it(self) -> None:
         database = Database(Path(self.directory.name) / "locked-login.sqlite3")
@@ -1515,7 +1953,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 11)
+        self.assertEqual(SCHEMA_VERSION, 12)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -1564,11 +2002,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 11)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 12)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)
             self.assertIn("auth_sessions", tables)
+            auth_session_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(auth_sessions)")
+            }
+            self.assertIn("client_id", auth_session_columns)
             self.assertIn("trusted_devices", tables)
             self.assertIn("pairing_codes", tables)
             self.assertIn("identity_events", tables)
@@ -2383,6 +2825,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 "public_key": base64.b64encode(public_key).decode("ascii"),
                 "signature": invalid_signature,
             }
+            with identity_api_module._DEVICE_CLAIM_RATE_LIMITER_LOCK:
+                identity_api_module._DEVICE_CLAIM_RATE_LIMITER.clear()
             with patch.object(identity_api_module, "_DEVICE_CLAIM_RATE_LIMIT", 1):
                 first = client.post(
                     "/devices/claim",

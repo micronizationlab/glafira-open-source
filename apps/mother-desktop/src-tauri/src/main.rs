@@ -2,13 +2,14 @@ mod core_supervisor;
 
 use std::{
     env,
+    net::SocketAddr,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
     },
     thread::{self, JoinHandle},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{
     image::Image,
@@ -18,7 +19,19 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::CoreSupervisor;
+use core_supervisor::{generate_random_secret, CoreHttpResponse, CoreSupervisor, Secret};
+
+#[cfg(windows)]
+use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
+#[cfg(windows)]
+use windows_sys::Win32::Security::Cryptography::{
+    CryptProtectMemory, CryptUnprotectMemory, CRYPTPROTECTMEMORY_BLOCK_SIZE,
+    CRYPTPROTECTMEMORY_SAME_PROCESS,
+};
+#[cfg(windows)]
+use windows_sys::Win32::System::Threading::{
+    CreateSemaphoreW, ReleaseSemaphore, WaitForSingleObject,
+};
 
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
@@ -42,6 +55,24 @@ fn bounded_diagnostic(diagnostic: &str) -> String {
     diagnostic.chars().take(500).collect()
 }
 
+fn parse_setup_owner_status(status: Result<CoreHttpResponse, String>) -> Option<bool> {
+    match status {
+        Ok(response) if response.status == 200 => parse_owner_initialized(&response.body).ok(),
+        _ => None,
+    }
+}
+
+fn retain_setup_token_unless_needed(
+    setup_token: Option<Secret>,
+    status: Result<CoreHttpResponse, String>,
+) -> (Option<Secret>, bool) {
+    match parse_setup_owner_status(status) {
+        Some(true) => (None, true),
+        Some(false) => (setup_token, true),
+        None => (setup_token, false),
+    }
+}
+
 fn core_status_from_probe(
     running_before: bool,
     ready: bool,
@@ -62,6 +93,12 @@ fn core_status_from_probe(
 
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
+    api_address: Mutex<Option<SocketAddr>>,
+    setup_token: Mutex<Option<Secret>>,
+    setup_token_status_checked: AtomicBool,
+    protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
+    desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
+    auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
@@ -72,6 +109,12 @@ impl Default for CoreState {
     fn default() -> Self {
         Self {
             supervisor: Mutex::new(None),
+            api_address: Mutex::new(None),
+            setup_token: Mutex::new(None),
+            setup_token_status_checked: AtomicBool::new(true),
+            protected_owner_session_token: Mutex::new(None),
+            desktop_instance_lock: Mutex::new(None),
+            auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
@@ -81,6 +124,35 @@ impl Default for CoreState {
 }
 
 impl CoreState {
+    fn release_desktop_instance_lock(&self) {
+        self.desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+    }
+
+    fn ensure_desktop_instance_lock(&self, supervisor: &mut CoreSupervisor) -> Result<(), String> {
+        if self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        {
+            return Ok(());
+        }
+        let response = supervisor.request("GET", "/auth/client-id", None, None, None)?;
+        if response.status != 200 {
+            return Err(response_error(&response));
+        }
+        let client_id = parse_desktop_client_id(&response.body)?;
+        let lock = acquire_desktop_instance_lock(&client_id)?;
+        *self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(lock);
+        Ok(())
+    }
+
     fn set_starting(&self) {
         if !self.cancellation.load(Ordering::Acquire) {
             *self
@@ -91,29 +163,89 @@ impl CoreState {
     }
 
     fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
-        let mut guard = self
-            .supervisor
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
         if self.cancellation.load(Ordering::Acquire) {
             supervisor.shutdown();
             return;
         }
+        let address = supervisor.address();
+        let mut setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
+        let mut instance_lock_error = None;
+        if ready {
+            if let Err(error) = self.ensure_desktop_instance_lock(&mut supervisor) {
+                if error.starts_with("Another GLAFIRA Desktop process") {
+                    supervisor.shutdown();
+                    self.set_unavailable(error);
+                    return;
+                }
+                instance_lock_error = Some(error);
+            }
+        }
+        let mut setup_status_checked = setup_token.is_none();
+        if ready && setup_token.is_some() {
+            // Core consumes a fresh bootstrap token during startup when an
+            // owner already exists. Confirm that state before retaining a
+            // stale Desktop-side copy in memory.
+            let setup_status = supervisor.request("GET", "/auth/setup/status", None, None, None);
+            (setup_token, setup_status_checked) =
+                retain_setup_token_unless_needed(setup_token, setup_status);
+        }
+        self.setup_token_status_checked
+            .store(setup_status_checked, Ordering::Release);
         let running_after = supervisor.is_running();
-        let diagnostic = if running_before && running_after && !ready {
-            Some(supervisor.diagnostic())
-        } else {
-            None
-        };
+        let lock_ready = self
+            .desktop_instance_lock
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        let ready = ready && lock_ready;
+        let diagnostic = instance_lock_error.or_else(|| {
+            if running_before && running_after && !ready {
+                Some(supervisor.diagnostic())
+            } else {
+                None
+            }
+        });
         let initial_status =
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
-        *guard = Some(supervisor);
+        if self.cancellation.load(Ordering::Acquire) {
+            supervisor.shutdown();
+            self.release_desktop_instance_lock();
+            return;
+        }
+        let mut setup_guard = self
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let mut supervisor_guard = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            drop(supervisor_guard);
+            drop(setup_guard);
+            self.release_desktop_instance_lock();
+            supervisor.shutdown();
+            return;
+        }
+        *setup_guard = setup_token;
         *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *supervisor_guard = Some(supervisor);
+        drop(supervisor_guard);
+        drop(setup_guard);
+        let mut status_guard = self
             .status_snapshot
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = initial_status;
+            .unwrap_or_else(|error| error.into_inner());
+        if self.cancellation.load(Ordering::Acquire) {
+            *status_guard = "stopped".to_string();
+        } else {
+            *status_guard = initial_status;
+        }
     }
 
     fn set_unavailable(&self, diagnostic: String) {
@@ -126,9 +258,51 @@ impl CoreState {
             .status_snapshot
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = status;
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_mut()
+        {
+            supervisor.shutdown();
+        }
+        self.release_desktop_instance_lock();
     }
 
     fn set_stopped(&self, diagnostic: String) {
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        if let Some(supervisor) = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_mut()
+        {
+            supervisor.shutdown();
+        }
+        self.release_desktop_instance_lock();
         *self
             .status_snapshot
             .lock()
@@ -147,7 +321,7 @@ impl CoreState {
         let cancellation = self.cancellation.clone();
         let worker = thread::spawn(move || {
             while !cancellation.load(Ordering::Acquire) {
-                app.state::<CoreState>().refresh_status();
+                app.state::<Arc<CoreState>>().refresh_status();
                 for _ in 0..10 {
                     if cancellation.load(Ordering::Acquire) {
                         return;
@@ -171,6 +345,30 @@ impl CoreState {
             return;
         }
 
+        let needs_setup_check = !self.setup_token_status_checked.load(Ordering::Acquire)
+            && self
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some();
+        let setup_auth_operation = if needs_setup_check {
+            Some(
+                self.auth_operation
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()),
+            )
+        } else {
+            None
+        };
+        let should_check_setup = setup_auth_operation.is_some()
+            && !self.setup_token_status_checked.load(Ordering::Acquire)
+            && self
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .is_some();
+        let mut setup_status_response = None;
+        let mut instance_lock_error = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -179,17 +377,85 @@ impl CoreState {
             if let Some(supervisor) = guard.as_mut() {
                 let running_before = supervisor.is_running();
                 let ready = running_before && supervisor.is_ready();
+                if ready
+                    && self
+                        .desktop_instance_lock
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .is_none()
+                {
+                    if let Err(error) = self.ensure_desktop_instance_lock(supervisor) {
+                        instance_lock_error = Some(error);
+                    }
+                }
+                if ready && should_check_setup {
+                    setup_status_response =
+                        Some(supervisor.request("GET", "/auth/setup/status", None, None, None));
+                }
                 let running_after = supervisor.is_running();
-                let diagnostic = if running_before && running_after && !ready {
-                    Some(supervisor.diagnostic())
-                } else {
-                    None
-                };
+                let lock_ready = self
+                    .desktop_instance_lock
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .is_some();
+                let ready = ready && lock_ready;
+                let diagnostic = instance_lock_error.clone().or_else(|| {
+                    if running_before && running_after && !ready {
+                        Some(supervisor.diagnostic())
+                    } else {
+                        None
+                    }
+                });
                 core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
             } else {
                 return;
             }
         };
+        if let Some(error) = instance_lock_error {
+            if error.starts_with("Another GLAFIRA Desktop process") {
+                self.set_unavailable(error);
+                return;
+            }
+        }
+        if let Some(response) = setup_status_response {
+            if let Some(owner_initialized) = parse_setup_owner_status(response) {
+                self.setup_token_status_checked
+                    .store(true, Ordering::Release);
+                if owner_initialized {
+                    self.setup_token
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
+                }
+            }
+        }
+        drop(setup_auth_operation);
+        if next == "stopped" {
+            let _auth_operation = self
+                .auth_operation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            *self
+                .api_address
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = None;
+            self.setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            let mut supervisor_guard = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if let Some(mut supervisor) = supervisor_guard.take() {
+                supervisor.shutdown();
+            }
+            self.release_desktop_instance_lock();
+        }
         *self
             .status_snapshot
             .lock()
@@ -225,14 +491,69 @@ impl CoreState {
             let _ = worker.join();
         }
 
+        // Serialize shutdown with login/session IPC and revoke the cached
+        // Core session while the child is still alive. This prevents ordinary
+        // Desktop restarts from accumulating orphaned sessions.
+        // Authentication requests have bounded network deadlines. Give an
+        // in-flight login/setup up to 60 seconds to finish, but never wait
+        // indefinitely for the auth mutex during application shutdown.
+        let auth_deadline = Instant::now() + Duration::from_secs(60);
+        let auth_operation = loop {
+            match self.auth_operation.try_lock() {
+                Ok(guard) => break Some(guard),
+                Err(std::sync::TryLockError::Poisoned(error)) => break Some(error.into_inner()),
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() < auth_deadline => {
+                    thread::sleep(Duration::from_millis(10));
+                }
+                Err(std::sync::TryLockError::WouldBlock) => break None,
+            }
+        };
+        let protected_session_token = if auth_operation.is_some() {
+            self.protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+        } else {
+            None
+        };
+        let session_token = protected_session_token
+            .as_ref()
+            .and_then(|token| unprotect_session_token(token).ok());
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
+            // Logout uses the normal four-second Core request deadline. If an
+            // auth operation exceeded the shutdown budget, skip best-effort
+            // revocation and still stop the supervised Core process.
+            if auth_operation.is_some() {
+                if let Some(token) = session_token.as_ref() {
+                    let _ = supervisor.request(
+                        "POST",
+                        "/auth/logout",
+                        None,
+                        Some(token.as_bytes()),
+                        None,
+                    );
+                }
+            }
             supervisor.shutdown();
         }
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.release_desktop_instance_lock();
         *self
             .status_snapshot
             .lock()
@@ -246,8 +567,693 @@ impl Drop for CoreState {
     }
 }
 
+fn core_request(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    let mut supervisor = state
+        .supervisor
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let supervisor = supervisor
+        .as_mut()
+        .ok_or_else(|| "Core Lite is not ready".to_string())?;
+    supervisor.request(method, path, setup_token, session_token, body)
+}
+
+fn response_error(response: &CoreHttpResponse) -> String {
+    match response.status {
+        401 => "Неверный пароль или сессия истекла".to_string(),
+        403 => "Токен первичной настройки недействителен".to_string(),
+        409 => "Учётная запись владельца уже создана".to_string(),
+        429 => "Слишком много попыток. Повторите позже".to_string(),
+        503 => "Настройка владельца недоступна или уже завершена".to_string(),
+        status => format!("Core Lite вернул ошибку HTTP {status}"),
+    }
+}
+
+fn session_response_error(response: &CoreHttpResponse) -> String {
+    if response.status == 503 {
+        "Core Lite временно занят. Повторите попытку позже".to_string()
+    } else {
+        response_error(response)
+    }
+}
+
+fn login_response_error(response: &CoreHttpResponse) -> String {
+    match response.status {
+        409 => "Вход устарел или достигнут лимит сессий. Повторите вход.".to_string(),
+        503 => "Вход временно недоступен. Повторите попытку позже".to_string(),
+        _ => response_error(response),
+    }
+}
+
+fn password_request_body(password: &str) -> Result<Secret, String> {
+    let quoted =
+        serde_json::to_string(password).map_err(|_| "cannot encode owner password".to_string())?;
+    let quoted = Secret::new(quoted.into_bytes());
+    let mut body = Vec::with_capacity(13 + quoted.as_bytes().len());
+    body.extend_from_slice(b"{\"password\":");
+    body.extend_from_slice(quoted.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn generate_login_request_id() -> Result<String, String> {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let random = generate_random_secret(32)?;
+    let mut encoded = Vec::with_capacity(64);
+    for byte in random.as_bytes() {
+        encoded.push(HEX[(byte >> 4) as usize]);
+        encoded.push(HEX[(byte & 0x0f) as usize]);
+    }
+    String::from_utf8(encoded).map_err(|_| "cannot encode login request identifier".to_string())
+}
+
+fn login_request_body(password: &str, client_id: &str, request_id: &str) -> Result<Secret, String> {
+    let quoted_password = Secret::new(
+        serde_json::to_string(password)
+            .map_err(|_| "cannot encode owner password".to_string())?
+            .into_bytes(),
+    );
+    let quoted_client_id = Secret::new(
+        serde_json::to_string(client_id)
+            .map_err(|_| "cannot encode Desktop client identity".to_string())?
+            .into_bytes(),
+    );
+    let quoted_request_id = Secret::new(
+        serde_json::to_string(request_id)
+            .map_err(|_| "cannot encode login request identifier".to_string())?
+            .into_bytes(),
+    );
+    let mut body = Vec::with_capacity(
+        48 + quoted_password.as_bytes().len()
+            + quoted_client_id.as_bytes().len()
+            + quoted_request_id.as_bytes().len(),
+    );
+    body.extend_from_slice(b"{\"password\":");
+    body.extend_from_slice(quoted_password.as_bytes());
+    body.extend_from_slice(b",\"client_id\":");
+    body.extend_from_slice(quoted_client_id.as_bytes());
+    body.extend_from_slice(b",\"request_id\":");
+    body.extend_from_slice(quoted_request_id.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn login_handoff_request_body(client_id: &str, request_id: &str) -> Result<Secret, String> {
+    let quoted_client_id = Secret::new(
+        serde_json::to_string(client_id)
+            .map_err(|_| "cannot encode Desktop client identity".to_string())?
+            .into_bytes(),
+    );
+    let quoted_request_id = Secret::new(
+        serde_json::to_string(request_id)
+            .map_err(|_| "cannot encode login request identifier".to_string())?
+            .into_bytes(),
+    );
+    let mut body = Vec::with_capacity(
+        32 + quoted_client_id.as_bytes().len() + quoted_request_id.as_bytes().len(),
+    );
+    body.extend_from_slice(b"{\"client_id\":");
+    body.extend_from_slice(quoted_client_id.as_bytes());
+    body.extend_from_slice(b",\"request_id\":");
+    body.extend_from_slice(quoted_request_id.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn cancel_pending_login(
+    state: &CoreState,
+    token: &Secret,
+    client_id: &str,
+    request_id: &str,
+) -> Result<String, String> {
+    let body = login_handoff_request_body(client_id, request_id)?;
+    let response = core_request(
+        state,
+        "POST",
+        "/auth/login/cancel",
+        None,
+        Some(token.as_bytes()),
+        Some(body.as_bytes()),
+    )?;
+    if response.status != 200 {
+        return Err(login_response_error(&response));
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
+    payload
+        .get("state")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string())
+}
+
+fn commit_pending_login(
+    state: &CoreState,
+    token: &Secret,
+    client_id: &str,
+    request_id: &str,
+) -> Result<(), String> {
+    let body = login_handoff_request_body(client_id, request_id)?;
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match core_request(
+            state,
+            "POST",
+            "/auth/login/commit",
+            None,
+            Some(token.as_bytes()),
+            Some(body.as_bytes()),
+        ) {
+            Ok(response) if response.status == 200 => return Ok(()),
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(login_response_error(&response));
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Ok(response) => return Err(login_response_error(&response)),
+            Err(error) if attempt == 0 => {
+                last_error = Some(error);
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "Desktop login commit did not complete".to_string()))
+}
+
+fn parse_desktop_client_id(body: &[u8]) -> Result<String, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid Desktop client identity".to_string())?;
+    let client_id = value
+        .get("client_id")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| "Core Lite omitted the Desktop client identity".to_string())?;
+    if !(32..=64).contains(&client_id.len())
+        || !client_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err("Core Lite returned an invalid Desktop client identity".to_string());
+    }
+    Ok(client_id.to_string())
+}
+
+fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid setup status".to_string())?;
+    value
+        .get("owner_initialized")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned an incomplete setup status".to_string())
+}
+
+#[cfg(windows)]
+struct DesktopInstanceLock {
+    handle: usize,
+}
+
+#[cfg(windows)]
+impl Drop for DesktopInstanceLock {
+    fn drop(&mut self) {
+        let handle = self.handle as *mut std::ffi::c_void;
+        unsafe {
+            let _ = ReleaseSemaphore(handle, 1, std::ptr::null_mut());
+            let _ = CloseHandle(handle);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn acquire_desktop_instance_lock(client_id: &str) -> Result<DesktopInstanceLock, String> {
+    let name = format!("Local\\GLAFIRA-Desktop-{client_id}");
+    let name: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+    let handle = unsafe { CreateSemaphoreW(std::ptr::null(), 1, 1, name.as_ptr()) };
+    if handle.is_null() {
+        return Err("cannot create the Desktop instance lock".to_string());
+    }
+    match unsafe { WaitForSingleObject(handle, 0) } {
+        WAIT_OBJECT_0 => Ok(DesktopInstanceLock {
+            handle: handle as usize,
+        }),
+        WAIT_TIMEOUT => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            Err("Another GLAFIRA Desktop process is already using this client identity".to_string())
+        }
+        _ => {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+            Err("cannot acquire the Desktop instance lock".to_string())
+        }
+    }
+}
+
+#[cfg(not(windows))]
+struct DesktopInstanceLock;
+
+#[cfg(not(windows))]
+fn acquire_desktop_instance_lock(_client_id: &str) -> Result<DesktopInstanceLock, String> {
+    Ok(DesktopInstanceLock)
+}
+
+struct ProtectedSessionToken {
+    ciphertext: Secret,
+    plaintext_len: usize,
+}
+
+#[cfg(windows)]
+fn protect_session_token(token: &Secret) -> Result<ProtectedSessionToken, String> {
+    let plaintext_len = token.as_bytes().len();
+    if plaintext_len == 0 {
+        return Err("Core Lite returned an empty session token".to_string());
+    }
+    let block_size = CRYPTPROTECTMEMORY_BLOCK_SIZE as usize;
+    let padded_len = plaintext_len.div_ceil(block_size) * block_size;
+    let mut ciphertext = Secret::new(vec![0; padded_len]);
+    ciphertext.as_mut_bytes()[..plaintext_len].copy_from_slice(token.as_bytes());
+    let protected = unsafe {
+        CryptProtectMemory(
+            ciphertext.as_mut_bytes().as_mut_ptr().cast(),
+            padded_len as u32,
+            CRYPTPROTECTMEMORY_SAME_PROCESS,
+        )
+    };
+    if protected == 0 {
+        return Err("cannot protect the Desktop session token in process memory".to_string());
+    }
+    Ok(ProtectedSessionToken {
+        ciphertext,
+        plaintext_len,
+    })
+}
+
+#[cfg(not(windows))]
+fn protect_session_token(_token: &Secret) -> Result<ProtectedSessionToken, String> {
+    Err("protected Desktop session storage requires Windows".to_string())
+}
+
+#[cfg(windows)]
+fn unprotect_session_token(token: &ProtectedSessionToken) -> Result<Secret, String> {
+    let ciphertext_len = token.ciphertext.as_bytes().len();
+    if ciphertext_len == 0
+        || ciphertext_len % CRYPTPROTECTMEMORY_BLOCK_SIZE as usize != 0
+        || token.plaintext_len == 0
+        || token.plaintext_len > ciphertext_len
+    {
+        return Err("protected Desktop session token is malformed".to_string());
+    }
+    let mut plaintext = Secret::new(token.ciphertext.as_bytes().to_vec());
+    let unprotected = unsafe {
+        CryptUnprotectMemory(
+            plaintext.as_mut_bytes().as_mut_ptr().cast(),
+            ciphertext_len as u32,
+            CRYPTPROTECTMEMORY_SAME_PROCESS,
+        )
+    };
+    if unprotected == 0 {
+        return Err("cannot unprotect the Desktop session token".to_string());
+    }
+    Ok(Secret::new(
+        plaintext.as_bytes()[..token.plaintext_len].to_vec(),
+    ))
+}
+
+#[cfg(not(windows))]
+fn unprotect_session_token(_token: &ProtectedSessionToken) -> Result<Secret, String> {
+    Err("protected Desktop session storage requires Windows".to_string())
+}
+
+fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("GLAFIRA Core is shutting down".to_string());
+    }
+    if state
+        .desktop_instance_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_none()
+    {
+        return Err(
+            "Desktop client identity is not ready or another instance is running".to_string(),
+        );
+    }
+    Ok(())
+}
+
+fn clear_owner_session(state: &CoreState) {
+    state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+}
+
 #[tauri::command]
-fn core_status(state: State<'_, CoreState>) -> String {
+async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let response = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
+        if response.status != 200 {
+            return Err(response_error(&response));
+        }
+        let initialized = parse_owner_initialized(&response.body)?;
+        if initialized {
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+        } else if state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none()
+        {
+            return Err("Первичная настройка недоступна".to_string());
+        }
+        Ok(initialized)
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+        }
+        let body = password_request_body(password_text)?;
+        let setup_token_guard = state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let setup_token = setup_token_guard
+            .as_ref()
+            .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
+        let initial_status = core_request(&state, "GET", "/auth/setup/status", None, None, None)?;
+        if initial_status.status != 200 {
+            return Err(response_error(&initial_status));
+        }
+        if parse_owner_initialized(&initial_status.body)? {
+            drop(setup_token_guard);
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            return Err("Первичная настройка уже завершена. Выполните вход.".to_string());
+        }
+        let response = match core_request(
+            &state,
+            "POST",
+            "/auth/setup",
+            Some(setup_token.as_bytes()),
+            None,
+            Some(body.as_bytes()),
+        ) {
+            Ok(response) => response,
+            Err(request_error) => {
+                // The Core transaction may have committed even if its reply was
+                // lost. Reconcile with the authoritative setup status before
+                // leaving the one-time token available for a misleading retry.
+                let committed = core_request(&state, "GET", "/auth/setup/status", None, None, None)
+                    .ok()
+                .filter(|status| status.status == 200)
+                .and_then(|status| parse_owner_initialized(&status.body).ok())
+                .unwrap_or(false);
+                if committed {
+                    drop(setup_token_guard);
+                    state
+                        .setup_token
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner())
+                        .take();
+                    return Err(
+                        "Core reports that setup is complete, but this request's password was not confirmed. Try logging in with the password you entered; do not assume setup succeeded."
+                            .to_string(),
+                    );
+                }
+                return Err(request_error);
+            }
+        };
+        drop(setup_token_guard);
+        match response.status {
+            201 => {
+                state
+                    .setup_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                Ok(())
+            }
+            409 => {
+                state
+                    .setup_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .take();
+                Err(response_error(&response))
+            }
+            _ => Err(response_error(&response)),
+        }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+
+        // Core stages a short-lived session without revoking any committed
+        // session. Desktop commits it only after DPAPI protection succeeds; the
+        // owner session cap is enforced without evicting existing sessions.
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+        }
+        let client_identity = core_request(&state, "GET", "/auth/client-id", None, None, None)?;
+        if client_identity.status != 200 {
+            return Err(login_response_error(&client_identity));
+        }
+        let client_id = parse_desktop_client_id(&client_identity.body)?;
+        let request_id = generate_login_request_id()?;
+        let body = login_request_body(password_text, &client_id, &request_id)?;
+        // Login is deliberately non-idempotent. If this response is lost, do
+        // not replay the password or try to recover a raw bearer token; the
+        // uncommitted session expires automatically while existing sessions stay valid.
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/login",
+            None,
+            None,
+            Some(body.as_bytes()),
+        )?;
+        if response.status != 200 {
+            return Err(login_response_error(&response));
+        }
+
+        let response_body = Secret::new(response.body);
+        let mut payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
+            .map_err(|_| "Core Lite returned an invalid login response".to_string())?;
+        let token_value = payload
+            .get_mut("access_token")
+            .map(serde_json::Value::take)
+            .ok_or_else(|| "Core Lite login response omitted its session token".to_string())?;
+        let token = match token_value {
+            serde_json::Value::String(token) => Secret::new(token.into_bytes()),
+            _ => return Err("Core Lite returned an invalid session token".to_string()),
+        };
+        if token.as_bytes().len() < 32
+            || token.as_bytes().len() > 128
+            || !token
+                .as_bytes()
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_')
+        {
+            return Err("Core Lite returned an invalid session token".to_string());
+        }
+        let protected_token = match protect_session_token(&token) {
+            Ok(protected) => protected,
+            Err(error) => {
+                return match cancel_pending_login(&state, &token, &client_id, &request_id) {
+                    Ok(state) if state == "cancelled" || state == "not_found" => Err(format!(
+                        "Desktop could not protect the new token; the pending session was cancelled and existing committed sessions remain active. {error}"
+                    )),
+                    Ok(state) if state == "committed" => Err(format!(
+                        "Core reports that this token was already committed, but Desktop could not protect it. Sign in again; no existing session was evicted. {error}"
+                    )),
+                    Ok(state) => Err(format!(
+                        "Desktop could not protect the token; Core returned an unexpected cancellation state ({state}). {error}"
+                    )),
+                    Err(cancel_error) => Err(format!(
+                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The previous session was not intentionally replaced."
+                    )),
+                };
+            }
+        };
+        if let Err(commit_error) =
+            commit_pending_login(&state, &token, &client_id, &request_id)
+        {
+            match cancel_pending_login(&state, &token, &client_id, &request_id) {
+                Ok(cancel_state) if cancel_state == "committed" => {}
+                Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                    return Err(format!(
+                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
+                    ));
+                }
+                Ok(cancel_state) => {
+                    return Err(format!(
+                        "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
+                    ));
+                }
+                Err(cancel_error) => {
+                    return Err(format!(
+                        "Desktop login commit outcome is unknown ({commit_error}); cancellation could not be confirmed ({cancel_error})."
+                    ));
+                }
+            }
+        }
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
+        Ok(())
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Ok(false);
+            };
+            match unprotect_session_token(token) {
+                Ok(token) => token,
+                Err(error) => {
+                    drop(token_guard);
+                    clear_owner_session(&state);
+                    return Err(error);
+                }
+            }
+        };
+        let response = core_request(
+            &state,
+            "GET",
+            "/auth/session",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        match response.status {
+            200 => {
+                let value: serde_json::Value = serde_json::from_slice(&response.body)
+                    .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
+                let authenticated = value
+                    .get("authenticated")
+                    .and_then(serde_json::Value::as_bool)
+                    .unwrap_or(false);
+                if !authenticated {
+                    clear_owner_session(&state);
+                }
+                Ok(authenticated)
+            }
+            401 => {
+                clear_owner_session(&state);
+                Ok(false)
+            }
+            _ => Err(session_response_error(&response)),
+        }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        // Logout is locally final even if Core Lite has stopped or the loopback
+        // request fails. The server-side session may then expire naturally, but
+        // this desktop process must not retain a reusable bearer credential.
+        let protected_token = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        let Some(protected_token) = protected_token else {
+            return Ok(());
+        };
+        let token = unprotect_session_token(&protected_token)?;
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/logout",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        match response.status {
+            204 | 401 => Ok(()),
+            _ => Err(session_response_error(&response)),
+        }
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+fn core_status(state: State<'_, Arc<CoreState>>) -> String {
     state.status()
 }
 
@@ -313,9 +1319,9 @@ fn show_window(app: &tauri::AppHandle) {
 
 fn main() {
     let app = tauri::Builder::default()
-        .manage(CoreState::default())
+        .manage(Arc::new(CoreState::default()))
         .setup(|app| {
-            let core_state = app.state::<CoreState>();
+            let core_state = app.state::<Arc<CoreState>>();
             core_state.set_starting();
 
             // Initialize the tray before starting Core. If tray setup fails,
@@ -362,29 +1368,35 @@ fn main() {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
                         Ok(supervisor) => {
-                            core_handle.state::<CoreState>().set_supervisor(supervisor);
+                            core_handle
+                                .state::<Arc<CoreState>>()
+                                .set_supervisor(supervisor);
                         }
                         Err(error)
                             if error.starts_with("Core Lite exited after bind announcement:") =>
                         {
                             eprintln!("GLAFIRA Core Lite stopped during startup: {error}");
-                            core_handle.state::<CoreState>().set_stopped(error);
+                            core_handle.state::<Arc<CoreState>>().set_stopped(error);
                         }
                         Err(error) => {
                             eprintln!("GLAFIRA Core Lite unavailable: {error}");
-                            core_handle.state::<CoreState>().set_unavailable(error);
+                            core_handle.state::<Arc<CoreState>>().set_unavailable(error);
                         }
                     }
                 }
                 (Err(error), _) => {
                     let diagnostic = format!("Core Lite resource path unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                    core_handle
+                        .state::<Arc<CoreState>>()
+                        .set_unavailable(diagnostic);
                 }
                 (_, Err(error)) => {
                     let diagnostic = format!("Core Lite data directory unavailable: {error}");
                     eprintln!("{diagnostic}");
-                    core_handle.state::<CoreState>().set_unavailable(diagnostic);
+                    core_handle
+                        .state::<Arc<CoreState>>()
+                        .set_unavailable(diagnostic);
                 }
             });
             core_state.set_startup_worker(worker);
@@ -397,21 +1409,49 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![core_status])
+        .invoke_handler(tauri::generate_handler![
+            core_status,
+            owner_setup_status,
+            owner_setup,
+            owner_login,
+            owner_session_status,
+            owner_logout
+        ])
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
-    app.run(|app, event| {
+    let shutdown_worker = Arc::new(Mutex::new(None::<JoinHandle<()>>));
+    let exit_worker = Arc::clone(&shutdown_worker);
+    app.run(move |app, event| {
         if matches!(event, RunEvent::Exit) {
-            app.state::<CoreState>().shutdown();
+            let mut worker = exit_worker
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if worker.is_none() {
+                // Keep the Tauri event loop free: authentication may still be
+                // finishing a bounded Core request. Join cleanup only after the
+                // event loop has returned.
+                let state = app.state::<Arc<CoreState>>().inner().clone();
+                *worker = Some(thread::spawn(move || state.shutdown()));
+            }
         }
     });
+    let shutdown_worker = shutdown_worker
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    if let Some(worker) = shutdown_worker {
+        let _ = worker.join();
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{tray_action, TrayAction};
-    use std::path::PathBuf;
+    use super::{
+        parse_owner_initialized, password_request_body, protect_session_token, tray_action,
+        CoreState, Secret, TrayAction,
+    };
+    use std::{net::SocketAddr, path::PathBuf};
 
     #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {
@@ -496,6 +1536,148 @@ mod tests {
             .clone();
         assert!(bounded.starts_with("stopped: "));
         assert!(bounded.len() <= "stopped: ".len() + 500);
+    }
+
+    #[test]
+    fn startup_discards_setup_token_when_core_reports_existing_owner() {
+        let token = Some(Secret::new(b"unused-bootstrap-token".to_vec()));
+        let response = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"owner_initialized":true}"#.to_vec(),
+        };
+        let (discarded, checked) = super::retain_setup_token_unless_needed(token, Ok(response));
+        assert!(discarded.is_none());
+        assert!(checked);
+
+        let token = Some(Secret::new(b"still-needed-bootstrap-token".to_vec()));
+        let response = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"owner_initialized":false}"#.to_vec(),
+        };
+        let (retained, checked) = super::retain_setup_token_unless_needed(token, Ok(response));
+        assert!(checked);
+        assert_eq!(
+            retained.as_ref().map(Secret::as_bytes),
+            Some(&b"still-needed-bootstrap-token"[..])
+        );
+
+        let token = Some(Secret::new(b"retry-after-startup-token".to_vec()));
+        let (retained, checked) =
+            super::retain_setup_token_unless_needed(token, Err("not ready".into()));
+        assert!(!checked);
+        assert_eq!(
+            retained.as_ref().map(Secret::as_bytes),
+            Some(&b"retry-after-startup-token"[..])
+        );
+    }
+
+    #[test]
+    fn setup_status_parser_accepts_only_the_owner_initialized_flag() {
+        assert!(!parse_owner_initialized(br#"{"owner_initialized":false}"#).unwrap());
+        assert!(parse_owner_initialized(br#"{"owner_initialized":true}"#).unwrap());
+        assert!(parse_owner_initialized(br#"{"setup_token":"secret"}"#).is_err());
+    }
+
+    #[test]
+    fn password_request_body_is_valid_json_without_returning_password_separately() {
+        let body = password_request_body("a sufficiently long owner password").unwrap();
+        let payload: serde_json::Value =
+            serde_json::from_slice(body.as_bytes()).expect("password JSON body");
+        assert_eq!(payload["password"], "a sufficiently long owner password");
+    }
+
+    #[test]
+    fn login_request_uses_random_handoff_request_identifier() {
+        let request_id = super::generate_login_request_id().expect("login request ID");
+        assert_eq!(request_id.len(), 64);
+        assert!(request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)));
+        let client_id = "a".repeat(32);
+        let login_body = super::login_request_body(
+            "a sufficiently long owner password",
+            &client_id,
+            &request_id,
+        )
+        .expect("login request body");
+        let login_payload: serde_json::Value =
+            serde_json::from_slice(login_body.as_bytes()).expect("login request JSON");
+        assert_eq!(login_payload["client_id"], client_id);
+        assert_eq!(login_payload["request_id"], request_id);
+        let handoff_body = super::login_handoff_request_body(&client_id, &request_id)
+            .expect("login handoff request body");
+        let handoff_payload: serde_json::Value =
+            serde_json::from_slice(handoff_body.as_bytes()).expect("handoff request JSON");
+        assert_eq!(handoff_payload["client_id"], client_id);
+        assert_eq!(handoff_payload["request_id"], request_id);
+        assert!(handoff_payload.get("password").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn desktop_instance_lock_rejects_duplicate_process_for_same_client() {
+        let client_id = format!(
+            "{:032x}",
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("clock")
+                .as_nanos()
+        );
+        let first = super::acquire_desktop_instance_lock(&client_id).expect("first lock");
+        assert!(super::acquire_desktop_instance_lock(&client_id).is_err());
+        drop(first);
+        assert!(super::acquire_desktop_instance_lock(&client_id).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn desktop_session_token_is_protected_in_process_memory() {
+        let token = Secret::new(b"desktop-bearer-token-for-testing".to_vec());
+        let protected = super::protect_session_token(&token).expect("protect session token");
+        assert_ne!(protected.ciphertext.as_bytes(), token.as_bytes());
+        let restored = super::unprotect_session_token(&protected).expect("unprotect session token");
+        assert_eq!(restored.as_bytes(), token.as_bytes());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn shutdown_clears_setup_and_session_secrets_and_loopback_address() {
+        let state = CoreState::default();
+        *state
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(SocketAddr::from(([127, 0, 0, 1], 43123)));
+        *state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(Secret::new(b"ephemeral-setup-token".to_vec()));
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(
+            protect_session_token(&Secret::new(b"ephemeral-session-token".to_vec()))
+                .expect("protect session token"),
+        );
+
+        state.shutdown();
+
+        assert!(state
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
     }
 
     #[test]

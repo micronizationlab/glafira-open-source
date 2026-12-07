@@ -17,7 +17,11 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
-from .identity_api import RequestBodyLimitMiddleware, create_identity_router
+from .identity_api import (
+    RequestBodyLimitMiddleware,
+    SetupTokenState,
+    create_identity_router,
+)
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -56,6 +60,8 @@ def create_app(
     *,
     settings: Settings | None = None,
     model_router: ModelRouter | None = None,
+    setup_token: bytes | bytearray | None = None,
+    bridge_secret: bytes | bytearray | None = None,
 ) -> FastAPI:
     # Explicit settings must remain usable even if ambient process variables are invalid.
     active_settings = settings if settings is not None else load_settings()
@@ -63,17 +69,30 @@ def create_app(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
     ready = False
+    setup_token_state = SetupTokenState(setup_token)
+    # The bridge secret is accepted only from the supervisor's one-shot
+    # stdin handoff; ambient environment variables are never credentials.
+    bridge_secret_state = bytearray(
+        bridge_secret if bridge_secret is not None else b""
+    )
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
         OperationJournal(database).cleanup_expired()
+        # If an owner already exists, the fresh bootstrap token is no longer
+        # needed. Consume it before the API begins accepting requests.
+        setup_token_state.consume_if_owner_exists(database)
         ready = True
         try:
             yield
         finally:
             ready = False
+            setup_token_state.consume()
+            for index in range(len(bridge_secret_state)):
+                bridge_secret_state[index] = 0
+            bridge_secret_state.clear()
 
     app = FastAPI(
         title="GLAFIRA Mother Core",
@@ -110,6 +129,7 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     app.state.database = database
+    app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
 
@@ -159,6 +179,6 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
-    app.include_router(create_identity_router())
+    app.include_router(create_identity_router(setup_token_state))
 
     return app

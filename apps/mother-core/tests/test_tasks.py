@@ -1002,7 +1002,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         Database(path).initialize()
         with Database(path).connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 11)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 12)
             effect = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
             ).fetchone()
@@ -1079,7 +1079,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v11_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v12_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -1095,17 +1095,17 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 11)
+        self.assertEqual(SCHEMA_VERSION, 12)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 11
+                connection.execute("PRAGMA user_version").fetchone()[0], 12
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "11",
+                "12",
             )
             self.assertIsNotNone(
                 connection.execute(
@@ -1117,6 +1117,10 @@ class TaskRepositoryTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='tasks'"
                 ).fetchone()
             )
+            auth_session_columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(auth_sessions)")
+            }
+            self.assertIn("client_id", auth_session_columns)
 
 
     def test_v7_migration_preserves_event_id_sequence_high_water_mark(self) -> None:
