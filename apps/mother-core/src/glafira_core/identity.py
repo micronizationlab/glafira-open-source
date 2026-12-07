@@ -37,6 +37,10 @@ _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
 _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
+# This key is process-local and never persisted beside the recovery markers.
+# Retransmission deduplication is needed only while a native submission is in
+# flight; a fresh submission after restart receives a new attempt ID.
+_RECOVERY_ATTEMPT_FINGERPRINT_KEY = secrets.token_bytes(32)
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
 _MAX_COOLDOWN_ADMISSION_QUEUE = 8
 _COOLDOWN_ADMISSION_CONDITION = threading.Condition()
@@ -939,7 +943,7 @@ class IdentityStore:
         # password from a different guess without persisting plaintext or an
         # offline-verifiable, unkeyed password digest.
         password_fingerprint = hmac.new(
-            str(row["password_hash"]).encode("utf-8"),
+            _RECOVERY_ATTEMPT_FINGERPRINT_KEY,
             password.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
