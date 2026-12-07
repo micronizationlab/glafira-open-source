@@ -962,13 +962,16 @@ def create_identity_router(
                 headers={"Retry-After": "1"},
             ) from error
         except IdentityRecoveryExpiredError as error:
-            # Compact the expired receipt into a permanent replay tombstone
-            # before returning the terminal status to Desktop.
-            await _run_auth(
-                _AUTH_RECOVERY_EXECUTOR,
-                _store(request).get_recovery_receipt,
-                body.recovery_id,
-            )
+            # The store commits the expiry tombstone before raising. A busy
+            # follow-up read is retryable and must not be exposed as HTTP 500.
+            try:
+                await _run_auth(
+                    _AUTH_RECOVERY_EXECUTOR,
+                    _store(request).get_recovery_receipt,
+                    body.recovery_id,
+                )
+            except (IdentityBusyError, sqlite3.OperationalError) as lookup_error:
+                raise _sqlite_busy(lookup_error) from lookup_error
             raise HTTPException(
                 status_code=410,
                 detail="Recovery receipt expired; start a new recovery operation",
@@ -980,16 +983,24 @@ def create_identity_router(
                 status_code=401,
                 detail="Owner credentials are invalid or recovery receipt is unavailable",
             )
-        receipt = await _run_auth(
-            _AUTH_RECOVERY_EXECUTOR,
-            _store(request).get_recovery_receipt,
-            body.recovery_id,
-        )
+        try:
+            receipt = await _run_auth(
+                _AUTH_RECOVERY_EXECUTOR,
+                _store(request).get_recovery_receipt,
+                body.recovery_id,
+            )
+        except (IdentityBusyError, sqlite3.OperationalError) as error:
+            raise _sqlite_busy(error) from error
         if receipt is None:
             raise HTTPException(
                 status_code=503,
                 detail="Committed recovery receipt is temporarily unavailable",
                 headers={"Retry-After": "1"},
+            )
+        if receipt.get("status") == "expired":
+            raise HTTPException(
+                status_code=410,
+                detail="Recovery receipt expired; start a new recovery operation",
             )
         _clear_validated_owner_tokens()
         return receipt
