@@ -75,3 +75,10 @@ export async function reconcileFailedOwnerLogin(
   await invoke<void>("owner_logout");
   return isCurrent() ? "revoked" : "stale";
 }
+
+/** Reject any native login result that does not explicitly attest fresh password verification. */
+export function requireFreshOwnerLoginOutcome(outcome: unknown): void {
+  if (outcome !== "fresh") {
+    throw new Error("Core Lite не подтвердило новую проверку пароля. Рабочее пространство остаётся закрытым.");
+  }
+}
