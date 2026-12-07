@@ -76,6 +76,17 @@ export async function reconcileFailedOwnerLogin(
   return isCurrent() ? "revoked" : "stale";
 }
 
+/** Confirm that a freshly verified native login has an active session. */
+export async function confirmFreshOwnerSession(invoke: OwnerAuthInvoke): Promise<void> {
+  const authenticated = await invoke<boolean>("owner_session_status");
+  if (typeof authenticated !== "boolean") {
+    throw new Error("Core Lite вернул некорректный статус сессии.");
+  }
+  if (!authenticated) {
+    throw new Error("Core Lite не подтвердило вход. Повторите проверку сессии.");
+  }
+}
+
 /** Reject any native login result that does not explicitly attest fresh password verification. */
 export function requireFreshOwnerLoginOutcome(outcome: unknown): void {
   if (outcome !== "fresh") {
