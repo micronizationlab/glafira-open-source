@@ -534,6 +534,9 @@ export default function App() {
       if (result.kind === "stale" || result.kind === "in_flight") return;
       if (result.kind === "accepted") {
         if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setRecoveryNotice("");
           setAuthMode("authenticated");
           setActivePage("overview");
         }
@@ -584,10 +587,12 @@ export default function App() {
           authenticated = undefined;
         }
         if (authRevisionRef.current === authRevision) {
+          const recoveryMessage = "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.";
+          if (pendingLogout) {
+            setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
+          }
           setAuthMode(pendingLogout ? "unavailable" : authenticated === false ? "login" : "unavailable");
-          setAuthError(
-            "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.",
-          );
+          setAuthError(recoveryMessage);
         }
         return;
       }
