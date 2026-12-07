@@ -1217,6 +1217,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 json={"password": password, "recovery_id": recovery_id},
                 headers={"Idempotency-Key": recovery_id},
             )
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(tokens[0]))
             with client.app.state.database.connection() as connection:
                 stored_receipts = connection.execute(
                     "SELECT key, value FROM core_metadata "
@@ -1261,6 +1262,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             later_login = client.post("/auth/login", json={"password": password})
             self.assertEqual(later_login.status_code, 200)
             later_token = later_login.json()["access_token"]
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {later_token}"}).status_code,
+                200,
+            )
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
             # Replaying the same recovery ID returns its durable receipt and must
             # not revoke a session created after the original recovery committed.
             replay = client.post(
@@ -1272,6 +1278,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(replay.json()["revoked_sessions"], 10)
             self.assertEqual(replay.json()["status"], "committed")
             self.assertTrue(replay.json()["completed_at"])
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
             receipt = client.post(
                 "/auth/sessions/recover/status",
                 json={"recovery_id": recovery_id},
