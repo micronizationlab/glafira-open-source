@@ -784,6 +784,57 @@ fn cancel_pending_login(
     Err(last_error.unwrap_or_else(|| "Desktop login cancellation did not complete".to_string()))
 }
 
+fn clear_pending_owner_login(state: &CoreState) {
+    state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+}
+
+fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
+    let pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
+    *state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+    Ok(())
+}
+
+fn reconcile_pending_owner_login(state: &CoreState) -> Result<(), String> {
+    let mut pending_guard = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(pending) = pending_guard.as_ref() else {
+        return Ok(());
+    };
+    let token = unprotect_session_token(&pending.protected_token)?;
+    match cancel_pending_login(state, &token, &pending.client_id, &pending.request_id)? .as_str() {
+        "committed" => {
+            let pending = pending_guard
+                .take()
+                .ok_or_else(|| "Desktop pending login state changed unexpectedly".to_string())?;
+            drop(pending_guard);
+            *state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = Some(pending.protected_token);
+            Ok(())
+        }
+        "cancelled" | "not_found" => {
+            pending_guard.take();
+            Ok(())
+        }
+        other => Err(format!("Core returned an unexpected pending-login state ({other})")),
+    }
+}
+
 fn commit_pending_login(
     state: &CoreState,
     token: &Secret,
