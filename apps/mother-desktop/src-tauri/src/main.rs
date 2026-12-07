@@ -151,9 +151,25 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
     }
 
     fn set_stopped(&self, diagnostic: String) {
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         *self
             .status_snapshot
             .lock()
@@ -215,6 +231,20 @@ impl CoreState {
                 return;
             }
         };
+        if next == "stopped" {
+            *self
+                .api_address
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = None;
+            self.setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+        }
         *self
             .status_snapshot
             .lock()
@@ -353,6 +383,13 @@ fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+    } else if state
+        .setup_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_none()
+    {
+        return Err("Первичная настройка недоступна".to_string());
     }
     Ok(initialized)
 }
@@ -425,7 +462,8 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         return Err(response_error(&response));
     }
 
-    let mut payload: serde_json::Value = serde_json::from_slice(&response.body)
+    let response_body = Secret::new(response.body);
+    let mut payload: serde_json::Value = serde_json::from_slice(response_body.as_bytes())
         .map_err(|_| "Core Lite returned an invalid login response".to_string())?;
     let token_value = payload
         .get_mut("access_token")
@@ -473,10 +511,14 @@ fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
         200 => {
             let value: serde_json::Value = serde_json::from_slice(&response.body)
                 .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
-            Ok(value
+            let authenticated = value
                 .get("authenticated")
                 .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false))
+                .unwrap_or(false);
+            if !authenticated {
+                clear_owner_session(&state);
+            }
+            Ok(authenticated)
         }
         401 => {
             clear_owner_session(&state);
