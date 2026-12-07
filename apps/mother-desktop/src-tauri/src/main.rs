@@ -3073,6 +3073,42 @@ mod tests {
     }
 
     #[test]
+    fn confirmed_recovery_retires_captured_unreadable_active_token() {
+        let state = CoreState::default();
+        let recovery_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let protected = vec![31_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(protected.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected);
+
+        let receipt = format!(
+            r#"{{"status":"committed","recovery_id":"{recovery_id}","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":1}}"#
+        );
+        let revoked = super::finalize_owner_recovery(
+            &state,
+            receipt.as_bytes(),
+            recovery_id,
+            true,
+        )
+        .expect("finalize confirmed recovery despite unreadable local token");
+
+        assert_eq!(revoked, 1);
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
     fn recovery_snapshot_preserves_a_later_cached_session() {
         let state = CoreState::default();
         let later_active = vec![4_u8; 16];
