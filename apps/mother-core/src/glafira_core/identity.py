@@ -586,6 +586,10 @@ class IdentityStore:
                         return None
     
                     if valid:
+                        # Login is a bounded, regular maintenance opportunity:
+                        # compact one page of expired receipts without making
+                        # the read-only status endpoint mutate storage.
+                        self._compact_expired_recovery_receipts(connection, now_stamp)
                         if client_id is not None and login_generation is not None:
                             latest_key = f"desktop_login_latest_valid:{client_id}"
                             latest_row = connection.execute(
