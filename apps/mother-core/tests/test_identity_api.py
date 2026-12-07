@@ -3,7 +3,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import json
 import sqlite3
+import time
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -350,6 +352,135 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(cancelled.status_code, 200)
             self.assertEqual(cancelled.json()["state"], "cancelled")
+
+    def test_mismatched_committed_handoff_credentials_preserve_retry_record(self) -> None:
+        secret = "q" * 48
+        password = "a sufficiently long owner password"
+        request_id = "e" * 64
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            login = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": request_id},
+            )
+            self.assertEqual(login.status_code, 200)
+            token = login.json()["access_token"]
+            headers = {"Authorization": f"Bearer {token}"}
+            body = {"client_id": client_id, "request_id": request_id}
+            committed = client.post("/auth/login/commit", json=body, headers=headers)
+            self.assertEqual(committed.status_code, 200)
+
+            wrong_headers = {"Authorization": f"Bearer {'z' * len(token)}"}
+            wrong_commit = client.post(
+                "/auth/login/commit", json=body, headers=wrong_headers
+            )
+            self.assertEqual(wrong_commit.status_code, 409)
+            wrong_cancel = client.post(
+                "/auth/login/cancel", json=body, headers=wrong_headers
+            )
+            self.assertEqual(wrong_cancel.status_code, 200)
+            self.assertEqual(wrong_cancel.json()["state"], "not_found")
+
+            retry = client.post("/auth/login/commit", json=body, headers=headers)
+            self.assertEqual(retry.status_code, 200)
+            self.assertEqual(retry.json(), {"committed": True})
+
+    def test_desktop_login_handoff_expiry_is_checked_after_writer_lock(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        request_id = "f" * 64
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            client_id = client.get("/auth/client-id").json()["client_id"]
+            login = client.post(
+                "/auth/login",
+                json={"password": password, "client_id": client_id, "request_id": request_id},
+            )
+            self.assertEqual(login.status_code, 200)
+            token = login.json()["access_token"]
+            database = client.app.state.database
+            pending_key = f"desktop_login_pending:{request_id}"
+            start = datetime.now(timezone.utc)
+            expired_at = identity_module._stamp(start + timedelta(seconds=5))
+            with database.connection() as connection:
+                row = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?", (pending_key,)
+                ).fetchone()
+                pending = json.loads(row["value"])
+                pending["expires_at"] = expired_at
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (json.dumps(pending, separators=(",", ":"), sort_keys=True), pending_key),
+                )
+
+            store = IdentityStore(database)
+            sampled_time = Event()
+            current_time = [start]
+
+            def fake_now():
+                sampled_time.set()
+                return current_time[0]
+
+            with database.connection() as writer:
+                writer.execute("BEGIN IMMEDIATE")
+                with patch.object(identity_module, "_now", side_effect=fake_now):
+                    with ThreadPoolExecutor(max_workers=1) as executor:
+                        started = Event()
+
+                        def commit():
+                            started.set()
+                            return store.commit_login(token, client_id, request_id)
+
+                        future = executor.submit(commit)
+                        self.assertTrue(started.wait(1))
+                        # The worker must be blocked at BEGIN IMMEDIATE and must
+                        # not sample the handoff clock while the writer lock is held.
+                        self.assertFalse(sampled_time.wait(0.15))
+                        current_time[0] = start + timedelta(seconds=10)
+                        writer.commit()
+                        self.assertTrue(sampled_time.wait(2))
+                        self.assertFalse(future.result(timeout=3))
+
+            self.assertFalse(store.session_is_valid(token))
+
+    def test_client_id_reads_are_isolated_from_login_reservation_queue(self) -> None:
+        with self.client() as client:
+            entered = Event()
+            release = Event()
+
+            def block_login_reservation():
+                entered.set()
+                if not release.wait(3):
+                    raise TimeoutError("test reservation worker was not released")
+
+            reservation = identity_api_module._AUTH_LOGIN_RESERVATION_EXECUTOR.submit(
+                block_login_reservation
+            )
+            self.assertTrue(entered.wait(1))
+            try:
+                with ThreadPoolExecutor(max_workers=1) as caller:
+                    request = caller.submit(client.get, "/auth/client-id")
+                    response = request.result(timeout=1)
+                self.assertEqual(response.status_code, 200)
+                self.assertIsInstance(response.json()["client_id"], str)
+            finally:
+                release.set()
+            reservation.result(timeout=3)
 
     def test_cancel_pending_desktop_login_preserves_previous_session(self) -> None:
         secret = "s" * 48
