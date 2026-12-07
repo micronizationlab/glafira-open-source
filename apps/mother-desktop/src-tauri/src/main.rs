@@ -1197,6 +1197,7 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        reconcile_pending_owner_login(&state)?;
 
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
@@ -1263,17 +1264,42 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                         "Desktop could not protect the token; Core returned an unexpected cancellation state ({state}). {error}"
                     )),
                     Err(cancel_error) => Err(format!(
-                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The previous session was not intentionally replaced."
+                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The pending session will expire automatically."
                     )),
                 };
             }
         };
+        {
+            let mut pending = state
+                .pending_owner_login
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if pending.is_some() {
+                return Err("A previous Desktop login is still awaiting reconciliation".to_string());
+            }
+            *pending = Some(PendingOwnerLogin {
+                protected_token,
+                client_id: client_id.clone(),
+                request_id: request_id.clone(),
+            });
+        }
+        if state.cancellation.load(Ordering::Acquire) {
+            return Err("Desktop is shutting down; the pending login is retained for cleanup".to_string());
+        }
         if let Err(commit_error) =
             commit_pending_login(&state, &token, &client_id, &request_id)
         {
+            if state.cancellation.load(Ordering::Acquire) {
+                return Err(format!(
+                    "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
+                ));
+            }
             match cancel_pending_login(&state, &token, &client_id, &request_id) {
-                Ok(cancel_state) if cancel_state == "committed" => {}
+                Ok(cancel_state) if cancel_state == "committed" => {
+                    promote_pending_owner_login(&state)?;
+                }
                 Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                    clear_pending_owner_login(&state);
                     return Err(format!(
                         "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
                     ));
@@ -1285,15 +1311,13 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 }
                 Err(cancel_error) => {
                     return Err(format!(
-                        "Desktop login commit outcome is unknown ({commit_error}); cancellation could not be confirmed ({cancel_error})."
+                        "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
                     ));
                 }
             }
+        } else {
+            promote_pending_owner_login(&state)?;
         }
-        *state
-            .protected_owner_session_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token);
         Ok(())
     })
     .await
@@ -1367,6 +1391,7 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        reconcile_pending_owner_login(&state)?;
         // Keep the only revocation credential cached until Core confirms
         // logout. Shutdown can then retry if this request loses its reply.
         let protected_token_guard = state
