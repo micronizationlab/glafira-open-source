@@ -1043,7 +1043,7 @@ fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
 
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
     if pending_count > 0 {
-        Err("A previous session revocation is pending; retry logout before signing in.".to_string())
+        Err("owner_logout_pending: A previous session revocation is pending; retry logout before signing in.".to_string())
     } else {
         Ok(())
     }
