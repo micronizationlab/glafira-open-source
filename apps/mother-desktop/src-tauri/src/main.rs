@@ -1296,11 +1296,11 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
         ensure_auth_available(&state)?;
         // Keep the only revocation credential cached until Core confirms
         // logout. Shutdown can then retry if this request loses its reply.
-        let protected_token = state
+        let protected_token_guard = state
             .protected_owner_session_token
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let Some(protected_token) = protected_token.as_ref() else {
+        let Some(protected_token) = protected_token_guard.as_ref() else {
             return Ok(());
         };
         let token = unprotect_session_token(protected_token)?;
@@ -1313,7 +1313,7 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
         )?;
         match response.status {
             204 | 401 => {
-                drop(protected_token);
+                drop(protected_token_guard);
                 clear_owner_session(&state);
                 Ok(())
             }
