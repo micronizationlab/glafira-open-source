@@ -1388,6 +1388,19 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
             self.assertEqual(expired.status_code, 410)
 
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=IdentityBusyError("Authentication capacity is temporarily exhausted"),
+            ):
+                status_busy = client.post(
+                    "/auth/sessions/recover/status",
+                    json={"recovery_id": recovery_id},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(status_busy.status_code, 503)
+            self.assertEqual(status_busy.headers.get("retry-after"), "1")
+
     def test_invalid_password_cannot_recover_sessions(self) -> None:
         secret = "n" * 48
         password = "a sufficiently long owner password"
