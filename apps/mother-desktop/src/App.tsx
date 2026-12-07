@@ -623,14 +623,11 @@ export default function App() {
         return;
       }
       if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
-        // Ask Core for the durable outcome first. A committed receipt is
-        // read-only; a 404 means the original request did not commit, so retry
-        // once with the same ID held in protected native memory.
+        // Retry through the native recovery command, not the unauthenticated
+        // status endpoint. The native command performs the read-only preflight
+        // and then verifies this submitted password before returning a receipt.
         try {
-          let revoked = await invoke<number | null>("owner_recovery_status");
-          if (revoked === null) {
-            revoked = await invoke<number>("owner_recover_sessions", { password });
-          }
+          const revoked = await invoke<number>("owner_recover_sessions", { password });
           if (authRevisionRef.current === authRevision && Number.isSafeInteger(revoked) && revoked >= 0) {
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
