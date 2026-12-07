@@ -104,6 +104,7 @@ struct CoreState {
     pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
     pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
     pending_owner_recovery_login_snapshot: Mutex<Option<Vec<u8>>>,
+    pending_owner_recovery_attempt_id: Mutex<Option<Secret>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
@@ -131,6 +132,7 @@ impl Default for CoreState {
             pending_owner_recovery_logout_snapshot: Mutex::new(None),
             pending_owner_recovery_session_snapshot: Mutex::new(None),
             pending_owner_recovery_login_snapshot: Mutex::new(None),
+            pending_owner_recovery_attempt_id: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
             pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
@@ -1656,7 +1658,11 @@ fn append_json_string(target: &mut Secret, value: &str) {
     target.push(b'"');
 }
 
-fn owner_recovery_request_body(password: Option<&str>, recovery_id: &str) -> Secret {
+fn owner_recovery_request_body(
+    password: Option<&str>,
+    recovery_id: &str,
+    attempt_id: Option<&str>,
+) -> Secret {
     // Every input byte can expand to six ASCII bytes (for example, a control
     // character encoded as \\u00XX). Reserve the full escaped upper bound
     // before appending any capability or password bytes, so Vec never moves
@@ -1664,13 +1670,18 @@ fn owner_recovery_request_body(password: Option<&str>, recovery_id: &str) -> Sec
     let escaped_capacity = recovery_id
         .len()
         .saturating_mul(6)
-        .saturating_add(password.map_or(0, |value| value.len().saturating_mul(6)));
+        .saturating_add(password.map_or(0, |value| value.len().saturating_mul(6)))
+        .saturating_add(attempt_id.map_or(0, |value| value.len().saturating_mul(6)));
     let mut body = Secret::new(Vec::with_capacity(escaped_capacity.saturating_add(64)));
     body.extend_from_slice(b"{\"recovery_id\":");
     append_json_string(&mut body, recovery_id);
     if let Some(password) = password {
         body.extend_from_slice(b",\"password\":");
         append_json_string(&mut body, password);
+        if let Some(attempt_id) = attempt_id {
+            body.extend_from_slice(b",\"attempt_id\":");
+            append_json_string(&mut body, attempt_id);
+        }
     }
     body.push(b'}');
     body
@@ -1962,6 +1973,26 @@ fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> 
     Ok(secret)
 }
 
+fn get_or_create_owner_recovery_attempt_id(state: &CoreState) -> Result<Secret, String> {
+    let mut pending = state
+        .pending_owner_recovery_attempt_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if let Some(existing) = pending.as_ref() {
+        return Ok(Secret::new(existing.as_bytes().to_vec()));
+    }
+    let random = generate_random_secret(16)?;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut attempt_id = Vec::with_capacity(32);
+    for byte in random.as_bytes() {
+        attempt_id.push(HEX[(byte >> 4) as usize]);
+        attempt_id.push(HEX[(byte & 0x0f) as usize]);
+    }
+    let secret = Secret::new(attempt_id);
+    *pending = Some(Secret::new(secret.as_bytes().to_vec()));
+    Ok(secret)
+}
+
 fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
     let path = state
         .pending_owner_recovery_path
@@ -1989,6 +2020,16 @@ fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
         .take();
     state
         .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_attempt_id
         .lock()
         .unwrap_or_else(|error| error.into_inner())
         .take();
@@ -2342,13 +2383,20 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         let recovery_id = get_or_create_owner_recovery_id(&state)?;
         let recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
             .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
-        let body = owner_recovery_request_body(Some(password_text), recovery_id_text);
+        let attempt_id = get_or_create_owner_recovery_attempt_id(&state)?;
+        let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
+            .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
+        let body = owner_recovery_request_body(
+            Some(password_text),
+            recovery_id_text,
+            Some(attempt_id_text),
+        );
         // Reconcile a persisted operation before submitting the password.
         // A visible receipt is not proof that this newly entered password is
         // valid: the status endpoint is intentionally read-only and unauthenticated.
         // Continue with the same idempotency key so Core verifies this password
         // before returning the prior receipt or committing a new recovery.
-        let status_body = owner_recovery_request_body(None, recovery_id_text);
+        let status_body = owner_recovery_request_body(None, recovery_id_text, None);
         let status_response = core_request_with_idempotency_key(
             &state,
             "POST",
@@ -2385,6 +2433,11 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
             return Err("owner_recovery_expired".to_string());
         }
         if response.status == 401 {
+            state
+                .pending_owner_recovery_attempt_id
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
             return Err(format!(
                 "owner_recovery_rejected: {}",
                 login_response_error(&response)
