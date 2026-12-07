@@ -347,9 +347,15 @@ function OwnerAuthScreen({
               </button>
             )}
             {isRecovery && (
-              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
-                Вернуться ко входу без отзыва сессий
-              </button>
+              <>
+                <p className="owner-auth-hint">
+                  Отказ от отслеживания удалит локальный идентификатор операции. Если ответ Core был потерян,
+                  отзыв сессий уже мог состояться и отменить его этим действием нельзя.
+                </p>
+                <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                  Отказаться от отслеживания восстановления
+                </button>
+              </>
             )}
           </form>
         )}
@@ -516,11 +522,21 @@ export default function App() {
           throw new Error("Core Lite вернул некорректное число отозванных сессий.");
         }
         if (authRevisionRef.current === authRevision) {
-          setPendingLogout(false);
-          setPendingLogoutError("");
-          setAuthMode("login");
-          setAuthError("");
-          setRecoveryNotice("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+          try {
+            const authenticated = await invoke<boolean>("owner_session_status");
+            if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+            setPendingLogout(false);
+            setPendingLogoutError("");
+            setAuthMode(authenticated ? "authenticated" : "login");
+            if (authenticated) setActivePage("overview");
+            setAuthError("");
+            setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
+          } catch (statusError) {
+            setPendingLogout(true);
+            setPendingLogoutError(ownerAuthErrorMessage(statusError));
+            setAuthMode("unavailable");
+            setAuthError("Результат восстановления подтверждён, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
+          }
         }
         return;
       }
@@ -581,14 +597,16 @@ export default function App() {
         startingMode === "recover" &&
         ownerAuthErrorMessage(error) === "owner_recovery_expired"
       ) {
-        setPendingLogout(false);
-        setPendingLogoutError("");
         try {
           const authenticated = await invoke<boolean>("owner_session_status");
           if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+          setPendingLogout(false);
+          setPendingLogoutError("");
           setAuthMode(authenticated ? "authenticated" : "login");
           if (authenticated) setActivePage("overview");
-        } catch {
+        } catch (statusError) {
+          setPendingLogout(true);
+          setPendingLogoutError(ownerAuthErrorMessage(statusError));
           setAuthMode("unavailable");
         }
         setAuthError("");
@@ -607,11 +625,21 @@ export default function App() {
             revoked = await invoke<number>("owner_recover_sessions", { password });
           }
           if (authRevisionRef.current === authRevision && Number.isSafeInteger(revoked) && revoked >= 0) {
-            setPendingLogout(false);
-            setPendingLogoutError("");
-            setAuthMode("login");
-            setAuthError("");
-            setRecoveryNotice("Восстановление подтверждено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+            try {
+              const authenticated = await invoke<boolean>("owner_session_status");
+              if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+              setPendingLogout(false);
+              setPendingLogoutError("");
+              setAuthMode(authenticated ? "authenticated" : "login");
+              if (authenticated) setActivePage("overview");
+              setAuthError("");
+              setRecoveryNotice("Ранее начатая операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
+            } catch (statusError) {
+              setPendingLogout(true);
+              setPendingLogoutError(ownerAuthErrorMessage(statusError));
+              setAuthMode("unavailable");
+              setAuthError("Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
+            }
             return;
           }
         } catch (statusError) {
@@ -647,7 +675,7 @@ export default function App() {
           authenticated = undefined;
         }
         if (authRevisionRef.current === authRevision) {
-          const recoveryMessage = "Core могло уже завершить эту операцию отзыва сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если результат всё ещё неясен, явно повторите проверку той же операции — повтор вернёт её исходную квитанцию и не затронет сессии, созданные позднее.";
+          const recoveryMessage = "Результат операции восстановления пока неизвестен. Проверка существующей квитанции может подтвердить уже выполненный отзыв. Если квитанции ещё нет, повторная отправка с тем же идентификатором может впервые выполнить отзыв всех текущих сессий, включая созданные после первой неудачной попытки. Обычный вход сохраняет этот идентификатор, пока операция не согласована.";
           if (pendingLogout) {
             setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
           }
