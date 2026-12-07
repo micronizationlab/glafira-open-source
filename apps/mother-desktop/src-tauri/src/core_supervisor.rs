@@ -1,3 +1,5 @@
+use hmac::{Hmac, Mac};
+use sha2::Sha256;
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Write},
@@ -126,6 +128,7 @@ pub struct CoreSupervisor {
     child: Child,
     address: SocketAddr,
     setup_token: Option<Secret>,
+    bridge_secret: Secret,
     #[cfg(test)]
     endpoint: String,
     stdout_reader: Option<JoinHandle<()>>,
@@ -155,6 +158,7 @@ impl CoreSupervisor {
 
         let log_path = data_dir.join("core-lite.stderr.log");
         let setup_token = generate_setup_token()?;
+        let bridge_secret = generate_setup_token()?;
         let mut command = Command::new(executable);
         command
             .current_dir(data_dir)
@@ -166,7 +170,7 @@ impl CoreSupervisor {
             .env("GLAFIRA_CORE_HOST", LOOPBACK_HOST)
             .env("GLAFIRA_CORE_PORT", "0")
             .env("GLAFIRA_DATA_DIR", data_dir)
-            .env("GLAFIRA_CORE_SETUP_TOKEN_STDIN", "1");
+            .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
 
         // Do not pass the desktop process's arbitrary environment or credentials
         // into the Core process. Only Windows system and temporary-directory values
@@ -208,11 +212,13 @@ impl CoreSupervisor {
         if setup_stdin
             .write_all(setup_token.as_bytes())
             .and_then(|_| setup_stdin.write_all(b"\n"))
+            .and_then(|_| setup_stdin.write_all(bridge_secret.as_bytes()))
+            .and_then(|_| setup_stdin.write_all(b"\n"))
             .is_err()
         {
             drop(setup_stdin);
             terminate(&mut child);
-            return Err("cannot deliver the ephemeral setup token to Core Lite".to_string());
+            return Err("cannot deliver ephemeral Core bootstrap secrets".to_string());
         }
         drop(setup_stdin);
 
@@ -333,6 +339,7 @@ impl CoreSupervisor {
             child,
             address: SocketAddr::from(([127, 0, 0, 1], port)),
             setup_token: Some(setup_token),
+            bridge_secret,
             #[cfg(test)]
             endpoint: format!("http://{LOOPBACK_HOST}:{port}"),
             stdout_reader,
@@ -367,6 +374,7 @@ impl CoreSupervisor {
         request_core_inner(
             self.address,
             Some(&mut self.child),
+            self.bridge_secret.as_bytes(),
             method,
             path,
             setup_token,
