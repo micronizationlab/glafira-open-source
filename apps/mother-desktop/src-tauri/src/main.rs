@@ -693,7 +693,7 @@ fn cancel_pending_login(
     client_id: &str,
     request_id: &str,
 ) -> Result<String, String> {
-    let body = login_recovery_request_body(client_id, request_id)?;
+    let body = login_handoff_request_body(client_id, request_id)?;
     let response = core_request(
         state,
         "POST",
@@ -720,7 +720,7 @@ fn commit_pending_login(
     client_id: &str,
     request_id: &str,
 ) -> Result<(), String> {
-    let body = login_recovery_request_body(client_id, request_id)?;
+    let body = login_handoff_request_body(client_id, request_id)?;
     let mut last_error = None;
     for attempt in 0..2 {
         match core_request(
@@ -1603,7 +1603,7 @@ mod tests {
             serde_json::from_slice(login_body.as_bytes()).expect("login request JSON");
         assert_eq!(login_payload["client_id"], client_id);
         assert_eq!(login_payload["request_id"], request_id);
-        let recovery_body = super::login_recovery_request_body(&client_id, &request_id)
+        let recovery_body = super::login_handoff_request_body(&client_id, &request_id)
             .expect("login recovery request body");
         let recovery_payload: serde_json::Value =
             serde_json::from_slice(recovery_body.as_bytes()).expect("recovery request JSON");
