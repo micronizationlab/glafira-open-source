@@ -225,7 +225,14 @@ function OwnerAuthScreen({
                 ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
                 : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
             </p>
-            {error && <p className="owner-auth-error" role="alert">{error}</p>}
+            {!pendingLogout && coreStatusDiagnostic(coreStatus) && (
+              <p className="owner-auth-diagnostic" role="status">
+                {coreStatusDiagnostic(coreStatus)}
+              </p>
+            )}
+            {(pendingLogout || coreStatus === "ready") && error && (
+              <p className="owner-auth-error" role="alert">{error}</p>
+            )}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
