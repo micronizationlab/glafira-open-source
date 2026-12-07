@@ -66,6 +66,7 @@ struct CoreState {
     api_address: Mutex<Option<SocketAddr>>,
     setup_token: Mutex<Option<Secret>>,
     owner_session_token: Mutex<Option<Secret>>,
+    auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
@@ -79,6 +80,7 @@ impl Default for CoreState {
             api_address: Mutex::new(None),
             setup_token: Mutex::new(None),
             owner_session_token: Mutex::new(None),
+            auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
@@ -280,12 +282,33 @@ impl CoreState {
             let _ = worker.join();
         }
 
+        // Serialize shutdown with login/session IPC and revoke the cached
+        // Core session while the child is still alive. This prevents ordinary
+        // Desktop restarts from accumulating orphaned sessions.
+        let _auth_operation = self
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let session_token = self
+            .owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         {
+            if let Some(token) = session_token.as_ref() {
+                let _ = supervisor.request(
+                    "POST",
+                    "/auth/logout",
+                    None,
+                    Some(token.as_bytes()),
+                    None,
+                );
+            }
             supervisor.shutdown();
         }
         *self
@@ -313,14 +336,22 @@ impl Drop for CoreState {
     }
 }
 
-fn core_address(state: &CoreState) -> Result<SocketAddr, String> {
-    state
-        .api_address
+fn core_request(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    let mut supervisor = state
+        .supervisor
         .lock()
-        .unwrap_or_else(|error| error.into_inner())
-        .as_ref()
-        .copied()
-        .ok_or_else(|| "Core Lite is not ready".to_string())
+        .unwrap_or_else(|error| error.into_inner());
+    let supervisor = supervisor
+        .as_mut()
+        .ok_or_else(|| "Core Lite is not ready".to_string())?;
+    supervisor.request(method, path, setup_token, session_token, body)
 }
 
 fn response_error(response: &CoreHttpResponse) -> String {
@@ -331,6 +362,14 @@ fn response_error(response: &CoreHttpResponse) -> String {
         429 => "Слишком много попыток. Повторите позже".to_string(),
         503 => "Настройка владельца недоступна или уже завершена".to_string(),
         status => format!("Core Lite вернул ошибку HTTP {status}"),
+    }
+}
+
+fn login_response_error(response: &CoreHttpResponse) -> String {
+    match response.status {
+        409 => "Достигнут лимит активных сессий. Завершите другую сессию или восстановите доступ".to_string(),
+        503 => "Вход временно недоступен. Повторите попытку позже".to_string(),
+        _ => response_error(response),
     }
 }
 
@@ -364,9 +403,8 @@ fn clear_owner_session(state: &CoreState) {
 
 #[tauri::command]
 fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
-    let address = core_address(&state)?;
-    let response = request_core(
-        address,
+    let response = core_request(
+        &state,
         "GET",
         "/auth/setup/status",
         None,
@@ -403,7 +441,6 @@ fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
     }
     let body = password_request_body(password_text)?;
-    let address = core_address(&state)?;
     let setup_token_guard = state
         .setup_token
         .lock()
@@ -411,8 +448,8 @@ fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), Stri
     let setup_token = setup_token_guard
         .as_ref()
         .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
-    let response = request_core(
-        address,
+    let response = core_request(
+        &state,
         "POST",
         "/auth/setup",
         Some(setup_token.as_bytes()),
@@ -443,6 +480,32 @@ fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), Stri
 
 #[tauri::command]
 fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), String> {
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+
+    // Revoke a prior cached session before creating another one. If Core is
+    // unavailable, fail closed rather than silently orphaning another session.
+    let previous_token = state
+        .owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    if let Some(token) = previous_token {
+        let response = core_request(
+            &state,
+            "POST",
+            "/auth/logout",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        if !matches!(response.status, 204 | 401) {
+            return Err(response_error(&response));
+        }
+    }
+
     let password = Secret::new(password.into_bytes());
     let password_text = password.as_str()?;
     let password_length = password_text.chars().count();
@@ -450,8 +513,8 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
     }
     let body = password_request_body(password_text)?;
-    let response = request_core(
-        core_address(&state)?,
+    let response = core_request(
+        &state,
         "POST",
         "/auth/login",
         None,
@@ -459,7 +522,7 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
         Some(body.as_bytes()),
     )?;
     if response.status != 200 {
-        return Err(response_error(&response));
+        return Err(login_response_error(&response));
     }
 
     let response_body = Secret::new(response.body);
@@ -490,7 +553,10 @@ fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), Stri
 
 #[tauri::command]
 fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
-    let address = core_address(&state)?;
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     let token_guard = state
         .owner_session_token
         .lock()
@@ -498,8 +564,8 @@ fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
     let Some(token) = token_guard.as_ref() else {
         return Ok(false);
     };
-    let response = request_core(
-        address,
+    let response = core_request(
+        &state,
         "GET",
         "/auth/session",
         None,
@@ -530,6 +596,10 @@ fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
 
 #[tauri::command]
 fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
     // Logout is locally final even if Core Lite has stopped or the loopback
     // request fails. The server-side session may then expire naturally, but
     // this desktop process must not retain a reusable bearer credential.
@@ -541,9 +611,8 @@ fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
     let Some(token) = token else {
         return Ok(());
     };
-    let address = core_address(&state)?;
-    let response = request_core(
-        address,
+    let response = core_request(
+        &state,
         "POST",
         "/auth/logout",
         None,
