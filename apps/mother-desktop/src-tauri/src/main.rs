@@ -906,7 +906,10 @@ fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result
     );
     if let Some(serde_json::Value::String(value)) = echoed_id.as_mut() {
         // String's bytes are valid UTF-8; zero bytes remain valid for wiping.
-        unsafe { value.as_bytes_mut().fill(0) };
+        for byte in unsafe { value.as_bytes_mut() } {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        std::sync::atomic::compiler_fence(Ordering::SeqCst);
     }
     drop(echoed_id);
 
