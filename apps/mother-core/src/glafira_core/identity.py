@@ -949,7 +949,9 @@ class IdentityStore:
                         # Malformed receipts fail closed. Expired receipts are
                         # committed as tombstones before the HTTP layer returns 410.
                         if not recovery_expired:
-                            return None
+                            raise IdentityRecoveryReceiptUnavailableError(
+                                "Stored recovery receipt is malformed"
+                            )
                     if not recovery_expired:
                         cooldown_active = bool(
                             current["locked_until"] and current["locked_until"] > now_stamp
@@ -1081,7 +1083,9 @@ class IdentityStore:
         completed_at = receipt.get("completed_at")
         expires_at = receipt.get("expires_at")
         if not isinstance(expires_at, str):
-            return None
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt is missing its expiry"
+            )
         if expires_at <= now_stamp:
             # Receipt lookup is deliberately read-only. Tombstone compaction is
             # performed by the serialized recovery write path, never by status GET.
@@ -1093,7 +1097,9 @@ class IdentityStore:
             or not isinstance(completed_at, str)
             or not completed_at.strip()
         ):
-            return None
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt is incomplete"
+            )
         return {
             "recovery_id": recovery_id,
             "status": "committed",
