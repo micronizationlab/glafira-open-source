@@ -272,6 +272,10 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         let supervisor = self
             .supervisor
             .lock()
@@ -451,6 +455,10 @@ impl CoreState {
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
             self.protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            self.pending_owner_login
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
                 .take();
