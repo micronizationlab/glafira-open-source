@@ -735,9 +735,14 @@ fn parse_owner_recovery_count(body: &[u8]) -> Result<usize, String> {
     let revoked = payload
         .get("revoked_sessions")
         .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string())?;
-    usize::try_from(revoked)
-        .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count".to_string())
+        .ok_or_else(|| {
+            "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count"
+                .to_string()
+        })?;
+    usize::try_from(revoked).map_err(|_| {
+        "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count"
+            .to_string()
+    })
 }
 
 fn clear_pending_owner_logout_tokens(state: &CoreState) {
@@ -1594,9 +1599,7 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         ) {
             Ok(response) => response,
             Err(error) => {
-                return Err(format!(
-                    "owner_recovery_outcome_unknown: {error}"
-                ));
+                return Err(format!("owner_recovery_outcome_unknown: {error}"));
             }
         };
         if response.status >= 500 {
