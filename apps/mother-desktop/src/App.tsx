@@ -325,7 +325,7 @@ export default function App() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [authRefreshKey]);
 
   useEffect(() => {
     let active = true;
