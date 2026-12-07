@@ -331,6 +331,7 @@ export default function App() {
     let active = true;
     const revision = authRevisionRef.current;
     const isCurrent = () => active && revision === authRevisionRef.current;
+    if (authBusy) return () => { active = false; };
     if (coreStatus !== "ready") {
       const isStarting = coreStatus === "checking" || coreStatus === "starting";
       setAuthMode(isStarting ? "checking" : resolveOwnerAuthMode(false));
@@ -374,7 +375,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [coreStatus, authRefreshKey]);
+  }, [coreStatus, authRefreshKey, authBusy]);
 
   useEffect(() => {
     if (authMode !== "authenticated" || coreStatus !== "ready") return;
@@ -436,8 +437,13 @@ export default function App() {
       }
       await invoke<void>("owner_login", { password });
       loginAccepted = true;
-      const authenticated = await invoke<boolean>("owner_session_status");
-      if (typeof authenticated !== "boolean" || !authenticated) {
+      let authenticated: boolean;
+      try {
+        authenticated = await invoke<boolean>("owner_session_status");
+        if (typeof authenticated !== "boolean") {
+          throw new Error("Core Lite вернул некорректный статус сессии.");
+        }
+      } catch {
         try {
           await invoke<void>("owner_logout");
         } catch {
@@ -445,6 +451,9 @@ export default function App() {
           setAuthError("Вход мог быть выполнен, но Core Lite не подтвердило сессию. Состояние доступа неизвестно; повторите проверку.");
           return;
         }
+        throw new Error("Core Lite не смогло подтвердить вход. Активная сессия отозвана; повторите авторизацию.");
+      }
+      if (!authenticated) {
         throw new Error("Core Lite не подтвердило вход. Повторите авторизацию.");
       }
       if (authRevisionRef.current === authRevision) {
