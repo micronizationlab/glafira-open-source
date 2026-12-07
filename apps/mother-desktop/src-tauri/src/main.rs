@@ -611,8 +611,7 @@ fn session_response_error(response: &CoreHttpResponse) -> String {
 
 fn login_response_error(response: &CoreHttpResponse) -> String {
     match response.status {
-        409 => "Достигнут лимит активных сессий. Завершите другую сессию или восстановите доступ"
-            .to_string(),
+        409 => "Вход устарел или достигнут лимит сессий. Повторите вход.".to_string(),
         503 => "Вход временно недоступен. Повторите попытку позже".to_string(),
         _ => response_error(response),
     }
@@ -696,6 +695,66 @@ fn login_recovery_request_body(client_id: &str, request_id: &str) -> Result<Secr
     body.extend_from_slice(quoted_request_id.as_bytes());
     body.push(b'}');
     Ok(Secret::new(body))
+}
+
+fn cancel_pending_login(
+    state: &CoreState,
+    token: &Secret,
+    client_id: &str,
+    request_id: &str,
+) -> Result<String, String> {
+    let body = login_recovery_request_body(client_id, request_id)?;
+    let response = core_request(
+        state,
+        "POST",
+        "/auth/login/cancel",
+        None,
+        Some(token.as_bytes()),
+        Some(body.as_bytes()),
+    )?;
+    if response.status != 200 {
+        return Err(login_response_error(&response));
+    }
+    let payload: serde_json::Value = serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid login cancellation response".to_string())?;
+    payload
+        .get("state")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| "Core Lite omitted the login cancellation state".to_string())
+}
+
+fn commit_pending_login(
+    state: &CoreState,
+    token: &Secret,
+    client_id: &str,
+    request_id: &str,
+) -> Result<(), String> {
+    let body = login_recovery_request_body(client_id, request_id)?;
+    let mut last_error = None;
+    for attempt in 0..2 {
+        match core_request(
+            state,
+            "POST",
+            "/auth/login/commit",
+            None,
+            Some(token.as_bytes()),
+            Some(body.as_bytes()),
+        ) {
+            Ok(response) if response.status == 200 => return Ok(()),
+            Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
+                last_error = Some(login_response_error(&response));
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Ok(response) => return Err(login_response_error(&response)),
+            Err(error) if attempt == 0 => {
+                last_error = Some(error);
+                std::thread::sleep(Duration::from_millis(150));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_error.unwrap_or_else(|| "Desktop login commit did not complete".to_string()))
 }
 
 fn parse_desktop_client_id(body: &[u8]) -> Result<String, String> {
@@ -1094,11 +1153,47 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
         {
             return Err("Core Lite returned an invalid session token".to_string());
         }
-        let protected_token = protect_session_token(&token).map_err(|error| {
-            format!(
-                "Core may have created the session, but Desktop could not protect its token. Retry login manually. {error}"
-            )
-        })?;
+        let protected_token = match protect_session_token(&token) {
+            Ok(protected) => protected,
+            Err(error) => {
+                return match cancel_pending_login(&state, &token, &client_id, &request_id) {
+                    Ok(state) if state == "cancelled" || state == "not_found" => Err(format!(
+                        "Desktop could not protect the new token; the pending session was cancelled and the previous session remains active. {error}"
+                    )),
+                    Ok(state) if state == "committed" => Err(format!(
+                        "Desktop could not protect the token after Core had already committed it. Retry login to replace this session. {error}"
+                    )),
+                    Ok(state) => Err(format!(
+                        "Desktop could not protect the token; Core returned an unexpected cancellation state ({state}). {error}"
+                    )),
+                    Err(cancel_error) => Err(format!(
+                        "Desktop could not protect the new token ({error}); Core cancellation could not be confirmed ({cancel_error}). The previous session was not intentionally replaced."
+                    )),
+                };
+            }
+        };
+        if let Err(commit_error) =
+            commit_pending_login(&state, &token, &client_id, &request_id)
+        {
+            match cancel_pending_login(&state, &token, &client_id, &request_id) {
+                Ok(cancel_state) if cancel_state == "committed" => {}
+                Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                    return Err(format!(
+                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and the previous session remains active."
+                    ));
+                }
+                Ok(cancel_state) => {
+                    return Err(format!(
+                        "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
+                    ));
+                }
+                Err(cancel_error) => {
+                    return Err(format!(
+                        "Desktop login commit outcome is unknown ({commit_error}); cancellation could not be confirmed ({cancel_error})."
+                    ));
+                }
+            }
+        }
         *state
             .protected_owner_session_token
             .lock()
