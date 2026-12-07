@@ -491,6 +491,17 @@ pub fn request_core(
     )
 }
 
+fn response_timeout_for(path: &str) -> Duration {
+    if path == "/auth/setup"
+        || path.starts_with("/auth/login")
+        || path == "/auth/sessions/recover"
+    {
+        Duration::from_secs(40)
+    } else {
+        Duration::from_secs(4)
+    }
+}
+
 fn request_core_inner(
     address: SocketAddr,
     mut expected_child: Option<&mut Child>,
@@ -503,7 +514,6 @@ fn request_core_inner(
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
-    const LOGIN_RESPONSE_TIMEOUT: Duration = Duration::from_secs(40);
 
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -604,15 +614,7 @@ fn request_core_inner(
         session_token,
         body,
     )?;
-    let response_timeout = if path == "/auth/setup"
-        || path.starts_with("/auth/login")
-        || path == "/auth/sessions/recover"
-    {
-        LOGIN_RESPONSE_TIMEOUT
-    } else {
-        REQUEST_TIMEOUT
-    };
-    read_http_response(&mut reader, Instant::now() + response_timeout)
+    read_http_response(&mut reader, Instant::now() + response_timeout_for(path))
 }
 
 fn write_http_request(
@@ -1120,6 +1122,18 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn password_authenticated_session_recovery_uses_extended_response_timeout() {
+        assert_eq!(
+            super::response_timeout_for("/auth/sessions/recover"),
+            Duration::from_secs(40)
+        );
+        assert_eq!(
+            super::response_timeout_for("/auth/session"),
+            Duration::from_secs(4)
+        );
+    }
 
     fn read_test_request(reader: &mut BufReader<TcpStream>) -> String {
         reader
