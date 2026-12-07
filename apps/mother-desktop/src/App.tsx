@@ -229,6 +229,10 @@ function OwnerAuthScreen({
           <span>{coreStatusLabel(coreStatus)}</span>
         </div>
 
+        {notice && !isChecking && !isUnavailable && mode !== "login" && (
+          <p className="owner-auth-success" role="status">{notice}</p>
+        )}
+
         {isChecking && (
           <div className="owner-auth-message" aria-live="polite">
             <h1 id="owner-auth-title">Проверка доступа</h1>
@@ -297,7 +301,7 @@ function OwnerAuthScreen({
               </p>
             </div>
 
-            {mode === "login" && notice && (
+            {notice && (
               <p className="owner-auth-success" role="status">{notice}</p>
             )}
             <label className="owner-auth-label" htmlFor="owner-password">
@@ -739,22 +743,8 @@ export default function App() {
             }
           }
           if (ownerAuthErrorMessage(statusError) === "owner_recovery_expired") {
-            try {
-              const authenticated = await invoke<boolean>("owner_session_status");
-              if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
-              setPendingLogout(false);
-              setPendingLogoutError("");
-              setAuthMode(authenticated ? "authenticated" : "login");
-              if (authenticated) setActivePage("overview");
-            } catch (sessionError) {
-              const cleanupPending = isPendingOwnerLogoutCleanup(sessionError);
-              setPendingLogout(cleanupPending);
-              setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(sessionError).replace(/^owner_logout_pending:\s*/, "") : "");
-              setAuthMode("unavailable");
-            }
-            setAuthError("");
-            // An expired receipt does not authenticate a later session.
-            // Keep the workspace locked until a separate session check.
+            // Expiry is not authentication and must not clear pending logout.
+            // A session check belongs to an explicit, separate reconciliation.
             setAuthMode("unavailable");
             setAuthError("");
             setRecoveryNotice(
