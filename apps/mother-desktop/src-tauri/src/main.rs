@@ -1647,7 +1647,7 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(90);
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
     let mut last_error = None;
@@ -1834,6 +1834,19 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn auth_operation_lock_wait_is_bounded() {
+        let state = CoreState::default();
+        let _guard = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let started = std::time::Instant::now();
+        let deadline = started + std::time::Duration::from_millis(30);
+        assert!(super::try_lock_auth_operation_until(&state.auth_operation, deadline).is_none());
+        assert!(started.elapsed() >= std::time::Duration::from_millis(30));
+    }
 
     #[test]
     fn shutdown_worker_wait_is_bounded() {
