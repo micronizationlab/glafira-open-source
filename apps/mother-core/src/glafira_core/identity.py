@@ -255,6 +255,18 @@ class IdentityRecoveryReceiptUnavailableError(IdentityError):
     """A stored recovery receipt exists but cannot be safely interpreted."""
 
 
+class RecoveryCount(int):
+    """Integer-compatible recovery result with precise cache invalidation metadata."""
+
+    def __new__(
+        cls, value: int, newly_committed: bool, revoked_token_fingerprints: tuple[str, ...] = ()
+    ):
+        result = int.__new__(cls, value)
+        result.newly_committed = newly_committed
+        result.revoked_token_fingerprints = revoked_token_fingerprints
+        return result
+
+
 class IdentityLoginSupersededError(IdentityError):
     """A newer valid Desktop login attempt superseded this request."""
 
@@ -880,6 +892,7 @@ class IdentityStore:
             failure_count: int | None = None
             lock_until: str | None = None
             revoked_count = 0
+            revoked_token_fingerprints: tuple[str, ...] = ()
             transition_started = False
             try:
                 with self.database.connection() as connection:
@@ -920,7 +933,7 @@ class IdentityStore:
                                     and not isinstance(count, bool)
                                     and count >= 0
                                 ):
-                                    return count
+                                    return RecoveryCount(count, newly_committed=False)
                                 if isinstance(expires_at, str) and expires_at <= now_stamp:
                                     connection.execute(
                                         "UPDATE core_metadata SET value=? WHERE key=?",
@@ -968,6 +981,14 @@ class IdentityStore:
                                    updated_at=? WHERE singleton_id=1""",
                                 (now_stamp,),
                             )
+                            revoked_rows = connection.execute(
+                                """SELECT token_hash FROM auth_sessions
+                                   WHERE revoked_at IS NULL AND expires_at > ?""",
+                                (now_stamp,),
+                            ).fetchall()
+                            revoked_token_fingerprints = tuple(
+                                str(row["token_hash"]) for row in revoked_rows
+                            )
                             cursor = connection.execute(
                                 """UPDATE auth_sessions SET revoked_at=?
                                    WHERE revoked_at IS NULL AND expires_at > ?""",
@@ -1014,7 +1035,11 @@ class IdentityStore:
                     "revoked_sessions": revoked_count,
                 },
             )
-            return revoked_count
+            return RecoveryCount(
+                revoked_count,
+                newly_committed=True,
+                revoked_token_fingerprints=revoked_token_fingerprints,
+            )
         finally:
             _AUTH_VERIFY_SLOTS.release()
             if cooldown_ticket is not None:

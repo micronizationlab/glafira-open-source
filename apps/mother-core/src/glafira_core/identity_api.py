@@ -131,9 +131,10 @@ def _forget_validated_owner_token(token: str) -> None:
         _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
 
 
-def _clear_validated_owner_tokens() -> None:
+def _forget_validated_owner_token_fingerprints(fingerprints: tuple[str, ...]) -> None:
     with _VALIDATED_OWNER_TOKEN_CACHE_LOCK:
-        _VALIDATED_OWNER_TOKEN_CACHE.clear()
+        for fingerprint in fingerprints:
+            _VALIDATED_OWNER_TOKEN_CACHE.pop(fingerprint, None)
 
 
 def _has_recently_validated_owner_token(token: str) -> bool:
@@ -995,6 +996,12 @@ def create_identity_router(
                 status_code=401,
                 detail="Owner credentials are invalid or recovery receipt is unavailable",
             )
+        # Invalidate only sessions revoked by this newly committed operation.
+        # Replaying a receipt must not evict admission for later sessions, and
+        # invalidation must happen even if receipt delivery fails below.
+        _forget_validated_owner_token_fingerprints(
+            getattr(revoked, "revoked_token_fingerprints", ())
+        )
         try:
             receipt = await _run_auth(
                 _AUTH_RECOVERY_EXECUTOR,
@@ -1026,7 +1033,6 @@ def create_identity_router(
                 status_code=410,
                 detail="Recovery receipt expired; start a new recovery operation",
             )
-        _clear_validated_owner_tokens()
         return receipt
 
     @router.post("/v2/auth/sessions/recover/status")
@@ -1051,6 +1057,12 @@ def create_identity_router(
             raise HTTPException(
                 status_code=503,
                 detail="Authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityRecoveryReceiptUnavailableError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Stored recovery receipt is unreadable",
                 headers={"Retry-After": "1"},
             ) from error
         except sqlite3.OperationalError as error:
