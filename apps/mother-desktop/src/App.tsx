@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   getModuleGroups,
@@ -6,6 +6,15 @@ import {
   resolveProductVariant,
   type NavigationModule,
 } from "./product";
+import {
+  isOwnerRecoveryOutcomeUnknown,
+  ownerAuthErrorMessage,
+  ownerAuthModeAfterLogout,
+  submitOwnerLogin,
+  resolveOwnerAuthMode,
+  validateOwnerPassword,
+  type OwnerAuthMode,
+} from "./auth";
 
 const productVariant = resolveProductVariant(import.meta.env.VITE_GLAFIRA_PRODUCT_VARIANT);
 const productName = getProductName(productVariant);
@@ -158,9 +167,210 @@ function SectionPlaceholder({ item }: { item: NavigationModule | undefined }) {
   );
 }
 
+function OwnerAuthScreen({
+  mode,
+  coreStatus,
+  error,
+  notice,
+  pendingLogoutError,
+  password,
+  confirmation,
+  busy,
+  pendingLogout,
+  onPasswordChange,
+  onConfirmationChange,
+  onSubmit,
+  onRetry,
+  onRecoveryClick,
+  onLoginClick,
+  onLogout,
+}: {
+  mode: OwnerAuthMode;
+  coreStatus: string;
+  error: string;
+  notice: string;
+  pendingLogoutError: string;
+  password: string;
+  confirmation: string;
+  busy: boolean;
+  pendingLogout: boolean;
+  onPasswordChange: (value: string) => void;
+  onConfirmationChange: (value: string) => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onRetry: () => void;
+  onRecoveryClick: () => void;
+  onLoginClick: () => void;
+  onLogout: () => void;
+}) {
+  const isSetup = mode === "setup";
+  const isRecovery = mode === "recover";
+  const isChecking = mode === "checking";
+  const isUnavailable = mode === "unavailable";
+
+  return (
+    <main className="owner-auth-shell">
+      <section className="owner-auth-card" aria-labelledby="owner-auth-title">
+        <div className="owner-auth-brand">
+          <FlowerMark />
+          <div className="brand-copy">
+            <strong>GLAFIRA</strong>
+            <span>{productName.toUpperCase()}</span>
+          </div>
+        </div>
+
+        <div className="owner-auth-status">
+          <StatusDot ready={coreStatus === "ready"} warning={isUnavailable} />
+          <span>{coreStatusLabel(coreStatus)}</span>
+        </div>
+
+        {isChecking && (
+          <div className="owner-auth-message" aria-live="polite">
+            <h1 id="owner-auth-title">Проверка доступа</h1>
+            <p>GLAFIRA проверяет локальное ядро и состояние сессии владельца.</p>
+          </div>
+        )}
+
+        {isUnavailable && (
+          <div className="owner-auth-message">
+            <h1 id="owner-auth-title">
+              {pendingLogout
+                ? "Завершение сессии не подтверждено"
+                : coreStatus === "ready"
+                  ? "Проверка сессии не завершена"
+                  : "Core Lite недоступно"}
+            </h1>
+            <p>
+              {pendingLogout
+                ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
+                : coreStatus === "ready"
+                  ? "Core Lite запущено, но состояние сессии не подтверждено. Рабочее пространство остаётся закрытым. Повторите проверку."
+                  : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
+            </p>
+            {!pendingLogout && coreStatusDiagnostic(coreStatus) && (
+              <p className="owner-auth-diagnostic" role="status">
+                {coreStatusDiagnostic(coreStatus)}
+              </p>
+            )}
+            {(pendingLogout || coreStatus === "ready") && (pendingLogout ? pendingLogoutError || error : error) && (
+              <p className="owner-auth-error" role="alert">{pendingLogout ? pendingLogoutError || error : error}</p>
+            )}
+            <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
+              {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
+            </button>
+            {coreStatus === "ready" && !pendingLogout && (
+              <button className="logout-button" type="button" onClick={onLoginClick} disabled={busy}>
+                Вернуться ко входу
+              </button>
+            )}
+            {coreStatus === "ready" && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Восстановить доступ паролем владельца
+              </button>
+            )}
+            {!pendingLogout && coreStatus === "ready" && (
+              <button className="logout-button" type="button" onClick={onLogout} disabled={busy}>
+                Отозвать текущую сессию и вернуться ко входу
+              </button>
+            )}
+          </div>
+        )}
+
+        {(mode === "setup" || mode === "login" || isRecovery) && (
+          <form className="owner-auth-form" onSubmit={onSubmit} noValidate>
+            <div className="owner-auth-message">
+              <div className="panel-eyebrow">ЛОКАЛЬНАЯ УЧЁТНАЯ ЗАПИСЬ</div>
+              <h1 id="owner-auth-title">
+                {isSetup ? "Создание владельца" : isRecovery ? "Восстановление доступа" : "Вход владельца"}
+              </h1>
+              <p>
+                {isSetup
+                  ? "Это первый запуск GLAFIRA на этом компьютере. Создайте пароль владельца для защиты Core Lite."
+                  : isRecovery
+                    ? "Восстановление отзовёт все активные сессии GLAFIRA на всех устройствах, включая этот компьютер. После этого потребуется войти заново. Введите пароль владельца для подтверждения."
+                    : "Введите пароль владельца, чтобы открыть рабочее пространство GLAFIRA."}
+              </p>
+            </div>
+
+            {mode === "login" && notice && (
+              <p className="owner-auth-success" role="status">{notice}</p>
+            )}
+            <label className="owner-auth-label" htmlFor="owner-password">
+              Пароль
+            </label>
+            <input
+              id="owner-password"
+              className="owner-auth-input"
+              type="password"
+              autoComplete={isSetup ? "new-password" : "current-password"}
+              minLength={12}
+              required
+              value={password}
+              onChange={(event) => onPasswordChange(event.currentTarget.value)}
+              disabled={busy}
+            />
+
+            {isSetup && (
+              <>
+                <label className="owner-auth-label" htmlFor="owner-password-confirmation">
+                  Повторите пароль
+                </label>
+                <input
+                  id="owner-password-confirmation"
+                  className="owner-auth-input"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                      required
+                  value={confirmation}
+                  onChange={(event) => onConfirmationChange(event.currentTarget.value)}
+                  disabled={busy}
+                />
+                <p className="owner-auth-hint">От 12 до 1024 символов. Пароль хранится только в памяти формы до завершения операции.</p>
+              </>
+            )}
+
+            {error && <p className="owner-auth-error" role="alert">{error}</p>}
+
+            <button className="auth-primary-button" type="submit" disabled={busy}>
+              {busy
+                ? "Подождите…"
+                : isSetup
+                  ? "Создать владельца и войти"
+                  : isRecovery
+                    ? "Отозвать все сессии и восстановить доступ"
+                    : "Войти"}
+            </button>
+            {mode === "login" && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Восстановить доступ при заполненном лимите сессий
+              </button>
+            )}
+            {isRecovery && (
+              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                Вернуться ко входу без отзыва сессий
+              </button>
+            )}
+          </form>
+        )}
+      </section>
+    </main>
+  );
+}
+
 export default function App() {
   const [activePage, setActivePage] = useState("overview");
   const [coreStatus, setCoreStatus] = useState("checking");
+  const [authMode, setAuthMode] = useState<OwnerAuthMode>("checking");
+  const [authRefreshKey, setAuthRefreshKey] = useState(0);
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [pendingLogout, setPendingLogout] = useState(false);
+  const [pendingLogoutError, setPendingLogoutError] = useState("");
+  const authRevisionRef = useRef(0);
+  const authSubmitInFlightRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -180,7 +390,360 @@ export default function App() {
       active = false;
       window.clearInterval(timer);
     };
-  }, []);
+  }, [authRefreshKey]);
+
+  useEffect(() => {
+    let active = true;
+    const revision = authRevisionRef.current;
+    const isCurrent = () => active && revision === authRevisionRef.current;
+    if (authBusy) return () => { active = false; };
+    if (pendingLogout) {
+      setAuthMode("unavailable");
+      return () => { active = false; };
+    }
+    if (coreStatus !== "ready") {
+      const isStarting = coreStatus === "checking" || coreStatus === "starting";
+      setAuthMode(isStarting ? "checking" : resolveOwnerAuthMode(false));
+      setPassword("");
+      setConfirmation("");
+      if (isStarting) setAuthError("");
+      return () => {
+        active = false;
+      };
+    }
+
+    setAuthMode("checking");
+    setAuthError("");
+    const refreshAuth = async () => {
+      try {
+        const ownerInitialized = await invoke<boolean>("owner_setup_status");
+        if (typeof ownerInitialized !== "boolean") {
+          throw new Error("Core Lite вернул некорректный статус настройки владельца.");
+        }
+        if (!isCurrent()) return;
+        if (!ownerInitialized) {
+          setAuthMode(resolveOwnerAuthMode(true, false));
+          return;
+        }
+
+        const authenticated = await invoke<boolean>("owner_session_status");
+        if (typeof authenticated !== "boolean") {
+          throw new Error("Core Lite вернул некорректный статус сессии.");
+        }
+        if (isCurrent()) {
+          setAuthMode(resolveOwnerAuthMode(true, true, authenticated));
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          setAuthMode("unavailable");
+          setAuthError(ownerAuthErrorMessage(error));
+        }
+      }
+    };
+    void refreshAuth();
+    return () => {
+      active = false;
+    };
+  }, [coreStatus, authRefreshKey, pendingLogout]);
+
+  useEffect(() => {
+    if (authMode !== "authenticated" || coreStatus !== "ready") return;
+    let active = true;
+    const verifySession = async () => {
+      try {
+        const authenticated = await invoke<boolean>("owner_session_status");
+        if (typeof authenticated !== "boolean") {
+          throw new Error("Core Lite вернул некорректный статус сессии.");
+        }
+        if (active && !authenticated) {
+          setAuthMode("login");
+          setAuthError("Сессия завершилась или была отозвана. Войдите снова.");
+          setActivePage("overview");
+        }
+      } catch (error) {
+        if (active) {
+          setAuthMode("unavailable");
+          setAuthError(ownerAuthErrorMessage(error));
+        }
+      }
+    };
+    let timer: number | undefined;
+    const verifyAndSchedule = async () => {
+      await verifySession();
+      if (active) timer = window.setTimeout(() => void verifyAndSchedule(), 3000);
+    };
+    void verifyAndSchedule();
+    return () => {
+      active = false;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
+  }, [authMode, coreStatus]);
+
+  const handleAuthSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (authSubmitInFlightRef.current || authBusy || !["setup", "login", "recover"].includes(authMode)) return;
+
+    const validation = validateOwnerPassword(
+      password,
+      authMode === "setup" ? confirmation : undefined,
+    );
+    if (validation) {
+      const validationMessages = {
+        too_short: "Пароль должен содержать не менее 12 символов.",
+        too_long: "Пароль не должен превышать 1024 символа.",
+        confirmation_mismatch: "Пароли не совпадают.",
+      };
+      setAuthError(validationMessages[validation]);
+      return;
+    }
+
+    authSubmitInFlightRef.current = true;
+    const startingMode = authMode;
+    const authRevision = ++authRevisionRef.current;
+    let setupCompleted = false;
+    setAuthBusy(true);
+    setAuthError("");
+    setRecoveryNotice("");
+    try {
+      if (startingMode === "setup") {
+        await invoke<void>("owner_setup", { password });
+        setupCompleted = true;
+      }
+      if (startingMode === "recover") {
+        const revoked = await invoke<number>("owner_recover_sessions", { password });
+        if (!Number.isSafeInteger(revoked) || revoked < 0) {
+          throw new Error("Core Lite вернул некорректное число отозванных сессий.");
+        }
+        if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setAuthMode("login");
+          setAuthError("");
+          setRecoveryNotice("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+        }
+        return;
+      }
+
+      const result = await submitOwnerLogin(
+        invoke,
+        password,
+        () => authRevisionRef.current === authRevision,
+      );
+      if (result.kind === "stale" || result.kind === "in_flight") return;
+      if (result.kind === "accepted") {
+        if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setRecoveryNotice("");
+          setAuthMode("authenticated");
+          setActivePage("overview");
+        }
+        return;
+      }
+      if (result.kind === "confirmation_pending") {
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode("unavailable");
+          setAuthError(result.error);
+        }
+        return;
+      }
+      if (result.kind === "existing_session") {
+        if (authRevisionRef.current === authRevision) {
+          setAuthMode("unavailable");
+          setAuthError(result.error);
+        }
+        return;
+      }
+      if (result.kind === "rejected") {
+        if (authRevisionRef.current === authRevision) {
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setAuthMode("login");
+          setAuthError(
+            result.action === "revoked"
+              ? "Предыдущая сессия отозвана. Повторите вход с паролем."
+              : result.error,
+          );
+        }
+        return;
+      }
+      if (authRevisionRef.current === authRevision) {
+        const message = "Не удалось подтвердить и безопасно отозвать предыдущую сессию. " + result.error;
+        setPendingLogout(true);
+        setPendingLogoutError(message);
+        setAuthMode("unavailable");
+        setAuthError(message + " Рабочее пространство остаётся закрытым; повторите проверку завершения сессии.");
+      }
+    } catch (error) {
+      if (authRevisionRef.current !== authRevision) return;
+      if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
+        let authenticated: boolean | undefined;
+        try {
+          authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") authenticated = undefined;
+        } catch {
+          authenticated = undefined;
+        }
+        if (authRevisionRef.current === authRevision) {
+          const recoveryMessage = "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.";
+          if (pendingLogout) {
+            setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
+          }
+          setAuthMode(pendingLogout ? "unavailable" : authenticated === false ? "login" : "unavailable");
+          setAuthError(recoveryMessage);
+        }
+        return;
+      }
+      setAuthError(ownerAuthErrorMessage(error));
+      if (startingMode === "setup") {
+        if (setupCompleted) {
+          setAuthMode("login");
+        } else {
+          try {
+            const ownerInitialized = await invoke<boolean>("owner_setup_status");
+            if (typeof ownerInitialized !== "boolean") {
+              throw new Error("Core Lite вернул некорректный статус настройки владельца.");
+            }
+            if (authRevisionRef.current === authRevision) {
+              setAuthMode(ownerInitialized ? "login" : "setup");
+            }
+          } catch {
+            if (authRevisionRef.current === authRevision) setAuthMode("unavailable");
+          }
+        }
+      } else if (startingMode === "recover" && authRevisionRef.current === authRevision) {
+        setAuthMode("recover");
+      } else if (authRevisionRef.current === authRevision) {
+        setAuthMode("login");
+      }
+    } finally {
+      authSubmitInFlightRef.current = false;
+      setPassword("");
+      setConfirmation("");
+      setAuthBusy(false);
+    }
+  };
+
+  const handleReturnToLogin = async () => {
+    if (authBusy || pendingLogout) return;
+    const revision = ++authRevisionRef.current;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const ownerInitialized = await invoke<boolean>("owner_setup_status");
+      if (typeof ownerInitialized !== "boolean") {
+        throw new Error("Core Lite вернул некорректный статус настройки владельца.");
+      }
+      if (authRevisionRef.current === revision) {
+        setAuthMode(ownerInitialized ? "login" : "setup");
+      }
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        setAuthMode("unavailable");
+        setAuthError(ownerAuthErrorMessage(error));
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    if (authBusy) return;
+    ++authRevisionRef.current;
+    setAuthMode("checking");
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      await invoke<void>("owner_logout");
+      setPendingLogout(false);
+      setPendingLogoutError("");
+      setAuthMode(ownerAuthModeAfterLogout());
+      setActivePage("overview");
+    } catch (error) {
+      setPendingLogout(true);
+      setPendingLogoutError(ownerAuthErrorMessage(error));
+      setAuthMode("unavailable");
+      setAuthError(ownerAuthErrorMessage(error));
+    } finally {
+      setPassword("");
+      setConfirmation("");
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRetryLogout = async () => {
+    if (authBusy || !pendingLogout) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      await invoke<void>("owner_logout");
+      setPendingLogout(false);
+      setPendingLogoutError("");
+      setAuthMode(ownerAuthModeAfterLogout());
+      setActivePage("overview");
+    } catch (error) {
+      setAuthMode("unavailable");
+      setPendingLogoutError(ownerAuthErrorMessage(error));
+      setAuthError(ownerAuthErrorMessage(error));
+    } finally {
+      setPassword("");
+      setConfirmation("");
+      setAuthBusy(false);
+    }
+  };
+
+  const handleRetryAuth = () => {
+    if (pendingLogout) {
+      void handleRetryLogout();
+      return;
+    }
+    ++authRevisionRef.current;
+    setAuthError("");
+    setCoreStatus("checking");
+    setAuthRefreshKey((current) => current + 1);
+  };
+
+  if (authMode !== "authenticated" || coreStatus !== "ready") {
+    const coreIsStarting = coreStatus === "checking" || coreStatus === "starting";
+    const visibleMode = coreStatus === "ready"
+      ? authMode
+      : coreIsStarting
+        ? "checking"
+        : "unavailable";
+    return (
+      <OwnerAuthScreen
+        mode={visibleMode}
+        coreStatus={coreStatus}
+        error={authError}
+        notice={recoveryNotice}
+        pendingLogoutError={pendingLogoutError}
+        password={password}
+        confirmation={confirmation}
+        busy={authBusy}
+        pendingLogout={pendingLogout}
+        onPasswordChange={setPassword}
+        onConfirmationChange={setConfirmation}
+        onSubmit={handleAuthSubmit}
+        onRetry={handleRetryAuth}
+        onRecoveryClick={() => {
+          if (authMode === "recover") {
+            if (pendingLogout) {
+              setAuthMode("unavailable");
+              return;
+            }
+            setAuthError("");
+            setAuthMode("login");
+            return;
+          }
+          if (!pendingLogout) setAuthError("");
+          setAuthMode("recover");
+        }}
+        onLoginClick={() => void handleReturnToLogin()}
+        onLogout={() => void handleLogout()}
+      />
+    );
+  }
+
   const allModules = [...moduleGroups.common, ...moduleGroups.server];
   const activeModule = allModules.find((item) => item.id === activePage);
 
@@ -221,7 +784,9 @@ export default function App() {
           <div className="breadcrumbs"><span>GLAFIRA</span><span className="crumb-separator">/</span><strong>{productName}</strong></div>
           <div className="topbar-right">
             <span className="environment-pill"><StatusDot ready={coreStatus === "ready"} warning={coreStatus.startsWith("degraded:")} />{coreStatusLabel(coreStatus)}</span>
-            <div className="avatar" aria-label="Владелец">В</div>
+            <button className="logout-button" type="button" onClick={() => void handleLogout()} disabled={authBusy}>
+              {authBusy ? "Выход…" : "Выйти"}
+            </button>
           </div>
         </header>
 

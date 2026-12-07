@@ -718,6 +718,104 @@ fn response_error(response: &CoreHttpResponse) -> String {
     }
 }
 
+fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> {
+    if has_pending_login {
+        Err(
+            "A previous owner login is unresolved; retry session revocation before signing in."
+                .to_string(),
+        )
+    } else {
+        Ok(())
+    }
+}
+
+fn parse_owner_recovery_count(body: &[u8]) -> Result<usize, String> {
+    let payload: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
+    let revoked = payload
+        .get("revoked_sessions")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or_else(|| {
+            "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count"
+                .to_string()
+        })?;
+    usize::try_from(revoked).map_err(|_| {
+        "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count"
+            .to_string()
+    })
+}
+
+fn clear_pending_owner_logout_tokens(state: &CoreState) {
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clear();
+}
+
+fn finalize_owner_recovery(state: &CoreState, body: &[u8]) -> Result<usize, String> {
+    let revoked = parse_owner_recovery_count(body)?;
+    clear_owner_session(state);
+    clear_pending_owner_login(state);
+    clear_pending_owner_logout_tokens(state);
+    Ok(revoked)
+}
+
+fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
+    if pending_count > 0 {
+        Err("A previous session revocation is pending; retry logout before signing in.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn ensure_no_active_owner_session(has_active_session: bool) -> Result<(), String> {
+    if has_active_session {
+        Err("owner_login_active_session: an owner session is already active; confirm or revoke it before starting another login.".to_string())
+    } else {
+        Ok(())
+    }
+}
+
+fn parse_owner_session_authenticated(body: &[u8]) -> Result<bool, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
+    value
+        .get("authenticated")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned an invalid session status".to_string())
+}
+
+fn cached_owner_session_is_active(response: &CoreHttpResponse) -> Result<bool, String> {
+    match response.status {
+        200 => parse_owner_session_authenticated(&response.body),
+        401 => Ok(false),
+        _ => Err(session_response_error(response)),
+    }
+}
+
+fn cached_owner_session_status(state: &CoreState) -> Result<bool, String> {
+    let token = {
+        let token_guard = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let Some(token) = token_guard.as_ref() else {
+            return Ok(false);
+        };
+        unprotect_session_token(token)?
+    };
+    let response = core_request(
+        state,
+        "GET",
+        "/auth/session",
+        None,
+        Some(token.as_bytes()),
+        None,
+    )?;
+    cached_owner_session_is_active(&response)
+}
+
 fn session_response_error(response: &CoreHttpResponse) -> String {
     if response.status == 503 {
         "Core Lite временно занят. Повторите попытку позже".to_string()
@@ -888,6 +986,21 @@ fn clear_pending_owner_login(state: &CoreState) {
         .take();
 }
 
+fn queue_pending_owner_login_for_logout(state: &CoreState) -> Result<(), String> {
+    let pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+        .ok_or_else(|| "Desktop pending login state is unavailable".to_string())?;
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .push(pending.protected_token);
+    Ok(())
+}
+
 fn promote_pending_owner_login(state: &CoreState) -> Result<(), String> {
     let pending = state
         .pending_owner_login
@@ -963,6 +1076,33 @@ fn reconcile_pending_owner_login(
         other => Err(format!(
             "Core returned an unexpected pending-login state ({other})"
         )),
+    }
+}
+
+fn revoke_pending_owner_logout_tokens(state: &CoreState) -> Result<(), String> {
+    loop {
+        let token = {
+            let pending = state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(protected_token) = pending.first() else {
+                return Ok(());
+            };
+            unprotect_session_token(protected_token)?
+        };
+        let response =
+            core_request_for_auth_cleanup(state, "POST", "/auth/logout", token.as_bytes(), None)?;
+        match response.status {
+            204 | 401 => {
+                state
+                    .pending_owner_logout_tokens
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner())
+                    .remove(0);
+            }
+            _ => return Err(session_response_error(&response)),
+        }
     }
 }
 
@@ -1311,8 +1451,64 @@ async fn owner_setup(password: String, app: tauri::AppHandle) -> Result<(), Stri
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
+const OWNER_LOGIN_OUTCOME_FRESH: &str = "fresh";
+
+fn owner_login_success_outcome() -> String {
+    OWNER_LOGIN_OUTCOME_FRESH.to_string()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum OwnerLoginCommitOutcome {
+    Fresh,
+    RevokePending(String),
+    Failed(String),
+}
+
+/// Apply the native login state transition using the actual Core commit and
+/// cancellation outcomes. Keeping this decision in one function lets tests
+/// exercise fresh and ambiguous Core responses without a live Core process.
+fn finalize_owner_login_commit(
+    state: &CoreState,
+    commit_result: Result<(), String>,
+    cancellation_result: Option<Result<String, String>>,
+    shutting_down: bool,
+) -> Result<OwnerLoginCommitOutcome, String> {
+    match commit_result {
+        Ok(()) => {
+            promote_pending_owner_login(state)?;
+            Ok(OwnerLoginCommitOutcome::Fresh)
+        }
+        Err(commit_error) if shutting_down => Ok(OwnerLoginCommitOutcome::Failed(format!(
+            "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
+        ))),
+        Err(commit_error) => match cancellation_result {
+            Some(Ok(cancel_state)) if cancel_state == "committed" => {
+                queue_pending_owner_login_for_logout(state)?;
+                Ok(OwnerLoginCommitOutcome::RevokePending(format!(
+                    "Desktop login outcome was ambiguous ({commit_error}); the recovered session must be revoked. Enter the password again."
+                )))
+            }
+            Some(Ok(cancel_state)) if cancel_state == "cancelled" || cancel_state == "not_found" => {
+                clear_pending_owner_login(state);
+                Ok(OwnerLoginCommitOutcome::Failed(format!(
+                    "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
+                )))
+            }
+            Some(Ok(cancel_state)) => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
+            ))),
+            Some(Err(cancel_error)) => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
+            ))),
+            None => Ok(OwnerLoginCommitOutcome::Failed(format!(
+                "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation was not attempted."
+            ))),
+        },
+    }
+}
+
 #[tauri::command]
-async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), String> {
+async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1320,10 +1516,16 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        if reconcile_pending_owner_login(&state, true)? {
-            return Ok(());
+        // A pending attempt is never promoted as the result of a new
+        // password submission. Reconcile it as cleanup, revoke any committed
+        // session it left behind, then require Core to verify this password.
+        reconcile_pending_owner_login(&state, false)?;
+        revoke_pending_owner_logout_tokens(&state)?;
+        let has_active_session = cached_owner_session_status(&state)?;
+        ensure_no_active_owner_session(has_active_session)?;
+        if !has_active_session {
+            clear_owner_session(&state);
         }
-
         // Core stages a short-lived session without revoking any committed
         // session. Desktop commits it only after DPAPI protection succeeds; the
         // owner session cap is enforced without evicting existing sessions.
@@ -1402,44 +1604,87 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 request_id: request_id.clone(),
             },
         )?;
-        if let Err(commit_error) =
-            commit_pending_login(&state, &token, &client_id, &request_id)
+        let commit_result = commit_pending_login(&state, &token, &client_id, &request_id);
+        let cancellation_result = if commit_result.is_err()
+            && !state.cancellation.load(Ordering::Acquire)
         {
-            if state.cancellation.load(Ordering::Acquire) {
-                return Err(format!(
-                    "Desktop login outcome is pending shutdown reconciliation ({commit_error})"
-                ));
-            }
-            match cancel_pending_login(&state, &token, &client_id, &request_id) {
-                Ok(cancel_state) if cancel_state == "committed" => {
-                    promote_pending_owner_login(&state)?;
-                }
-                Ok(cancel_state) if cancel_state == "cancelled" || cancel_state == "not_found" => {
-                    clear_pending_owner_login(&state);
-                    return Err(format!(
-                        "Desktop login could not be committed ({commit_error}); the pending session was cancelled and existing committed sessions remain active."
-                    ));
-                }
-                Ok(cancel_state) => {
-                    return Err(format!(
-                        "Desktop login commit failed ({commit_error}); Core returned unexpected cancellation state ({cancel_state})."
-                    ));
-                }
-                Err(cancel_error) => {
-                    return Err(format!(
-                        "Desktop login outcome is unknown ({commit_error}); pending-session reconciliation failed ({cancel_error})."
-                    ));
-                }
-            }
+            Some(cancel_pending_login(&state, &token, &client_id, &request_id))
         } else {
-            promote_pending_owner_login(&state)?;
+            None
+        };
+        match finalize_owner_login_commit(
+            &state,
+            commit_result,
+            cancellation_result,
+            state.cancellation.load(Ordering::Acquire),
+        )? {
+            OwnerLoginCommitOutcome::Fresh => Ok(owner_login_success_outcome()),
+            OwnerLoginCommitOutcome::RevokePending(error) => {
+                if let Err(revoke_error) = revoke_pending_owner_logout_tokens(&state) {
+                    return Err(format!(
+                        "{error} The session remains locked pending revocation retry: {revoke_error}"
+                    ));
+                }
+                Err(error.replace("must be revoked", "was revoked"))
+            }
+            OwnerLoginCommitOutcome::Failed(error) => Err(error),
         }
-        Ok(())
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
+#[tauri::command]
+async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        // Password-authenticated recovery is the escape hatch for orphaned or
+        // unreadable local session credentials. Do not require local token
+        // decryption/revocation before the owner can prove their password.
+        let password = Secret::new(password.into_bytes());
+        let password_text = password.as_str()?;
+        let password_length = password_text.chars().count();
+        if !(12..=1024).contains(&password_length) {
+            return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+        }
+        let body = password_request_body(password_text)?;
+        let response = match core_request(
+            &state,
+            "POST",
+            "/auth/sessions/recover",
+            None,
+            None,
+            Some(body.as_bytes()),
+        ) {
+            Ok(response) => response,
+            Err(error) => {
+                return Err(format!("owner_recovery_outcome_unknown: {error}"));
+            }
+        };
+        if response.status >= 500 {
+            return Err(format!(
+                "owner_recovery_outcome_unknown: {}",
+                login_response_error(&response)
+            ));
+        }
+        if response.status != 200 {
+            return Err(login_response_error(&response));
+        }
+
+        // A valid success response confirms that Core revoked every active
+        // session. Only now may local session and queued-revocation credentials
+        // be discarded, including tokens that could not be decrypted locally.
+        let response_body = Secret::new(response.body);
+        finalize_owner_recovery(&state, response_body.as_bytes())
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
 #[tauri::command]
 async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1449,50 +1694,23 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
-        let token = {
-            let token_guard = state
-                .protected_owner_session_token
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            let Some(token) = token_guard.as_ref() else {
-                return Ok(false);
-            };
-            match unprotect_session_token(token) {
-                Ok(token) => token,
-                Err(error) => {
-                    drop(token_guard);
-                    clear_owner_session(&state);
-                    return Err(error);
-                }
-            }
-        };
-        let response = core_request(
-            &state,
-            "GET",
-            "/auth/session",
-            None,
-            Some(token.as_bytes()),
-            None,
-        )?;
-        match response.status {
-            200 => {
-                let value: serde_json::Value = serde_json::from_slice(&response.body)
-                    .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
-                let authenticated = value
-                    .get("authenticated")
-                    .and_then(serde_json::Value::as_bool)
-                    .unwrap_or(false);
-                if !authenticated {
-                    clear_owner_session(&state);
-                }
-                Ok(authenticated)
-            }
-            401 => {
-                clear_owner_session(&state);
-                Ok(false)
-            }
-            _ => Err(session_response_error(&response)),
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let authenticated = cached_owner_session_status(&state)?;
+        if !authenticated {
+            clear_owner_session(&state);
         }
+        Ok(authenticated)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1522,35 +1740,7 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
                 .unwrap_or_else(|error| error.into_inner())
                 .push(active_token);
         }
-        loop {
-            let token = {
-                let pending = state
-                    .pending_owner_logout_tokens
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner());
-                let Some(protected_token) = pending.first() else {
-                    return Ok(());
-                };
-                unprotect_session_token(protected_token)?
-            };
-            let response = core_request_for_auth_cleanup(
-                &state,
-                "POST",
-                "/auth/logout",
-                token.as_bytes(),
-                None,
-            )?;
-            match response.status {
-                204 | 401 => {
-                    state
-                        .pending_owner_logout_tokens
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .remove(0);
-                }
-                _ => return Err(session_response_error(&response)),
-            }
-        }
+        revoke_pending_owner_logout_tokens(&state)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -1764,6 +1954,7 @@ fn main() {
             owner_setup,
             owner_login,
             owner_session_status,
+            owner_recover_sessions,
             owner_logout
         ])
         .build(tauri::generate_context!())
@@ -1808,6 +1999,275 @@ mod tests {
         CoreState, Secret, TrayAction,
     };
     use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+
+    #[test]
+    fn session_status_reports_unresolved_pending_login_instead_of_false() {
+        assert!(super::ensure_no_pending_owner_login(true).is_err());
+        assert!(super::ensure_no_pending_owner_login(false).is_ok());
+    }
+
+    #[test]
+    fn owner_recovery_clears_local_sessions_only_after_a_valid_core_confirmation() {
+        let state = super::CoreState::default();
+        let protected_token = || super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![1; 16]),
+            plaintext_len: 1,
+        };
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token());
+        *state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::PendingOwnerLogin {
+            protected_token: protected_token(),
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        });
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(protected_token());
+
+        assert!(super::finalize_owner_recovery(&state, b"not-json").is_err());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert_eq!(
+            state
+                .pending_owner_logout_tokens
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .len(),
+            1
+        );
+
+        assert_eq!(
+            super::finalize_owner_recovery(&state, br#"{"revoked_sessions":3}"#).unwrap(),
+            3
+        );
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
+
+    #[test]
+    fn login_is_blocked_while_a_prior_session_revocation_is_pending() {
+        assert!(super::ensure_no_pending_owner_logout_tokens(1).is_err());
+        assert!(super::ensure_no_pending_owner_logout_tokens(0).is_ok());
+    }
+
+    #[test]
+    fn duplicate_login_is_blocked_while_an_owner_session_is_active() {
+        assert!(super::ensure_no_active_owner_session(true).is_err());
+        assert!(super::ensure_no_active_owner_session(false).is_ok());
+    }
+
+    #[test]
+    fn cached_owner_session_status_clears_only_definitively_invalid_sessions() {
+        let active = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"authenticated":true}"#.to_vec(),
+        };
+        let inactive = super::CoreHttpResponse {
+            status: 200,
+            body: br#"{"authenticated":false}"#.to_vec(),
+        };
+        let revoked = super::CoreHttpResponse {
+            status: 401,
+            body: b"invalid or expired".to_vec(),
+        };
+        let unknown = super::CoreHttpResponse {
+            status: 503,
+            body: b"temporarily unavailable".to_vec(),
+        };
+        let malformed = super::CoreHttpResponse {
+            status: 200,
+            body: b"not-json".to_vec(),
+        };
+
+        assert!(super::cached_owner_session_is_active(&active).unwrap());
+        assert!(!super::cached_owner_session_is_active(&inactive).unwrap());
+        assert!(!super::cached_owner_session_is_active(&revoked).unwrap());
+        assert!(super::cached_owner_session_is_active(&unknown).is_err());
+        assert!(super::cached_owner_session_is_active(&malformed).is_err());
+    }
+
+    #[test]
+    fn owner_session_status_requires_a_boolean_and_never_coerces_malformed_data() {
+        assert_eq!(
+            super::parse_owner_session_authenticated(br#"{"authenticated":true}"#),
+            Ok(true)
+        );
+        assert_eq!(
+            super::parse_owner_session_authenticated(br#"{"authenticated":false}"#),
+            Ok(false)
+        );
+        assert!(super::parse_owner_session_authenticated(br#"{}"#).is_err());
+        assert!(super::parse_owner_session_authenticated(br#"{"authenticated":"true"}"#).is_err());
+    }
+
+    #[test]
+    fn owner_login_outcome_is_explicit_fresh_value() {
+        assert_eq!(super::owner_login_success_outcome(), "fresh");
+    }
+
+    #[test]
+    fn ambiguous_pending_login_is_queued_for_revocation_not_promoted() {
+        let state = CoreState::default();
+        let pending = super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(b"protected-session-token".to_vec()),
+                plaintext_len: 23,
+            },
+            client_id: "desktop-client".to_string(),
+            request_id: "1".repeat(64),
+        };
+        super::store_pending_owner_login(&state, pending).expect("store pending login");
+
+        super::queue_pending_owner_login_for_logout(&state)
+            .expect("queue ambiguous session for revocation");
+
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        let queued = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].ciphertext.as_bytes(), b"protected-session-token");
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    fn pending_owner_login_for_test() -> super::PendingOwnerLogin {
+        super::PendingOwnerLogin {
+            protected_token: super::ProtectedSessionToken {
+                ciphertext: Secret::new(vec![7; 16]),
+                plaintext_len: 1,
+            },
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        }
+    }
+
+    #[test]
+    fn native_login_promotes_only_after_a_confirmed_core_commit_response() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome = super::finalize_owner_login_commit(&state, Ok(()), None, false).unwrap();
+
+        assert_eq!(outcome, super::OwnerLoginCommitOutcome::Fresh);
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
+
+    #[test]
+    fn native_login_revokes_an_ambiguous_commit_instead_of_promoting_it() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome = super::finalize_owner_login_commit(
+            &state,
+            Err("controlled Core commit response was lost".to_string()),
+            Some(Ok("committed".to_string())),
+            false,
+        )
+        .unwrap();
+
+        assert!(matches!(
+            outcome,
+            super::OwnerLoginCommitOutcome::RevokePending(_)
+        ));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        let queued = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].ciphertext.as_bytes(), &[7; 16]);
+    }
+
+    #[test]
+    fn native_login_clears_a_pending_token_only_after_core_confirms_cancellation() {
+        let state = CoreState::default();
+        super::store_pending_owner_login(&state, pending_owner_login_for_test()).unwrap();
+
+        let outcome = super::finalize_owner_login_commit(
+            &state,
+            Err("controlled Core commit response was rejected".to_string()),
+            Some(Ok("cancelled".to_string())),
+            false,
+        )
+        .unwrap();
+
+        assert!(matches!(outcome, super::OwnerLoginCommitOutcome::Failed(_)));
+        assert!(state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
 
     #[test]
     fn shutdown_worker_wait_is_bounded() {

@@ -30,7 +30,7 @@ The Core is bound to `127.0.0.1`; this PR does **not** expose a LAN listener or 
 - chat, project/memory domain persistence, task execution or agent orchestration;
 - Model Router adapters or local/server model execution;
 - Stage 2 Mother Core, PostgreSQL, Redis/Valkey, central identity or server operations;
-- updater, backup/restore or recovery workflows.
+- updater, backup/restore or data-recovery workflows. Password-authenticated owner-session recovery is available in the login gate; it revokes all active owner sessions across devices and requires the owner to sign in again. If its response is lost, Desktop checks the local session before returning to sign-in; it does not automatically repeat recovery, and a later explicit recovery revokes sessions active at that later time.
 
 A missing or unhealthy Core does not prevent the shell from opening; the UI displays an unavailable state. No arbitrary desktop environment variables are passed to the child process; the two short-lived bootstrap secrets are delivered only through the one-shot stdin pipe described above.
 
