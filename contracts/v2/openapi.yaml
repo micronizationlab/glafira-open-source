@@ -181,6 +181,16 @@ paths:
           description: No recovery operation has committed for this identifier.
         '410':
           description: The operation committed earlier but its receipt visibility window expired.
+        '503':
+          description: >
+            Authentication capacity is exhausted, or the stored receipt is unreadable.
+            The recovery outcome is unknown; it may have committed. Retry this lookup
+            after the Retry-After delay. Do not start a new recovery.
+          headers:
+            Retry-After:
+              description: Seconds to wait before retrying the status lookup.
+              schema:
+                type: integer
 
   /v2/tasks/{taskId}:
     get:
