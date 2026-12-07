@@ -1618,7 +1618,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         ).hexdigest()
         attempts = [
             {
-                "attempt_id_hash": hashlib.sha256(f"{index:032x}".encode("ascii")).hexdigest(),
+                "attempt_id_hash": hashlib.sha256(
                 "password_fingerprint": fingerprint,
                 "expires_at": expires_at,
             }
@@ -1636,7 +1636,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             with client.app.state.database.connection() as connection:
                 connection.execute(
-                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL WHERE singleton_id=1"
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL "
                 )
                 connection.execute(
                     "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
@@ -1669,11 +1669,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
                 ).fetchone()["failed_attempts"]
                 retained = json.loads(
-                    connection.execute("SELECT value FROM core_metadata WHERE key=?", (marker_key,)).fetchone()["value"]
+                    connection.execute(
                 )["attempts"]
             self.assertEqual(failure_count, 2)
             self.assertEqual(len(retained), 127)
-            self.assertEqual(retained[0]["attempt_id_hash"], hashlib.sha256(first_attempt_id.encode("ascii")).hexdigest())
+            self.assertEqual(
 
     def test_global_recovery_retry_marker_capacity_does_not_evict_live_records(self) -> None:
         secret = "g" * 48
@@ -1700,9 +1700,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
                 for index in range(1, 128):
                     recovery_id = f"{index:032x}"
-                    key = "owner_session_recovery_failure:" + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+                    key = "owner_session_recovery_failure:" + hashlib.sha256(
                     attempt_id = f"{index:032x}"
-                    marker = json.dumps({
+                        "attempts": [{
                         "attempts": [{
                             "attempt_id_hash": hashlib.sha256(attempt_id.encode("ascii")).hexdigest(),
                             "password_fingerprint": fingerprint,
@@ -1731,7 +1731,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
                 ).fetchone()["failed_attempts"]
                 marker_count = connection.execute(
-                    "SELECT COUNT(*) AS count FROM core_metadata WHERE key GLOB 'owner_session_recovery_failure:*'"
+                    "SELECT COUNT(*) AS count FROM core_metadata "
                 ).fetchone()["count"]
             self.assertEqual(failure_count, 2)
             self.assertEqual(marker_count, 127)
