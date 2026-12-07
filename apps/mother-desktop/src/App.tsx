@@ -994,6 +994,9 @@ export default function App() {
         </header>
 
         <div className="page-content">
+          {recoveryNotice && (
+            <p className="owner-auth-success" role="status">{recoveryNotice}</p>
+          )}
           <div className="page-heading">
             <div>
               <div className="page-kicker">{activePage === "overview" ? "ПЕРСОНАЛЬНЫЙ AI-ЦЕНТР" : "РАБОЧИЙ МОДУЛЬ"}</div>
