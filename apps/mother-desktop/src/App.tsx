@@ -552,7 +552,11 @@ export default function App() {
             setPendingLogout(cleanupPending);
             setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
             setAuthMode("unavailable");
-            setAuthError("Результат восстановления подтверждён, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
+            setAuthError(
+              cleanupPending
+                ? "Восстановление подтверждено, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
+                : "Восстановление подтверждено, но Core Lite пока не позволяет проверить текущую сессию. Рабочее пространство остаётся закрытым; повторите проверку.",
+            );
           }
         }
         return;
@@ -647,7 +651,11 @@ export default function App() {
               setPendingLogout(cleanupPending);
               setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
               setAuthMode("unavailable");
-              setAuthError("Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва.");
+              setAuthError(
+                cleanupPending
+                  ? "Квитанция восстановления подтверждена, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
+                  : "Квитанция восстановления подтверждена, но Core Lite пока не позволяет проверить текущую сессию. Рабочее пространство остаётся закрытым; повторите проверку.",
+              );
             }
             return;
           }
