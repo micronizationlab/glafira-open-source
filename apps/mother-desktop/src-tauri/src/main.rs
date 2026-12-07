@@ -525,11 +525,14 @@ impl CoreState {
             let _ = worker.join();
         }
 
-        // Serialize shutdown with login/session IPC. Once cancellation is
-        // visible, commit/cancel retries stop; at most one already-started
-        // credential request can remain in flight, within the 60-second wait.
-        let auth_deadline = Instant::now() + Duration::from_secs(60);
-        let _auth_operation = loop {
+        // Give an in-flight authentication operation a short grace period.
+        // If it outlives that period, the supervisor mutex becomes a barrier:
+        // core_request_inner re-checks cancellation after acquiring the mutex,
+        // so no queued request can start behind the barrier. Waiting for the
+        // auth mutex after that barrier captures any token published by the
+        // operation that was already in flight before credentials are drained.
+        let auth_deadline = Instant::now() + Duration::from_secs(20);
+        let auth_operation = loop {
             match self.auth_operation.try_lock() {
                 Ok(guard) => break Some(guard),
                 Err(std::sync::TryLockError::Poisoned(error)) => break Some(error.into_inner()),
@@ -538,6 +541,18 @@ impl CoreState {
                 }
                 Err(std::sync::TryLockError::WouldBlock) => break None,
             }
+        };
+        let _auth_operation = if let Some(guard) = auth_operation {
+            guard
+        } else {
+            let supervisor_barrier = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            drop(supervisor_barrier);
+            self.auth_operation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
         };
         let protected_session_token = self
             .protected_owner_session_token
@@ -647,6 +662,11 @@ fn core_request_inner(
         .supervisor
         .lock()
         .unwrap_or_else(|error| error.into_inner());
+    // Re-check under the same mutex used by shutdown's barrier. A request that
+    // passed the fast check before cancellation cannot slip in behind it.
+    if !allow_during_shutdown && state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
     let supervisor = supervisor
         .as_mut()
         .ok_or_else(|| "Core Lite is not ready".to_string())?;
