@@ -23,8 +23,13 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from .identity import (
-    IdentityBusyError, IdentityError, IdentityLoginSupersededError,
-    IdentityPairingLimitError, IdentityRecoveryExpiredError, IdentityRecoveryReceiptUnavailableError, IdentitySessionInvalidError,
+    IdentityBusyError,
+    IdentityError,
+    IdentityLoginSupersededError,
+    IdentityPairingLimitError,
+    IdentityRecoveryExpiredError,
+    IdentityRecoveryReceiptUnavailableError,
+    IdentitySessionInvalidError,
     IdentitySessionLimitError,
     IdentityStore,
 )
@@ -972,7 +977,10 @@ def create_identity_router(
         except IdentityRecoveryReceiptUnavailableError as error:
             raise HTTPException(
                 status_code=503,
-                detail="Committed recovery receipt is unreadable; do not retry the recovery operation",
+                detail=(
+                    "Committed recovery receipt is unreadable; "
+                    "do not retry the recovery operation"
+                ),
                 headers={"Retry-After": "1"},
             ) from error
         except IdentityRecoveryExpiredError as error:
