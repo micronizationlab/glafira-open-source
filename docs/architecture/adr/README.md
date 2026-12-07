@@ -40,6 +40,17 @@ For model-backed features, the runtime license and model-weight license are sepa
 | [0009](0009-mother-desktop-sync-encryption-decisions.md) | Server Desktop frontend, retained sync/ACK/encryption/worker requirements; local loopback Core and Tauri-supervised Windows Core superseded | Accepted with Stage 1 topology supersession; incorporated into [ADR-0007](0007-core-server-bridge-security-release-decisions.md) |
 
 
+## Proposed Stage 1 clarifications — 2026-12-07
+
+These proposals do not become accepted decisions merely by being added to the repository. Until explicit owner acceptance, earlier accepted ADRs remain formally in force and any conflict must be treated as an open decision gate.
+
+| ADR | Proposal | Status |
+|---|---|---|
+| [0017](0017-stage1-authority-model-correction.md) | Clarify server-hosted Mother authority; Core Lite is a bounded local runtime profile, not an independent authority | Proposed; conflicts with ADR-0010/0011 until accepted |
+| [0018](0018-stage1-offline-sync-protocol-refinement.md) | Explicit operation envelope, ack_state state machine, tombstones and per-operation durable ACK rule | Proposed refinement of ADR-0012 |
+| [0019](0019-stage1-model-router-policy.md) | Allowlist, context budget, PII/secret handling, structured output, timeout/retry/fallback and audit policy | Proposed supplement to ADR-0014 |
+
+
 ## Current Stage 1 Core Lite decisions — 2026-12-06
 
 The following accepted owner decisions supersede conflicting Stage 1 topology statements in ADR-0006, ADR-0007 and ADR-0009. Stage 1 is Windows Core Lite + Android client; Stage 2 remains the full Mother Core deployment.
