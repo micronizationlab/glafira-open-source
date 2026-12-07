@@ -1482,6 +1482,14 @@ mod tests {
     }
 
     #[test]
+    fn shutdown_rejects_new_core_requests_before_supervisor_access() {
+        let state = CoreState::default();
+        state.cancellation.store(true, std::sync::atomic::Ordering::Release);
+        let result = super::core_request(&state, "GET", "/auth/session", None, None, None);
+        assert_eq!(result, Err("Core shutdown is in progress".to_string()));
+    }
+
+    #[test]
     fn core_uses_the_existing_documented_local_appdata_directory() {
         let existing = PathBuf::from(r"C:\Users\Owner\AppData\Local");
         let resolved = super::resolve_core_data_dir(
