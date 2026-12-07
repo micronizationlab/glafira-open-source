@@ -2755,6 +2755,47 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
+    fn new_recovery_id_snapshots_existing_local_session_credentials() {
+        let state = CoreState::default();
+        let queued = vec![6_u8; 16];
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(queued.clone()),
+                plaintext_len: 48,
+            });
+        let active = vec![7_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(active.clone()),
+            plaintext_len: 48,
+        });
+
+        super::get_or_create_owner_recovery_id(&state)
+            .expect("create recovery ID and snapshot covered credentials");
+
+        assert_eq!(
+            *state
+                .pending_owner_recovery_logout_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(vec![queued]),
+        );
+        assert_eq!(
+            *state
+                .pending_owner_recovery_session_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(active),
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
     fn owner_recovery_id_is_random_reused_and_protected_in_native_memory() {
         let state = CoreState::default();
         let first =
@@ -2779,6 +2820,11 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
     }
 
     #[cfg(windows)]
@@ -2945,6 +2991,10 @@ mod tests {
                 ciphertext: Secret::new(vec![3; 16]),
                 plaintext_len: 32,
             });
+        *state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![vec![3; 16]]);
 
         super::clear_expired_owner_recovery(&state).expect("clear expired recovery state");
         assert!(state
