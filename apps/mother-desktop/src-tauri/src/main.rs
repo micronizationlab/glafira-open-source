@@ -805,6 +805,24 @@ fn cancel_pending_login(
     Err(last_error.unwrap_or_else(|| "Desktop login cancellation did not complete".to_string()))
 }
 
+fn store_pending_owner_login(
+    state: &CoreState,
+    pending_login: PendingOwnerLogin,
+) -> Result<(), String> {
+    let mut pending = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("Core shutdown is in progress".to_string());
+    }
+    if pending.is_some() {
+        return Err("A previous Desktop login is still awaiting reconciliation".to_string());
+    }
+    *pending = Some(pending_login);
+    Ok(())
+}
+
 fn clear_pending_owner_login(state: &CoreState) {
     state
         .pending_owner_login
@@ -1280,23 +1298,14 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<(), Stri
                 };
             }
         };
-        {
-            let mut pending = state
-                .pending_owner_login
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            if pending.is_some() {
-                return Err("A previous Desktop login is still awaiting reconciliation".to_string());
-            }
-            *pending = Some(PendingOwnerLogin {
+        store_pending_owner_login(
+            &state,
+            PendingOwnerLogin {
                 protected_token,
                 client_id: client_id.clone(),
                 request_id: request_id.clone(),
-            });
-        }
-        if state.cancellation.load(Ordering::Acquire) {
-            return Err("Desktop is shutting down; the pending login is retained for cleanup".to_string());
-        }
+            },
+        )?;
         if let Err(commit_error) =
             commit_pending_login(&state, &token, &client_id, &request_id)
         {
