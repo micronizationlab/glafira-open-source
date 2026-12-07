@@ -605,8 +605,15 @@ class IdentityStore:
                 or pending.get("token_hash") != token_hash
                 or not isinstance(pending.get("generation"), int)
                 or not isinstance(pending.get("expires_at"), str)
-                or pending["expires_at"] <= now_stamp
             ):
+                return False
+            if pending["expires_at"] <= now_stamp:
+                connection.execute(
+                    """UPDATE auth_sessions SET revoked_at=?
+                       WHERE token_hash=? AND client_id=? AND revoked_at IS NULL""",
+                    (now_stamp, token_hash, client_id),
+                )
+                connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
                 return False
             latest_row = connection.execute(
                 "SELECT value FROM core_metadata WHERE key=?",
