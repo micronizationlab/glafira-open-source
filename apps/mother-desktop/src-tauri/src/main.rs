@@ -2,6 +2,7 @@ mod core_supervisor;
 
 use std::{
     env,
+    net::SocketAddr,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -18,7 +19,7 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::CoreSupervisor;
+use core_supervisor::{request_core, CoreHttpResponse, CoreSupervisor, Secret};
 
 fn resolve_core_data_dir(
     local_app_data: Option<PathBuf>,
@@ -62,6 +63,9 @@ fn core_status_from_probe(
 
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
+    api_address: Mutex<Option<SocketAddr>>,
+    setup_token: Mutex<Option<Secret>>,
+    owner_session_token: Mutex<Option<Secret>>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
@@ -72,6 +76,9 @@ impl Default for CoreState {
     fn default() -> Self {
         Self {
             supervisor: Mutex::new(None),
+            api_address: Mutex::new(None),
+            setup_token: Mutex::new(None),
+            owner_session_token: Mutex::new(None),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
             startup_worker: Mutex::new(None),
@@ -99,6 +106,8 @@ impl CoreState {
             supervisor.shutdown();
             return;
         }
+        let address = supervisor.address();
+        let setup_token = supervisor.take_setup_token();
         let running_before = supervisor.is_running();
         let ready = running_before && supervisor.is_ready();
         let running_after = supervisor.is_running();
@@ -109,6 +118,14 @@ impl CoreState {
         };
         let initial_status =
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *self
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = setup_token;
         *guard = Some(supervisor);
         *self
             .status_snapshot
@@ -126,6 +143,14 @@ impl CoreState {
             .status_snapshot
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = status;
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
     }
 
     fn set_stopped(&self, diagnostic: String) {
@@ -234,6 +259,18 @@ impl CoreState {
             supervisor.shutdown();
         }
         *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        self.setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        self.owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+        *self
             .status_snapshot
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
@@ -243,6 +280,237 @@ impl CoreState {
 impl Drop for CoreState {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+fn core_address(state: &CoreState) -> Result<SocketAddr, String> {
+    state
+        .api_address
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .copied()
+        .ok_or_else(|| "Core Lite is not ready".to_string())
+}
+
+fn response_error(response: &CoreHttpResponse) -> String {
+    match response.status {
+        401 => "Неверный пароль или сессия истекла".to_string(),
+        403 => "Токен первичной настройки недействителен".to_string(),
+        409 => "Учётная запись владельца уже создана".to_string(),
+        429 => "Слишком много попыток. Повторите позже".to_string(),
+        503 => "Настройка владельца недоступна или уже завершена".to_string(),
+        status => format!("Core Lite вернул ошибку HTTP {status}"),
+    }
+}
+
+fn password_request_body(password: &str) -> Result<Secret, String> {
+    let quoted = serde_json::to_string(password)
+        .map_err(|_| "cannot encode owner password".to_string())?;
+    let quoted = Secret::new(quoted.into_bytes());
+    let mut body = Vec::with_capacity(13 + quoted.as_bytes().len());
+    body.extend_from_slice(b"{\"password\":");
+    body.extend_from_slice(quoted.as_bytes());
+    body.push(b'}');
+    Ok(Secret::new(body))
+}
+
+fn parse_owner_initialized(body: &[u8]) -> Result<bool, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid setup status".to_string())?;
+    value
+        .get("owner_initialized")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned an incomplete setup status".to_string())
+}
+
+fn clear_owner_session(state: &CoreState) {
+    state
+        .owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+}
+
+#[tauri::command]
+fn owner_setup_status(state: State<'_, CoreState>) -> Result<bool, String> {
+    let address = core_address(&state)?;
+    let response = request_core(
+        address,
+        "GET",
+        "/auth/setup/status",
+        None,
+        None,
+        None,
+    )?;
+    if response.status != 200 {
+        return Err(response_error(&response));
+    }
+    let initialized = parse_owner_initialized(&response.body)?;
+    if initialized {
+        state
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+    }
+    Ok(initialized)
+}
+
+#[tauri::command]
+fn owner_setup(password: String, state: State<'_, CoreState>) -> Result<(), String> {
+    let password = Secret::new(password.into_bytes());
+    let password_text = password.as_str()?;
+    let password_length = password_text.chars().count();
+    if !(12..=1024).contains(&password_length) {
+        return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+    }
+    let body = password_request_body(password_text)?;
+    let address = core_address(&state)?;
+    let setup_token_guard = state
+        .setup_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let setup_token = setup_token_guard
+        .as_ref()
+        .ok_or_else(|| "Первичная настройка уже завершена или недоступна".to_string())?;
+    let response = request_core(
+        address,
+        "POST",
+        "/auth/setup",
+        Some(setup_token.as_bytes()),
+        None,
+        Some(body.as_bytes()),
+    )?;
+    drop(setup_token_guard);
+    match response.status {
+        201 => {
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            Ok(())
+        }
+        409 => {
+            state
+                .setup_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take();
+            Err(response_error(&response))
+        }
+        _ => Err(response_error(&response)),
+    }
+}
+
+#[tauri::command]
+fn owner_login(password: String, state: State<'_, CoreState>) -> Result<(), String> {
+    let password = Secret::new(password.into_bytes());
+    let password_text = password.as_str()?;
+    let password_length = password_text.chars().count();
+    if !(12..=1024).contains(&password_length) {
+        return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
+    }
+    let body = password_request_body(password_text)?;
+    let response = request_core(
+        core_address(&state)?,
+        "POST",
+        "/auth/login",
+        None,
+        None,
+        Some(body.as_bytes()),
+    )?;
+    if response.status != 200 {
+        return Err(response_error(&response));
+    }
+
+    let mut payload: serde_json::Value = serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid login response".to_string())?;
+    let token_value = payload
+        .get_mut("access_token")
+        .map(serde_json::Value::take)
+        .ok_or_else(|| "Core Lite login response omitted its session token".to_string())?;
+    let token = match token_value {
+        serde_json::Value::String(token) => Secret::new(token.into_bytes()),
+        _ => return Err("Core Lite returned an invalid session token".to_string()),
+    };
+    if token.as_bytes().len() < 32
+        || token.as_bytes().len() > 128
+        || !token.as_bytes().iter().all(|byte| {
+            byte.is_ascii_alphanumeric() || *byte == b'-' || *byte == b'_'
+        })
+    {
+        return Err("Core Lite returned an invalid session token".to_string());
+    }
+    *state
+        .owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(token);
+    Ok(())
+}
+
+#[tauri::command]
+fn owner_session_status(state: State<'_, CoreState>) -> Result<bool, String> {
+    let address = core_address(&state)?;
+    let token_guard = state
+        .owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(token) = token_guard.as_ref() else {
+        return Ok(false);
+    };
+    let response = request_core(
+        address,
+        "GET",
+        "/auth/session",
+        None,
+        Some(token.as_bytes()),
+        None,
+    )?;
+    drop(token_guard);
+    match response.status {
+        200 => {
+            let value: serde_json::Value = serde_json::from_slice(&response.body)
+                .map_err(|_| "Core Lite returned an invalid session status".to_string())?;
+            Ok(value
+                .get("authenticated")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false))
+        }
+        401 => {
+            clear_owner_session(&state);
+            Ok(false)
+        }
+        _ => Err(response_error(&response)),
+    }
+}
+
+#[tauri::command]
+fn owner_logout(state: State<'_, CoreState>) -> Result<(), String> {
+    let address = core_address(&state)?;
+    let token_guard = state
+        .owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(token) = token_guard.as_ref() else {
+        return Ok(());
+    };
+    let response = request_core(
+        address,
+        "POST",
+        "/auth/logout",
+        None,
+        Some(token.as_bytes()),
+        None,
+    )?;
+    drop(token_guard);
+    match response.status {
+        204 | 401 => {
+            clear_owner_session(&state);
+            Ok(())
+        }
+        _ => Err(response_error(&response)),
     }
 }
 
@@ -397,7 +665,14 @@ fn main() {
                 let _ = window.hide();
             }
         })
-        .invoke_handler(tauri::generate_handler![core_status])
+        .invoke_handler(tauri::generate_handler![
+            core_status,
+            owner_setup_status,
+            owner_setup,
+            owner_login,
+            owner_session_status,
+            owner_logout
+        ])
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
 
