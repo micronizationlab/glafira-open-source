@@ -1708,13 +1708,32 @@ mod tests {
 
     #[test]
     fn shutdown_worker_wait_is_bounded() {
-        let worker = std::thread::spawn(|| {
-            std::thread::sleep(std::time::Duration::from_millis(100));
+        let (started_tx, started_rx) = std::sync::mpsc::channel();
+        let (release_tx, release_rx) = std::sync::mpsc::channel();
+        let (finished_tx, finished_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            started_tx.send(()).unwrap();
+            release_rx.recv().unwrap();
+            finished_tx.send(()).unwrap();
         });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
+        let releaser = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            release_tx.send(()).unwrap();
+        });
+
+        let started = std::time::Instant::now();
         assert!(!super::wait_for_shutdown_worker(
             worker,
-            std::time::Duration::from_millis(5),
+            std::time::Duration::from_millis(50),
         ));
+        assert!(started.elapsed() >= std::time::Duration::from_millis(50));
+        releaser.join().unwrap();
+        finished_rx
+            .recv_timeout(std::time::Duration::from_secs(1))
+            .unwrap();
     }
 
     #[test]
