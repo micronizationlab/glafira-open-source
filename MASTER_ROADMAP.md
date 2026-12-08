@@ -4,6 +4,8 @@
 
 > **Current topology:** ADR-0010–ADR-0016 supersede earlier server-hosted Stage 1 proposals. Stage 1 is Windows Server Desktop + separate Python Core Lite + SQLite, with Android as an authenticated client. Full Mother Core/PostgreSQL is Stage 2. Any retained historical section or reference that describes server-hosted Mother/PostgreSQL/Ollama as a Stage 1 dependency is superseded.
 
+**Normative sources:** [ADR index](docs/architecture/adr/README.md), [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](docs/architecture/adr/0015-temporary-component-policy.md).
+
 ## Current owner-approved delivery sequence
 
 1. **Stage 1 — local Windows + Android integration test build.** Windows Server Desktop (Tauri 2 + React/TypeScript) hosts the separate Python 3.12/FastAPI Core Lite process. Core Lite owns the SQLite database and is the sole shared-data authority. Android is an authenticated client with device-local state and a bounded durable outbox. No separate server, rented infrastructure, PostgreSQL, Redis/Valkey, Docker, Ollama or LLM is required.
