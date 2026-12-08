@@ -60,7 +60,8 @@ jobs:
           retention-days: 90
 
       - name: Verify reviewed Gradle dependency fingerprints
-        run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile      - name: Verify APK
+        run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+      - name: Verify APK
         shell: bash
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload debug APK
@@ -166,7 +167,7 @@ jobs:
         shell: pwsh
         run: |
           python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json --expected apps/mother-desktop/src-tauri/Cargo.lock
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }      - name: Install frontend dependencies
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }      - name: Install locked frontend dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
       - name: Run Desktop owner-auth and regression tests
