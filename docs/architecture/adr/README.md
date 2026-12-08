@@ -60,4 +60,3 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | ADR | Decision | Status |
 |---|---|---|
 | [0017](0017-stage1-ci-strategy.md) | Split Stage 1 validation into per-PR Fast CI and opt-in Full CI | Proposed |
-| [0018](0018-stage1-parallel-work.md) | Permit disjoint implementation branches while preserving serial merge order | Proposed |

@@ -70,7 +70,7 @@
 Если для задачи не хватает контекста, файла или правила — запроси только релевантный фрагмент у владельца. Не выдумывай содержимое, версии, пути и API.
 
 
-## Stage 1 CI and parallel work
+## Stage 1 CI policy
 
 - Every Stage 1 PR runs `.github/workflows/fast-ci.yml` through `.github/workflows/pr-gate.yml`; `required-ci` aggregates policy checks and Fast CI. If a PR has the `full-ci` label, PR Gate also calls Full CI and `required-ci` cannot pass until that Full CI run succeeds. APK build, Core Lite wheel build and unit tests, frontend asset build, and Tauri native compilation are blocking.
 - `.github/workflows/full-ci.yml` runs on pushes to `main`, explicit `workflow_dispatch`, and through PR Gate when the `full-ci` label is present. The labeled Full CI call is part of `required-ci`; pending or failed Full CI is not mergeable. Do not run Full CI on every PR push.
@@ -78,13 +78,3 @@
 - Fast CI regenerates Android candidate lock/verification metadata and checks `apps/android/gradle/dependency-metadata.sha256`; Desktop lockfiles are bootstrapped and checked against `apps/mother-desktop/dependency-locks.sha256`; Core Lite dependencies install from `requirements.lock` with `--require-hashes`.
 - Do not weaken or skip APK, Core Lite build, Core Lite unit tests, Rust unit tests, Tauri native compile, security checks, or contract compatibility checks.
 - Restore strict per-PR formatting, typecheck, and lifecycle gates only after Stage 1 P0 work (Authority Model, Offline Sync, Security/device trust, Model Router) is closed and contracts have an owner-accepted stable baseline.
-
-## Parallel Stage 1 work
-
-- While a PR is waiting for CI, an independent next task may start in a separate branch based on the latest `main`.
-- Before editing, compare the next task's allowed paths with the current PR's changed-file list. Never edit a file changed by the current PR.
-- If the current PR changes contracts, schemas, generated clients, or contract-linked docs, the parallel task must not edit or depend on those paths.
-- Keep each PR independent and limited to one task. Declare allowed and forbidden paths in the task and PR description. Use Draft PR while work or review is incomplete.
-- Do not merge the parallel PR until the current PR has completed checks, review, and merge. After that merge, refresh the parallel branch from the new `main`, inspect its diff, and rerun Fast CI.
-- Use the `full-ci` label only when full packaging or broad regression validation is needed before merge; do not run Full CI on every push.
-- Follow the detailed procedures in `docs/specs/ci-strategy-stage1.md` and `docs/specs/parallel-work-strategy.md`.
