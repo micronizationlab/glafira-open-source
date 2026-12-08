@@ -1727,15 +1727,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(replay.status_code, 401)
             with client.app.state.database.connection() as connection:
-                failure_count = connection.execute(
-                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
-                ).fetchone()["failed_attempts"]
+                credential_state = connection.execute(
+                    "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
                 retained = json.loads(
                     connection.execute(
                         "SELECT value FROM core_metadata WHERE key=?", (marker_key,)
                     ).fetchone()["value"]
                 )["attempts"]
-            self.assertEqual(failure_count, 2)
+            self.assertEqual(credential_state["failed_attempts"], 5)
+            self.assertIsNotNone(credential_state["locked_until"])
+            self.assertGreater(
+                identity_module._parse_utc_timestamp(credential_state["locked_until"]),
+                datetime.now(timezone.utc),
+            )
             self.assertEqual(len(retained), 127)
             self.assertEqual(
                 retained[0]["attempt_id_hash"],
@@ -1810,9 +1815,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 recovery_id.encode("ascii")
             ).hexdigest()
             with client.app.state.database.connection() as connection:
-                failure_count = connection.execute(
-                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
-                ).fetchone()["failed_attempts"]
+                credential_state = connection.execute(
+                    "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
                 marker_count = connection.execute(
                     "SELECT COUNT(*) AS count FROM core_metadata "
                     "WHERE key GLOB 'owner_session_recovery_failure:*'"
@@ -1823,7 +1828,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 new_marker_exists = connection.execute(
                     "SELECT 1 FROM core_metadata WHERE key=?", (new_marker_key,)
                 ).fetchone() is not None
-            self.assertEqual(failure_count, 2)
+            self.assertEqual(credential_state["failed_attempts"], 5)
+            self.assertIsNotNone(credential_state["locked_until"])
+            self.assertGreater(
+                identity_module._parse_utc_timestamp(credential_state["locked_until"]),
+                datetime.now(timezone.utc),
+            )
             self.assertEqual(marker_count, 127)
             self.assertTrue(first_marker_exists)
             self.assertFalse(new_marker_exists)
