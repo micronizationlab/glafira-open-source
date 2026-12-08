@@ -59,6 +59,7 @@ jobs:
         run: sha256sum --check gradle/dependency-metadata.sha256
 
       - name: Upload generated Gradle dependency lock metadata for review
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: GLAFIRA-Android-Gradle-Locks
