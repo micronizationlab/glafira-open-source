@@ -4,7 +4,7 @@
 
 > **Current topology:** ADR-0010–ADR-0016 supersede earlier server-hosted Stage 1 proposals. Stage 1 is Windows Server Desktop + separate Python Core Lite + SQLite, with Android as an authenticated client. Full Mother Core/PostgreSQL is Stage 2. Any retained historical section or reference that describes server-hosted Mother/PostgreSQL/Ollama as a Stage 1 dependency is superseded.
 
-**Normative sources:** [ADR index](docs/architecture/adr/README.md), [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](docs/architecture/adr/0015-temporary-component-policy.md).
+**Normative sources:** [ADR index](docs/architecture/adr/README.md), [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md), [ADR-0015 — Stage 2 migration boundary](docs/architecture/adr/0015-temporary-component-policy.md) and [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md).
 
 ## Current owner-approved delivery sequence
 
