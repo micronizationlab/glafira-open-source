@@ -42,7 +42,7 @@ For model-backed features, the runtime license and model-weight license are sepa
 
 ## Current Stage 1 Core Lite decisions — 2026-12-06
 
-The following accepted owner decisions supersede conflicting Stage 1 topology statements in ADR-0006, ADR-0007 and ADR-0009. Stage 1 is Windows Core Lite + Android client; Stage 2 remains the full Mother Core deployment.
+The following accepted owner decisions supersede conflicting Stage 1 topology statements in ADR-0006–ADR-0009, including the server-hosted Mother/PostgreSQL backup/runtime passages in ADR-0008. Stage 1 is Windows Core Lite + Android client; Stage 2 remains the full Mother Core deployment.
 
 | ADR | Decision | Status |
 |---|---|---|
