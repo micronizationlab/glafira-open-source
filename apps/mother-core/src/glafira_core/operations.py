@@ -1,6 +1,7 @@
 """Durable Stage 1 operation journal. Not exposed over HTTP before authentication."""
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -185,11 +186,10 @@ class OperationJournal:
         if isinstance(device_sequence, bool) or not isinstance(device_sequence, int) or device_sequence < 1:
             raise ValueError("device_sequence must be a positive integer")
 
-        validate_operation_payload(
-            domain=domain, operation_type=operation_type,
-            schema_version=schema_version, payload=payload,
-        )
-        payload_json = _json(payload)
+        # Snapshot nested caller-owned containers once. Validation, hashing and
+        # persistence must all observe this same payload even under concurrent mutation.
+        payload_snapshot = copy.deepcopy(dict(payload))
+        payload_json = _json(payload_snapshot)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         fingerprint_data = dict(fields)
         fingerprint_data.pop("session_id")
@@ -216,6 +216,12 @@ class OperationJournal:
                 if existing["request_fingerprint"] != fingerprint:
                     raise OperationConflict("idempotency key reused with different operation identity or content")
                 return _record(existing)
+            # Preserve replay of already-recorded legacy operations before applying
+            # the current allowlist to new writes.
+            validate_operation_payload(
+                domain=domain, operation_type=operation_type,
+                schema_version=schema_version, payload=payload_snapshot,
+            )
             if connection.execute(
                 "SELECT 1 FROM operation_log WHERE operation_id = ?", (operation_id,)
             ).fetchone():
