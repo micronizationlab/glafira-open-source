@@ -1,6 +1,22 @@
 # Master Architecture Proposal
 
-**Status: owner-approved target baseline for GLAFIRA / РРС as of 2026-12-04.** Product boundaries and the Python Core / Mother / Node / Android platform split are established. Individual dependency versions, licenses, hosting, production economics and legal decisions remain subject to ADR and evidence gates.
+**Status:** long-term target architecture and historical proposal. The current Stage 1 implementation baseline is governed by owner-accepted ADR-0010–ADR-0016 (2026-12-06): Windows Server Desktop hosts Python Core Lite + SQLite; Android is its authenticated client. Earlier server-hosted Mother/PostgreSQL Stage 1 passages in this document are historical and superseded. Full Mother Core/PostgreSQL is Stage 2.
+
+## Current Stage 1 architecture baseline — ADR-0010–ADR-0016
+
+Stage 1 is a local Windows + Android integration test build, not a server-hosted deployment:
+
+- **Windows Server Desktop:** Tauri 2 + React/TypeScript UI shell and Core Lite process supervisor.
+- **Windows Core Lite:** separate Python 3.12/FastAPI process; owns shared business logic, policy, task/operation state and SQLite.
+- **SQLite:** the sole Stage 1 shared-data authority, accessed only by Core Lite.
+- **Android:** authenticated client with device-local vault/settings/drafts and a bounded durable outbox.
+- **Bridge:** authenticated Android-to-Core Lite boundary; LAN exposure stays disabled until pairing, TLS/pinning and authorization are implemented and verified.
+
+No PostgreSQL, Redis/Valkey, Docker, Ollama, LLM, rented server or paid cloud is required for Stage 1. The Model Router is mandatory, but zero model adapters is a valid Stage 1 configuration. Optional local inference is separately gated and disabled by default.
+
+Stage 2 replaces temporary Core Lite/SQLite/local identity and transport adapters with full Mother Core/PostgreSQL and central identity. Redis/Valkey remains optional ephemeral coordination only; approved Qwen/Ollama server inference belongs to Stage 2. Tauri remains a client shell.
+
+Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010](docs/architecture/adr/0010-stage1-authority-model.md) through [ADR-0016](docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md), [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md), [Phone + Windows Core Lite Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
 
 ## Logical layers
 1. **Clients:** Android, Windows Desktop Hub, Windows Agent and iOS.
@@ -95,6 +111,8 @@ KMP + CMP remains a conditional candidate. Validate iOS VoiceOver, Dynamic Type,
 
 ## Kadrovik products and token economy (WS13–WS15)
 
+> **HISTORICAL / FROZEN UNTIL v1.0:** WS13–WS16 are archived research tracks, not Stage 1 delivery. Any PostgreSQL/server-hosted references in these proposals do not define Stage 1 architecture and do not authorize implementation.
+
 The project has three newly separated workstreams:
 
 - **WS13 External Kadrovik:** customer-facing B2B/B2C OSINT research and evidence-reporting service. It requires lawful-purpose and source-access gates, source provenance, identity-match confidence, data minimization, anti-doxxing/anti-stalking controls, correction/dispute paths, retention limits and jurisdiction-specific legal review. Maigret, Holehe, FSSP, Fedresurs and GAS "Pravosudie" are research candidates only; no connector or scraping method is approved by their mention.
@@ -135,79 +153,63 @@ WS14 may resolve task outputs through policy-versioned majority, calibrated weig
 
 WS16 provides tenant onboarding, campaign intake/import, quotes and budget reservations, campaign monitoring, result export, quality reporting and signed webhook delivery for approved distributed-workforce workloads. It orchestrates WS14 and settles only through WS15; it does not directly schedule devices or mutate balances. Sensitive-data eligibility, tenant isolation, webhook SSRF protection and evidence-based quality claims are mandatory gates. The B2B campaign proposal is documented in [WS16 Kadrovik B2B Campaign Platform](docs/products/KADROVIK_B2B_CAMPAIGNS.md).
 
-## Optimization baseline — modular monolith first
+## Optimization baseline — Core Lite modular monolith first
 
-The Stage 1 deployment topology is a **server-hosted modular monolith with local-first clients**, not a microservice fleet. The workstreams in this repository define responsibility and review ownership; they do not imply one independently deployed service per workstream.
+Stage 1 uses one Windows-hosted Core Lite process and a single durable SQLite store. Logical workstreams are module boundaries, not separately deployed services.
 
-The initial Core process may host task lifecycle, orchestration, provider routing, policy checks, tool invocation, local memory, audit records and backup coordination behind explicit module contracts. Keep platform UI, model runtimes, provider APIs, storage, transports and external integrations replaceable through adapters.
+Core Lite owns domain services, policy checks, owner/device/session state, durable task/operation records and the Model Router boundary. Tauri/React is presentation and process supervision only. Android is an authenticated client. Only Core Lite accesses its SQLite database.
 
-The Bridge is a required logical transport/synchronization and trust boundary in Stage 1, implemented within the FastAPI modular monolith; it is not a separate microservice by default. Additional deployable services require an ADR with a measurable trigger: independent scaling/availability, privileged execution isolation, legal/trust separation, independent release cadence, or a demonstrated resource bottleneck. The ADR must account for deployment, authentication, retries, schema evolution, observability, backup and incident-response overhead.
+The Bridge is a logical authenticated transport boundary. Desktop UI calls Core Lite over loopback. Android LAN access remains disabled until the full ADR-0013 pairing, TLS/pinning, session and permission boundary is implemented and tested.
 
-For Stage 1, PostgreSQL is the authoritative server database; SQLite is limited to client-local cache, drafts, settings and durable outbox. Add vector retrieval only as a rebuildable index over authoritative source records. Redis/Valkey is optional ephemeral coordination, never the source of truth. These are owner-approved Stage 1 decisions, not merely candidates.
+SQLite is the Stage 1 durable store; PostgreSQL is deferred to Stage 2. Redis/Valkey, Docker, Ollama, hosted inference and vector databases are not Stage 1 dependencies. The deterministic Core must run with zero LLM adapters. Do not create microservices or add dependencies without a separate evidence-based ADR.
 
-AI planning (WS01) and durable workflow execution (WS04) must have separate contracts: the planner proposes steps; the workflow layer owns persisted state, retries, cancellation and recovery. Integration protocols (WS05) never own authorization. Synchronization (WS07) never substitutes for backup/recovery (WS08). WS13–WS16 remain independently gated product tracks and do not block the personal assistant vertical slice by default.
+Planner proposals and durable workflow execution remain separate: the planner proposes steps; Core Lite owns persisted state, retries, cancellation and recovery. Integration protocols do not own authorization; synchronization does not replace backup/restore. WS13–WS16 remain frozen until v1.0.
 
-See [Independent Architecture Audit and Optimization Plan](AUDIT_AND_OPTIMIZATION_PLAN.md) for block-by-block alternatives, service-splitting criteria, resource controls and the staged delivery sequence.
+See [ADR-0010–ADR-0016](docs/architecture/adr/README.md) and the [Implementation Register](docs/IMPLEMENTATION_REGISTER.md).
 
+## Phone + Windows Core Lite integration
 
-## Hybrid Phone + GLAFIRA Server topology
+The detailed Stage 1 design is maintained in [Phone + Windows Core Lite Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
 
-The detailed hybrid design is maintained in [Phone + Server Hybrid Architecture](docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md).
+- **Windows host:** Server Desktop runs Tauri + React and supervises a separate Python Core Lite process with SQLite.
+- **Phone:** Android is an authenticated client. It owns its protected local credential vault, settings, private notes/drafts and explicitly device-local state.
+- **Shared authority:** Core Lite is the only Stage 1 authority for shared data, task lifecycle, permissions, accepted operations and durable receipts.
+- **Offline behavior:** Android retains permitted local functions and queues eligible shared operations within the approved 1 MiB outbox budget. Queued work remains pending until Core Lite commits it and returns a durable ACK.
+- **Reconnect:** stable operation IDs/idempotency, authorization revalidation, tombstones and domain-specific conflict rules prevent duplicate effects and stale resurrection.
+- **Models:** Stage 1 Core Lite runs without an LLM. Optional Android-local llama.cpp is disabled by default and requires resource/license approval. Server Qwen/Ollama belongs to Stage 2.
 
-- **Phone tier:** fast UI, small local model where measured viable, intent classification, typed command preparation, short answers, offline assistance, local task queue and personal control surface (including VPN, balance and task status through typed APIs).
-- **Optional server tier:** larger Qwen/DeepSeek candidates, complex reasoning, isolated coding agents, separately governed Kadrovik OSINT, B2B workloads, analytics and anti-fraud.
-- The phone remains useful without network/server access. Server escalation is selective, visible, consent/policy-controlled and context-minimized.
-- This split is logical before it is physical. Begin with modular processes and adapters; do not create microservices solely because a workload is assigned to the server tier.
+No server-hosted Mother, PostgreSQL, Redis, Docker or cloud inference is a Stage 1 prerequisite. There is no silent authority failover to Android.
 
-### Intent and execution boundary
+## GLAFIRA product family: Stage 1 and later boundaries
 
-A local classifier may emit versioned typed intent data such as buy_tokens with an amount or check_balance. Schema validation checks intent allow-lists, required fields, types, units and ranges. Confidence is advisory only.
+- **GLAFIRA Android:** Stage 1 authenticated mobile client; iOS remains later/frozen.
+- **GLAFIRA Server Desktop:** Stage 1 Windows application and host for Core Lite. It contains ordinary desktop user functions plus approved local administration UI.
+- **Windows Core Lite:** separate Python business process supervised by Server Desktop; SQLite is its sole Stage 1 shared-data store.
+- **GLAFIRA Mother:** full server-hosted Core successor in Stage 2, not a Stage 1 runtime dependency.
+- **GLAFIRA Mother Console:** not a separate Stage 1 app; approved administration functions are integrated into Server Desktop.
+- **GLAFIRA Agent:** subordinate conditional execution runtime, not a Stage 1 user-facing application and never an authority peer.
 
-The model/classifier does not execute tools, authorize itself, mutate balances or create permissions. A deterministic policy engine validates the exact action at execution time. Financial side effects require quote/limit checks, exact-action user confirmation, idempotency and the authoritative WS15 ledger boundary. Balance reads use the ledger as source of truth; cached values must show freshness.
+Server Desktop is not merely a client of a separate server in Stage 1: it hosts/supervises Core Lite on the same Windows computer. The Tauri renderer is not the Core and must not contain authoritative business rules. No independent Android business Core is permitted.
 
-### Authority, privacy and resilience
+The later ordinary GLAFIRA Desktop profile may reuse the modular desktop codebase while excluding Server Desktop administration functions. Product identity and privilege boundaries remain explicit; UI hiding is never authorization.
 
-- Keep identity/device revocation, permissions, task lifecycle and WS15 ledger under single authoritative owners.
-- Do not send all chat or personal memory to the server; transmit only task-relevant allow-listed context.
-- Treat offline queue records as pending commands, not completed authoritative tasks.
-- Reconcile after reconnect using stable IDs and idempotency; never last-write-wins financial or permission facts.
-- Server-side coding/OSINT workers require isolation, least privilege, quotas, provenance and revocation.
-- B2B tenant data remains isolated from personal memory and other tenants.
-- See the hybrid architecture document for full request flow, block alternatives, open decisions and acceptance tests.
+## Canonical product topology and cross-product contracts
 
-## GLAFIRA product family: mandatory architecture boundaries
+The canonical boundaries are maintained in [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md). Stage 1 ships two user-facing applications: Android and Server Desktop. Core Lite is a separate process hosted by Server Desktop; Mother is the Stage 2 successor; Mother Console is not a separate Stage 1 application; Agent remains conditional.
 
-The product is not only Android/mobile plus a server. The complete product family is:
+Cross-product rules:
+- Core Lite owns shared Stage 1 authority; Android owns only approved device-local state.
+- Bridge transports authenticated, versioned operations and grants no authority.
+- Model Router is the mandatory provider boundary; model output cannot grant permissions or authorize side effects.
+- Task/operation state, identity and permissions are validated and committed by Core Lite.
+- Stage 2 migration replaces persistence/identity/transport adapters while preserving operation IDs, idempotency outcomes, receipts, tombstones and audit provenance.
+- WS13–WS16 remain frozen until v1.0.
 
-- **GLAFIRA Android / iOS:** mobile user clients.
-- **GLAFIRA Desktop:** first-class Windows user application, peer to mobile clients for personal work. It is not the Mother administration tool.
-- **GLAFIRA Mother:** the server platform for shared coordination, server-side inference, complex reasoning and approved agents/services.
-- **GLAFIRA Mother Console:** a separate Windows desktop administration application for configuring, operating and monitoring GLAFIRA Mother servers.
+See [Cross-Product Contracts](docs/architecture/CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md).
 
-Keep GLAFIRA Desktop and GLAFIRA Mother Console as separate applications with distinct app identities, user journeys, privilege scopes, release/install boundaries and threat models. Shared UI components and protocol libraries may be reused where appropriate. Mother Console requires privileged admin authentication and auditable actions; being a GLAFIRA Desktop user must not grant server administration rights.
+## Historical owner-approved Stage 1 deployment amendment — 2026-12-06 (superseded by ADR-0010–ADR-0016)
 
-GLAFIRA Mother is the server role/platform, not the Windows GUI. Its host OS and deployment form are open decisions; the Windows Mother Console remotely manages the server. Mobile and Desktop clients must retain appropriate local/offline capabilities when Mother is unreachable.
-
-The next full audit must explicitly include all five deliverables (Android, iOS, Windows GLAFIRA Desktop, GLAFIRA Mother server, Windows GLAFIRA Mother Console) and map WS00–WS16 ownership, shared contracts, dependencies, packaging, update, security and deployment options across them.
-
-
-## Canonical five-product topology and cross-product contracts
-
-The canonical product boundary is maintained in [Product Topology](docs/architecture/PRODUCT_TOPOLOGY.md). It defines five product groups: GLAFIRA Mobile (Android/iOS), GLAFIRA Desktop (Windows user app), GLAFIRA Mother (server platform), GLAFIRA Mother Console (separate privileged Windows admin app), and GLAFIRA Agent (installable node runtime). This section supersedes any older shorthand that grouped Desktop and Mother Console together or treated Agent only as a Windows UI subcomponent.
-
-The versioned contract responsibilities and task ownership rules are in [Cross-Product Contracts](docs/architecture/CROSS_PRODUCT_CONTRACTS.md). In particular:
-- WS01 proposes plans; WS04 owns durable task state, attempts, retries, cancellation and recovery; WS14 selects/validates worker nodes and assignments but does not own a parallel global task lifecycle.
-- WS03 owns memory/knowledge semantics, classification, provenance and retention; WS07 owns transport, sync cursors and reconnect/conflict delivery; WS08 owns persistence, backup, restore and restore verification.
-- Mother Console is a separate privileged client. GLAFIRA Desktop never inherits its administrative authority.
-- Agent executes signed, scoped, expiring manifests under local resource and consent policy; it does not own global task truth, identity authority or ledger balances.
-
-Before Agent implementation, follow [Agent Security and Lifecycle](docs/architecture/AGENT_SECURITY_LIFECYCLE.md). Before claiming recovery or performance readiness, pass [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) and [Performance Benchmark Plan](docs/architecture/PERFORMANCE_BENCHMARK_PLAN.md). These documents define evidence gates, not approved technologies or measured results.
-
-
-
-## Owner-approved Stage 1 deployment amendment — 2026-12-06
-
-This amendment is the current Stage 1 owner-approved baseline and supersedes earlier candidate-only deployment and storage suggestions in this document where they conflict. The initial physical server is the owner's own computer; it hosts the Python 3.12/FastAPI modular-monolith Mother Core, the logical Bridge/Sync API boundary, PostgreSQL and self-hosted Ollama. No rented server or paid cloud is a Stage 1 dependency. The server OS and hardware are not assumed; they must be inventoried and benchmarked.
+**HISTORICAL / NON-NORMATIVE.** This amendment recorded the earlier server-hosted Stage 1 proposal. It is superseded by ADR-0010–ADR-0016, which select Windows Core Lite + SQLite for Stage 1 and defer full Mother Core/PostgreSQL/Ollama to Stage 2. The initial physical server is not a Stage 1 requirement. No rented server or paid cloud is a Stage 1 dependency. The server OS and hardware are not assumed; they must be inventoried and benchmarked.
 
 Android and Server Desktop are authenticated clients. Server Desktop remains a separate client process even when installed on the server computer. Bridge is a required logical trust/transport boundary inside the modular-monolith deployment, not a mandatory independent microservice. Android separately tracks internet availability and Mother-server reachability and retains its owner-only local credential vault, local settings/notes/drafts, permitted files, OS-authorized phone capabilities and optional local llama.cpp inference when the owner computer is unreachable. These device-local functions never become shared Mother authority.
 
@@ -222,7 +224,7 @@ Core is authoritative for shared identity, authorization, durable task state and
 Owner-provided model profiles, routing tiers, agent permission examples, trace fields, ledger operation types and Kadrovik split are specified in [Architecture Audit 02](docs/architecture/ARCHITECTURE_AUDIT_02_OWNER_REQUIREMENTS_INTEGRATION.md) and machine-readable [Contracts v1](contracts/v1/README.md).
 
 
-## Owner-provided GLAFIRA / РРС target architecture — 2026-12-04
+## Historical owner-provided GLAFIRA / РРС target architecture — 2026-12-04 (non-normative where conflicting with ADR-0010–ADR-0016)
 
 The authoritative product and technical baseline is consolidated in [GLAFIRA / РРС Target Architecture](docs/architecture/GLAFIRA_RRS_TARGET_ARCHITECTURE.md). It resolves the earlier generic platform options for the target product architecture:
 

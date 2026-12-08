@@ -1,114 +1,109 @@
 # P0.1 — Canonical ADR and Stage 1 topology baseline
 
-- **Status:** reconciliation baseline for owner review; documentation work only
-- **Prepared:** 2026-12-05
-- **Repository baseline:** `main` at `dffcd5a669089bb4aa2ee2d1b59d66ee5ab62bcd`
-- **Working branch:** `docs/p0-1-canonical-baseline`
-- **Purpose:** establish one unambiguous reading of the accepted ADRs, identify exact conflicting documents, and define separate correction units before implementation.
+- **Status:** current reconciliation baseline; ADR-0010–ADR-0016 control Stage 1
+- **Updated:** 2026-12-08
+- **Purpose:** provide one concise, unambiguous reading of the accepted Stage 1 decisions and preserve the earlier audit record without treating superseded topology as current.
+- **Normative sources:** [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](adr/0015-temporary-component-policy.md).
 
-> This document does not claim that any runtime, server, application, model, database, Bridge, backup, security control or deployment is implemented. It records the current documented decision baseline and the work required to make the documentation agree with it.
+> **Supersession notice:** this document was originally prepared for the 2026-12-05 server-hosted Stage 1 proposal. The owner accepted ADR-0010–ADR-0016 on 2026-12-06. Those later ADRs supersede every conflicting Stage 1 statement below about a server-hosted Mother Core, PostgreSQL, Redis, Ollama, server-side authority or server outage behavior. The historical audit snapshot is retained only for traceability and is not implementation authority.
 
-## 1. Executive result
+## 1. Current Stage 1 executive result
 
-The three architecture audits converge on a contract-first, policy-controlled architecture and staged delivery. The owner-approved server-hosted topology was recorded on 2026-12-05 and clarified on 2026-12-06: the owner's own computer is the initial physical server node, Android has three connectivity states and an owner-only local credential vault, Qwen is the primary self-hosted model, and the initial RPO/RTO targets are 24/8 hours. The original ADR approval metadata remains unchanged. Older local-Core and optional-server descriptions are historical where they conflict with these later owner decisions.
+Stage 1 is a local Windows + Android integration test build:
 
-**For Stage 1, the controlling baseline is the latest owner-approved clarification dated 2026-12-06 in ADR-0007, read together with ADR-0001, ADR-0006 and ADR-0008. The 2026-12-05 topology supersession sections remain in force where compatible; original ADR approval metadata is preserved:**
+- **Windows Server Desktop:** Tauri 2 + React/TypeScript presentation shell.
+- **Windows Core Lite:** separate Python 3.12 / FastAPI process hosted on the same Windows computer.
+- **SQLite:** durable shared-data store owned exclusively by Core Lite; Core Lite is the sole Stage 1 shared-data authority.
+- **Android:** authenticated client with explicitly device-local state and a bounded durable operation outbox.
+- **Bridge:** authenticated Android-to-Core Lite transport boundary. It remains loopback-only until the complete ADR-0013 pairing, TLS/pinning and authorization requirements are implemented and verified.
 
-- Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
-- The **GLAFIRA Mother main Core** runs on the owner's own computer as the initial server node, alongside PostgreSQL, self-hosted Ollama and owner-approved model profiles. The host's exact OS/hardware remains to be inventoried.
-- **GLAFIRA Server Desktop** is a full desktop client: it includes ordinary Desktop user functionality plus server-administration modules.
-- The later ordinary **GLAFIRA Desktop** is a build/profile from the same modular codebase with server-administration modules excluded. It is not a separate Stage 1 application.
-- The server is execution infrastructure for Mother, not a third user-facing application.
-- There is **no local Mother Core sidecar hosted by Server Desktop** in Stage 1.
-- Android and Server Desktop are authenticated clients of the server-hosted Mother. Neither client becomes authoritative when the server is unavailable.
-- During a server outage, Android retains its owner-only local credential vault, settings, notes/drafts, permitted files, OS-authorized phone operations and optional installed local inference, whether or not internet access exists. Server-dependent work remains pending/unavailable; clients never become shared Mother authority.
+No separate server, rented infrastructure, PostgreSQL, Redis/Valkey, Docker, Ollama, LLM or paid service is required for Stage 1. Core Lite must operate deterministically without a model.
 
-This supersedes the earlier Stage 1 arrangement of Android + Mother Desktop with a local sidecar, independent local cores and synchronization authority tied to the laptop. Do not combine the two arrangements into a hybrid unless a later owner-approved ADR explicitly defines such a topology.
+Core Lite is intentionally temporary. Stage 2 migrates persistence and identity/transport adapters to full Mother Core with PostgreSQL; Redis/Valkey may be ephemeral coordination only. Stage 2 server inference and Qwen/Ollama profiles are not Stage 1 dependencies.
 
-## 2. Authority and precedence rules
+## 2. Authority and precedence
 
-Apply the following precedence when documents disagree:
+1. **ADR-0010–ADR-0016** are the controlling owner-accepted Stage 1 decisions. They define Windows Core Lite authority, SQLite storage, offline synchronization, device pairing/session security, Model Router behavior, temporary component boundaries and owner-authentication cryptography.
+2. **ADR-0001–ADR-0009** remain valid only where compatible with ADR-0010–ADR-0016. Their conflicting server-hosted Stage 1 and PostgreSQL/Ollama passages are historical; preserve them as decision history rather than deleting them.
+3. ADR-0012 controls durable operation semantics: stable IDs/idempotency, at-least-once delivery, durable ACK after commit, tombstones, domain-specific conflict rules, 90-day retry/idempotency horizon, Android's configurable 1 MiB outbox limit and visible queue-full/quarantine behavior.
+4. ADR-0013 controls the trust chain: Owner → Device → Session → Permission → Operation; LAN presence alone never grants trust.
+5. ADR-0014 requires a provider-independent Model Router. Stage 1 works with zero LLM adapters; optional local inference is separately gated.
+6. ADR-0015 defines Core Lite/SQLite/local identity as temporary Stage 1 adapters and PostgreSQL/full Mother Core as Stage 2.
+7. Implementation status comes from executable evidence and the Implementation Register, not from an accepted ADR or architecture document.
 
-1. **Newest explicit owner-approved topology supersession sections** in ADR-0007, ADR-0006 and ADR-0005 govern Stage 1 topology. The supersession sections are dated 2026-12-05; the original ADR approval metadata remains 2026-12-04 for ADR-0005/0006 and 2026-12-05 for ADR-0007. They supersede older conflicting text in the same ADRs and downstream specifications.
-2. Other accepted ADR decisions remain valid only where compatible with those supersession blocks. In particular, ADR-0007's Stage 1 server-hosted Core boundary supersedes the local-sidecar implementation refinements incorporated from ADR-0009.
-3. ADR-0003 continues to govern the accepted platform boundary (Windows Desktop + Android; iOS, Windows Agent and Web excluded from first release), but its product naming must be reconciled with the newer **Server Desktop** definition.
-4. ADR-0001 and ADR-0002 continue to govern the accepted technology baseline where compatible. They do not independently authorize a local sidecar, a server deployment topology, or a change to the Stage 1 product boundary.
-5. ADR-0008 continues to govern privacy, retention, backup and remote-access controls except where its earlier local-hosting path or sidecar lifecycle conflicts with the newer server-hosted Stage 1 decision. Those conflicting operational details require explicit mapping to the server boundary before implementation.
-6. Proposals, research documents, audit recommendations and implementation examples do not override accepted ADRs.
-7. Implementation status is determined by the Implementation Register and executable evidence, not by an accepted architecture decision or a specification.
-
-A later dated supersession is not permission to silently rewrite the historical decision record. Keep superseded material clearly marked as historical and link it to the controlling ADR.
+A later ADR supersedes only conflicting details; compatible security, privacy, protocol and recovery constraints remain in force.
 
 ## 3. Canonical Stage 1 topology
 
 ```text
-                 ┌─────────────────────────────────────────┐
-                 │       GLAFIRA Mother — Server           │
-                 │                                         │
-                 │  Python/FastAPI Core (accepted stack)   │
-                 │  Three owner-selected model runtimes    │
-                 │  Persistent memory / data storage       │
-                 │  Bot containers / isolated workspaces   │
-                 │  Policy, identity, task and audit owner │
-                 └───────────────────┬─────────────────────┘
-                                     │
-                         authenticated service boundary
-                           + Bridge contracts (to specify)
-                            ┌────────┴────────┐
-                            │                 │
-                    ┌───────▼──────┐  ┌───────▼─────────────┐
-                    │ GLAFIRA      │  │ GLAFIRA Server      │
-                    │ Android      │  │ Desktop             │
-                    │ user client  │  │ full user client +  │
-                    │              │  │ server admin UI     │
-                    └──────────────┘  └─────────────────────┘
+Windows computer
+┌────────────────────────────────────────────────────────────┐
+│ GLAFIRA Server Desktop                                     │
+│ Tauri 2 + React/TypeScript                                 │
+│   └── supervises separate Core Lite process                │
+│                                                            │
+│ Python 3.12 / FastAPI Core Lite                             │
+│   ├── shared domain logic and policy                       │
+│   ├── owner/device/session authority                       │
+│   ├── durable task and operation journal                   │
+│   └── SQLite (sole shared-data authority)                  │
+└───────────────────────────┬────────────────────────────────┘
+                            │ authenticated Bridge (when ready)
+                            │
+                    ┌───────▼────────┐
+                    │ GLAFIRA Android│
+                    │ authenticated  │
+                    │ client + local │
+                    │ durable outbox │
+                    └────────────────┘
 
-       Later ordinary GLAFIRA Desktop = same modular client
-       codebase/profile with server-admin modules excluded.
-       It is not a third Stage 1 application.
+Stage 2: replace Core Lite/SQLite/local identity adapters with
+full Mother Core/PostgreSQL and central identity. Tauri remains
+a client shell; Stage 2 is not required for Stage 1 testing.
 ```
 
-The diagram records logical responsibilities. Physical ownership is resolved: the owner's own computer is the initial server host, with no rented server or paid cloud dependency. Exact OS, hardware capacity, network exposure, process supervisor, container runtime and deployment packaging remain evidence/deployment details.
+### 3.1 Authority and outage semantics
 
-### 3.1 Product and runtime boundaries
+- Core Lite is authoritative for shared projects, shared memory, shared task lifecycle, device enrollment, permissions, accepted operations and durable receipts.
+- Android owns only its owner-only local credential vault, local settings, private notes/drafts and explicitly device-local state.
+- The Android outbox retains operations until their individual durable ACK is verified. Queue-full is explicit; rejected operations are kept in durable visible quarantine, not silently discarded.
+- During Windows/Core Lite outage, Android may continue permitted device-local work and optional explicitly local inference. Shared operations remain pending; Android never becomes shared authority.
+- Desktop UI may show Core Lite stopped/degraded state but cannot claim that a shared operation completed without Core Lite's durable result.
+- Reconnect revalidates identity/session/permissions and reconciles using stable operation IDs, idempotency, durable ACKs, tombstones and domain-specific conflict rules. No generic last-write-wins.
 
-| Element | Stage 1 status | Canonical responsibility |
+### 3.2 Security and model boundaries
+
+- Core Lite's listener remains loopback-only until ADR-0013 pairing, TLS/pinning, scoped sessions and LAN authorization are complete.
+- Android device identity uses a random installation ID and Ed25519 key pair; private key remains in Android Keystore.
+- Secrets, credentials, private keys and recovery material never enter operation payloads, logs or model context.
+- Model Router is mandatory, but Stage 1 must work without any model. No silent cloud fallback or automatic model download.
+- Stage 2 server models and PostgreSQL do not change Stage 1 authority semantics.
+
+## 4. Current ADR register
+
+| ADR | Current controlling decision | Stage |
 |---|---|---|
-| GLAFIRA Android | Active user-facing application | Mobile interaction, local UI state, permissions, permitted cache/drafts and authenticated requests |
-| GLAFIRA Server Desktop | Active user-facing application | Full desktop user functionality plus privileged server-administration modules, subject to server-side authorization |
-| GLAFIRA Mother Core | Active server runtime target | Server-side policy/execution boundary, durable task lifecycle and authoritative server data |
-| Mother server infrastructure | Required execution environment | Hosts Mother Core, three selected model runtimes, persistent storage, bot containers and isolated workspaces |
-| Ordinary GLAFIRA Desktop | Later profile | Same modular codebase with server-administration modules excluded |
-| GLAFIRA Bridge | Required logical transport boundary | Authenticated, versioned transport and synchronization; not an independent authorization authority |
-| GLAFIRA Mother Console | Not a separate Stage 1 application unless separately re-approved | Do not conflate it with Server Desktop; reconcile its administration functions into the approved Server Desktop boundary |
-| GLAFIRA Agent | Not a Stage 1 user-facing application | Any execution node must remain separately scoped, enrolled, authorized and isolated; no autonomous expansion of scope |
-| iOS, Windows Agent app, Web | Excluded from first release by ADR-0003 / scope decisions | Later work only after the applicable acceptance/reopening gates |
+| [0010](adr/0010-stage1-authority-model.md) | Windows Core Lite owns shared Stage 1 authority; Android is authenticated client | Stage 1 |
+| [0011](adr/0011-core-lite-profile.md) | Tauri shell + Python Core Lite + SQLite | Stage 1 |
+| [0012](adr/0012-offline-sync-protocol.md) | Durable operation log, idempotency, ACK, tombstones, 1 MiB Android outbox | Stage 1 |
+| [0013](adr/0013-device-pairing-and-session-model.md) | QR pairing, Ed25519 device identity, TLS/pinning and scoped sessions | Stage 1 |
+| [0014](adr/0014-model-router-boundary.md) | Mandatory provider-independent Model Router; zero adapters is valid | Stage 1 |
+| [0015](adr/0015-temporary-component-policy.md) | Core Lite/SQLite are temporary; full Mother Core/PostgreSQL are Stage 2 | Stage 1 → 2 |
+| [0016](adr/0016-stage1-owner-authentication-cryptography.md) | Argon2id and Ed25519 verification dependencies for Core Lite | Stage 1; security merge gate remains |
 
-### 3.2 Authority and outage semantics
+## 5. Current exit criteria
 
-- Mother server is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, server memory/project data, agent execution and audit, as assigned by domain contracts.
-- Security/economic records use their designated authoritative domain transitions. They are not generic client-side CRDT or last-write-wins data.
-- Android owns its device-local credential vault, local settings, permitted phone-operation state, drafts/cache/outbox and presentation state. Server Desktop owns its permitted local presentation state/cache/drafts. These local domains do not confer server authority; shared identity, tasks, permissions, memory and audit remain Mother-owned.
-- A client must not execute a server-only task, mutate authoritative state, or claim successful completion while the server is unavailable.
-- Reconnection must authenticate again, enforce revocation/expiry, apply idempotency and reconcile unknown outcomes without duplicating side effects.
-- Bridge transports and validates versioned operations; it does not grant identity, permissions, entitlements, task authority or ledger authority.
-- The synchronization principles are accepted: versioned operation log, idempotency, durable ACK after commit, tombstones, anti-resurrection and domain-specific conflict handling. Exact wire schemas/cursors, TLS/device enrollment, retry/dead-letter implementation and per-domain offline write catalogue remain to be specified.
+P0.1 topology reconciliation is complete when:
 
-## 4. ADR register — current normative reading
+- Every active Stage 1 summary describes Windows Server Desktop + Python Core Lite + SQLite + authenticated Android client.
+- No active Stage 1 instruction requires server-hosted Mother Core, PostgreSQL, Redis/Valkey, Ollama or rented infrastructure.
+- Core Lite remains the only shared Stage 1 authority; Android's local state/outbox never becomes authority.
+- Stage 2 Mother Core/PostgreSQL migration is explicit and does not leak into Stage 1 dependencies.
+- ADR-0001–0009 historical decisions are preserved and clearly subordinated where superseded.
+- WS13–WS16 remain frozen until v1.0.
+- No document describes unimplemented pairing, Bridge, outbox, backup or model behavior as implemented.
 
-| ADR | Decision retained | Required interpretation / correction |
-|---|---|---|
-| ADR-0001 | Accepted v0.1 technology and model baseline: Python 3.12/FastAPI Core; PostgreSQL for server-authoritative persistence; Redis transient only; Ollama server inference; Android Kotlin + llama.cpp | Preserve accepted stack where compatible. Explicitly map model/runtime responsibilities to the server-hosted Mother. Do not infer deployment hardware or local desktop sidecar from the stack ADR. |
-| ADR-0002 | Python backend and Kotlin Android client boundary; no Python interpreter packaged in Android | Remains valid. Clarify that Android is a client of server-hosted Mother for Stage 1; client-side local features do not create a second authoritative Core. |
-| ADR-0003 | First-release platforms Windows Desktop + Android; Core Foundation is internal to Core; Bridge is a separate logical transport layer; Desktop is a standalone app | Rename/reconcile Stage 1 Windows application as **GLAFIRA Server Desktop**. iOS, Windows Agent and Web remain outside first release. |
-| ADR-0004 | Independent owner accounts and isolation | Retain; map account/device/session ownership to server-hosted Mother and client-local credential handling. |
-| ADR-0005 | New topology supersession section dated 2026-12-05 selects Android + Server Desktop clients of server-hosted Mother | This supersession controls topology. Preserve compatible owner-approved queue/journal/retention policy: the configurable initial 1 MiB limit and queue-full behavior apply to the Android outbox only; no 1 MiB cap is approved for Server Desktop. The owner-approved 90-day full-journal retention without archive is mapped to server-owned storage by ADR-0006 and the merged [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md) (#113); exclude credentials, API keys and other secrets before persistence. The old Mother Desktop location and local-Core authority are superseded; do not discard the policy constraints. |
-| ADR-0006 | New 2026-12-05 supersession selects server-hosted Mother and Server Desktop; RRS and WS13–WS16 remain frozen until v1.0 | Topology supersession controls. Preserve compatible owner decisions and scope freeze. Reconcile older decisions describing local Mother Desktop as the Stage 1 host. |
-| ADR-0007 | Owner-approved topology supersession (2026-12-05) plus the owner-approved autonomy/model/recovery clarification (2026-12-06) define the Stage 1 server host, three connectivity states, identity chain, model policy and recovery targets | Highest-detail controlling Stage 1 runtime/authority statement. Retain versioned operation log + tombstones, at-least-once delivery, idempotent processing, domain-specific conflict rules and durable ACK after commit. Contracts v2 adds a durable operation receipt and 90-day retry horizon. Earlier local sidecar and ADR-0009 lifecycle details are historical for Stage 1. Remaining exact wire/cursor and implementation evidence remain open. |
-| ADR-0008 | Privacy, retention, backup, remote access and contribution governance | Retain compatible controls. Sections that assume Mother Desktop hosts the local Core or that Tauri supervises the Stage 1 Core must be marked historical/superseded and rewritten against server-hosted Mother. |
-| ADR-0009 | React/TypeScript/Vite client stack, loopback local sidecar, Tauri-supervised Core, operation log, per-event ACK, SQLCipher target, worker isolation | Retain compatible protocol-level operation-log, tombstone, at-least-once/idempotent delivery and durable per-event ACK rules as settled requirements. The loopback-only Mother↔local-Core design and Windows Job Object sidecar lifecycle are superseded for Stage 1 by ADR-0007. Only remaining remote transport, wire-schema and client/server placement details require mapping; keep encryption and worker-isolation requirements within their approved boundaries. |
-
-## 5. Historical contradiction register and correction status
+## Historical audit snapshot (2026-12-05; non-normative)
 
 The following rows preserve the original audit findings and record their current disposition against the 2026-12-06 owner-approved Stage 1 baseline. The owner requested one complete decision round followed by one cohesive implementation; PR #151 reconciles the existing canonical files without creating duplicate architecture documents. Treat the original conflicting statements as historical evidence, not active requirements.
 
@@ -157,7 +152,7 @@ The following principles are common to the audits and compatible with the curren
 9. Runtime/security/performance claims require executable evidence; documents and successful narrow CI checks are not proof of product readiness.
 10. Keep the initial scope narrow; RRS and WS13–WS16 remain frozen until v1.0 and the explicit reopening gate.
 
-## 7. Unresolved implementation/deployment decisions
+## Historical open-item register — 2026-12-05 snapshot (non-normative)
 
 The topology decision itself is treated as resolved. The following are not resolved merely by selecting server-hosted Mother:
 
@@ -176,7 +171,7 @@ The topology decision itself is treated as resolved. The following are not resol
 | U-11 | CI/architecture enforcement | **BASELINE IMPLEMENTED IN PR #151:** architecture checks run for contract-only changes; contract validation enforces Idempotency-Key on every mutating v2 operation; owner-decision regression tests are added. Required branch-protection status and full release evidence remain separate checks. |
 | U-12 | Server administration privilege boundary | Define which operations are available in Server Desktop, step-up authentication, audit, and which remain server-enforced; do not use UI hiding as authorization. |
 
-## 8. P0.1 correction execution order
+## Historical correction plan — 2026-12-05 snapshot (non-normative)
 
 The 2026-12-06 owner-approved architecture reconciliation is one cohesive change across existing canonical ADRs, contracts and supporting specifications; it creates no redundant architecture documents. Remaining P0.1 corrections are separate only where they represent independent implementation tasks:
 
@@ -215,7 +210,7 @@ The 2026-12-06 owner-approved architecture reconciliation is one cohesive change
 
 Each correction must cite the controlling ADR section, preserve compatible requirements, state what is superseded, and avoid claiming implementation. After all separate changes, run a cross-document contradiction scan and update the Implementation Register only with verified implementation status.
 
-## 9. Exit criteria for P0.1
+## Historical exit criteria — 2026-12-05 snapshot (superseded)
 
 P0.1 is complete only when:
 
@@ -230,7 +225,7 @@ P0.1 is complete only when:
 
 **P0.1 is a documentation consistency gate.** Implementation begins only after the topology-dependent contracts and deployment gaps needed for the first vertical slice have been specified and accepted.
 
-## 10. P0.1 correction PR tracking
+## Historical correction PR tracking — 2026-12-05 snapshot
 
 The initial correction inventory contained 28 separate work units; residual contradictions discovered during the final cross-document scan are tracked as follow-up C-items. This table is reconciled to the repository state as of 2026-12-05: merged items are marked Merged; #112 includes the related repository-layout correction discovered during review; PR #131 was the canonical-baseline remediation PR and is not a separate P0.1 work unit. CI results are time-sensitive and must be rechecked on each exact current head SHA immediately before merge; a successful run validates automated gates but does not approve architecture.
 
