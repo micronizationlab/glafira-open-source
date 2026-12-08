@@ -102,7 +102,9 @@ class OutboxOperation private constructor(
         private fun sha256(value: ByteArray): String {
             return MessageDigest.getInstance("SHA-256")
                 .digest(value)
-                .joinToString(separator = "") { byte -> "%02x".format(byte) }
+                .joinToString(separator = "") { byte ->
+                    "%02x".format(byte.toInt() and 0xff)
+                }
         }
     }
 }
