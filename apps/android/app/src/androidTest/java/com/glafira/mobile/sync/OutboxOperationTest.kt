@@ -104,10 +104,14 @@ class OutboxOperationTest {
     }
 
     @Test
-    fun rejectsIntegersAndroidWouldOtherwiseRoundThroughDouble() {
-        assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"n\":9223372036854775808}".toByteArray(StandardCharsets.UTF_8))
-        }
+    fun preservesLargeIntegerLiteralsWithoutDoubleRounding() {
+        val payload = "{\"n\":92233720368547758081234567890}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(payload, operation(payload).payload)
+
+        val numericText = "{\"text\":\"92233720368547758081234567890\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(numericText, operation(numericText).payload)
     }
 
     @Test
