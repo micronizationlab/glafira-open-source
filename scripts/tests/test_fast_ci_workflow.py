@@ -7,6 +7,7 @@ FULL = ROOT / ".github" / "workflows" / "full-ci.yml"
 GATE = ROOT / ".github" / "workflows" / "pr-gate.yml"
 SOFT = ROOT / ".github" / "workflows" / "soft-ci.yml"
 LOCK_FINGERPRINTS = ROOT / "apps" / "mother-desktop" / "dependency-locks.sha256"
+ANDROID_FULL = ROOT / ".github" / "workflows" / "android-build.yml"
 
 
 class FastCiWorkflowRegressionTests(unittest.TestCase):
@@ -16,11 +17,14 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         cls.full = FULL.read_text(encoding="utf-8")
         cls.gate = GATE.read_text(encoding="utf-8")
         cls.soft = SOFT.read_text(encoding="utf-8")
+        cls.android_full = ANDROID_FULL.read_text(encoding="utf-8")
 
     def test_android_fast_build_checks_reviewed_gradle_metadata(self):
         self.assertIn("--write-locks :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
         self.assertNotIn("--write-verification-metadata", self.fast)
         self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
+        self.assertIn("--write-locks :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
+        self.assertNotIn("--write-verification-metadata", self.android_full)
 
     def test_core_lite_fast_build_uses_hash_locked_requirements_and_backend(self):
         self.assertIn("--require-hashes -r requirements.lock", self.fast)
