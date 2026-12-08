@@ -14,8 +14,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  required-ci:
-    name: required-ci
+  policy-checks:
+    name: policy-checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -50,3 +50,27 @@ jobs:
 
       - name: Run Python unit and regression tests
         run: python scripts/run_unit_tests.py
+
+  fast-builds:
+    name: Fast CI reusable workflow
+    uses: ./.github/workflows/fast-ci.yml
+
+  required-ci:
+    name: required-ci
+    if: always()
+    needs: [policy-checks, fast-builds]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Enforce policy and Fast CI results
+        shell: bash
+        env:
+          POLICY_RESULT: ${{ needs.policy-checks.result }}
+          FAST_RESULT: ${{ needs.fast-builds.result }}
+        run: |
+          set -euo pipefail
+          echo "Policy checks: $POLICY_RESULT"
+          echo "Fast CI: $FAST_RESULT"
+          if [[ "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
+            echo "Required policy or Fast CI checks did not succeed."
+            exit 1
+          fi
