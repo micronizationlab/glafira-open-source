@@ -2441,8 +2441,15 @@ async fn owner_recover_sessions(
         // password submission. A committed receipt belongs to the prior
         // operation: finalize it, retire its ID, then allocate a fresh ID so
         // this submission can revoke sessions created after that receipt.
-        let mut recovery_id = get_or_create_owner_recovery_id(&state)?;
-        let previous_receipt = {
+        let (mut recovery_id, had_pending_operation) =
+            match load_pending_owner_recovery_id(&state)? {
+                Some(recovery_id) => (recovery_id, true),
+                None => (get_or_create_owner_recovery_id(&state)?, false),
+            };
+        // A newly allocated ID cannot have a receipt yet. Avoid making a
+        // status request a prerequisite for the first password submission;
+        // only persisted operations need reconciliation before retry.
+        let previous_receipt = if had_pending_operation {
             let recovery_id_text = recovery_id.as_str()?;
             let status_body = Secret::new(
                 owner_recovery_request_body(None, recovery_id_text, None).into_bytes(),
@@ -2460,6 +2467,8 @@ async fn owner_recover_sessions(
                 return Err("owner_recovery_expired".to_string());
             }
             owner_recovery_status_body(status_response)?
+        } else {
+            None
         };
         if let Some(previous_receipt) = previous_receipt {
             let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
@@ -2470,9 +2479,9 @@ async fn owner_recover_sessions(
                 preserve_newer_active_session,
             )?;
             recovery_id = get_or_create_owner_recovery_id(&state)?;
-        } else {
-            // No committed receipt exists for this operation. Refresh the
-            // credential snapshot before its first password-bearing request.
+        } else if had_pending_operation {
+            // The persisted operation has no receipt yet. Refresh the
+            // credential snapshot before its explicit password retry.
             capture_owner_recovery_snapshot(&state);
         }
         let recovery_id_text = recovery_id.as_str()?;
