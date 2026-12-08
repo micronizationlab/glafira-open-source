@@ -1,15 +1,15 @@
 package com.glafira.mobile.sync
 
-import java.math.BigDecimal
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
-import java.util.Collections
+import java.util.Locale
 
 /**
- * Immutable, credential-field-free representation of one offline operation.
- *
- * Payloads are JSON objects validated with the same reserved-secret-key policy
- * as Mother Core. The canonical JSON bytes and digest are stable across retries.
+ * Immutable Android outbox envelope. Payload bytes are canonical UTF-8 JSON so
+ * the exact bytes and SHA-256 digest can be retried without reserialization.
  */
 class OutboxOperation private constructor(
     val operationId: String,
@@ -21,30 +21,36 @@ class OutboxOperation private constructor(
     val aggregateId: String,
     val operationType: String,
     val schemaVersion: Int,
-    payload: Map<String, Any?>,
-    val payloadJson: String,
-    val baseVersion: Long,
-    val deviceSequence: Long,
+    payload: ByteArray,
+    val baseVersion: Long?,
+    val deviceSequence: Long?,
     val createdAtEpochMillis: Long,
     val expiresAtEpochMillis: Long,
     val correlationId: String?,
     val causationId: String?
 ) {
-    /** Nested maps and lists are copied and exposed through unmodifiable wrappers. */
-    val payload: Map<String, Any?> = freezeObject(payload)
+    private val payloadBytes = payload.copyOf()
 
-    /** Lowercase hexadecimal SHA-256 of canonical UTF-8 JSON, matching Core Lite. */
-    val payloadHashSha256: String = sha256(payloadJson.toByteArray(StandardCharsets.UTF_8))
+    /** Return a copy so callers cannot mutate the accepted envelope. */
+    val payload: ByteArray
+        get() = payloadBytes.copyOf()
+
+    /** SHA-256 of the exact canonical payload bytes, in lowercase hexadecimal. */
+    val payloadHashSha256: String = sha256(payloadBytes)
 
     companion object {
-        const val MAX_INLINE_PAYLOAD_BYTES: Int = 64 * 1024
+        const val MAX_INLINE_PAYLOAD_BYTES: Int = 1024 * 1024
+        const val MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES: Int = 64 * 1024
         const val IDEMPOTENCY_HORIZON_MILLIS: Long = 90L * 24L * 60L * 60L * 1000L
+
         private val IDENTIFIER = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         private val SECRET_KEY_PARTS = listOf(
             "password", "passwd", "secret", "token", "apikey", "privatekey",
             "credential", "authorization", "bearer", "recovery", "mnemonic",
             "seedphrase", "signingkey", "encryptionkey"
         )
+        private val JWT = Regex("^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
+        private val KNOWN_TOKEN_PREFIX = Regex("^(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
 
         fun create(
             operationId: String,
@@ -56,9 +62,9 @@ class OutboxOperation private constructor(
             aggregateId: String,
             operationType: String,
             schemaVersion: Int,
-            payload: Map<String, Any?>,
-            baseVersion: Long,
-            deviceSequence: Long,
+            payload: ByteArray,
+            baseVersion: Long? = null,
+            deviceSequence: Long? = null,
             expiresAtEpochMillis: Long,
             createdAtEpochMillis: Long = System.currentTimeMillis(),
             correlationId: String? = null,
@@ -73,8 +79,12 @@ class OutboxOperation private constructor(
             requireIdentifier("aggregateId", aggregateId)
             requireIdentifier("operationType", operationType)
             require(schemaVersion > 0) { "schemaVersion must be positive" }
-            require(baseVersion >= 0L) { "baseVersion must be non-negative" }
-            require(deviceSequence > 0L) { "deviceSequence must be positive" }
+            require(baseVersion == null || baseVersion >= 0L) {
+                "baseVersion must be null or non-negative"
+            }
+            require(deviceSequence == null || deviceSequence > 0L) {
+                "deviceSequence must be null or positive"
+            }
             require(createdAtEpochMillis > 0L) { "createdAtEpochMillis must be positive" }
             require(expiresAtEpochMillis > createdAtEpochMillis) {
                 "expiresAtEpochMillis must be after createdAtEpochMillis"
@@ -84,12 +94,14 @@ class OutboxOperation private constructor(
             }
             requireOptionalIdentifier("correlationId", correlationId)
             requireOptionalIdentifier("causationId", causationId)
+            require(payload.isNotEmpty()) { "payload must not be empty" }
+            require(payload.size <= MAX_INLINE_PAYLOAD_BYTES) {
+                "payload exceeds the 1 MiB protocol limit"
+            }
 
-            val canonicalPayload = canonicalObject(payload)
-            val payloadBytes = canonicalPayload.toByteArray(StandardCharsets.UTF_8)
-            require(payloadBytes.isNotEmpty()) { "payload must not be empty" }
-            require(payloadBytes.size <= MAX_INLINE_PAYLOAD_BYTES) {
-                "payload exceeds the 64 KiB Core Lite journal limit"
+            val canonical = canonicalPayload(payload)
+            require(canonical.contentEquals(payload)) {
+                "payload must be canonical UTF-8 JSON object bytes"
             }
 
             return OutboxOperation(
@@ -103,7 +115,6 @@ class OutboxOperation private constructor(
                 operationType = operationType,
                 schemaVersion = schemaVersion,
                 payload = payload,
-                payloadJson = canonicalPayload,
                 baseVersion = baseVersion,
                 deviceSequence = deviceSequence,
                 createdAtEpochMillis = createdAtEpochMillis,
@@ -125,45 +136,70 @@ class OutboxOperation private constructor(
             }
         }
 
-        private fun canonicalObject(value: Map<String, Any?>): String {
-            require(value.isNotEmpty()) { "payload must be a non-empty JSON object" }
-            return value.keys.sorted().joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
+        private fun canonicalPayload(bytes: ByteArray): ByteArray {
+            val text = String(bytes, StandardCharsets.UTF_8)
+            val tokener = JSONTokener(text)
+            val parsed = tokener.nextValue()
+            require(tokener.nextClean().code == 0) { "payload must contain exactly one JSON value" }
+            require(parsed is JSONObject) { "payload must be a JSON object" }
+            return canonicalObject(parsed).toByteArray(StandardCharsets.UTF_8)
+        }
+
+        private fun canonicalObject(value: JSONObject): String {
+            val keys = value.keys().asSequence().toList().sorted()
+            return keys.joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
                 require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
-                "${quoteJsonString(key)}:${canonicalValue(value[key])}"
+                val item = value.get(key)
+                validatePayloadValue(item)
+                "\${quoteJsonString(key)}:\${canonicalValue(item)}"
+            }
+        }
+
+        private fun validatePayloadValue(value: Any?) {
+            when (value) {
+                JSONObject.NULL, null, is Boolean, is Int, is Long, is Short, is Byte -> Unit
+                is String -> require(!looksLikeCredential(value)) {
+                    "payload must not contain credential-like values"
+                }
+                is Double -> require(value.isFinite()) { "JSON numbers must be finite" }
+                is Float -> require(value.isFinite()) { "JSON numbers must be finite" }
+                is JSONObject -> value.keys().forEach { key ->
+                    require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
+                    validatePayloadValue(value.get(key))
+                }
+                is JSONArray -> for (index in 0 until value.length()) validatePayloadValue(value.get(index))
+                else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
             }
         }
 
         private fun canonicalValue(value: Any?): String = when (value) {
-            null -> "null"
+            JSONObject.NULL, null -> "null"
             is String -> quoteJsonString(value)
             is Boolean -> value.toString()
             is Byte, is Short, is Int, is Long -> value.toString()
-            is Float -> {
-                require(value.isFinite()) { "JSON numbers must be finite" }
-                canonicalFloatingPoint(value.toString())
-            }
-            is Double -> {
-                require(value.isFinite()) { "JSON numbers must be finite" }
-                canonicalFloatingPoint(value.toString())
-            }
-            is Map<*, *> -> {
-                val entries = value.entries.associate { (key, item) ->
-                    require(key is String) { "JSON object keys must be strings" }
-                    key to item
-                }
-                canonicalObject(entries)
-            }
-            is List<*> -> value.joinToString(prefix = "[", postfix = "]", separator = ",") {
-                canonicalValue(it)
+            is Float -> canonicalFloatingPoint(value.toString())
+            is Double -> canonicalFloatingPoint(value.toString())
+            is JSONObject -> canonicalObject(value)
+            is JSONArray -> (0 until value.length()).joinToString(prefix = "[", postfix = "]", separator = ",") {
+                canonicalValue(value.get(it))
             }
             else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
         }
 
-        /**
-         * Match Python json.dumps number notation for finite JVM floating values:
-         * fixed notation for [1e-4, 1e16), otherwise lowercase exponent notation
-         * with an explicit sign and at least two exponent digits.
-         */
+        private fun containsSecretKey(key: String): Boolean {
+            val normalized = key.lowercase(Locale.ROOT).filter { it in 'a'..'z' || it in '0'..'9' }
+            return SECRET_KEY_PARTS.any(normalized::contains)
+        }
+
+        private fun looksLikeCredential(value: String): Boolean {
+            val trimmed = value.trim()
+            return trimmed.startsWith("-----BEGIN", ignoreCase = true) ||
+                trimmed.contains("PRIVATE KEY-----", ignoreCase = true) ||
+                trimmed.startsWith("Bearer ", ignoreCase = true) ||
+                JWT.matches(trimmed) ||
+                KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed)
+        }
+
         /** Match Python json.dumps(ensure_ascii=false) string escaping. */
         private fun quoteJsonString(value: String): String = buildString(value.length + 2) {
             append('"')
@@ -188,43 +224,20 @@ class OutboxOperation private constructor(
         }
 
         private fun canonicalFloatingPoint(value: String): String {
-            val decimal = BigDecimal(value).stripTrailingZeros()
+            val decimal = java.math.BigDecimal(value).stripTrailingZeros()
             if (decimal.signum() == 0) return if (value.startsWith("-")) "-0.0" else "0.0"
             val absolute = decimal.abs()
-            if (absolute >= BigDecimal("0.0001") && absolute < BigDecimal("1e16")) {
+            if (absolute >= java.math.BigDecimal("0.0001") && absolute < java.math.BigDecimal("1e16")) {
                 val fixed = decimal.toPlainString()
                 return if (decimal.scale() <= 0) "$fixed.0" else fixed
             }
-
             val digits = absolute.unscaledValue().toString()
             val exponent = digits.length - decimal.scale() - 1
-            val mantissa = if (digits.length == 1) digits else "${digits[0]}.${digits.substring(1)}"
+            val mantissa = if (digits.length == 1) digits else "\${digits[0]}.\${digits.substring(1)}"
             val sign = if (exponent >= 0) "+" else "-"
             val exponentDigits = kotlin.math.abs(exponent).toString().padStart(2, '0')
             val negative = if (decimal.signum() < 0) "-" else ""
-            return "${negative}${mantissa}e${sign}${exponentDigits}"
-        }
-
-        private fun containsSecretKey(key: String): Boolean {
-            val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
-            return SECRET_KEY_PARTS.any(normalized::contains)
-        }
-
-        private fun freezeObject(value: Map<String, Any?>): Map<String, Any?> {
-            val copy = value.mapValues { (_, item) -> freezeValue(item) }
-            return Collections.unmodifiableMap(copy)
-        }
-
-        private fun freezeValue(value: Any?): Any? = when (value) {
-            is Map<*, *> -> {
-                val copy = value.entries.associate { (key, item) ->
-                    require(key is String) { "JSON object keys must be strings" }
-                    key to freezeValue(item)
-                }
-                Collections.unmodifiableMap(copy)
-            }
-            is List<*> -> Collections.unmodifiableList(value.map(::freezeValue))
-            else -> value
+            return "$negative$mantissa" + "e$sign$exponentDigits"
         }
 
         private fun sha256(value: ByteArray): String {
