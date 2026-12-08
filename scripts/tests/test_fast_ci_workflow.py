@@ -25,6 +25,10 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
 
+    def test_desktop_owner_auth_tests_are_blocking_in_fast_ci(self):
+        self.assertIn("Run Desktop owner-auth and regression tests", self.fast)
+        self.assertIn("run: npm test", self.fast)
+
     def test_core_lite_fast_build_uses_hash_locked_requirements_and_backend(self):
         self.assertIn("--require-hashes -r requirements.lock", self.fast)
         self.assertIn("--no-build-isolation --no-deps -e .", self.fast)
@@ -55,9 +59,10 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("branches: [main]", self.full)
 
     def test_full_ci_label_is_a_required_pr_gate_dependency(self):
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled]", self.gate)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.gate)
         self.assertIn("uses: ./.github/workflows/full-ci.yml", self.gate)
         self.assertIn("needs: [policy-checks, fast-builds, full-builds]", self.gate)
+        self.assertIn("needs: fast-builds", self.gate)
         self.assertIn("FULL_RESULT: ${{ needs.full-builds.result }}", self.gate)
         self.assertIn("if: ${{ !cancelled() }}", self.gate)
         self.assertIn("unlabeled", self.gate)
