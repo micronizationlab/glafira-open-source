@@ -23,7 +23,7 @@ class OutboxOperationTest {
         sessionId = "session-001",
         domain = "notes",
         aggregateId = "note-001",
-        operationType = "note.updated",
+        operationType = "note.update",
         schemaVersion = 1,
         payload = payload,
         baseVersion = baseVersion,
@@ -141,9 +141,16 @@ class OutboxOperationTest {
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(uuidPayload, operation(uuidPayload).payload)
 
-        val credentialKey = "{\"Bearer abcdefghijklmnop\":\"value\"}"
-            .toByteArray(StandardCharsets.UTF_8)
-        assertThrows(IllegalArgumentException::class.java) { operation(credentialKey) }
+        val credentialKeys = listOf(
+            "{\"Bearer abcdefghijklmnop\":\"value\"}",
+            "{\"ghp_1234567890abcdefghijk\":\"value\"}",
+            "{\"0123456789abcdef0123456789abcdef\":\"value\"}"
+        )
+        credentialKeys.forEach { value ->
+            assertThrows(IllegalArgumentException::class.java) {
+                operation(value.toByteArray(StandardCharsets.UTF_8))
+            }
+        }
     }
 
     @Test
@@ -152,6 +159,12 @@ class OutboxOperationTest {
             "[".repeat(65) + "0" + "]".repeat(65) + "}"
         assertThrows(IllegalArgumentException::class.java) {
             operation(malformed.toByteArray(StandardCharsets.UTF_8))
+        }
+
+        val hashComment = "{ # " + "]".repeat(100) + "\\n\\"value\\":" +
+            "[".repeat(65) + "0" + "]".repeat(65) + "}"
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(hashComment.toByteArray(StandardCharsets.UTF_8))
         }
     }
 
@@ -176,11 +189,20 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) {
             operation("{\"note\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
         }
-        assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"note\":\"authorization: Bearer abcdefghijklmnop\"}".toByteArray())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"note\":\"0123456789abcdef0123456789abcdef\"}".toByteArray())
+        listOf(
+            "authorization: Bearer abcdefghijklmnop",
+            "client_secret=abc123",
+            "token=abc123",
+            "AWS_SECRET_ACCESS_KEY=" + "A".repeat(40),
+            "AIza" + "A".repeat(35),
+            "ghs_" + "A".repeat(40),
+            "ya29." + "A".repeat(30),
+            "copied JWT: abcdefgh.ijklmnop.qrstuvwx in prose",
+            "prefix 0123456789abcdef0123456789abcdef suffix"
+        ).forEach { value ->
+            assertThrows(IllegalArgumentException::class.java) {
+                operation(("{\"note\":\"" + value + "\"}").toByteArray())
+            }
         }
     }
 
@@ -191,7 +213,7 @@ class OutboxOperationTest {
             OutboxOperation.create(
                 operationId = "op", idempotencyKey = "idem", ownerId = "owner",
                 deviceId = "device", sessionId = "session", domain = "notes",
-                aggregateId = "note", operationType = "note.updated", schemaVersion = 0,
+                aggregateId = "note", operationType = "note.update", schemaVersion = 0,
                 payload = "{\"text\":\"x\"}".toByteArray(), expiresAtEpochMillis = createdAt + 1,
                 createdAtEpochMillis = createdAt
             )
@@ -213,7 +235,7 @@ class OutboxOperationTest {
         val explicit = OutboxOperation.create(
             operationId = "op", idempotencyKey = "idem", ownerId = "owner",
             deviceId = "device", sessionId = "session", domain = "notes",
-            aggregateId = "note", operationType = "note.updated", schemaVersion = 1,
+            aggregateId = "note", operationType = "note.update", schemaVersion = 1,
             payload = "{\"text\":\"x\"}".toByteArray(), baseVersion = 42L,
             deviceSequence = 7L, createdAtEpochMillis = createdAt,
             expiresAtEpochMillis = createdAt + 1000L,
