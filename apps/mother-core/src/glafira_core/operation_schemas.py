@@ -66,6 +66,8 @@ def validate_operation_payload(
     raw_fields = list(payload.keys())
     if not all(isinstance(key, str) for key in raw_fields):
         raise ValueError("operation payload keys must be strings")
+    if any(_contains_secret_key(key) for key in raw_fields):
+        raise ValueError("secret-bearing fields are not allowed in operation payloads")
     fields = set(raw_fields)
     unknown = fields - required - optional
     if unknown:
