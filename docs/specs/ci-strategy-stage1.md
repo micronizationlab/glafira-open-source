@@ -9,7 +9,7 @@ Keep every pull request protected by a short, deterministic integration signal w
 
 ## Fast CI — every pull request
 
-Workflow: `.github/workflows/fast-ci.yml`.
+Workflow: `.github/workflows/fast-ci.yml`, invoked by `.github/workflows/pr-gate.yml` for every PR. The PR Gate's existing required check is an aggregate that waits for both policy checks and Fast CI, so the current branch-protection context `required-ci` remains intact.
 
 Blocking checks:
 - Android debug APK build and artifact existence.
@@ -39,7 +39,7 @@ All checks in the full lane are blocking for that full run. Before merging a PR 
 ## Merge policy and checks that remain strict
 
 1. Fast CI is the Stage 1 per-PR build/test baseline.
-2. Existing policy, DCO, security, and contract validation workflows remain separate and are not weakened by this strategy.
+2. Existing policy checks in PR Gate, DCO, security, and contract validation workflows remain active and are not weakened by this strategy.
 3. Never use a soft check to excuse a failed APK/Core Lite/Tauri compile or Core Lite unit test.
 4. Security, device trust, backup-key, owner identity, breaking contract, token-ledger, payment, VPN-entitlement, and production-infrastructure changes retain their existing owner-approval gates.
 5. A failed security or contract validation is not a formatting/lint warning and must not be converted into a soft result.
