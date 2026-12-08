@@ -2522,7 +2522,7 @@ async fn owner_recover_sessions(
         finalize_owner_recovery(
             &state,
             response_body.as_bytes(),
-            recovery_id_text,
+            &recovery_id_text,
             preserve_newer_active_session,
         )
     })
