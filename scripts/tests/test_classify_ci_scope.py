@@ -24,6 +24,18 @@ class ClassifyCIScopeTests(unittest.TestCase):
     def test_design_tokens_run_only_design_checks(self):
         self.assert_scope(["docs/design/tokens.json"], {"run_design"})
 
+    def test_design_assets_run_design_and_provenance_checks(self):
+        self.assert_scope(
+            ["docs/design/asset-ledger.csv"],
+            {"run_design", "run_license"},
+        )
+
+    def test_github_issue_templates_are_documentation_only(self):
+        self.assert_scope([".github/ISSUE_TEMPLATE/bug.yml"], set())
+
+    def test_root_license_file_is_documentation_only(self):
+        self.assert_scope(["LICENSE"], set())
+
     def test_android_changes_run_android_only(self):
         self.assert_scope(
             ["apps/android/app/src/main/AndroidManifest.xml"],
