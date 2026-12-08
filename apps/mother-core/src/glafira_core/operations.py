@@ -11,6 +11,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
 from .database import Database
+from .operation_schemas import validate_operation_payload
 
 MAX_OPERATION_PAYLOAD_BYTES = 64 * 1024
 IDEMPOTENCY_HORIZON_DAYS = 90
@@ -184,6 +185,10 @@ class OperationJournal:
         if isinstance(device_sequence, bool) or not isinstance(device_sequence, int) or device_sequence < 1:
             raise ValueError("device_sequence must be a positive integer")
 
+        validate_operation_payload(
+            domain=domain, operation_type=operation_type,
+            schema_version=schema_version, payload=payload,
+        )
         payload_json = _json(payload)
         payload_hash = hashlib.sha256(payload_json.encode("utf-8")).hexdigest()
         fingerprint_data = dict(fields)
