@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from glafira_core.database import Database, SCHEMA_VERSION
+import glafira_core.operations as operations_module
 from glafira_core.operations import (
     OperationConflict,
     OperationJournal,
@@ -68,6 +70,29 @@ class OperationJournalTests(unittest.TestCase):
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM operation_log").fetchone()[0], 1
             )
+
+    def test_payload_is_deep_snapshotted_before_validation_and_serialization(self) -> None:
+        payload = {"text": "safe", "labels": ["original"]}
+        original_json = operations_module._json
+
+        def mutate_caller_payload(snapshot, **kwargs):
+            payload["labels"][0] = "Bearer abcdefghijklmnop"
+            return original_json(snapshot, **kwargs)
+
+        with patch("glafira_core.operations._json", side_effect=mutate_caller_payload):
+            operation = self.record(payload=payload)
+
+        self.assertEqual(payload["labels"], ["Bearer abcdefghijklmnop"])
+        self.assertEqual(operation.payload, {"text": "safe", "labels": ["original"]})
+
+    def test_legacy_idempotent_replay_precedes_current_schema_validation(self) -> None:
+        legacy_payload = {"legacy_field": "previously accepted"}
+        with patch("glafira_core.operations.validate_operation_payload"):
+            original = self.record(payload=legacy_payload)
+
+        replay = self.record(payload=legacy_payload)
+        self.assertEqual(replay.operation_id, original.operation_id)
+        self.assertEqual(replay.payload, legacy_payload)
 
     def test_different_operation_id_for_same_key_conflicts(self) -> None:
         self.record()
@@ -152,7 +177,7 @@ class OperationJournalTests(unittest.TestCase):
             )
 
     def test_tombstone_is_atomic_with_receipt(self) -> None:
-        operation = self.record(operation_type="note.delete")
+        operation = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
@@ -211,12 +236,12 @@ class OperationJournalTests(unittest.TestCase):
     def test_valid_payload_near_64_kib_is_not_rejected_by_fingerprint_metadata(self) -> None:
         from glafira_core.operations import MAX_OPERATION_PAYLOAD_BYTES
 
-        payload_size = MAX_OPERATION_PAYLOAD_BYTES - len(b'{"blob":""}')
-        operation = self.record(payload={"blob": "x" * payload_size})
+        payload_size = MAX_OPERATION_PAYLOAD_BYTES - len(b'{"text":""}')
+        operation = self.record(payload={"text": "x" * payload_size})
         self.assertEqual(operation.status, "pending")
 
     def test_tombstone_quarantines_stale_operation_inside_apply_transaction(self) -> None:
-        deletion = self.record(operation_type="note.delete")
+        deletion = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
@@ -254,7 +279,7 @@ class OperationJournalTests(unittest.TestCase):
             self.journal.apply(operation.operation_id, lambda connection, record: {})
 
     def test_cleanup_removes_expired_receipts_but_preserves_tombstones(self) -> None:
-        operation = self.record(operation_type="note.delete")
+        operation = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
