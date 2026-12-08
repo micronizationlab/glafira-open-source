@@ -4,14 +4,14 @@ on:
   # Use a GitHub App installation token or PAT for automation-created PRs;
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, labeled]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.action == 'labeled' && format('label-{0}', github.run_id) || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id)) }}
+  group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
