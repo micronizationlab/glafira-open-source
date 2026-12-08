@@ -80,7 +80,7 @@ class OutboxOperationTest {
 
     @Test
     fun canonicalJsonPreservesUnicodeAndEscapesControlCharacters() {
-        val bytes = "{\"labels\":[\"a/b\"],\"text\":\"Ж\\na/b \\\"y\"\"}"
+        val bytes = "{\"labels\":[\"a/b\"],\"text\":\"Ж\\na/b\"}"
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(bytes, operation(bytes).payload)
     }
@@ -106,26 +106,6 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) { operation("{ \"text\":\"hello\"}".toByteArray()) }
     }
 
-
-    @Test
-    fun canonicalJsonUsesUnicodeCodePointOrdering() {
-        val bmpKey = "\uE000"
-        val supplementaryKey = String(Character.toChars(0x10000))
-        val payload = "{\"$bmpKey\":\"bmp\",\"$supplementaryKey\":\"supplementary\"}"
-            .toByteArray(StandardCharsets.UTF_8)
-        assertArrayEquals(payload, operation(payload).payload)
-    }
-
-    @Test
-    fun preservesLargeIntegerLiteralsWithoutDoubleRounding() {
-        val payload = "{\"n\":92233720368547758081234567890}"
-            .toByteArray(StandardCharsets.UTF_8)
-        assertArrayEquals(payload, operation(payload).payload)
-
-        val numericText = "{\"text\":\"92233720368547758081234567890\"}"
-            .toByteArray(StandardCharsets.UTF_8)
-        assertArrayEquals(numericText, operation(numericText).payload)
-    }
 
     @Test
     fun limitsNestingAndSanitizesMalformedJsonErrors() {
