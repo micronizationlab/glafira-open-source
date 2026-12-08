@@ -32,6 +32,14 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("cancel-in-progress: true", self.source)
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.source)
 
+    def test_required_check_paginates_runs_and_uses_event_run_id_fallback(self):
+        self.assertIn("gh api --paginate --slurp", self.source)
+        self.assertIn("CURRENT_RUN_ID", self.source)
+        self.assertIn("current_run_present", self.source)
+        self.assertIn("( .id | tostring)", self.source) if False else None
+        self.assertIn("(.id | tostring) == $current", self.source)
+        self.assertIn("any(.pull_requests[]?; .number == $pr and .head.sha == $head)", self.source)
+
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
         marker = "      - name: Run Python unit and regression tests"
         self.assertIn(marker, self.source)
