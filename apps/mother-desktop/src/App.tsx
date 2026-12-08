@@ -778,7 +778,7 @@ export default function App() {
         return;
       }
       setAuthError(
-        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\\s*/, ""),
+        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\s*/, ""),
       );
       if (startingMode === "setup") {
         if (setupCompleted) {
@@ -1028,14 +1028,14 @@ export default function App() {
                 setPendingLogout(cleanupPending);
                 setPendingLogoutError(
                   cleanupPending
-                    ? message.replace(/^owner_logout_pending:\\s*/, "")
+                    ? message.replace(/^owner_logout_pending:\s*/, "")
                     : "",
                 );
                 setAuthMode("unavailable");
                 setAuthError(
                   cleanupPending
                     ? ""
-                    : message.replace(/^owner_recovery_rejected:\\s*/, ""),
+                    : message.replace(/^owner_recovery_rejected:\s*/, ""),
                 );
               })
               .finally(() => setAuthBusy(false));
