@@ -3,6 +3,8 @@ package com.glafira.mobile.sync
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.nio.ByteBuffer
+import java.nio.charset.CodingErrorAction
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Locale
@@ -61,6 +63,8 @@ class OutboxOperation private constructor(
         )
         private val BEARER_VALUE = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
         private val OPAQUE_TOKEN = Regex("^[A-Za-z0-9_-]{32,}$")
+        private val LARGE_INTEGER = Regex("(?<![0-9A-Za-z_.])(-?(?:0|[1-9][0-9]*))(?![0-9A-Za-z_.])")
+        private const val MAX_JSON_NESTING_DEPTH = 64
 
         fun create(
             operationId: String,
@@ -109,8 +113,10 @@ class OutboxOperation private constructor(
                 "payload exceeds the 1 MiB protocol limit"
             }
 
-            val canonical = canonicalPayload(payload)
-            require(canonical.contentEquals(payload)) {
+            // Snapshot before parsing so validation, hashing and storage use identical bytes.
+            val payloadSnapshot = payload.copyOf()
+            val canonical = canonicalPayload(payloadSnapshot)
+            require(canonical.contentEquals(payloadSnapshot)) {
                 "payload must be canonical UTF-8 JSON object bytes"
             }
 
@@ -124,7 +130,7 @@ class OutboxOperation private constructor(
                 aggregateId = aggregateId,
                 operationType = operationType,
                 schemaVersion = schemaVersion,
-                payload = payload,
+                payload = payloadSnapshot,
                 baseVersion = baseVersion,
                 deviceSequence = deviceSequence,
                 createdAtEpochMillis = createdAtEpochMillis,
@@ -147,24 +153,88 @@ class OutboxOperation private constructor(
         }
 
         private fun canonicalPayload(bytes: ByteArray): ByteArray {
-            val text = String(bytes, StandardCharsets.UTF_8)
-            val tokener = JSONTokener(text)
-            val parsed = tokener.nextValue()
-            require(tokener.nextClean().code == 0) { "payload must contain exactly one JSON value" }
+            val text = try {
+                StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes)).toString()
+            } catch (_: Exception) {
+                throw IllegalArgumentException("payload must be valid UTF-8 JSON")
+            }
+            requireMaximumNestingDepth(text)
+            requireSupportedIntegerRange(text)
+            val parsed = try {
+                val tokener = JSONTokener(text)
+                val value = tokener.nextValue()
+                require(tokener.nextClean().code == 0) {
+                    "payload must contain exactly one JSON value"
+                }
+                value
+            } catch (_: Exception) {
+                throw IllegalArgumentException("payload must be valid canonical JSON")
+            }
             require(parsed is JSONObject) { "payload must be a JSON object" }
             return canonicalObject(parsed).toByteArray(StandardCharsets.UTF_8)
         }
 
+        private fun requireMaximumNestingDepth(text: String) {
+            var depth = 0
+            var inString = false
+            var escaped = false
+            for (character in text) {
+                if (inString) {
+                    if (escaped) escaped = false
+                    else when (character) {
+                        '\\' -> escaped = true
+                        '"' -> inString = false
+                    }
+                } else {
+                    when (character) {
+                        '"' -> inString = true
+                        '{', '[' -> {
+                            depth += 1
+                            require(depth <= MAX_JSON_NESTING_DEPTH) {
+                                "payload JSON nesting exceeds the supported limit"
+                            }
+                        }
+                        '}', ']' -> depth -= 1
+                    }
+                }
+            }
+        }
+
+        // Android's JSONTokener converts out-of-Long integer literals to Double.
+        // Reject those rather than silently changing integers accepted by Core Lite.
+        private fun requireSupportedIntegerRange(text: String) {
+            LARGE_INTEGER.findAll(text).forEach { match ->
+                require(match.groupValues[1].toLongOrNull() != null) {
+                    "payload integer exceeds Android's exact integer range"
+                }
+            }
+        }
+
+        private fun compareUnicodeCodePoints(left: String, right: String): Int {
+            var leftIndex = 0
+            var rightIndex = 0
+            while (leftIndex < left.length && rightIndex < right.length) {
+                val leftPoint = left.codePointAt(leftIndex)
+                val rightPoint = right.codePointAt(rightIndex)
+                if (leftPoint != rightPoint) return leftPoint.compareTo(rightPoint)
+                leftIndex += Character.charCount(leftPoint)
+                rightIndex += Character.charCount(rightPoint)
+            }
+            return (left.length - leftIndex).compareTo(right.length - rightIndex)
+        }
+
         private fun canonicalObject(value: JSONObject): String {
-            val keys = value.keys().asSequence().toList().sorted()
+            val keys = value.keys().asSequence().toList().sortedWith(::compareUnicodeCodePoints)
             return keys.joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
                 require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
                 val item = value.get(key)
                 validatePayloadValue(item)
-                "\${quoteJsonString(key)}:\${canonicalValue(item)}"
+                "${quoteJsonString(key)}:${canonicalValue(item)}"
             }
         }
-
         private fun validatePayloadValue(value: Any?) {
             when (value) {
                 JSONObject.NULL, null, is Boolean, is Int, is Long, is Short, is Byte -> Unit
@@ -209,7 +279,7 @@ class OutboxOperation private constructor(
                 AUTH_ASSIGNMENT.containsMatchIn(trimmed) ||
                 JWT.matches(trimmed) ||
                 KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed) ||
-                OPAQUE_TOKEN.matches(trimmed)
+                (OPAQUE_TOKEN.matches(trimmed) && trimmed.toSet().size >= 10)
         }
 
         /** Match Python json.dumps(ensure_ascii=false) string escaping. */
@@ -245,7 +315,7 @@ class OutboxOperation private constructor(
             }
             val digits = absolute.unscaledValue().toString()
             val exponent = digits.length - decimal.scale() - 1
-            val mantissa = if (digits.length == 1) digits else "\${digits[0]}.\${digits.substring(1)}"
+            val mantissa = if (digits.length == 1) digits else "${digits[0]}.${digits.substring(1)}"
             val sign = if (exponent >= 0) "+" else "-"
             val exponentDigits = kotlin.math.abs(exponent).toString().padStart(2, '0')
             val negative = if (decimal.signum() < 0) "-" else ""
