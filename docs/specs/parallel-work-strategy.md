@@ -8,16 +8,16 @@ Keep development moving while a pull request is waiting for CI, without changing
 
 1. Read `AGENTS.md`, `CONTRIBUTING.md`, the current PR description, and the current PR's changed-file list.
 2. Define one independent task with a goal, acceptance criteria, allowed paths, forbidden paths, required tests, risk level, and owner-approval flag.
-3. GLAFIRA creates the next branch from the latest `main`, not from the open PR branch, and records the exact branch name and allowed paths. All bots are currently disabled; only after a separate owner decision to enable them may GLAFIRA assign the existing branch to a code-writing bot.
+3. GLAFIRA creates the next branch from the latest `main`, not from the open PR branch, and records the exact branch name and allowed paths. Code-writing bots are enabled by the owner as of 2026-12-08. GLAFIRA may assign an existing isolated branch only when a matching task contract exists under `.autonomy/tasks/active/`.
 4. GLAFIRA compares the next task's allowed paths against every file changed by the current PR. If any path overlaps, GLAFIRA chooses a different task or waits.
 5. If the current PR changes contracts, generated clients, schema sources, or contract-linked documentation, GLAFIRA does not delegate edits to those paths or build dependent work on the candidate contract revision.
 6. Keep each PR independent and limited to exactly one task. Do not combine unrelated changes to avoid a conflict.
 
 ## Branch and draft PR rules
 
-- Use one branch per task, e.g. `feat/security-model-identity`; GLAFIRA creates the branch from current `main`. Bots are currently disabled. After the owner explicitly enables them, GLAFIRA may assign the existing branch to a coding bot when code-writing assistance is useful.
-- After future bot enablement, a coding bot edits code only in the branch and paths assigned by GLAFIRA. Until then, GLAFIRA performs implementation directly. Bots cannot create branches, open/update PRs, run tests, review code, or merge.
-- While the current PR is in CI, GLAFIRA may progress the next independent code-writing task only when its file set is disjoint and it has no contract dependency; delegation to a coding bot is available only after the owner enables bots.
+- Use one branch per task, e.g. `feat/security-model-identity`; GLAFIRA creates the branch from current `main`. Code-writing bots are enabled for explicit task contracts only. GLAFIRA creates and assigns the branch; bots do not create branches or PRs.
+- A coding bot edits code only in the branch and paths assigned by GLAFIRA. GLAFIRA retains all branch, PR, verification and merge operations. Bots cannot create branches, open/update PRs, run tests, review code, or merge.
+- While the current PR is in CI, GLAFIRA may progress the next independent code-writing task only when its file set is disjoint and it has no contract dependency; delegation to a coding bot is available only through an active task contract and a GLAFIRA-assigned branch.
 - GLAFIRA opens the next PR as Draft if design, implementation, or GLAFIRA's validation is incomplete.
 - GLAFIRA lists `Allowed paths` and `Forbidden paths` in every PR description. Bots do not create or edit PR descriptions.
 - Do not cherry-pick from, merge, or rebase onto the current PR branch merely to make the parallel task compile.
@@ -50,4 +50,4 @@ While its CI runs, the next independent task may use branch `feat/stage1-securit
 - `apps/mother-core/src/glafira_core/identity.py`;
 - `apps/mother-core/tests/test_identity_api.py`.
 
-The Security Model task must not edit `contracts/**`, generated clients, or the Offline Sync ADR/module files. GLAFIRA creates its branch from `main`, assigns only the code paths to a coding bot, and opens a Draft PR. After the owner enables bots, the bot returns code changes only; until then GLAFIRA performs implementation directly. In both cases GLAFIRA performs all checks and evaluates the results. The PR is not merged until the Offline Sync PR has completed review, required checks, and merge. After Offline Sync merges, GLAFIRA refreshes the Security branch from the new `main`, verifies its diff remains limited to the Security Model task, and reruns required checks. Security changes retain the explicit owner-approval gate; passing CI does not authorize merge.
+The Security Model task must not edit `contracts/**`, generated clients, or the Offline Sync ADR/module files. GLAFIRA creates its branch from `main`, assigns only the code paths to a coding bot, and opens a Draft PR. The coding bot returns code changes only; GLAFIRA performs implementation coordination, all checks and PR lifecycle. In both cases GLAFIRA performs all checks and evaluates the results. The PR is not merged until the Offline Sync PR has completed review, required checks, and merge. After Offline Sync merges, GLAFIRA refreshes the Security branch from the new `main`, verifies its diff remains limited to the Security Model task, and reruns required checks. Security changes retain the explicit owner-approval gate; passing CI does not authorize merge.
