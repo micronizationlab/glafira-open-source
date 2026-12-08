@@ -17,6 +17,8 @@ def validate_gate(
     full_result: str,
     latest_run_id: str | None = None,
     current_run_id: str | None = None,
+    latest_run_attempt: str | None = None,
+    current_run_attempt: str | None = None,
 ) -> tuple[bool, str]:
     if not isinstance(live_pr, dict):
         return False, "Live PR state is not an object"
@@ -29,8 +31,14 @@ def validate_gate(
 
     if (latest_run_id is None) != (current_run_id is None):
         return False, "Latest and current PR Gate run IDs must be supplied together"
-    if latest_run_id is not None and current_run_id is not None and latest_run_id != current_run_id:
-        return True, f"Superseded PR Gate run {current_run_id}; latest run is {latest_run_id}"
+    if (latest_run_attempt is None) != (current_run_attempt is None):
+        return False, "Latest and current PR Gate run attempts must be supplied together"
+    if latest_run_id is not None and current_run_id is not None:
+        if latest_run_id != current_run_id or latest_run_attempt != current_run_attempt:
+            return True, (
+                f"Superseded PR Gate run {current_run_id} attempt {current_run_attempt}; "
+                f"latest is {latest_run_id} attempt {latest_run_attempt}"
+            )
 
     if policy_result != "success":
         return False, f"Policy checks did not succeed: {policy_result}"
@@ -59,6 +67,8 @@ def main() -> int:
     parser.add_argument("--full-result", required=True)
     parser.add_argument("--latest-run-id")
     parser.add_argument("--current-run-id")
+    parser.add_argument("--latest-run-attempt")
+    parser.add_argument("--current-run-attempt")
     args = parser.parse_args()
 
     try:
@@ -75,6 +85,8 @@ def main() -> int:
         args.full_result,
         args.latest_run_id,
         args.current_run_id,
+        args.latest_run_attempt,
+        args.current_run_attempt,
     )
     print(message, file=sys.stdout if passed else sys.stderr)
     return 0 if passed else 1
