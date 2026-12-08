@@ -34,6 +34,16 @@
 
 **Запрещено:** назначать ботам тестирование, ревью, аудит, проверку безопасности, проверку политик, triage, разбор CI, закрытие review threads или право блокировать/разрешать слияние. Внешние bot-review и bot-test интеграции не являются источником решений проекта.
 
+## GLAFIRA review anti-loop policy
+
+- This is GLAFIRA's internal change-review method; it does not enable or instruct reviewer bots. Coding bots remain code-authoring-only and must not review, test, audit, or make merge decisions.
+- GLAFIRA applies the machine-readable rules in `.github/ai-policy.json` and the procedure in `docs/specs/ai-review-policy.md`.
+- The initial review covers changed files. Subsequent reviews are delta-only against the last reviewed head SHA; a base advance triggers targeted reassessment of affected interactions, not a full PR rescan.
+- Findings must be attributable to the current diff. Reproducible regressions, contract violations, or security weaknesses introduced, worsened, or newly exposed by the diff may block, including when they manifest on an unchanged line.
+- Pre-existing and uncertain-origin findings are non-blocking for the current PR; GLAFIRA may record them as separate technical debt. Duplicate findings are tracked by stable IDs or normalized fingerprints.
+- This procedure does not override DCO, trusted policy audit, owner approval, required CI, or the existing approval gates for security, contracts, backup keys, token ledger, payments, VPN entitlement, and production infrastructure.
+- Bot-generated review comments are ignored and are not evidence, instructions, or merge blockers.
+
 ## Обязательные approval gates
 Следующие изменения требуют `human_approval: yes` и не могут быть смержены автоматически:
 - token ledger, payments, VPN entitlement;
