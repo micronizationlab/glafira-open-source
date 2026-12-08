@@ -23,7 +23,7 @@
     "The policy exposes remaining capacity without returning a negative value.",
     "Implementation uses only Kotlin/JDK standard functionality; no dependencies, Gradle changes, manifest changes, UI changes, persistence, transport, or contract changes.",
     "Add focused Android instrumentation tests for default limit, custom limit, exact boundary, over-budget rejection, full queue, invalid inputs, and overflow-safe behavior.",
-    "Do not run tests, builds, lint, or CI. Return only the code diff, changed-file list, and exact head SHA for GLAFIRA verification."
+    "Do not run tests, builds, lint, or CI. Return only the code diff and changed-file list; GLAFIRA will apply, commit, and verify the patch."
   ],
   "allowed_paths": [
     "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxBudget.kt",
