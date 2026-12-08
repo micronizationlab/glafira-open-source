@@ -34,7 +34,9 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
 
     selected = {name: False for name in FLAGS}
     for raw_path in paths:
-        path = raw_path.replace("\\", "/").lstrip("./")
+        path = raw_path.replace("\\", "/")
+        while path.startswith("./"):
+            path = path[2:]
 
         # Documentation-only changes do not trigger application builds.
         if path.startswith("docs/architecture/"):
@@ -55,8 +57,8 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
             continue
         if path in {
             "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md",
-            "CODE_OF_CONDUCT.md", "CHANGELOG.md",
-        } or (
+            "CODE_OF_CONDUCT.md", "CHANGELOG.md", "LICENSE", "NOTICE",
+        } or path.startswith("LICENSE.") or path.startswith("NOTICE.") or (
             "/" not in path
             and path.lower().endswith((".md", ".rst", ".txt"))
         ) or path.startswith(".github/ISSUE_TEMPLATE/") or path.startswith(
