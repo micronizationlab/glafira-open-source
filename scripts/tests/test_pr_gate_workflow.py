@@ -38,6 +38,8 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("current_run_present", self.source)
         self.assertIn("(.id | tostring) == $current", self.source)
         self.assertIn("any(.pull_requests[]?; .number == $pr and .head.sha == $head)", self.source)
+        self.assertIn(".head.repo.full_name // empty", self.source)
+        self.assertIn(".head_repository.full_name == $head_repo", self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
         marker = "      - name: Run Python unit and regression tests"
