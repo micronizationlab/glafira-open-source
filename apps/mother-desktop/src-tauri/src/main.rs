@@ -1672,15 +1672,17 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
 
 fn ensure_core_ready(state: &CoreState) -> Result<(), String> {
     if state.cancellation.load(Ordering::Acquire) {
-        return Err("GLAFIRA Core is shutting down; pending recovery record was retained".to_string());
+        return Err(
+            "GLAFIRA Core is shutting down; pending recovery record was retained".to_string(),
+        );
     }
     let mut supervisor_guard = state
         .supervisor
         .lock()
         .unwrap_or_else(|error| error.into_inner());
-    let supervisor = supervisor_guard
-        .as_mut()
-        .ok_or_else(|| "Core Lite is not ready; pending recovery record was retained".to_string())?;
+    let supervisor = supervisor_guard.as_mut().ok_or_else(|| {
+        "Core Lite is not ready; pending recovery record was retained".to_string()
+    })?;
     if !supervisor.is_running() || !supervisor.is_ready() {
         return Err("Core Lite is not ready; pending recovery record was retained".to_string());
     }
@@ -2995,7 +2997,10 @@ mod tests {
 
         let result = super::cancel_owner_recovery_tracking(&state);
         assert!(result.is_err());
-        assert!(path.exists(), "receipt lookup record must survive a failed live Core probe");
+        assert!(
+            path.exists(),
+            "receipt lookup record must survive a failed live Core probe"
+        );
         std::fs::remove_file(path).expect("remove test recovery record");
     }
 
@@ -3023,21 +3028,44 @@ mod tests {
             plaintext_len: 32,
         });
         *state.pending_owner_recovery_logout_snapshot.lock().unwrap() = Some(vec![vec![7, 8]]);
-        *state.pending_owner_recovery_session_snapshot.lock().unwrap() = Some(vec![9, 10]);
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap() = Some(vec![9, 10]);
         *state.pending_owner_recovery_login_snapshot.lock().unwrap() = Some(vec![11, 12]);
-        state.pending_owner_logout_tokens.lock().unwrap().push(ProtectedSessionToken {
-            ciphertext: Secret::new(vec![13, 14]),
-            plaintext_len: 48,
-        });
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap()
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(vec![13, 14]),
+                plaintext_len: 48,
+            });
 
         super::clear_rejected_owner_recovery(&state).expect("clear rejected recovery operation");
 
         assert!(!path.exists());
         assert!(state.pending_owner_recovery_id.lock().unwrap().is_none());
-        assert!(state.pending_owner_recovery_attempt_id.lock().unwrap().is_none());
-        assert!(state.pending_owner_recovery_logout_snapshot.lock().unwrap().is_none());
-        assert!(state.pending_owner_recovery_session_snapshot.lock().unwrap().is_none());
-        assert!(state.pending_owner_recovery_login_snapshot.lock().unwrap().is_none());
+        assert!(state
+            .pending_owner_recovery_attempt_id
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_login_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
         assert_eq!(state.pending_owner_logout_tokens.lock().unwrap().len(), 1);
     }
 
