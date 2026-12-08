@@ -65,6 +65,23 @@ class OutboxOperationTest {
     }
 
     @Test
+    fun stringEscapingMatchesCoreLiteWithoutEscapingSlashOrUnicode() {
+        val value = operation(
+            linkedMapOf(
+                "label" to "Ж",
+                "line" to "a\nb",
+                "path" to "a/b",
+                "quote" to "x\"y"
+            )
+        )
+
+        assertEquals(
+            "{\"label\":\"Ж\",\"line\":\"a\\nb\",\"path\":\"a/b\",\"quote\":\"x\\\"y\"}",
+            value.payloadJson
+        )
+    }
+
+    @Test
     fun payloadIsDefensivelyCopiedAndNestedCollectionsAreImmutable() {
         val nested = mutableListOf<Any?>("before")
         val source = mutableMapOf<String, Any?>("items" to nested)
