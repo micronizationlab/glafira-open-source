@@ -2602,7 +2602,8 @@ async fn owner_cancel_recovery(app: tauri::AppHandle) -> Result<(), String> {
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        ensure_auth_available(&state)?;
+        // This command only clears local tracking/snapshots. The frontend must
+        // verify owner_session_status separately before opening the workspace.
         clear_owner_recovery_id(&state)
     })
     .await

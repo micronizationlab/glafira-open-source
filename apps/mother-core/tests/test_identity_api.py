@@ -1626,12 +1626,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
                 self.assertEqual(response.status_code, 401)
             cooldown_attempt = {**first_attempt, "attempt_id": "a" * 32}
-            cooldown_rejection = client.post(
-                "/auth/sessions/recover",
-                json=cooldown_attempt,
-                headers=headers,
-            )
+            with self.assertLogs("glafira.auth", level="WARNING") as recovery_logs:
+                cooldown_rejection = client.post(
+                    "/auth/sessions/recover",
+                    json=cooldown_attempt,
+                    headers=headers,
+                )
             self.assertEqual(cooldown_rejection.status_code, 401)
+            rejection_events = [
+                entry for entry in recovery_logs.output
+                if "owner_session_recovery_rejected" in entry
+            ]
+            self.assertEqual(len(rejection_events), 1)
             with client.app.state.database.connection() as connection:
                 cooldown_count = connection.execute(
                     "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"

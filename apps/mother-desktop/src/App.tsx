@@ -189,6 +189,7 @@ function OwnerAuthScreen({
   onSubmit,
   onRetry,
   onRetryRecoveryStatus,
+  onCancelRecovery,
   onRecoveryClick,
   onLoginClick,
   onLogout,
@@ -209,6 +210,7 @@ function OwnerAuthScreen({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
   onRetryRecoveryStatus: () => void;
+  onCancelRecovery: () => void;
   onRecoveryClick: () => void;
   onLoginClick: () => void;
   onLogout: () => void;
@@ -279,6 +281,16 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingRecovery ? "Проверить квитанцию восстановления" : pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
+            {pendingRecovery && !pendingLogout && (
+              <>
+                <p className="owner-auth-notice">
+                  Это действие прекращает только локальное отслеживание. Запрос к Core не отменяется; после этого приложение отдельно проверит текущую сессию.
+                </p>
+                <button className="logout-button" type="button" onClick={onCancelRecovery} disabled={busy}>
+                  Прекратить локальное отслеживание и проверить сессию
+                </button>
+              </>
+            )}
             {pendingLogout && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onRetryRecoveryStatus} disabled={busy}>
                 Проверить квитанцию восстановления
@@ -289,7 +301,7 @@ function OwnerAuthScreen({
                 Вернуться ко входу
               </button>
             )}
-            {coreStatus === "ready" && !pendingRecovery && (
+            {coreStatus === "ready" && !pendingLogout && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
                 Восстановить доступ паролем владельца
               </button>
@@ -766,7 +778,10 @@ export default function App() {
             const statusMessage = ownerAuthErrorMessage(statusError);
             if (statusMessage === "owner_recovery_expired") {
               setPendingRecovery(false);
-              setRecoveryStatusError("Срок действия квитанции восстановления истёк. Состояние сессии будет проверено отдельно.");
+              setAuthError("");
+              setRecoveryNotice("");
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Срок действия квитанции восстановления истёк. Состояние сессии будет проверено отдельно; рабочее пространство остаётся закрытым.");
             } else {
               setPendingRecovery(true);
               setAuthMode("unavailable");
@@ -958,6 +973,49 @@ export default function App() {
     }
   };
 
+  const handleCancelRecovery = async () => {
+    if (authBusy || !pendingRecovery || pendingLogout) return;
+    const revision = authRevisionRef.current;
+    let trackingCancelled = false;
+    setAuthBusy(true);
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
+    setAuthError("");
+    try {
+      await invoke<void>("owner_cancel_recovery");
+      trackingCancelled = true;
+      if (authRevisionRef.current !== revision) return;
+      setPendingRecovery(false);
+      const authenticated = await invoke<boolean>("owner_session_status");
+      if (typeof authenticated !== "boolean") {
+        throw new Error("Core Lite вернул некорректный статус сессии.");
+      }
+      if (authRevisionRef.current !== revision) return;
+      setPendingLogout(false);
+      setPendingLogoutError("");
+      setAuthMode(authenticated ? "authenticated" : "login");
+      if (authenticated) setActivePage("overview");
+      setRecoveryStatusError("");
+      setAuthError("");
+      setRecoveryNotice(
+        authenticated
+          ? "Локальное отслеживание прекращено. Текущая сессия подтверждена."
+          : "Локальное отслеживание прекращено. Активная сессия не найдена; войдите паролем владельца.",
+      );
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        setAuthMode("unavailable");
+        setRecoveryStatusError(
+          trackingCancelled
+            ? "Локальное отслеживание прекращено, но Core Lite не подтвердило состояние сессии. Рабочее пространство остаётся закрытым; повторите проверку."
+            : "Не удалось прекратить локальное отслеживание восстановления. Рабочее пространство остаётся закрытым; повторите попытку.",
+        );
+      }
+    } finally {
+      if (authRevisionRef.current === revision) setAuthBusy(false);
+    }
+  };
+
   const handleRetryAuth = () => {
     if (pendingRecovery) {
       void handleRetryRecoveryStatus();
@@ -1000,6 +1058,7 @@ export default function App() {
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
         onRetryRecoveryStatus={handleRetryRecoveryStatus}
+        onCancelRecovery={handleCancelRecovery}
         onRecoveryClick={() => {
           if (authBusy || authSubmitInFlightRef.current) return;
           if (authMode === "recover") {

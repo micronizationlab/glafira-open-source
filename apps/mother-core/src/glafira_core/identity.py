@@ -1047,14 +1047,6 @@ class IdentityStore:
                         cooldown_active = bool(
                             current["locked_until"] and current["locked_until"] > now_stamp
                         )
-                        if cooldown_active and not valid:
-                            _LOGGER.warning(
-                                "owner_session_recovery_rejected",
-                                extra={
-                                    "event": "owner_session_recovery_rejected",
-                                    "failed_attempts": int(current["failed_attempts"]),
-                                },
-                            )
                         if not valid:
                             # Markers are short-lived and bounded. Prune expired
                             # or malformed entries before reading this operation's
