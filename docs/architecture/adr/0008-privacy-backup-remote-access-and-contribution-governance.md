@@ -1,5 +1,7 @@
 # ADR-0008 — Privacy Retention, Backup Operations, Remote Access and Contribution Governance
 
+> **Stage 1 topology supersession:** ADR-0010–ADR-0016 supersede the conflicting server-hosted Mother/PostgreSQL Stage 1 topology in sections 47, 47.1 and 48 below. Stage 1 uses Windows Core Lite + SQLite as the sole shared-data authority; full Mother Core/PostgreSQL is Stage 2. Decisions 44–45 (local destinations and retention), privacy, consent, key lifecycle, recovery targets and compatible operational safeguards remain in force. See the current [Backup and Restore Verification Plan](../BACKUP_RESTORE_VERIFICATION.md).
+
 - **Status:** Accepted by project owner
 - **Date:** 2026-12-04
 - **Decision owner:** Repository owner
@@ -74,23 +76,23 @@ Before enabling remote access, validate TLS/certificate configuration, strong au
 
 Show a clear warning and checklist before activation, including: “You are exposing the server to the internet. Verify TLS and strong authentication before continuing.” Any port forwarding, reverse proxy or tunnel setup must be visible, logged and confirmed by the owner.
 
-### 47. Server deployment path
+### 47. Historical server deployment path — superseded for Stage 1 by ADR-0010–ADR-0016
 
-Stage 1 uses the owner-approved server-hosted Mother topology. The Mother main Core, three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run in the server environment. GLAFIRA Android and GLAFIRA Server Desktop are authenticated clients; neither hosts an authoritative local Mother Core.
+**HISTORICAL / NON-NORMATIVE for Stage 1.** The later owner-accepted ADR-0010–ADR-0016 select Windows Server Desktop + separate Python Core Lite + SQLite for Stage 1, with Android as authenticated client. Full Mother Core/PostgreSQL and server model runtime are Stage 2.
 
-The initial server's physical placement and ownership are resolved: **the owner's own computer is the Stage 1 server node**. It hosts Mother Core, PostgreSQL, Ollama and approved model profiles. Server Desktop remains a separate client/administration process, even when installed on the same computer. Exact OS, CPU/GPU/RAM/storage and process supervisor remain subject to inventory and reproducible validation. No rented VPS/GPU service or paid cloud is a Stage 1 dependency.
+The owner's own Windows computer is the Stage 1 host for Core Lite; a separate rented server is not required. PostgreSQL, Ollama and full Mother Core are deferred to Stage 2. Exact Stage 2 OS, CPU/GPU/RAM/storage and process supervisor remain subject to inventory and reproducible validation.
 
 Remote access remains disabled by default and follows the staged local-only → trusted-LAN → explicit remote opt-in policy above. A reachable internet connection does not imply that the owner-operated server is reachable.
 
 ## IV. Mother Core runtime and owner security
 
-### 47.1. Owner-approved recovery objectives
+### 47.1. Owner-approved recovery objectives (targets retained; inventory split by stage)
 
-Initial server recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. These are targets to be verified by clean-environment restore drills, not demonstrated guarantees. Backups include PostgreSQL authoritative records, server operation/audit journals, memory source records, versioned configuration and model manifests. Vector indexes are derived and rebuilt from source records. Model weights may be re-downloaded from allowlisted sources and verified by immutable digest rather than copied into every backup. Device-local credential vaults are not automatically copied to the server; any vault export is owner-initiated, encrypted and separately recoverable.
+Initial recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. These are targets to be verified by clean-environment restore drills, not demonstrated guarantees. **Stage 1:** back up the authoritative Core Lite SQLite database, task/operation journal, durable receipts, tombstones, shared source records and versioned configuration. Android's device-local credential vault remains on the device; any vault export is separate, owner-initiated, encrypted and separately recoverable. Stage 1 has no required model weights or PostgreSQL database. **Stage 2:** extend backup coverage to PostgreSQL authoritative records, Mother operation/audit journals, memory source records, versioned configuration and model manifests. Vector indexes are derived and rebuilt from source records. Model weights may be re-downloaded from allowlisted sources and verified by immutable digest rather than copied into every backup.
 
-### 48. Server-side Python Core runtime
+### 48. Historical server-side Mother runtime proposal — superseded for Stage 1 by ADR-0010–ADR-0016
 
-The server-hosted Mother Core uses the Python 3.12 baseline accepted by ADR-0001, with FastAPI and the modular-monolith boundary defined there. Python is a server runtime; it is not packaged into Android and is not installed or supervised as a local Mother Core sidecar by GLAFIRA Server Desktop. Before deployment, pin one exact Python 3.12 patch release in the server runtime manifest and use that exact interpreter version across build, test and production environments; do not float patch releases. Changing the exact interpreter pin requires a compatibility study and an owner-approved ADR.
+**HISTORICAL / NON-NORMATIVE where it describes a separate server-hosted Mother in Stage 1.** Python 3.12/FastAPI remains the accepted runtime for the separate Windows Core Lite process in Stage 1 and the full Mother Core in Stage 2. Server Desktop supervises Core Lite on the same Windows host; Core Lite is not a second business Core embedded in the Tauri renderer. Before deployment, pin one exact Python 3.12 patch release in the server runtime manifest and use that exact interpreter version across build, test and production environments; do not float patch releases. Changing the exact interpreter pin requires a compatibility study and an owner-approved ADR.
 
 Pin server runtime dependencies and lock them with hashes. Produce an SBOM for distributable runtime packages and deployment images. The server process supervisor, service lifecycle, operating-system integration, health checks, restart/watchdog behavior, graceful shutdown and log destinations must be specified in the server deployment design; this ADR does not select a particular supervisor or hosting OS.
 
