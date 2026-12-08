@@ -17,14 +17,21 @@ object OperationPayloadSchema {
         "credential", "authorization", "bearer", "recovery", "mnemonic",
         "seedphrase", "signingkey", "encryptionkey"
     )
-    private val jwt = Regex("^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
-    private val knownToken = Regex("(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
+    private val jwt = Regex("\\b[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b")
+    private val knownToken = Regex(
+        "(sk-|ghp_|gho_|ghs_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{30,}|ya29\\.[0-9A-Za-z_-]{10,}",
+        RegexOption.IGNORE_CASE
+    )
     private val authAssignment = Regex(
-        "\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\s*[:=]",
+        "\\b[\\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|token)[\\w.-]*\\s*[:=]",
+        RegexOption.IGNORE_CASE
+    )
+    private val awsSecretAssignment = Regex(
+        "\\bAWS[_-]?SECRET[_-]?ACCESS[_-]?KEY\\s*[:=]\\s*[A-Za-z0-9/+=]{32,}",
         RegexOption.IGNORE_CASE
     )
     private val bearer = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
-    private val opaque = Regex("^[A-Za-z0-9_-]{32,}$")
+    private val opaque = Regex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
 
     fun validate(
         domain: String,
@@ -62,7 +69,7 @@ object OperationPayloadSchema {
             }
             for (index in 0 until labels.length()) {
                 val label = labels.opt(index)
-                require(label is String && label.length <= 128) {
+                require(label is String && label.codePointCount(0, label.length) <= 128) {
                     "each note label must be a string of at most 128 characters"
                 }
                 require(!looksLikeCredential(label)) {
@@ -74,14 +81,14 @@ object OperationPayloadSchema {
 
     private fun looksLikeCredential(value: String): Boolean {
         val candidate = value.trim()
-        val opaqueTokenLike = opaque.matches(candidate) && candidate.toSet().size >= 10
         return candidate.startsWith("-----BEGIN", ignoreCase = true) ||
             candidate.contains("PRIVATE KEY-----", ignoreCase = true) ||
             bearer.containsMatchIn(candidate) ||
             authAssignment.containsMatchIn(candidate) ||
-            jwt.matches(candidate) ||
+            awsSecretAssignment.containsMatchIn(candidate) ||
+            jwt.containsMatchIn(candidate) ||
             knownToken.containsMatchIn(candidate) ||
-            opaqueTokenLike
+            opaque.findAll(candidate).any { it.value.toSet().size >= 10 }
     }
 
     private fun containsSecretKey(key: String): Boolean {
