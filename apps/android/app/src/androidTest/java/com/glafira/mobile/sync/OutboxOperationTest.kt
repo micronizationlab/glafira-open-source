@@ -63,7 +63,7 @@ class OutboxOperationTest {
         val exact = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payload.size)
 
-        val oversized = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val oversized = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 10) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(oversized) }
     }
 
@@ -72,7 +72,7 @@ class OutboxOperationTest {
         val withinCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertEquals(true, operation(withinCoreLimit).isCoreLiteJournalCompatible)
 
-        val aboveCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val aboveCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 10) + "\"}").toByteArray(StandardCharsets.UTF_8)
         val acceptedForOutbox = operation(aboveCoreLimit)
         assertEquals(false, acceptedForOutbox.isCoreLiteJournalCompatible)
         assertArrayEquals(aboveCoreLimit, acceptedForOutbox.payload)
