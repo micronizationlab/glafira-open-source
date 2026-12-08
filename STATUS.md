@@ -1,75 +1,98 @@
 # GLAFIRA / РРС — Project Status Register
 
-**Baseline:** v0.1 MVP, owner-approved 2026-12-04.
-**Meaning:** Active = in v0.1 delivery scope, not proof implementation is complete. Parked = retained backlog, no v0.x implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
+**Baseline:** v0.1 / Stage 1 local integration test build.
+**Architecture baseline:** owner-accepted ADR-0010–ADR-0016, 2026-12-06.
+**Status snapshot:** 2026-12-08, `main` after PR #190 and PR #192.
+**Meaning:** Active = in Stage 1 delivery scope, not proof implementation is complete. Parked = retained backlog, no Stage 1 implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
 ## Architecture consistency status
 
-**P0.1 documentation scan completed 2026-12-05.** On 2026-12-06 the owner approved additional decisions covering the owner's own computer as the initial server host, Android's three connectivity states and local credential vault, Qwen-led self-hosted multi-model routing, identity/authorization, 90-day operation retry validity and RPO/RTO targets. Their canonical reconciliation is in PR #151 and is not yet merged. Documentation decisions do not prove implementation or release readiness.
+**Current topology is reconciled with ADR-0010–ADR-0016.** Stage 1 is Windows Server Desktop + separate Python 3.12/FastAPI Core Lite + SQLite, with Android as an authenticated client. Core Lite is the sole Stage 1 shared-data authority. Stage 2 migrates shared persistence/identity/transport adapters to full Mother Core and PostgreSQL.
 
-## Implementation register
+The older server-hosted Mother/PostgreSQL/Ollama Stage 1 wording in ADR-0007 and earlier summaries is historical and superseded where it conflicts with ADR-0010–ADR-0016. The owner-operated Windows computer is the Stage 1 host; a separate rented server is not required. Documentation acceptance does not prove implementation or release readiness.
 
-See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the audited distinction between implemented code, specifications, scaffolds and missing product functions. Android emulator instrumentation remains blocked until real product features and owner-attested evidence exist.
+Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010 — authority](docs/architecture/adr/0010-stage1-authority-model.md), [ADR-0011 — Core Lite](docs/architecture/adr/0011-core-lite-profile.md), [ADR-0012 — offline sync](docs/architecture/adr/0012-offline-sync-protocol.md), [ADR-0013 — device trust](docs/architecture/adr/0013-device-pairing-and-session-model.md), [ADR-0014 — Model Router](docs/architecture/adr/0014-model-router-boundary.md), [ADR-0015 — Stage 2 migration](docs/architecture/adr/0015-temporary-component-policy.md) and [ADR-0016 — authentication cryptography](docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md).
 
-## Selected MVP baseline
+## Selected Stage 1 baseline
 
-**Stage 1 topology (controlling ADRs 0001, 0005–0008):** the owner's own computer is the initial server node for Mother Core, PostgreSQL and Ollama. Android and Server Desktop are authenticated clients; Server Desktop may coexist on the same computer as a separate process. Android also retains an owner-only local credential vault, settings, notes/drafts, permitted files, Android OS-authorized phone operations and optional local inference when Mother is unreachable. These local capabilities do not replace server authority for shared state. Client-local SQLite is not an authority fallback.
+- **Windows Server Desktop:** Tauri 2 + React/TypeScript UI shell; supervises the separate Core Lite process. The renderer is not a business authority.
+- **Windows Core Lite:** Python 3.12 + FastAPI modular monolith; sole owner of the shared SQLite database, shared domain logic, policy checks, durable task/operation state and receipts.
+- **Android:** native Kotlin authenticated client. It owns only explicitly device-local data, owner-only credential material, local settings/drafts and a bounded durable outbox. Android never becomes a second shared Core.
+- **Bridge:** authenticated Android-to-Core Lite transport boundary. Core Lite remains loopback-only until QR pairing, Ed25519 proof of possession, TLS/certificate pinning, scoped sessions, authorization and revocation are implemented and verified.
+- **Stage 1 model policy:** Model Router is mandatory; zero LLM adapters is the default valid configuration. Optional local llama.cpp inference is disabled by default and requires separate resource/license approval. No Ollama, server model, cloud API or model download is a Stage 1 prerequisite.
+- **Stage 1 persistence:** SQLite is the shared source of truth and is accessed only by Core Lite. PostgreSQL and Redis/Valkey are not Stage 1 dependencies.
+- **Stage 2:** full Mother Core + PostgreSQL + central identity/Bridge. Redis/Valkey may be ephemeral coordination only. Ollama/Qwen server inference is Stage 2 and remains capacity/provenance/license gated.
+- **Frozen scope:** iOS, voice, RRS and WS13–WS16 remain outside Stage 1.
 
+## Implementation evidence
 
-- Server: Python 3.12 + FastAPI modular monolith.
-- Persistence: PostgreSQL is the source of truth; Redis is transient cache/rate-limit/short-lived coordination only.
-- Server inference: Ollama + Qwen2.5-14B-Instruct Q4_K_M.
-- Coding models for a later bounded coding workload: Qwen2.5-Coder-14B-Instruct and 7B-Instruct Q4_K_M.
-- Android: Kotlin + llama.cpp + Qwen2.5-1.5B-Instruct GGUF Q4_K_M; initial context 1,024 tokens, 2,048 only after benchmarks.
-- Coding workers: enabled only for explicit tasks in `.autonomy/tasks/active/*.json`, on GLAFIRA-created branches and exact allowed paths. No bot testing, reviewing, CI analysis, PR creation, deployment or merge.
-- Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**, both authenticated clients of the server-hosted GLAFIRA Mother Core. Android implementation may be sequenced first; that does not defer Server Desktop from the first-release platform boundary. Ordinary GLAFIRA Desktop, iOS and voice remain later/deferred scope.
-- Qwen2.5-32B-Instruct Q4_K_M is a gated server upgrade, not the v0.1 default.
+See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the detailed distinction between implemented code, scaffolds, specifications and missing product functions. The current evidence is summarized below; successful CI does not substitute for owner-machine acceptance.
 
-## Ownership rule
-
-@micronizationlab is the accountable owner for every WS. A coding worker is assigned only when an active task contract exists under `.autonomy/tasks/active/` and GLAFIRA records the exact task branch and allowed paths. A task file is an instruction, not proof that a bot has started or completed work; report execution only with branch/diff/SHA evidence.
+| Area | Verified implementation | Still missing / not proven |
+|---|---|---|
+| Core Lite runtime | Python 3.12/FastAPI process, SQLite migrations, health/readiness, Windows process tests | Full shared product domains and production acceptance |
+| Durable task/operation foundation | SQLite-backed task/effect persistence, operation IDs/idempotency, receipts, quarantine and tombstones | Full dispatcher/agent executor and Android-facing Bridge API |
+| Windows packaging | Packaged Core Lite executable and Server Desktop NSIS/MSI build in Windows CI | Physical owner-PC installation, upgrade and recovery acceptance |
+| Tauri process supervision | Starts packaged Core Lite, verifies readiness, bounded diagnostics, safe shutdown/reap and protected local auth handoff | LAN Bridge, updater rollback and complete backup/restore |
+| Owner authentication | Local Core Lite setup/login/session lifecycle and loopback device-management endpoints; Argon2id/Ed25519 dependencies selected | React registration/login gate and full Android device-issued session flow |
+| Model Router | Provider-independent interface; deterministic Core works with zero adapters | No Stage 1 inference adapter or validated inference flow |
+| Android shell | Kotlin launcher/test shell and reproducible debug + AndroidTest APK assembly | Current UI remains a counter/demo using classic Views; Compose/product flow, pairing, outbox, sync and physical-device acceptance are not complete |
+| CI and governance | Scope-aware Fast/Full CI, architecture/policy checks, DCO and code-only worker task entrypoint | Physical-device test evidence and complete end-to-end product acceptance |
+| Backup & recovery | Architecture and recovery targets documented | Automated verified backup/restore drill; RPO/RTO are targets, not demonstrated guarantees |
 
 ## Workstream register
 
 | WS | Status | Responsible | Current task / next deliverable | Blockers |
 |---|---|---|---|---|
-| WS00 Governance | Active | @micronizationlab; implementer unassigned | Maintain STATUS, ADRs, AGENTS.md, policy and scope | Named implementers and issue-level acceptance criteria |
-| WS01 AI Core | Active v0.1 | @micronizationlab; implementer unassigned | FastAPI modular Core; typed health/task API | No runnable Core service or approved API schema |
-| WS02 AI Engines | Active v0.1 | @micronizationlab; implementer unassigned | Ollama/Qwen server adapter and llama.cpp/Qwen Android adapter | Runtime integration and hardware benchmarks |
-| WS03 Memory & Knowledge | Active minimal | @micronizationlab; implementer unassigned | PostgreSQL owner/device/task/settings schema; no vector DB/RAG | Migrations, retention and deletion tests |
-| WS04 Workflow & Task Management | Active minimal | @micronizationlab; implementer unassigned | Durable task state machine in PostgreSQL; Redis transient only | Retry, cancellation, idempotency and restart recovery |
-| WS05 Integration Hub | Active — one scenario | @micronizationlab; implementer unassigned | Candidate policy regression tests in required-ci; trusted authorization audit in trusted-pr-policy-audit | Verify CI enforcement on each candidate SHA |
-| WS06 Identity & Security | Active v0.1 | @micronizationlab; implementer unassigned | Owner/device auth and server-side authorization | Threat model, pairing and security tests |
-| WS07 Device Bridge & Network | Active minimal | @micronizationlab; implementer unassigned | Authenticated Android + Server Desktop client contracts to server Mother; deliver Android first, then Server Desktop connectivity | Pairing, authorization, contract and offline/reconnect tests for both clients |
-| WS08 Data & Backup | Deferred implementation; mandatory pre-production release gate | @micronizationlab; implementer unassigned | Complete and evidence the PostgreSQL backup/restore drill before any real user data; see [Backup and Restore Verification](docs/architecture/BACKUP_RESTORE_VERIFICATION.md) | No automated restore drill yet |
-| WS09 Client Applications & UI | Active — Android + Server Desktop Stage 1 clients | @micronizationlab; implementer unassigned | Implement Android's first real product flow, then the Server Desktop client boundary and administration UI; instrumentation remains gated | Current Android shell uses classic Views, not the ADR-selected Compose UI; Server Desktop client is not complete; production UI/model not integrated; instrumentation readiness BLOCKED |
-| WS10 Voice & Multimodal | Parked | @micronizationlab; implementer unassigned | Preserve voice/OCR requirements for later | Depends on stable Core and separate model/voice license review |
-| WS11 Observability & Quality | Active v0.1 | @micronizationlab; implementer unassigned | CI policy audit and Android test evidence | Physical-device thermal, battery and performance matrix |
-| WS12 Deployment & Lifecycle | Active minimal — owner-operated server-hosted Mother | @micronizationlab; implementer unassigned | Specify and implement deployment of the server-hosted FastAPI Mother Core, PostgreSQL authority, Ollama model runtime, isolated bot/workspace execution and lifecycle controls on the owner's own computer. No rented server or paid cloud is required. | Exact server OS/hardware/supervisor/container runtime, deployment packaging, health checks, upgrade/rollback and recovery runbook remain unselected or unimplemented |
-| WS13 External Kadrovik / OSINT | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS13_EXTERNAL_KADROVIK.md; issue #16 | Jurisdiction/source legal review, privacy/abuse review |
-| WS14 Internal Kadrovik / Workforce | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; [docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md](docs/experimental/rrs/research/WS14_INTERNAL_KADROVIK.md); issue #17 | Consent, node security, anti-fraud and resource policy |
-| WS15 Token Economy | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS15_TOKEN_ECONOMY.md; issue #18 | Legal classification, accounting, economics and security review |
-| WS16 Kadrovik B2B Campaigns | Frozen until v1.0 | @micronizationlab; implementer unassigned | Research only; docs/experimental/rrs/research/WS16_KADROVIK_B2B.md | Depends on WS13–WS15 plus tenant/payment/legal gates |
+| WS00 Governance | Active | @micronizationlab; GLAFIRA coordinator | Maintain ADRs, AGENTS.md, STATUS, task contracts and scope; one independent task per PR | Keep status synchronized with main and evidence |
+| WS01 AI Core | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Continue Core Lite domain/API and durable operation foundation | Full domain coverage and client-facing contracts |
+| WS02 AI Engines | Active boundary only | @micronizationlab; GLAFIRA coordinator | Keep Model Router deterministic with zero adapters; optional local adapter only after approval | No validated model adapter; device resource/license gates |
+| WS03 Memory & Knowledge | Active minimal | @micronizationlab; GLAFIRA coordinator | Implement shared/local data boundaries and retention on Core Lite SQLite | Full memory/knowledge product flow and deletion/restore evidence |
+| WS04 Workflow & Task Management | Active minimal | @micronizationlab; GLAFIRA coordinator | Extend durable SQLite task/operation lifecycle, retries, cancellation and receipts | Full dispatcher/executor and end-to-end client workflow |
+| WS05 Integration Hub | Active — one scenario | @micronizationlab; GLAFIRA coordinator | Maintain CI policy enforcement and typed integration boundaries | Verify each affected SHA; no bot review/test authority |
+| WS06 Identity & Security | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Complete owner/device/session/permission authority and fail-closed local auth | Android key storage, QR proof, scoped device sessions, revocation and security tests |
+| WS07 Device Bridge & Network | Active minimal | @micronizationlab; GLAFIRA coordinator | Implement authenticated Android ↔ Windows Core Lite Bridge as a separate task | Core remains loopback-only; pairing, TLS/pinning, authorization and reconnect are not complete |
+| WS08 Data & Backup | Mandatory pre-production gate | @micronizationlab; GLAFIRA coordinator | Implement and evidence Core Lite SQLite backup/restore and updater rollback | No completed automated restore drill; RPO ≤24h / RTO ≤8h remain targets |
+| WS09 Client Applications & UI | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Android first real product flow; React owner registration/login gate; Server Desktop client/admin UX | Android demo UI only; React auth gate and complete user journeys remain incomplete |
+| WS10 Voice & Multimodal | Parked | @micronizationlab | Preserve requirements for later | Outside Stage 1 |
+| WS11 Observability & Quality | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Keep scope-aware CI and privacy-safe diagnostics; collect real device evidence when product flows exist | No physical-device thermal/battery/performance matrix |
+| WS12 Deployment & Lifecycle | Active minimal — Windows Core Lite host | @micronizationlab; GLAFIRA coordinator | Maintain Core Lite packaging, Tauri supervision, install/upgrade/rollback and lifecycle | Owner-PC install and updater backup/restore acceptance remain incomplete |
+| WS13 External Kadrovik / OSINT | Frozen until v1.0 | @micronizationlab | Research only | No implementation before explicit scope reopening |
+| WS14 Internal Kadrovik / Workforce | Frozen until v1.0 | @micronizationlab | Research only | No implementation before explicit scope reopening |
+| WS15 Token Economy | Frozen until v1.0 | @micronizationlab | Research only | No implementation before explicit scope reopening |
+| WS16 Kadrovik B2B Campaigns | Frozen until v1.0 | @micronizationlab | Research only | Depends on WS13–WS15 and separate legal/tenant/payment gates |
 
-## v0.1 delivery order
+## Current coding-worker assignment
 
-1. Android Compose shell + first real product flow (WS09); keep emulator instrumentation blocked until readiness evidence and owner attestation exist.
-2. Server Desktop Tauri client shell, authenticated remote API/Bridge integration and approved server-administration UI (WS09); Server Desktop remains a Stage 1 first-release application, not a later product phase.
-3. FastAPI server-hosted Mother Core skeleton and typed health/task API (WS01/WS04).
-4. PostgreSQL schema/migrations; Redis transient use only (WS03/WS04).
-5. Ollama server model runtime and routing adapter (WS02).
-6. Authenticated Android + Server Desktop client paths to server Mother (WS06/WS07).
-7. llama.cpp Android model spike under RAM/thermal/battery limits (WS02/WS09).
-8. Server deployment and restore drill before real user data (WS08/WS12). The server may ultimately be owner-operated/self-hosted, but it is a separate server runtime; neither Android nor Server Desktop hosts an authoritative Mother Core.
+- **Active task contract:** [Android outbox budget policy](.autonomy/tasks/active/android-outbox-budget-policy-001.json).
+- **Scope:** two new Kotlin files only; implement the 1 MiB aggregate outbox admission policy and focused instrumentation tests.
+- **Worker permissions:** code-writing only, exact task paths and GLAFIRA-assigned branch. No bot tests, builds, review, CI analysis, PR creation or merge.
+- **Execution status:** task contract is published. Do not report a worker as started or completed until an assigned branch and returned code diff/SHA are evidenced.
+- **GLAFIRA owns:** branch creation, patch integration, all checks, PR lifecycle and merge.
+
+## Stage 1 delivery order
+
+1. Finish Windows Core Lite + Server Desktop owner setup/login UX and local process lifecycle.
+2. Implement Android's first real local product flow without introducing a second shared authority.
+3. Implement Android device identity, QR pairing and authenticated Bridge only after the complete ADR-0013 security boundary is ready.
+4. Implement the bounded durable Android outbox, per-operation ACK handling, idempotent retry, tombstones, quarantine and full resync.
+5. Integrate the first shared end-to-end workflow: Android → authenticated Bridge → Core Lite → SQLite commit/receipt → Android ACK.
+6. Complete backup/restore and updater rollback drills before real user data or release claims.
+7. Validate physical-device lifecycle and Windows owner-PC install/recovery.
+8. Only after Stage 1 acceptance, plan Stage 2 Mother Core/PostgreSQL migration and server model activation.
 
 ## Acceptance gates
 
-- Android CI: launch, first drawn frame, force-stop/relaunch state recovery, UI responsive at simulated 5% battery.
-- Server Desktop: install/launch on the approved Windows build, authenticate to server Mother, verify the ordinary Desktop capabilities in the accepted Stage 1 scope through successful end-to-end user workflows (not rendering alone), exercise approved administration workflows, and verify privileged actions are enforced by server authorization rather than UI visibility.
-- Model gate: exact revision + quantization digest; cold start, peak RAM, tokens/sec, thermal and battery measured on minimum phone.
-- Core gate: health endpoint, typed task lifecycle, PostgreSQL persistence and restart recovery pass.
-- Redis gate: losing Redis must not lose authoritative tasks or user data.
-- Bot gate: one policy report per PR head SHA; forbidden paths fail. Owner-reserved changes require exact-head `/owner-approve <SHA>` attestation. Critical human-approval categories require explicit owner approval; a second trusted reviewer is not required. Ordinary compliant PRs may be merged under the standing single-owner delegation; worker, tester and reviewer bots cannot merge, branch protection is never bypassed, and auto-merge remains disabled.
-- Scope gate: **RRS is out of scope until v1.0**. WS13–WS16 are frozen, archived under docs/experimental/rrs and cannot be assigned or implemented before Stage 1 acceptance and a new owner ADR.
+- **Core:** Core Lite starts, migrates SQLite, persists task/operation state, recovers after restart and runs without PostgreSQL/Redis/model/cloud services.
+- **Authority:** only Core Lite commits shared state; Android local cache/outbox never becomes shared authority; renderer cannot bypass Core.
+- **Desktop:** installer launches, Core supervisor confirms readiness, owner setup/login is fail-closed and credentials never reach WebView or logs.
+- **Android:** native app launches, local state is protected, pairing uses owner approval and device proof; outbox retains each operation until durable ACK or durable quarantine.
+- **Bridge:** TLS/pinning, QR replay/expiry, session expiry, scope denial, revocation and reauthorization on reconnect are tested before LAN listener activation.
+- **Offline:** device-local features continue during Core outage; shared operations remain pending; duplicate/lost-ACK/reordered delivery produces no duplicate effects.
+- **Backup:** restore drill verifies integrity; RPO ≤24h and RTO ≤8h are reported only after measured results.
+- **Model:** zero-adapter Core works; optional local inference is disabled by default; no silent cloud fallback.
+- **CI:** affected Android APK, Core Lite build/unit tests, Desktop native build, security and contract checks remain required. Docs/governance-only changes do not trigger unrelated app builds.
+- **Bot:** only code-writing workers may receive explicit task contracts; bots never test, review, analyze CI, create PRs or merge. GLAFIRA owns all verification and repository lifecycle.
+- **Scope:** WS13–WS16 / RRS remain frozen until v1.0 and explicit owner-approved scope reopening.
 
-**Last reconciled:** 2026-12-05. Update this file whenever scope, owner, task or blocker changes.
+**Last reconciled:** 2026-12-08. Update this register when main, scope, task assignment or implementation evidence changes.
