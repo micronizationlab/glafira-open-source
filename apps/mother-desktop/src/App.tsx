@@ -705,7 +705,7 @@ export default function App() {
       ) {
         setPendingRecovery(true);
         setAuthMode("unavailable");
-        setAuthError("Восстановление уже подтверждено Core Lite, но локальная запись операции ещё не очищена. Не отправляйте пароль повторно; проверьте квитанцию.");
+        setRecoveryStatusError("Восстановление уже подтверждено Core Lite, но локальная запись операции ещё не очищена. Не отправляйте пароль повторно; проверьте квитанцию.");
         return;
       }
       if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
@@ -747,7 +747,7 @@ export default function App() {
                   : "",
               );
               setAuthMode("unavailable");
-              setAuthError(
+              setRecoveryStatusError(
                 cleanupPending
                   ? "Квитанция восстановления подтверждена, но очередь отзыва более поздней сессии ещё не завершена. Рабочее пространство остаётся закрытым; повторите завершение сессии."
                   : "Квитанция восстановления найдена, но текущую сессию пока нельзя подтвердить. Рабочее пространство остаётся закрытым; повторите проверку.",
@@ -915,7 +915,7 @@ export default function App() {
               : "",
           );
           setAuthMode("unavailable");
-          setAuthError(
+          setRecoveryStatusError(
             cleanupPending
               ? "Квитанция подтверждена, но очередь отзыва более поздней сессии ещё не завершена."
               : "Квитанция подтверждена, но текущую сессию пока нельзя проверить. Рабочее пространство остаётся закрытым.",
@@ -934,6 +934,9 @@ export default function App() {
         if (message === "owner_recovery_expired") {
           setPendingRecovery(false);
           setRecoveryStatusError("Срок действия квитанции восстановления истёк. Проверьте состояние сессии отдельно.");
+        } else if (message.startsWith("owner_recovery_outcome_unknown:")) {
+          setPendingRecovery(true);
+          setRecoveryStatusError("Core Lite пока не подтвердило результат восстановления. Рабочее пространство остаётся закрытым; повторите проверку квитанции.");
         } else if (message.startsWith("owner_recovery_pending:")) {
           setPendingRecovery(true);
           setRecoveryStatusError("Восстановление ещё обрабатывается. Повторите проверку квитанции; пароль повторно не отправляется.");
