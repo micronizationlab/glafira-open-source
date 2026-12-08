@@ -16,13 +16,13 @@ _SECRET_KEY_PARTS = (
     "credential", "authorization", "bearer", "recovery", "mnemonic",
     "seedphrase", "signingkey", "encryptionkey",
 )
-_JWT = re.compile(r"^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
+_JWT = re.compile(r"^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$")
 _KNOWN_TOKEN = re.compile(r"(?:sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", re.IGNORECASE)
 _AUTH_ASSIGNMENT = re.compile(
-    r"\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\s*[:=]",
+    r"\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\s*[:=]",
     re.IGNORECASE,
 )
-_BEARER = re.compile(r"\\bBearer\\s+[A-Za-z0-9._~-]{8,}", re.IGNORECASE)
+_BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~-]{8,}", re.IGNORECASE)
 _OPAQUE = re.compile(r"^[A-Za-z0-9_-]{32,}$")
 
 
