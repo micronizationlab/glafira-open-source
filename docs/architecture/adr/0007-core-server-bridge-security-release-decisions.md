@@ -72,9 +72,9 @@ This topology decision does not select or rename the three models, specify serve
 - **Scope:** GLAFIRA Open Source
 - **Supersedes/refines:** unresolved or conflicting implementation choices in the Owner Decision Queue and architecture proposals. Decisions 40, 20–22 and 39 are operationally refined by [ADR-0008](0008-privacy-backup-remote-access-and-contribution-governance.md). ADR-0006 remains normative for the v1.0/RRS freeze and decisions 1–54. ADR-0005 preserves the historical Android + Mother Desktop local-test decisions and the retained Android-only 1 MiB outbox / server-owned 90-day journal policy constraints in its 2026-12-05 supersession section; its former local-Core topology and Mother Desktop journal location are not Stage 1 authority.
 
-## Purpose and implementation boundary
+## Purpose and historical implementation boundary
 
-This ADR records the owner's 40 answers, reconciled with the expert recommendations supplied during review. The decisions are normative for future implementation. They do not prove that any described component, integration, security control or workflow is already implemented. The Implementation Register remains the source of truth for executable status.
+This ADR preserves the owner's earlier 40-answer decision record and the expert recommendations supplied during review. **It is not a standalone source of current Stage 1 implementation instructions.** Sections describing server-hosted Mother Core, PostgreSQL, server model execution, server-side identity or remote client connectivity are historical proposals superseded by owner-accepted ADR-0010–ADR-0016. In the remaining sections, apply only individual security, privacy, synchronization, recovery or product constraints that are explicitly retained or restated by ADR-0010–ADR-0016; where there is any conflict, the later ADRs control. This ADR does not prove that any described component, integration, security control or workflow is implemented. The Implementation Register remains the source of truth for executable status.
 
 The three apparent answer differences are resolved as follows:
 - Backup provider: Yandex Disk first for the initial Russian-focused integration; Google Drive next. Provider adapters remain replaceable.
@@ -93,7 +93,7 @@ The earlier local user-session sidecar design below is retained only as historic
 
 ### 2. Historical Core deployment boundary
 
-Stage 1 has one authoritative server-hosted Mother Core. Android and GLAFIRA Server Desktop connect to it as authenticated clients through an explicitly specified remote service boundary.
+In the superseded server-hosted proposal, Stage 1 was described as having one authoritative Mother Core, with Android and GLAFIRA Server Desktop connecting as authenticated clients. This is not the current Stage 1 topology; use Windows Core Lite + SQLite and the Bridge boundary in ADR-0010–ADR-0016.
 
 The owner's computer is the initial server host. Android and Server Desktop connect to that server as authenticated clients. Do not create independent client-local authoritative Mother Core instances or silently fail over server authority. Local Android capabilities—including the owner-only credential vault, OS-authorized phone operations, local settings and local inference—remain available when the server is unreachable, but they do not become shared/server authority.
 
@@ -209,7 +209,7 @@ The owner-approved initial server recovery targets are **RPO ≤24 hours** and *
 
 ## VI. AI, models and tools
 
-### 23. Model placement and routing
+### 23. Historical server model placement and routing proposal — superseded for Stage 1
 
 The owner's computer hosts the self-hosted Ollama runtime and approved Qwen model profiles alongside Mother Core. Qwen2.5-14B-Instruct is the primary general-purpose model; Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are specialized coding profiles. Model Router selects by task, owner-configured specialization, privacy policy and measured resource availability. It supports at least two concurrent model workloads when host capacity permits and does not impose a fixed architecture-level model count. The owner may reassign model specializations in settings. Each enabled model has a pinned revision/digest, provenance and license record.
 
