@@ -21,7 +21,7 @@ jobs:
 
   windows-core-desktop-full:
     name: Windows Core Lite and Tauri full build
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.label.name == 'full-ci')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     uses: ./.github/workflows/mother-core-windows.yml
     with:
       strict_checks: true

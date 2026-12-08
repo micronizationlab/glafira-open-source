@@ -145,18 +145,7 @@ jobs:
         run: |
           $expectedCount = 0
           foreach ($line in Get-Content apps/mother-desktop/dependency-locks.sha256) {
-            if ($line -notmatch '^([0-9a-f]{64})\s+(.+)
-      - name: Build frontend assets
-        working-directory: apps/mother-desktop
-        run: npx vite build
-      - name: Generate GLAFIRA Windows application icon
-        shell: pwsh
-        run: .\\apps\\mother-desktop\\scripts\\generate_windows_icon.ps1
-      - name: Compile Tauri native application
-        run: cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
-      - name: Run blocking Rust unit tests (excluding packaged lifecycle)
-        run: cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked -- --skip packaged_core_process_starts_and_stops_when_artifact_is_provided
-) { throw "Invalid Desktop dependency fingerprint entry: $line" }
+            if ($line -notmatch '^([0-9a-f]{64})\s+(.+)$') { throw "Invalid Desktop dependency fingerprint entry: $line" }
             $expectedHash = $Matches[1]
             $path = $Matches[2]
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required Desktop lockfile is missing: $path" }
@@ -176,13 +165,5 @@ jobs:
         run: .\\apps\\mother-desktop\\scripts\\generate_windows_icon.ps1
       - name: Compile Tauri native application
         run: cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
-      - name: Soft check Rust formatting
-        continue-on-error: true
-        run: cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
-      - name: Soft check frontend types
-        continue-on-error: true
-        working-directory: apps/mother-desktop
-        run: npm run typecheck
-      - name: Soft check Rust and Core Lite lifecycle tests
-        continue-on-error: true
-        run: cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
+      - name: Run blocking Rust unit tests (excluding packaged lifecycle)
+        run: cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked -- --skip packaged_core_process_starts_and_stops_when_artifact_is_provided

@@ -143,57 +143,7 @@ jobs:
         run: |
           $expectedCount = 0
           foreach ($line in Get-Content apps/mother-desktop/dependency-locks.sha256) {
-            if ($line -notmatch '^([0-9a-f]{64})\s+(.+)
-
-      - name: Verify Rust formatting
-        continue-on-error: ${{ !inputs.strict_checks }}
-        run: |
-          cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Typecheck Desktop frontend
-        continue-on-error: ${{ !inputs.strict_checks }}
-        working-directory: apps/mother-desktop
-        run: npm run typecheck
-
-      - name: Test Desktop frontend
-        working-directory: apps/mother-desktop
-        run: npm test
-
-      - name: Test packaged Core Lite lifecycle from Rust supervisor
-        continue-on-error: ${{ !inputs.strict_checks }}
-        shell: pwsh
-        run: |
-          $env:GLAFIRA_CORE_TEST_EXECUTABLE = (Resolve-Path "apps/mother-desktop/src-tauri/resources/core-lite/GLAFIRA-Core-Lite.exe").Path
-          cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Build Windows Desktop installer with bundled Core Lite
-        working-directory: apps/mother-desktop
-        run: npm run tauri build
-
-      - name: Upload generated Desktop lockfiles for repository pinning
-        if: always() && (hashFiles('apps/mother-desktop/package-lock.json') != '' || hashFiles('apps/mother-desktop/src-tauri/Cargo.lock') != '')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: GLAFIRA-Desktop-Lockfiles
-          path: |
-            apps/mother-desktop/package-lock.json
-            apps/mother-desktop/src-tauri/Cargo.lock
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload Windows Desktop installers
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: GLAFIRA-Server-Desktop-windows-x64
-          path: |
-            apps/mother-desktop/src-tauri/target/release/bundle/nsis/*.exe
-            apps/mother-desktop/src-tauri/target/release/bundle/msi/*.msi
-          if-no-files-found: error
-          retention-days: 7
-
-) { throw "Invalid Desktop dependency fingerprint entry: $line" }
+            if ($line -notmatch '^([0-9a-f]{64})\s+(.+)$') { throw "Invalid Desktop dependency fingerprint entry: $line" }
             $expectedHash = $Matches[1]
             $path = $Matches[2]
             if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required Desktop lockfile is missing: $path" }
