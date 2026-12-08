@@ -1033,18 +1033,14 @@ class IdentityStore:
                                 "Stored recovery receipt is malformed"
                             )
                     if valid and receipt_row is None:
-                        # A new password-verified recovery resets prior failed
-                        # submissions. Receipt replays must preserve unrelated
-                        # failure markers so their retransmissions remain idempotent.
-                        # Retire only this operation's failed-attempt
-                        # history. Other operations may still have an in-flight
-                        # 401 response whose retransmission must remain idempotent.
-                        connection.execute(
-                            "DELETE FROM core_metadata WHERE key=?",
-                            (failure_key,),
-                        )
-                        # A bounded page of unrelated old receipts is compacted
-                        # only for a new, password-verified recovery operation.
+                        # Keep this operation's live failed-attempt records until
+                        # their original expiry. A delayed retransmission of a
+                        # rejected password may arrive after this successful
+                        # recovery commits; deleting the marker here would count
+                        # that same attempt again against the reset failure counter.
+                        # Expired markers are pruned by the normal bounded cleanup.
+                        # A bounded page of old receipts is compacted only for a
+                        # new, password-verified recovery operation.
                         self._compact_expired_recovery_receipts(connection, now_stamp)
                     if not recovery_expired:
                         cooldown_active = bool(
