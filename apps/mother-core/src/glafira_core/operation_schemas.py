@@ -54,8 +54,14 @@ def validate_operation_payload(
     reject recognizable credential material but cannot classify every secret
     embedded in arbitrary prose.
     """
-    if isinstance(schema_version, bool) or schema_version != _SCHEMA_VERSION:
+    if (
+        isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != _SCHEMA_VERSION
+    ):
         raise ValueError(f"unsupported operation payload schema version: {schema_version}")
+    if not isinstance(domain, str) or not isinstance(operation_type, str):
+        raise ValueError("operation domain and type must be strings")
     if not isinstance(payload, Mapping):
         raise ValueError("operation payload must be an object")
 
