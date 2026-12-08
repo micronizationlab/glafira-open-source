@@ -1,0 +1,87 @@
+import unittest
+
+from scripts.classify_ci_scope import FLAGS, classify_paths
+
+
+class ClassifyCIScopeTests(unittest.TestCase):
+    def assert_scope(self, paths, enabled):
+        actual = classify_paths(paths)
+        self.assertEqual(set(actual), set(FLAGS))
+        self.assertEqual(
+            {name for name, value in actual.items() if value},
+            set(enabled),
+        )
+
+    def test_governance_documentation_runs_no_application_matrix(self):
+        self.assert_scope(["AGENTS.md", "docs/governance/CI_SCOPE_POLICY.md"], set())
+
+    def test_architecture_documentation_runs_only_architecture_validator(self):
+        self.assert_scope(
+            ["docs/architecture/adr/0001-example.md"],
+            {"run_architecture"},
+        )
+
+    def test_design_tokens_run_only_design_checks(self):
+        self.assert_scope(["docs/design/tokens.json"], {"run_design"})
+
+    def test_android_changes_run_android_only(self):
+        self.assert_scope(
+            ["apps/android/app/src/main/AndroidManifest.xml"],
+            {"run_android", "run_architecture", "run_license"},
+        )
+
+    def test_core_lite_changes_run_core_lite_only(self):
+        self.assert_scope(
+            ["apps/mother-core/src/glafira/main.py"],
+            {"run_core_lite", "run_architecture", "run_license"},
+        )
+
+    def test_desktop_changes_run_desktop_only(self):
+        self.assert_scope(
+            ["apps/mother-desktop/src/main.ts"],
+            {"run_desktop", "run_architecture", "run_license"},
+        )
+
+    def test_contract_changes_run_all_clients_and_compatibility_checks(self):
+        self.assert_scope(
+            ["contracts/v1/openapi.yaml"],
+            {
+                "run_android", "run_core_lite", "run_desktop",
+                "run_architecture", "run_python_tests",
+            },
+        )
+
+    def test_workflow_changes_run_full_matrix(self):
+        self.assertEqual(classify_paths([".github/workflows/pr-gate.yml"]), {
+            name: True for name in FLAGS
+        })
+
+    def test_unknown_paths_fail_closed(self):
+        self.assertEqual(classify_paths(["unclassified-binary.dat"]), {
+            name: True for name in FLAGS
+        })
+
+    def test_ci_scope_unit_tests_do_not_trigger_app_builds(self):
+        self.assert_scope(
+            ["scripts/tests/test_classify_ci_scope.py"],
+            {"run_python_tests"},
+        )
+
+    def test_dependency_fingerprint_checker_targets_android_and_desktop(self):
+        self.assert_scope(
+            ["scripts/verify_dependency_fingerprints.py"],
+            {"run_android", "run_desktop"},
+        )
+
+    def test_shared_test_runner_targets_core_lite_and_python_tests(self):
+        self.assert_scope(
+            ["scripts/run_unit_tests.py"],
+            {"run_core_lite", "run_python_tests"},
+        )
+
+    def test_empty_diff_fails_closed(self):
+        self.assertEqual(classify_paths([]), {name: True for name in FLAGS})
+
+
+if __name__ == "__main__":
+    unittest.main()
