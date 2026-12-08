@@ -93,7 +93,7 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) { operation("{ \"text\":\"hello\"}".toByteArray()) }
     }
 
-    
+
     @Test
     fun canonicalJsonUsesUnicodeCodePointOrdering() {
         val bmpKey = "\uE000"
