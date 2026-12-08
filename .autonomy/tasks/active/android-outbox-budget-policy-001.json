@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-outbox-budget-policy-001",
+  "title": "Implement bounded Android outbox admission policy",
+  "module": "android",
+  "goal": "Add a dependency-free Kotlin policy primitive that enforces the owner-approved configurable 1 MiB aggregate Android outbox limit before enqueue, without implementing persistence, transport, or client authority.",
+  "inputs": [
+    "AGENTS.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "apps/android/README.md",
+    "apps/mother-core/src/glafira_core/operations.py"
+  ],
+  "outputs": [
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxBudget.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxBudgetTest.kt"
+  ],
+  "acceptance_criteria": [
+    "The default aggregate pending-outbox budget is exactly 1,048,576 bytes and callers may supply a different positive limit.",
+    "An operation is admitted when its positive serialized byte size fits within the remaining budget, including exact-boundary admission.",
+    "An operation is rejected when it would exceed the remaining budget; arithmetic must not overflow.",
+    "Negative current usage, non-positive operation size, and non-positive configured limits are rejected deterministically.",
+    "When current usage is at or above the configured limit, remaining capacity is zero and no further operation is admitted.",
+    "The policy exposes remaining capacity without returning a negative value.",
+    "Implementation uses only Kotlin/JDK standard functionality; no dependencies, Gradle changes, manifest changes, UI changes, persistence, transport, or contract changes.",
+    "Add focused Android instrumentation tests for default limit, custom limit, exact boundary, over-budget rejection, full queue, invalid inputs, and overflow-safe behavior.",
+    "Do not run tests, builds, lint, or CI. Return only the code diff, changed-file list, and exact head SHA for GLAFIRA verification."
+  ],
+  "allowed_paths": [
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxBudget.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxBudgetTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/**",
+    ".github/workflows/**",
+    "AGENTS.md",
+    "STATUS.md",
+    "README.md",
+    "docs/**",
+    "dependency manifests and lockfiles",
+    "secrets, signing keys, release and deployment configuration"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "apps/android/README.md",
+    "apps/mother-core/src/glafira_core/operations.py"
+  ],
+  "required_checks": [
+    "GLAFIRA: Android debug APK and AndroidTest APK assembly",
+    "GLAFIRA: focused OutboxBudget instrumentation tests when a device/emulator is available",
+    "GLAFIRA: diff-scope and whitespace verification"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "review_roles": [
+    "glafira-coordinator"
+  ],
+  "approval_reason": "This task implements only a pure local admission policy; it does not alter contracts, persistence, transport, security behavior, dependencies, or authority boundaries.",
+  "expires_at": "2026-12-15T00:00:00Z",
+  "idempotency_key": "android-outbox-budget-policy-001-v1"
+}
