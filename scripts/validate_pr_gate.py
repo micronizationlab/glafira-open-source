@@ -19,6 +19,9 @@ def validate_gate(
     current_run_id: str | None = None,
     latest_run_attempt: str | None = None,
     current_run_attempt: str | None = None,
+    run_android: bool = True,
+    run_core_lite: bool = True,
+    run_desktop: bool = True,
 ) -> tuple[bool, str]:
     if not isinstance(live_pr, dict):
         return False, "Live PR state is not an object"
@@ -54,12 +57,34 @@ def validate_gate(
 
     if policy_result != "success":
         return False, f"Policy checks did not succeed: {policy_result}"
+
+    affected_components = {
+        "Android": run_android,
+        "Core Lite": run_core_lite,
+        "Desktop": run_desktop,
+    }
+    if fast_result == "skipped":
+        required_components = [name for name, required in affected_components.items() if required]
+        if required_components:
+            return False, (
+                "Fast CI was skipped although changed components require it: "
+                + ", ".join(required_components)
+            )
+        fast_result = "success"
+        fast_skip_message = "Fast CI was correctly skipped: no application component is affected"
+    else:
+        fast_skip_message = None
+
     if fast_result != "success":
         return False, f"Fast CI did not succeed: {fast_result}"
 
     if full_required and full_result != "success":
         return False, f"Live PR requires Full CI, but its result is {full_result}"
 
+    if fast_skip_message:
+        return True, (
+            f"{fast_skip_message}; policy checks and live PR gate requirements passed"
+        )
     return True, "Required CI results match the live PR head, latest gate run and label state"
 
 
@@ -74,6 +99,9 @@ def main() -> int:
     parser.add_argument("--current-run-id")
     parser.add_argument("--latest-run-attempt")
     parser.add_argument("--current-run-attempt")
+    parser.add_argument("--run-android", choices=("true", "false"), default="true")
+    parser.add_argument("--run-core-lite", choices=("true", "false"), default="true")
+    parser.add_argument("--run-desktop", choices=("true", "false"), default="true")
     args = parser.parse_args()
 
     try:
@@ -92,6 +120,9 @@ def main() -> int:
         args.current_run_id,
         args.latest_run_attempt,
         args.current_run_attempt,
+        args.run_android == "true",
+        args.run_core_lite == "true",
+        args.run_desktop == "true",
     )
     print(message, file=sys.stdout if passed else sys.stderr)
     return 0 if passed else 1
