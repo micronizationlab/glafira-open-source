@@ -39,6 +39,16 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_app_local_markdown_is_documentation_only(self):
+        self.assert_scope(
+            [
+                "apps/android/README.md",
+                "apps/mother-core/README.md",
+                "apps/mother-desktop/README.md",
+            ],
+            set(),
+        )
+
     def test_android_source_move_into_governance_keeps_android_checks(self):
         self.assert_scope(
             [
