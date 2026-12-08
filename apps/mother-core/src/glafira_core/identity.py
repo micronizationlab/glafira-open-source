@@ -1321,7 +1321,7 @@ class IdentityStore:
             "recovery_id": recovery_id,
             "status": "committed",
             "revoked_sessions": count,
-            "completed_at": completed_at,
+            "completed_at": _stamp(parsed_completion),
         }
 
     @staticmethod
