@@ -68,6 +68,7 @@ jobs:
           if ($expectedCount -ne 2) { throw "Expected exactly two Desktop dependency fingerprints, found $expectedCount" }
 
       - name: Install locked frontend dependencies
+        id: install-frontend-dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
 
@@ -75,5 +76,6 @@ jobs:
         run: cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
 
       - name: Advisory frontend typecheck
+        if: ${{ always() && steps.install-frontend-dependencies.outcome == 'success' }}
         working-directory: apps/mother-desktop
         run: npm run typecheck
