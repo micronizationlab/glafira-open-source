@@ -1662,6 +1662,73 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(failed_count, 16)
 
 
+    def test_fallback_scan_retires_exhausted_pending_batch_before_later_work(self) -> None:
+        for index in range(16):
+            task_id = f"expired-running-{index:02d}"
+            self.repository.create(
+                task_id=task_id,
+                idempotency_key=f"expired-running-idem-{index:02d}",
+                task_type="chat.reply",
+                payload={"index": index},
+            )
+            claim = self.repository.claim(
+                worker_id=f"expired-worker-{index}", lease_duration_seconds=30
+            )
+            assert isinstance(claim, Claimed)
+
+        with self.database.connection() as connection:
+            connection.execute(
+                """UPDATE tasks SET attempt_count=2,
+                   lease_expires_at='2000-01-01T00:00:00.000Z',
+                   updated_at='2000-01-01T00:00:00.000Z'
+                   WHERE task_id LIKE 'expired-running-%'"""
+            )
+
+        for index in range(3):
+            task_id = f"exhausted-pending-{index:02d}"
+            self.repository.create(
+                task_id=task_id,
+                idempotency_key=f"exhausted-pending-idem-{index:02d}",
+                task_type="chat.reply",
+                payload={"index": index},
+            )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET attempt_count=5 WHERE task_id LIKE 'exhausted-pending-%'"
+            )
+
+        self.repository.create(
+            task_id="ready-after-exhausted-batch",
+            idempotency_key="ready-after-exhausted-batch-idem",
+            task_type="chat.reply",
+            payload={"ready": True},
+        )
+
+        with patch("glafira_core.tasks.MAX_PENDING_SCAN_ROWS_PER_CLAIM", 3):
+            first = self.repository.claim(worker_id="bounded-fallback")
+            self.assertIsInstance(first, NoWork)
+            with self.database.connection() as connection:
+                exhausted = connection.execute(
+                    """SELECT status, failure_code FROM tasks
+                       WHERE task_id LIKE 'exhausted-pending-%'
+                       ORDER BY task_id"""
+                ).fetchall()
+            self.assertEqual([row["status"] for row in exhausted], ["failed"] * 3)
+            self.assertEqual(
+                [row["failure_code"] for row in exhausted],
+                ["worker.max_attempts_exceeded"] * 3,
+            )
+            for index in range(3):
+                events = self.repository.events(f"exhausted-pending-{index:02d}")
+                self.assertEqual(
+                    [event.to_status for event in events],
+                    [TaskStatus.PENDING, TaskStatus.FAILED],
+                )
+
+            second = self.repository.claim(worker_id="ready-after-batch")
+        assert isinstance(second, Claimed)
+        self.assertEqual(second.task_id, "ready-after-exhausted-batch")
+
     def test_expired_lease_recovery_scan_is_bounded_per_claim(self) -> None:
         claims = []
         for index in range(17):
