@@ -71,6 +71,10 @@ class OperationPayloadSchemaTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.validate("note.create", {"text": "hello", "labels": ["😀" * 129]})
 
+    def test_public_uuid_values_are_allowed_in_free_text_and_labels(self) -> None:
+        public_uuid = "123e4567-e89b-12d3-a456-426614174000"
+        self.validate("note.create", {"text": f"Reference {public_uuid}", "labels": [public_uuid]})
+
     def test_ordinary_free_text_is_not_treated_as_a_secret(self) -> None:
         self.validate("note.create", {"text": "Обычная заметка: план на завтра."})
 
