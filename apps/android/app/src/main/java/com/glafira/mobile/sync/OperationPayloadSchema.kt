@@ -36,6 +36,7 @@ object OperationPayloadSchema {
         require(domain == "notes") { "unsupported operation domain" }
 
         val keys = payload.keys().asSequence().toSet()
+        require(keys.none(::containsSecretKey)) { "secret-bearing fields are not allowed in operation payloads" }
         val allowed = when (operationType) {
             "note.create" -> setOf("text", "labels")
             "note.update" -> setOf("text", "labels")
