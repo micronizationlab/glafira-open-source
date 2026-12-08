@@ -16,14 +16,18 @@ _SECRET_KEY_PARTS = (
     "credential", "authorization", "bearer", "recovery", "mnemonic",
     "seedphrase", "signingkey", "encryptionkey",
 )
-_JWT = re.compile(r"^[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}$")
-_KNOWN_TOKEN = re.compile(r"(?:sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", re.IGNORECASE)
+_JWT = re.compile(r"\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+_KNOWN_TOKEN = re.compile(r"(?:sk-|ghp_|gho_|ghs_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{30,}|ya29\.[0-9A-Za-z_-]{10,}", re.IGNORECASE)
 _AUTH_ASSIGNMENT = re.compile(
-    r"\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\s*[:=]",
+    r"\b[\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|token)[\w.-]*\s*[:=]",
+    re.IGNORECASE,
+)
+_AWS_SECRET_ASSIGNMENT = re.compile(
+    r"\bAWS[_-]?SECRET[_-]?ACCESS[_-]?KEY\s*[:=]\s*[A-Za-z0-9/+=]{32,}",
     re.IGNORECASE,
 )
 _BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~-]{8,}", re.IGNORECASE)
-_OPAQUE = re.compile(r"^[A-Za-z0-9_-]{32,}$")
+_OPAQUE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
 
 
 def _contains_secret_key(key: str) -> bool:
@@ -33,13 +37,14 @@ def _contains_secret_key(key: str) -> bool:
 
 def _looks_like_credential(value: str) -> bool:
     candidate = value.strip()
-    opaque = bool(_OPAQUE.fullmatch(candidate)) and len(set(candidate)) >= 10
+    opaque = any(len(set(match.group())) >= 10 for match in _OPAQUE.finditer(candidate))
     return (
         candidate.upper().startswith("-----BEGIN")
         or "PRIVATE KEY-----" in candidate.upper()
         or bool(_BEARER.search(candidate))
         or bool(_AUTH_ASSIGNMENT.search(candidate))
-        or bool(_JWT.fullmatch(candidate))
+        or bool(_AWS_SECRET_ASSIGNMENT.search(candidate))
+        or bool(_JWT.search(candidate))
         or bool(_KNOWN_TOKEN.search(candidate))
         or opaque
     )
