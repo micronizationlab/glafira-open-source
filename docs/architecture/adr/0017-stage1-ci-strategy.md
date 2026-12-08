@@ -13,9 +13,9 @@ Stage 1 P0 architecture work and contracts remain active. Running every expensiv
 
 Adopt a two-lane CI model with a separate advisory workflow:
 
-- Fast CI on every PR: Android debug APK plus AndroidTest dependency-target assembly, with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
-- Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, Full CI starts after Fast CI succeeds and the existing required `required-ci` check waits for Full CI success. Label additions and removals are both PR Gate events; removal cancels the superseded gate and re-evaluates the current label set.
-- Advisory `cargo fmt --check` and frontend typecheck run in a separate `soft-ci.yml` workflow outside the required-check dependency chain.
+- Fast CI on every PR: Android debug APK plus AndroidTest dependency-target assembly, with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; Desktop owner-auth/regression tests, frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
+- Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, Full CI starts after Fast CI succeeds, reuses the Gradle dependency cache populated by Fast CI, and the existing required `required-ci` check waits for Full CI success. Label additions and removals are both PR Gate events; removal cancels the superseded gate and re-evaluates the current label set.
+- Advisory `cargo fmt --check` and frontend typecheck run in a separate `soft-ci.yml` workflow outside the required-check dependency chain; typecheck still runs after a formatting failure when dependency installation succeeded.
 - The packaged Core Lite lifecycle test runs with the frozen executable in Full CI and is blocking there.
 - Desktop npm/Cargo lockfiles may be bootstrapped on clean runners, but the resulting dependency graphs must match the committed SHA-256 fingerprints in `apps/mother-desktop/dependency-locks.sha256`.
 - Core Lite Python dependencies are installed from `requirements.lock` with `--require-hashes` and the verified build backend is reused with build isolation disabled.
@@ -66,7 +66,7 @@ Adopt a two-lane CI model with a separate advisory workflow:
 ## Validation and acceptance criteria
 
 - Every PR triggers Fast CI and PR Gate.
-- Fast CI fails on Android APK/dependency fingerprint, Core Lite hash/install/wheel/unit test, Tauri frontend asset/native compile, Rust unit test, or Desktop dependency fingerprint failure.
+- Fast CI fails on Android APK/dependency fingerprint, Core Lite hash/install/wheel/unit test, Desktop owner-auth test, Tauri frontend asset/native compile, Rust unit test, or Desktop dependency fingerprint failure.
 - Advisory fmt/typecheck run outside `required-ci`.
 - A PR with `full-ci` cannot pass `required-ci` until the Full CI reusable workflow succeeds.
 - Adding or removing `full-ci` triggers a fresh PR Gate evaluation; removing it cancels the superseded gate run.
