@@ -11,13 +11,13 @@ A pull request can spend substantial time in CI. Waiting idly prevents independe
 
 ## Decision
 
-Permit GLAFIRA to start a new independent task in a separate branch while the current PR is in CI, provided that:
-- GLAFIRA creates the branch from current `main` and assigns it to a coding bot only when code-writing assistance is useful;
+Permit GLAFIRA to start a new independent task in a separate branch while the current PR is in CI, provided that. All bots are currently disabled; delegation in this decision becomes available only after a separate owner decision to enable code-writing bots:
+- GLAFIRA creates the branch from current `main`; after the owner explicitly enables bots, GLAFIRA may assign that existing branch to a coding bot when code-writing assistance is useful. Until then, GLAFIRA implements the task directly;
 - the new task does not change any file changed by the current PR;
 - if the current PR changes contracts or generated contract surfaces, the parallel task does not change or depend on those surfaces;
 - each PR remains exactly one independent task;
 - GLAFIRA alone opens/updates the parallel PR, which remains unmerged until the current PR completes its review, required checks, and merge;
-- coding bots only write code in GLAFIRA-assigned paths and do not create branches/PRs, test, review, or evaluate CI;
+- after enablement, coding bots only write code in GLAFIRA-assigned paths and do not create branches/PRs, test, review, or evaluate CI;
 - GLAFIRA alone selects and runs checks, evaluates CI, and merges;
 - additional validation never replaces or bypasses the repository's required checks.
 
@@ -63,7 +63,7 @@ Permit GLAFIRA to start a new independent task in a separate branch while the cu
 - GLAFIRA creates the branch from the current `main` and records allowed/forbidden paths.
 - GLAFIRA checks changed-file intersection with the current PR before assigning code-writing work.
 - Contract-changing PRs block parallel edits to contract sources and generated clients.
-- Coding bots modify only code in the assigned branch and never create branches/PRs or run checks.
+- After explicit owner enablement, coding bots modify only code in the assigned branch and never create branches/PRs or run checks. Until then, GLAFIRA implements directly.
 - GLAFIRA alone creates/updates PRs, runs required checks, evaluates CI, and merges.
 - A parallel PR is not merged before the current PR completes.
 - Additional comprehensive validation is requested only when justified by task risk.
