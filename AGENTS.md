@@ -72,7 +72,7 @@
 
 ## Stage 1 CI and parallel work
 
-- Every Stage 1 PR runs `.github/workflows/fast-ci.yml`. APK build, Core Lite wheel build and unit tests, frontend asset build, and Tauri native compilation are blocking.
+- Every Stage 1 PR runs `.github/workflows/fast-ci.yml` through `.github/workflows/pr-gate.yml`; the existing required check `required-ci` aggregates both the policy checks and Fast CI result. APK build, Core Lite wheel build and unit tests, frontend asset build, and Tauri native compilation are blocking.
 - `.github/workflows/full-ci.yml` runs only on a push to `main` or when the `full-ci` label is applied to a PR. Do not trigger Full CI on every push.
 - On ordinary PRs, `cargo fmt --check`, frontend typecheck, and lifecycle tests are soft signals (`continue-on-error: true`). They become blocking in Full CI. This does not soften security, DCO, contract, policy, or owner-approval gates.
 - Do not weaken or skip APK, Core Lite build, Core Lite unit tests, Tauri native compile, security checks, or contract compatibility checks.
