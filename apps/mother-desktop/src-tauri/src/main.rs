@@ -3608,6 +3608,39 @@ mod tests {
     }
 
     #[test]
+    fn committed_recovery_allocates_a_fresh_id_for_the_next_explicit_submission() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-recovery-rotation-{}-{}.bin",
+            std::process::id(),
+            suffix
+                .as_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ));
+        let state = super::CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        let first = super::get_or_create_owner_recovery_id(&state)
+            .expect("create first recovery ID");
+        let first_text = std::str::from_utf8(first.as_bytes())
+            .expect("first recovery ID is UTF-8")
+            .to_string();
+        let receipt = format!(
+            r#"{{"status":"committed","recovery_id":"{first_text}","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}}"#
+        );
+        super::finalize_owner_recovery(&state, receipt.as_bytes(), &first_text, false)
+            .expect("finalize previous committed operation");
+
+        let second = super::get_or_create_owner_recovery_id(&state)
+            .expect("create a fresh recovery ID");
+        let second_text = std::str::from_utf8(second.as_bytes())
+            .expect("second recovery ID is UTF-8");
+        assert_ne!(first_text, second_text, "a new submission must not replay an old receipt");
+        super::clear_owner_recovery_id(&state).expect("clear second recovery ID");
+    }
+
+    #[test]
     fn owner_recovery_clears_local_sessions_only_after_a_valid_core_confirmation() {
         let state = super::CoreState::default();
         let protected_token = || super::ProtectedSessionToken {
