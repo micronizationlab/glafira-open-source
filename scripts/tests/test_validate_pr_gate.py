@@ -55,7 +55,7 @@ class ValidatePrGateTests(unittest.TestCase):
             latest_run_attempt="3", current_run_attempt="2",
         )
         self.assertFalse(passed)
-        self.assertIn("requires Full CI", message)
+        self.assertIn("Superseded PR Gate run", message)
 
     def test_superseded_rerun_attempt_cannot_publish_stale_success(self):
         passed, message = validate_gate(
