@@ -211,8 +211,8 @@ class OperationJournalTests(unittest.TestCase):
     def test_valid_payload_near_64_kib_is_not_rejected_by_fingerprint_metadata(self) -> None:
         from glafira_core.operations import MAX_OPERATION_PAYLOAD_BYTES
 
-        payload_size = MAX_OPERATION_PAYLOAD_BYTES - len(b'{"blob":""}')
-        operation = self.record(payload={"blob": "x" * payload_size})
+        payload_size = MAX_OPERATION_PAYLOAD_BYTES - len(b'{"text":""}')
+        operation = self.record(payload={"text": "x" * payload_size})
         self.assertEqual(operation.status, "pending")
 
     def test_tombstone_quarantines_stale_operation_inside_apply_transaction(self) -> None:
