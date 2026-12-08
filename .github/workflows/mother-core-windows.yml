@@ -1,15 +1,20 @@
 name: Mother Core Windows
 
 on:
-  pull_request:
-    paths:
-      - "apps/mother-core/**"
-      - "apps/mother-desktop/**"
-      - ".autonomy/tasks/examples/core-local-foundation-001.json"
-      - ".github/workflows/mother-core-windows.yml"
-      - "docs/IMPLEMENTATION_REGISTER.md"
-      - "contracts/v1/openapi.yaml"
+  workflow_call:
+    inputs:
+      strict_checks:
+        description: Make formatting, typecheck and lifecycle checks blocking
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
+    inputs:
+      strict_checks:
+        description: Make formatting, typecheck and lifecycle checks blocking
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -138,11 +143,13 @@ jobs:
           }
 
       - name: Verify Rust formatting
+        continue-on-error: ${{ !inputs.strict_checks }}
         run: |
           cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Typecheck Desktop frontend
+        continue-on-error: ${{ !inputs.strict_checks }}
         working-directory: apps/mother-desktop
         run: npm run typecheck
 
@@ -151,6 +158,7 @@ jobs:
         run: npm test
 
       - name: Test packaged Core Lite lifecycle from Rust supervisor
+        continue-on-error: ${{ !inputs.strict_checks }}
         shell: pwsh
         run: |
           $env:GLAFIRA_CORE_TEST_EXECUTABLE = (Resolve-Path "apps/mother-desktop/src-tauri/resources/core-lite/GLAFIRA-Core-Lite.exe").Path
