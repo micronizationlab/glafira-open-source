@@ -568,7 +568,6 @@ class IdentityStore:
             failure_count: int | None = None
             lock_until: str | None = None
             transition_started = False
-            retry_tracking_exhausted = False
             try:
                 with self.database.connection() as connection:
                     connection.execute("BEGIN IMMEDIATE")
@@ -973,6 +972,7 @@ class IdentityStore:
             revoked_count = 0
             revoked_token_fingerprints: tuple[str, ...] = ()
             transition_started = False
+            retry_tracking_exhausted = False
             try:
                 with self.database.connection() as connection:
                     connection.execute("BEGIN IMMEDIATE")
