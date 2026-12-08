@@ -14,7 +14,7 @@ Stage 1 P0 architecture work and contracts remain active. Running every expensiv
 Adopt a two-lane CI model with a separate advisory workflow:
 
 - Fast CI on every PR: Android debug APK plus AndroidTest dependency-target assembly, with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
-- Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, the existing required `required-ci` check waits for Full CI success.
+- Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, Full CI starts after Fast CI succeeds and the existing required `required-ci` check waits for Full CI success. Label additions and removals are both PR Gate events; removal cancels the superseded gate and re-evaluates the current label set.
 - Advisory `cargo fmt --check` and frontend typecheck run in a separate `soft-ci.yml` workflow outside the required-check dependency chain.
 - The packaged Core Lite lifecycle test runs with the frozen executable in Full CI and is blocking there.
 - Desktop npm/Cargo lockfiles may be bootstrapped on clean runners, but the resulting dependency graphs must match the committed SHA-256 fingerprints in `apps/mother-desktop/dependency-locks.sha256`.
@@ -43,7 +43,7 @@ Adopt a two-lane CI model with a separate advisory workflow:
 ### Positive
 - Android APK, Core Lite, Tauri compile, and Rust unit regressions remain visible and blocking on every PR.
 - Optional formatting/typecheck signals are visible without sharing the required job timeout.
-- A labeled Full CI run cannot be bypassed by a successful Fast CI result.
+- A labeled Full CI run cannot be bypassed by a successful Fast CI result. Full CI is serialized after Fast CI to avoid concurrent duplicate Android dependency resolution.
 - Dependency graphs are fingerprinted even when clean runners bootstrap lockfiles.
 
 ### Negative / trade-offs
@@ -69,6 +69,8 @@ Adopt a two-lane CI model with a separate advisory workflow:
 - Fast CI fails on Android APK/dependency fingerprint, Core Lite hash/install/wheel/unit test, Tauri frontend asset/native compile, Rust unit test, or Desktop dependency fingerprint failure.
 - Advisory fmt/typecheck run outside `required-ci`.
 - A PR with `full-ci` cannot pass `required-ci` until the Full CI reusable workflow succeeds.
+- Adding or removing `full-ci` triggers a fresh PR Gate evaluation; removing it cancels the superseded gate run.
+- Full CI starts only after Fast CI succeeds.
 - Full CI supports push to main, manual dispatch, and workflow_call from PR Gate.
 - Full CI passes strict formatting, typecheck, lifecycle, and installer packaging.
 - Existing policy, DCO, security, and contract checks remain active.
