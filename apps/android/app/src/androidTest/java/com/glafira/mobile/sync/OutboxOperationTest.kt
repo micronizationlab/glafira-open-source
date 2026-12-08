@@ -50,12 +50,14 @@ class OutboxOperationTest {
                 "smallFixed" to 0.0001,
                 "smallExponent" to 0.00001,
                 "largeExponent" to 1.0e16,
+                "largeFixed" to 1.0e15,
+                "integerValuedFloat" to 1.0,
                 "negativeExponent" to -2.5e-7
             )
         )
 
         assertEquals(
-            "{\"largeExponent\":1e+16,\"negativeExponent\":-2.5e-07,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
+            "{\"integerValuedFloat\":1.0,\"largeExponent\":1e+16,\"largeFixed\":1000000000000000.0,\"negativeExponent\":-2.5e-07,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
             value.payloadJson
         )
     }
