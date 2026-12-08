@@ -55,14 +55,21 @@ class OutboxOperation private constructor(
             "credential", "authorization", "bearer", "recovery", "mnemonic",
             "seedphrase", "signingkey", "encryptionkey"
         )
-        private val JWT = Regex("^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
-        private val KNOWN_TOKEN_PREFIX = Regex("(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
+        private val JWT = Regex("\\b[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\b")
+        private val KNOWN_TOKEN_PREFIX = Regex(
+            "(sk-|ghp_|gho_|ghs_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}|AIza[0-9A-Za-z_-]{30,}|ya29\\.[0-9A-Za-z_-]{10,}",
+            RegexOption.IGNORE_CASE
+        )
         private val AUTH_ASSIGNMENT = Regex(
-            "\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\s*[:=]",
+            "\\b[\\w.-]*(?:password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization|token)[\\w.-]*\\s*[:=]",
+            RegexOption.IGNORE_CASE
+        )
+        private val AWS_SECRET_ASSIGNMENT = Regex(
+            "\\bAWS[_-]?SECRET[_-]?ACCESS[_-]?KEY\\s*[:=]\\s*[A-Za-z0-9/+=]{32,}",
             RegexOption.IGNORE_CASE
         )
         private val BEARER_VALUE = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
-        private val OPAQUE_TOKEN = Regex("^[A-Za-z0-9_-]{32,}$")
+        private val OPAQUE_TOKEN = Regex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
         private val UUID_VALUE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
         private val LARGE_INTEGER = Regex("(?<![0-9A-Za-z_.])(-?(?:0|[1-9][0-9]*))(?![0-9A-Za-z_.])")
         private const val MAX_JSON_NESTING_DEPTH = 64
@@ -231,7 +238,7 @@ class OutboxOperation private constructor(
                         '"' -> inString = false
                     }
                 } else {
-                    require(character != '/') { "JSON comments and slash extensions are not permitted" }
+                    require(character != '/' && character != '#') { "JSON comments and extensions are not permitted" }
                     when (character) {
                         '"' -> inString = true
                         '{', '[' -> {
@@ -266,7 +273,7 @@ class OutboxOperation private constructor(
         private fun canonicalObject(value: JSONObject, largeIntegers: Map<String, String>): String {
             val keys = value.keys().asSequence().toList().sortedWith(Comparator(::compareUnicodeCodePoints))
             return keys.joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
-                require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
+                require(!containsSecretKey(key) && !looksLikeCredential(key)) { "payload must not contain credential or secret fields" }
                 val item = value.get(key)
                 validatePayloadValue(item, largeIntegers)
                 "${quoteJsonString(key)}:${canonicalValue(item, largeIntegers)}"
@@ -314,13 +321,17 @@ class OutboxOperation private constructor(
 
         private fun looksLikeCredential(value: String): Boolean {
             val trimmed = value.trim()
+            val embeddedOpaqueToken = OPAQUE_TOKEN.findAll(trimmed).any { match ->
+                !UUID_VALUE.matches(match.value) && match.value.toSet().size >= 10
+            }
             return trimmed.startsWith("-----BEGIN", ignoreCase = true) ||
                 trimmed.contains("PRIVATE KEY-----", ignoreCase = true) ||
                 BEARER_VALUE.containsMatchIn(trimmed) ||
                 AUTH_ASSIGNMENT.containsMatchIn(trimmed) ||
-                JWT.matches(trimmed) ||
+                AWS_SECRET_ASSIGNMENT.containsMatchIn(trimmed) ||
+                JWT.containsMatchIn(trimmed) ||
                 KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed) ||
-                (OPAQUE_TOKEN.matches(trimmed) && !UUID_VALUE.matches(trimmed) && trimmed.toSet().size >= 10)
+                embeddedOpaqueToken
         }
 
         /** Match Python json.dumps(ensure_ascii=false) string escaping. */
