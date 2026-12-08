@@ -1615,6 +1615,52 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()["failed_attempts"]
             self.assertEqual(failure_count, 2)
 
+            # Reach the lockout threshold, then submit one new attempt during
+            # cooldown. It must be recorded for replay deduplication without
+            # consuming another failure.
+            for digit in "789":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+            cooldown_attempt = {**first_attempt, "attempt_id": "a" * 32}
+            cooldown_rejection = client.post(
+                "/auth/sessions/recover",
+                json=cooldown_attempt,
+                headers=headers,
+            )
+            self.assertEqual(cooldown_rejection.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                cooldown_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                cooldown_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (f"owner_session_recovery_failure:{hashlib.sha256(recovery_id.encode('ascii')).hexdigest()}",),
+                ).fetchone()["value"]
+            self.assertEqual(cooldown_count, 5)
+            self.assertIn(hashlib.sha256(("a" * 32).encode("ascii")).hexdigest(), cooldown_marker)
+
+            # Model a later successful authentication resetting the cooldown.
+            # Replaying the same cooldown rejection must remain a no-op.
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL WHERE singleton_id=1"
+                )
+            cooldown_replay = client.post(
+                "/auth/sessions/recover",
+                json=cooldown_attempt,
+                headers=headers,
+            )
+            self.assertEqual(cooldown_replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_cooldown_replay = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_cooldown_replay, 0)
+
     def test_recovery_retry_history_capacity_preserves_live_attempts(self) -> None:
         secret = "r" * 48
         password = "a sufficiently long owner password"
