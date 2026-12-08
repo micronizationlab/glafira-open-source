@@ -39,6 +39,27 @@ Some candidates may use copyleft, source-available, dual or custom terms. Do not
 Catalogue entries are not endorsements. Add alternatives and record every status change as a decision.
 
 
+## Stage 1 candidates
+
+All rows below are **candidate-stage1** research entries, not approved dependencies. They are limited to the local Android + Windows Core Lite topology; none requires a server. Pin versions and audit direct/transitive licenses before adoption.
+
+| Status | Candidate | Upstream / source | License | Purpose | Target | Risk / review |
+|---|---|---|---|---|---|---|
+| candidate-stage1 | SyncForge | https://github.com/Arsenoal/syncforge | Apache-2.0 (repository metadata; verify release artifact) | Kotlin Multiplatform offline-sync candidate; evaluate durable ACK, tombstones and Room compatibility | Android | Medium — verify maturity, artifact provenance and conflict semantics |
+| candidate-stage1 | Syncular | https://github.com/syncular/syncular | Apache-2.0 (verify exact release) | Reusable offline-first sync engine; assess whether its runtime and adapters can be embedded without introducing a server | Android / Desktop | Medium — Rust/TypeScript core and adapter fit need a small proof of concept |
+| candidate-stage1 | offline-sync-sdk | https://pypi.org/project/offline-sync-sdk/ | MIT (PyPI metadata; source provenance needs confirmation) | Python outbox/gateway candidate for local SQLite-backed synchronization | Core Lite | Medium — beta API; verify source repository, atomicity, idempotency and tombstone behavior |
+| candidate-stage1 | local-engine-router | https://github.com/rxxusp/local-engine-router | MIT (verify exact tag) | Optional local model process/router selection; must remain disabled when no LLM is installed | Desktop / Core Lite | Medium — verify process isolation, allowlist and no-cloud-fallback behavior |
+| candidate-stage1 | kotlinx.serialization | https://github.com/Kotlin/kotlinx.serialization | Apache-2.0 | Typed Kotlin JSON serialization for Android settings, queue records and contract payloads | Android | Low — keep schemas aligned with Contracts v1 |
+| candidate-stage1 | Tink Java / Android | https://github.com/tink-crypto/tink-java | Apache-2.0 | Reviewed cryptographic primitives for envelope encryption and authenticated data; use established key-management design, not custom crypto | Android | Medium — key lifecycle and migration require security review |
+| candidate-stage1 | Pydantic | https://github.com/pydantic/pydantic | MIT | Validate Core Lite request/config models at the Python boundary and generate/verify JSON Schema | Core Lite | Low — pin major version and test schema compatibility |
+| candidate-stage1 | structlog | https://github.com/hynek/structlog | MIT OR Apache-2.0 | Structured, context-bound local logs with redaction-friendly event fields | Core Lite | Low — define secret redaction before adding fields |
+| candidate-stage1 | Tenacity | https://github.com/jd/tenacity | Apache-2.0 | Bounded backoff for transient sync/IO failures; retry only idempotent operations and never duplicate a committed write | Core Lite | Low — explicit stop limits and exception allowlist required |
+| candidate-stage1 | platformdirs | https://github.com/tox-dev/platformdirs | MIT | Resolve per-user config, state and data directories for Windows Core Lite without hard-coded paths | Core Lite | Low — keep secrets in OS-protected storage, not ordinary config files |
+| candidate-stage1 | pytest | https://github.com/pytest-dev/pytest | MIT | Lightweight deterministic tests for queue replay, recovery, API validation and Windows-independent Core Lite logic | Core Lite / CI | Low — test dependency only; do not ship at runtime |
+
+**Stage 1 boundary:** no mandatory model router, no hosted sync service, no new server, and no Stage 2 gateway. The existing local outbox/SQLite implementation remains the fallback and source of truth until a candidate passes a focused compatibility test. Listing a candidate does not authorize adding it to runtime dependencies.
+
+
 ## WS13–WS15 research candidates and open areas
 
 | Workstream | Candidate / area | Current status and required review |
