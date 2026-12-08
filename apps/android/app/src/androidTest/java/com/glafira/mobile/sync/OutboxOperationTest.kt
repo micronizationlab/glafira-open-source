@@ -111,6 +111,12 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) {
             operation("{\"note\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
         }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation("{\"note\":\"authorization: Bearer abcdefghijklmnop\"}".toByteArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation("{\"note\":\"0123456789abcdef0123456789abcdef\"}".toByteArray())
+        }
     }
 
     @Test
