@@ -27,6 +27,10 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
         self.assertIn("Restore Gradle dependency cache from Fast CI", self.android_full)
+        self.assertIn("fast-gradle-v2-", self.fast)
+        self.assertIn("apps/android/gradle/dependency-metadata.sha256", self.fast)
+        self.assertNotIn("restore-keys: fast-gradle-", self.fast)
+        self.assertIn("fast-gradle-v2-", self.android_full)
 
     def test_desktop_owner_auth_tests_are_blocking_in_fast_ci(self):
         self.assertIn("Run Desktop owner-auth and regression tests", self.fast)
