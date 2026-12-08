@@ -20,8 +20,10 @@
 - GLAFIRA publishes one validated task contract per independent coding assignment under `tasks/active/`.
 - The task contract is the bot's entry point together with root `AGENTS.md`; only code-writing workers are enabled.
 - GLAFIRA creates and assigns the isolated branch and exact allowed paths. Workers return code changes and the exact head SHA only.
-- Workers do not run checks, review, analyze CI, create PRs or merge. GLAFIRA owns verification, PR lifecycle and merge.
-- Tester/reviewer/auditor/triage roles remain disabled.
+- For explicitly designated isolated Design/Stage 2 tasks with `execution_plan`, Coding bot works first on its assigned branch. After handoff, GLAFIRA creates a separate branch from the exact worker SHA and assigns a Test-fix bot for the second, exclusive phase.
+- Test-fix bots may run only task-listed local checks and fix code only in their exact allowed paths. They do not create PRs, comment on PRs, run full CI/security scans, review, or merge.
+- GLAFIRA independently verifies the final diff, runs required CI, owns PR lifecycle and release. These lanes must not overlap active Stage 1 work.
+- Reviewer/auditor/triage roles remain disabled; Test-fix is not PR review.
 
 ## Normative rules
 1. Every executable task validates against the task schema and cites specs, acceptance criteria, paths, checks, risk, data class, budget and approvals.
