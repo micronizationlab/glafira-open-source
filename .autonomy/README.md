@@ -15,16 +15,15 @@
 - `releases/`: feature flags, canary and rollback policy.
 - Top-level `specs/`: module specs for Core, Bridge, Android, Desktop, Kadrovik, Commercial, Security and Observability.
 
-## Active code-writing assignments
+## Active and pending assignments
 
-- GLAFIRA publishes one validated task contract per independent coding assignment under `tasks/active/`.
-- The task contract is the bot's entry point together with root `AGENTS.md`; only code-writing workers are enabled.
-- GLAFIRA creates and assigns the isolated branch and exact allowed paths. Workers return code changes and the exact head SHA only.
-- For explicitly designated isolated Design/Stage 2 tasks with `execution_plan`, Coding bot works first on its assigned branch. After handoff, GLAFIRA creates a separate branch from the exact worker SHA and assigns a Test-fix bot for the second, exclusive phase.
-- Test-fix bots may run only task-listed local checks and fix code only in their exact allowed paths. They do not create PRs, comment on PRs, run full CI/security scans, review, or merge.
-- GLAFIRA independently verifies the final diff, runs required CI, owns PR lifecycle and release. These lanes must not overlap active Stage 1 work.
-- Reviewer/auditor/triage roles remain disabled; Test-fix is not PR review.
-
+- `tasks/active/` contains only tasks with a verified execution backend and a confirmed assignee/runner.
+- Tasks awaiting a supported bot runner or assignment capability belong in `tasks/pending-backend/`; a task contract alone does not activate an agent.
+- The Design / Stage 2 lane uses sequential roles: Coding worker writes on a GLAFIRA-created branch; Tester validates the exact SHA read-only; Fixer addresses only reproducible findings on a separate branch; Tester re-runs checks against the exact fixer SHA.
+- Each role has a distinct task/branch or read-only workspace and exact path/tool boundaries. No simultaneous writes. One fixer cycle maximum.
+- Bot handoffs include base SHA, candidate SHA, diff, changed paths, exact commands/results and reproducible findings.
+- Bots never create PRs, comment on/review GLAFIRA PRs, merge or release. GLAFIRA performs independent final verification, CI interpretation, PR lifecycle and release.
+- Current backend status: external code-writing/test/fix runners have not yet been demonstrated through this repository connection. Keep these roles disabled until each runner can be invoked and its exact handoff is evidenced.
 ## Normative rules
 1. Every executable task validates against the task schema and cites specs, acceptance criteria, paths, checks, risk, data class, budget and approvals.
 2. Deny rules override allows. Task paths narrow, never expand, role capabilities.
