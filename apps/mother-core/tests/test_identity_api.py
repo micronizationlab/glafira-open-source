@@ -1191,21 +1191,1021 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 def verify(self, encoded: str, candidate: str) -> bool:
                     return True
 
+            # Fill the session limit with a test verifier, then exercise recovery
+            # with the real password verifier after this patch is removed.
             with patch.object(identity_module, "_PASSWORDS", AlwaysVerify()):
                 for _ in range(9):
                     login = client.post("/auth/login", json={"password": password})
                     self.assertEqual(login.status_code, 200)
                     tokens.append(login.json()["access_token"])
-                recovery = client.post("/auth/sessions/recover", json={"password": password})
 
-            self.assertEqual(recovery.status_code, 200)
-            self.assertEqual(recovery.json(), {"revoked_sessions": 10})
-            for token in (tokens[0], tokens[-1]):
+            recovery_id = "a" * 32
+            missing_receipt = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": recovery_id},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(missing_receipt.status_code, 404)
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {tokens[0]}"}).status_code,
+                200,
+            )
+            # Deliberately discard the first response to model a committed
+            # recovery whose HTTP reply was lost in transit.
+            client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertFalse(identity_api_module._has_recently_validated_owner_token(tokens[0]))
+            with client.app.state.database.connection() as connection:
+                stored_receipts = connection.execute(
+                    "SELECT key, value FROM core_metadata "
+                    "WHERE key LIKE 'owner_session_recovery:%'"
+                ).fetchall()
+            self.assertEqual(len(stored_receipts), 1)
+            expected_receipt_key = (
+                "owner_session_recovery:"
+                + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            )
+            self.assertEqual(stored_receipts[0]["key"], expected_receipt_key)
+            self.assertNotIn(recovery_id, stored_receipts[0]["key"])
+            self.assertNotIn(recovery_id, stored_receipts[0]["value"])
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (json.dumps({"revoked_sessions": 10, "expires_at": "2099-01-01T00:00:00Z"}), expected_receipt_key),
+                )
+            malformed_replay = client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(malformed_replay.status_code, 503)
+            malformed_status = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": recovery_id},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(malformed_status.status_code, 503)
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (stored_receipts[0]["value"], expected_receipt_key),
+                )
+            distinct_recovery_id = "b" * 32
+            distinct_status = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": distinct_recovery_id},
+                headers={"Idempotency-Key": distinct_recovery_id},
+            )
+            self.assertEqual(distinct_status.status_code, 404)
+            for token in tokens:
                 self.assertEqual(
                     client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
                     401,
                 )
-            self.assertEqual(client.post("/auth/login", json={"password": password}).status_code, 200)
+            later_login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(later_login.status_code, 200)
+            later_token = later_login.json()["access_token"]
+            self.assertEqual(
+                client.get("/auth/session", headers={"Authorization": f"Bearer {later_token}"}).status_code,
+                200,
+            )
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
+            # Replaying the same recovery ID returns its durable receipt and must
+            # not revoke a session created after the original recovery committed.
+            replay = client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(replay.status_code, 200)
+            self.assertEqual(replay.json()["revoked_sessions"], 10)
+            self.assertEqual(replay.json()["status"], "committed")
+            self.assertTrue(replay.json()["completed_at"])
+            self.assertTrue(identity_api_module._has_recently_validated_owner_token(later_token))
+            # An existing receipt must not turn a new wrong-password
+            # submission into an apparent successful recovery.
+            wrong_password_replay = client.post(
+                "/auth/sessions/recover",
+                json={"password": "incorrect owner password", "recovery_id": recovery_id, "attempt_id": "22222222222222222222222222222222"},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(wrong_password_replay.status_code, 401)
+            # Check the actual session after confirming the cache was retained;
+            # this prevents the request itself from hiding a cache eviction.
+            self.assertEqual(
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {later_token}"},
+                ).status_code,
+                200,
+            )
+            receipt = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": recovery_id},
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(receipt.status_code, 200)
+            self.assertEqual(receipt.json()["revoked_sessions"], 10)
+            self.assertEqual(receipt.json()["recovery_id"], recovery_id)
+            self.assertEqual(receipt.json(), replay.json())
+            with patch(
+                "glafira_core.identity._now",
+                return_value=datetime.now(timezone.utc) + timedelta(days=91),
+            ):
+                # Create a session at the advanced clock so it is still live
+                # while the original recovery receipt is expired.
+                later_login_at_expiry = client.post("/auth/login", json={"password": password})
+                self.assertEqual(later_login_at_expiry.status_code, 200)
+                later_token_at_expiry = later_login_at_expiry.json()["access_token"]
+                expired = client.post(
+                    "/auth/sessions/recover/status",
+                    json={"recovery_id": recovery_id},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(expired.status_code, 410)
+                expired_replay = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+                self.assertEqual(expired_replay.status_code, 410)
+                self.assertEqual(
+                    client.get(
+                        "/auth/session",
+                        headers={"Authorization": f"Bearer {later_token_at_expiry}"},
+                    ).status_code,
+                    200,
+                )
+                with client.app.state.database.connection() as connection:
+                    expired_tombstone = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key=?",
+                        (expected_receipt_key,),
+                    ).fetchone()
+                self.assertEqual(expired_tombstone["value"], '{"status":"expired"}')
+            self.assertEqual(
+                client.get(
+                    "/auth/session",
+                    headers={"Authorization": f"Bearer {later_token_at_expiry}"},
+                ).status_code,
+                200,
+            )
+            second_id = "b" * 32
+            second_recovery = client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": second_id, "attempt_id": "33333333333333333333333333333333"},
+                headers={"Idempotency-Key": second_id},
+            )
+            self.assertEqual(second_recovery.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                all_receipts = connection.execute(
+                    "SELECT key, value FROM core_metadata "
+                    "WHERE key LIKE 'owner_session_recovery:%'"
+                ).fetchall()
+            expected_keys = {
+                "owner_session_recovery:"
+                + identity_module.hashlib.sha256(value.encode("ascii")).hexdigest()
+                for value in (recovery_id, second_id)
+            }
+            self.assertEqual({row["key"] for row in all_receipts}, expected_keys)
+            self.assertNotIn(recovery_id, all_receipts[0]["value"])
+            self.assertNotIn(second_id, all_receipts[1]["value"])
+            self.assertEqual(
+                sum('"status":"expired"' in row["value"] for row in all_receipts),
+                1,
+            )
+
+            # A lost 401 followed by a retry with the same operation ID must
+            # count one failed password attempt, while a later correct password
+            # may still complete that operation.
+            failed_recovery_id = "e" * 32
+            wrong_attempt = {
+                "password": "incorrect owner password",
+                "recovery_id": failed_recovery_id,
+                "attempt_id": "44444444444444444444444444444444",
+            }
+            wrong_headers = {"Idempotency-Key": failed_recovery_id}
+            first_rejection = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(first_rejection.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                first_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(first_failure_count, 1)
+
+            retried_rejection = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_rejection.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                retry_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(retry_failure_count, first_failure_count)
+
+            # A different password is a distinct guess even when the caller
+            # reuses the same recovery operation identifier.
+            different_guess = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "another incorrect owner password",
+                    "recovery_id": failed_recovery_id,
+                    "attempt_id": "44444444444444444444444444444444",
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(different_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                distinct_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(distinct_failure_count, 2)
+
+            # A retry of either already-counted password remains deduplicated,
+            # even after another failed password submission for this operation.
+            retried_first_guess = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_first_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_retry_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_retry_count, distinct_failure_count)
+
+            # The same wrong password submitted as a new user attempt must
+            # count again because its attempt identifier is fresh.
+            repeated_password_new_attempt = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "another incorrect owner password",
+                    "recovery_id": failed_recovery_id,
+                    "attempt_id": "88888888888888888888888888888888",
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(repeated_password_new_attempt.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                fresh_attempt_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(fresh_attempt_count, 3)
+
+            # A second operation must not overwrite the first operation's
+            # retry record; replaying A after B still deduplicates correctly.
+            second_recovery_id = "a" * 32
+            second_operation = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "third incorrect owner password",
+                    "recovery_id": second_recovery_id,
+                    "attempt_id": "66666666666666666666666666666666",
+                },
+                headers={"Idempotency-Key": second_recovery_id},
+            )
+            self.assertEqual(second_operation.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                second_operation_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(second_operation_count, 4)
+            retried_second_guess = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "another incorrect owner password",
+                    "recovery_id": failed_recovery_id,
+                    "attempt_id": "44444444444444444444444444444444",
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(retried_second_guess.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                cross_operation_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(cross_operation_count, second_operation_count)
+            with client.app.state.database.connection() as connection:
+                stored_failure_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(failed_recovery_id.encode("ascii")).hexdigest(),
+                    ),
+                ).fetchone()["value"]
+            self.assertNotIn("incorrect owner password", stored_failure_marker)
+            self.assertNotIn("44444444444444444444444444444444", stored_failure_marker)
+
+            corrected_attempt = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": failed_recovery_id,
+                    "attempt_id": "77777777777777777777777777777777",
+                },
+                headers=wrong_headers,
+            )
+            self.assertEqual(corrected_attempt.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                final_failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                failure_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(failed_recovery_id.encode("ascii")).hexdigest(),
+                    ),
+                ).fetchone()
+            self.assertEqual(final_failure_count, 0)
+            self.assertIsNotNone(failure_marker)
+            # A delayed retransmission of an already-counted wrong password
+            # remains idempotent even after a corrected password commits.
+            delayed_wrong_retry = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(delayed_wrong_retry.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                delayed_retry_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(delayed_retry_count, 0)
+            # A successful recovery keeps retry history for both this operation
+            # and another operation until their original five-minute expiry.
+            with client.app.state.database.connection() as connection:
+                unrelated_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (
+                        "owner_session_recovery_failure:"
+                        + hashlib.sha256(second_recovery_id.encode("ascii")).hexdigest(),
+                    ),
+                ).fetchone()
+            self.assertIsNotNone(unrelated_marker)
+
+    def test_recovery_failure_marker_decoder_handles_deeply_nested_json(self) -> None:
+        deeply_nested = "[" * 1200 + "0" + "]" * 1200
+        self.assertEqual(identity_module._decode_recovery_failure_marker(deeply_nested), {})
+
+    def test_recovery_prunes_deeply_nested_failure_marker_without_http_500(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "f" * 32
+        foreign_recovery_id = "e" * 32
+        foreign_marker_key = (
+            "owner_session_recovery_failure:"
+            + hashlib.sha256(foreign_recovery_id.encode("ascii")).hexdigest()
+        )
+        deeply_nested = "[" * 1200 + "0" + "]" * 1200
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (foreign_marker_key, deeply_nested),
+                )
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "incorrect owner password",
+                    "recovery_id": recovery_id,
+                    "attempt_id": "a" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(response.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                pruned = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (foreign_marker_key,),
+                ).fetchone()
+            self.assertIsNone(pruned)
+
+    def test_recovery_retry_history_survives_login_counter_reset(self) -> None:
+        secret = "t" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "f" * 32
+        headers = {"Idempotency-Key": recovery_id}
+        first_attempt = {
+            "password": "incorrect owner password",
+            "recovery_id": recovery_id,
+            "attempt_id": "1" * 32,
+        }
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            # Four distinct guesses fill most of the initial lockout window.
+            for digit in "1234":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+
+            # A successful normal login resets the counter, but must not erase
+            # the still-live retry IDs for the earlier recovery submissions.
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute(
+                        "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()["failed_attempts"],
+                    0,
+                )
+
+            for digit in "56":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+
+            # The oldest submission is still within the five-minute retry
+            # window. Replaying it must not count as a seventh guess.
+            replay = client.post(
+                "/auth/sessions/recover",
+                json={**first_attempt, "attempt_id": "1" * 32},
+                headers=headers,
+            )
+            self.assertEqual(replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                failure_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(failure_count, 2)
+
+            # Reach the lockout threshold, then submit one new attempt during
+            # cooldown. It must be recorded for replay deduplication without
+            # consuming another failure.
+            for digit in "789":
+                response = client.post(
+                    "/auth/sessions/recover",
+                    json={**first_attempt, "attempt_id": digit * 32},
+                    headers=headers,
+                )
+                self.assertEqual(response.status_code, 401)
+            cooldown_attempt = {**first_attempt, "attempt_id": "a" * 32}
+            with self.assertLogs("glafira.auth", level="WARNING") as recovery_logs:
+                cooldown_rejection = client.post(
+                    "/auth/sessions/recover",
+                    json=cooldown_attempt,
+                    headers=headers,
+                )
+            self.assertEqual(cooldown_rejection.status_code, 401)
+            rejection_events = [
+                entry for entry in recovery_logs.output
+                if "owner_session_recovery_rejected" in entry
+            ]
+            self.assertEqual(len(rejection_events), 1)
+            with client.app.state.database.connection() as connection:
+                cooldown_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+                cooldown_marker = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (f"owner_session_recovery_failure:{hashlib.sha256(recovery_id.encode('ascii')).hexdigest()}",),
+                ).fetchone()["value"]
+            self.assertEqual(cooldown_count, 5)
+            self.assertIn(hashlib.sha256(("a" * 32).encode("ascii")).hexdigest(), cooldown_marker)
+
+            # Model a later successful authentication resetting the cooldown.
+            # Replaying the same cooldown rejection must remain a no-op.
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL WHERE singleton_id=1"
+                )
+            cooldown_replay = client.post(
+                "/auth/sessions/recover",
+                json=cooldown_attempt,
+                headers=headers,
+            )
+            self.assertEqual(cooldown_replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_cooldown_replay = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_cooldown_replay, 0)
+
+    def test_recovery_retry_history_capacity_preserves_live_attempts(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        bad_password = "incorrect owner password"
+        recovery_id = "c" * 32
+        first_attempt_id = f"{1:032x}"
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        marker_key = f"owner_session_recovery_failure:{recovery_key}"
+        expires_at = identity_module._stamp(datetime.now(timezone.utc) + timedelta(minutes=5))
+        fingerprint = hmac.new(
+            identity_module._RECOVERY_ATTEMPT_FINGERPRINT_KEY,
+            bad_password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        attempts = [
+            {
+                "attempt_id_hash": hashlib.sha256(
+                    f"{index:032x}".encode("ascii")
+                ).hexdigest(),
+                "password_fingerprint": fingerprint,
+                "expires_at": expires_at,
+            }
+            for index in range(1, 128)
+        ]
+        marker = json.dumps({"attempts": attempts, "expires_at": expires_at})
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL "
+                    "WHERE singleton_id=1"
+                )
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (marker_key, marker),
+                )
+
+            full_capacity = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": "f" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(full_capacity.status_code, 503)
+
+            replay = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": first_attempt_id,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(replay.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                credential_state = connection.execute(
+                    "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
+                retained = json.loads(
+                    connection.execute(
+                        "SELECT value FROM core_metadata WHERE key=?", (marker_key,)
+                    ).fetchone()["value"]
+                )["attempts"]
+            self.assertEqual(credential_state["failed_attempts"], 5)
+            self.assertIsNotNone(credential_state["locked_until"])
+            self.assertGreater(
+                identity_module._parse_utc_timestamp(credential_state["locked_until"]),
+                datetime.now(timezone.utc),
+            )
+            self.assertEqual(len(retained), 127)
+            self.assertEqual(
+                retained[0]["attempt_id_hash"],
+                hashlib.sha256(first_attempt_id.encode("ascii")).hexdigest(),
+            )
+
+    def test_global_recovery_retry_marker_capacity_does_not_evict_live_records(self) -> None:
+        secret = "g" * 48
+        password = "a sufficiently long owner password"
+        bad_password = "incorrect owner password"
+        expires_at = identity_module._stamp(datetime.now(timezone.utc) + timedelta(minutes=5))
+        fingerprint = hmac.new(
+            identity_module._RECOVERY_ATTEMPT_FINGERPRINT_KEY,
+            bad_password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "UPDATE owner_credentials SET failed_attempts=2, locked_until=NULL "
+                    "WHERE singleton_id=1"
+                )
+                for index in range(1, 128):
+                    recovery_id = f"{index:032x}"
+                    key = "owner_session_recovery_failure:" + hashlib.sha256(
+                        recovery_id.encode("ascii")
+                    ).hexdigest()
+                    attempt_id = f"{index:032x}"
+                    marker = json.dumps(
+                        {
+                            "attempts": [
+                                {
+                                    "attempt_id_hash": hashlib.sha256(
+                                        attempt_id.encode("ascii")
+                                    ).hexdigest(),
+                                    "password_fingerprint": fingerprint,
+                                    "expires_at": expires_at,
+                                }
+                            ],
+                            "expires_at": expires_at,
+                        }
+                    )
+                    connection.execute(
+                        "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                        (key, marker),
+                    )
+
+            recovery_id = "f" * 32
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": bad_password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": "e" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(response.status_code, 503)
+            first_recovery_id = f"{1:032x}"
+            first_marker_key = "owner_session_recovery_failure:" + hashlib.sha256(
+                first_recovery_id.encode("ascii")
+            ).hexdigest()
+            new_marker_key = "owner_session_recovery_failure:" + hashlib.sha256(
+                recovery_id.encode("ascii")
+            ).hexdigest()
+            with client.app.state.database.connection() as connection:
+                credential_state = connection.execute(
+                    "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()
+                marker_count = connection.execute(
+                    "SELECT COUNT(*) AS count FROM core_metadata "
+                    "WHERE key GLOB 'owner_session_recovery_failure:*'"
+                ).fetchone()["count"]
+                first_marker_exists = connection.execute(
+                    "SELECT 1 FROM core_metadata WHERE key=?", (first_marker_key,)
+                ).fetchone() is not None
+                new_marker_exists = connection.execute(
+                    "SELECT 1 FROM core_metadata WHERE key=?", (new_marker_key,)
+                ).fetchone() is not None
+            self.assertEqual(credential_state["failed_attempts"], 5)
+            self.assertIsNotNone(credential_state["locked_until"])
+            self.assertGreater(
+                identity_module._parse_utc_timestamp(credential_state["locked_until"]),
+                datetime.now(timezone.utc),
+            )
+            self.assertEqual(marker_count, 127)
+            self.assertTrue(first_marker_exists)
+            self.assertFalse(new_marker_exists)
+
+    def test_recovery_receipt_replay_preserves_unrelated_failure_retry_markers(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            committed_id = "a" * 32
+            committed = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": committed_id,
+                    "attempt_id": "1" * 32,
+                },
+                headers={"Idempotency-Key": committed_id},
+            )
+            self.assertEqual(committed.status_code, 200)
+
+            failed_id = "b" * 32
+            failed_attempt = {
+                "password": "incorrect owner password",
+                "recovery_id": failed_id,
+                "attempt_id": "2" * 32,
+            }
+            failed_headers = {"Idempotency-Key": failed_id}
+            first_failure = client.post(
+                "/auth/sessions/recover",
+                json=failed_attempt,
+                headers=failed_headers,
+            )
+            self.assertEqual(first_failure.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                before_replay = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(before_replay, 1)
+
+            receipt_replay = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": committed_id,
+                    "attempt_id": "3" * 32,
+                },
+                headers={"Idempotency-Key": committed_id},
+            )
+            self.assertEqual(receipt_replay.status_code, 200)
+
+            retried_failure = client.post(
+                "/auth/sessions/recover",
+                json=failed_attempt,
+                headers=failed_headers,
+            )
+            self.assertEqual(retried_failure.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                after_retry = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(after_retry, before_replay)
+
+    def test_recovery_status_rejects_malformed_expiry_timestamp(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-malformed-expiry.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        recovery_id = "f" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (
+                    f"owner_session_recovery:{recovery_key}",
+                    json.dumps(
+                        {
+                            "revoked_sessions": 1,
+                            "completed_at": identity_module._stamp(),
+                            "expires_at": "",
+                        }
+                    ),
+                ),
+            )
+
+        with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
+            store.get_recovery_receipt(recovery_id)
+
+    def test_successful_login_compacts_expired_recovery_receipts(self) -> None:
+        secret = "m" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "9" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            now = datetime.now(timezone.utc)
+            receipt_key = (
+                "owner_session_recovery:"
+                + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            )
+            expired_receipt = json.dumps(
+                {
+                    "revoked_sessions": 1,
+                    "completed_at": identity_module._stamp(now - timedelta(days=91)),
+                    "expires_at": identity_module._stamp(now - timedelta(days=1)),
+                },
+                separators=(",", ":"),
+                sort_keys=True,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (receipt_key, expired_receipt),
+                )
+
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            with client.app.state.database.connection() as connection:
+                stored = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
+                ).fetchone()
+            self.assertEqual(stored["value"], '{"status":"expired"}')
+
+    def test_recovery_receipt_normalizes_validated_completion_timestamp(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-completion-time.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        recovery_id = "6" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        completed_at = "2026-12-07 10:00:00+00:00"
+        expires_at = identity_module._stamp(
+            datetime(2027, 3, 7, 10, 0, tzinfo=timezone.utc)
+        )
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (
+                    f"owner_session_recovery:{recovery_key}",
+                    json.dumps(
+                        {
+                            "status": "committed",
+                            "revoked_sessions": 2,
+                            "completed_at": completed_at,
+                            "expires_at": expires_at,
+                        }
+                    ),
+                ),
+            )
+        receipt = store.get_recovery_receipt(recovery_id)
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt["completed_at"], "2026-12-07T10:00:00.000Z")
+
+    def test_recovery_compaction_and_lookup_handle_deeply_nested_receipts(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-compaction-nested.sqlite3")
+        database.initialize()
+        recovery_id = "8" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        key = f"owner_session_recovery:{recovery_key}"
+        deeply_nested = "[" * 1200 + "]" * 1200
+        store = IdentityStore(database)
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (key, deeply_nested),
+            )
+            IdentityStore._compact_expired_recovery_receipts(
+                connection,
+                identity_module._stamp(),
+            )
+            stored = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (key,),
+            ).fetchone()["value"]
+        self.assertEqual(stored, deeply_nested)
+        with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
+            store.get_recovery_receipt(recovery_id)
+
+    def test_recovery_replay_fails_closed_for_deeply_nested_receipt(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "7" * 32
+        attempt_id = "b" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            receipt_key = (
+                "owner_session_recovery:"
+                + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (receipt_key, "[" * 1200 + "]" * 1200),
+                )
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": attempt_id,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("receipt is unreadable", response.json()["detail"])
+
+    def test_recovery_compaction_does_not_tombstone_malformed_receipt(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-compaction-malformed.sqlite3")
+        database.initialize()
+        recovery_id = "9" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        key = f"owner_session_recovery:{recovery_key}"
+        malformed = json.dumps(
+            {
+                "revoked_sessions": 1,
+                "completed_at": identity_module._stamp(),
+                "expires_at": "",
+            }
+        )
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (key, malformed),
+            )
+            IdentityStore._compact_expired_recovery_receipts(
+                connection,
+                identity_module._stamp(),
+            )
+            stored = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?",
+                (key,),
+            ).fetchone()["value"]
+        self.assertEqual(stored, malformed)
+
+    def test_recovery_receipt_followup_handles_sqlite_busy_and_expiry(self) -> None:
+        secret = "r" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "c" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=sqlite3.OperationalError("database is locked"),
+            ):
+                busy = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(busy.status_code, 503)
+            self.assertEqual(busy.headers.get("retry-after"), "1")
+
+            saturated_id = "d" * 32
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=IdentityBusyError("Authentication capacity is temporarily exhausted"),
+            ):
+                saturated = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": saturated_id, "attempt_id": "88888888888888888888888888888888"},
+                    headers={"Idempotency-Key": saturated_id},
+                )
+            self.assertEqual(saturated.status_code, 503)
+            self.assertEqual(saturated.headers.get("retry-after"), "1")
+
+            # Simulate expiry between the idempotent replay check and the
+            # endpoint's follow-up receipt lookup.
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                return_value={"status": "expired"},
+            ):
+                expired = client.post(
+                    "/auth/sessions/recover",
+                    json={"password": password, "recovery_id": recovery_id, "attempt_id": "11111111111111111111111111111111"},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(expired.status_code, 410)
+
+            with patch.object(
+                IdentityStore,
+                "get_recovery_receipt",
+                side_effect=IdentityBusyError("Authentication capacity is temporarily exhausted"),
+            ):
+                status_busy = client.post(
+                    "/auth/sessions/recover/status",
+                    json={"recovery_id": recovery_id},
+                    headers={"Idempotency-Key": recovery_id},
+                )
+            self.assertEqual(status_busy.status_code, 503)
+            self.assertEqual(status_busy.headers.get("retry-after"), "1")
 
     def test_invalid_password_cannot_recover_sessions(self) -> None:
         secret = "n" * 48
@@ -1221,7 +2221,28 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             login = client.post("/auth/login", json={"password": password})
             token = login.json()["access_token"]
-            recovery = client.post("/auth/sessions/recover", json={"password": "incorrect owner password"})
+            legacy_password_only = client.post(
+                "/auth/sessions/recover",
+                json={"password": password},
+            )
+            self.assertEqual(legacy_password_only.status_code, 422)
+            malformed = client.post(
+                "/auth/sessions/recover",
+                json={"password": password, "recovery_id": "not-a-random-id", "attempt_id": "99999999999999999999999999999999"},
+                headers={"Idempotency-Key": "not-a-random-id"},
+            )
+            self.assertEqual(malformed.status_code, 422)
+            missing_receipt = client.post(
+                "/auth/sessions/recover/status",
+                json={"recovery_id": "c" * 32},
+                headers={"Idempotency-Key": "c" * 32},
+            )
+            self.assertEqual(missing_receipt.status_code, 404)
+            recovery = client.post(
+                "/auth/sessions/recover",
+                json={"password": "incorrect owner password", "recovery_id": "b" * 32, "attempt_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+                headers={"Idempotency-Key": "b" * 32},
+            )
             self.assertEqual(recovery.status_code, 401)
             self.assertEqual(
                 client.get("/auth/session", headers={"Authorization": f"Bearer {token}"}).status_code,
@@ -1909,7 +2930,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 headers={
                     "Origin": "http://tauri.localhost",
                     "Access-Control-Request-Method": "POST",
-                    "Access-Control-Request-Headers": "authorization,content-type,x-glafira-setup-token",
+                    "Access-Control-Request-Headers": "authorization,content-type,x-glafira-setup-token,idempotency-key",
                 },
             )
         self.assertEqual(response.status_code, 200)
@@ -1920,7 +2941,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             set(allowed_headers.split(", ")),
             {
                 "accept", "accept-language", "authorization",
-                "content-language", "content-type", "x-glafira-setup-token",
+                "content-language", "content-type", "x-glafira-setup-token", "idempotency-key",
             },
         )
         with self.client("f" * 48) as client:
@@ -2875,6 +3896,50 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     ).fetchone()["status"],
                     "trusted",
                 )
+
+    def test_recovery_status_admission_is_independent_from_submissions(self) -> None:
+        with self.client() as client:
+            entered = [Event(), Event()]
+            release = Event()
+
+            def occupy_submission_worker(ready: Event) -> None:
+                ready.set()
+                if not release.wait(5):
+                    raise TimeoutError("test did not release recovery submission worker")
+
+            with ThreadPoolExecutor(max_workers=2) as submission_pool:
+                workers = [
+                    submission_pool.submit(occupy_submission_worker, ready)
+                    for ready in entered
+                ]
+                try:
+                    self.assertTrue(all(ready.wait(2) for ready in entered))
+                    with patch.object(
+                        identity_api_module,
+                        "_AUTH_RECOVERY_EXECUTOR",
+                        submission_pool,
+                    ):
+                        with ThreadPoolExecutor(max_workers=1) as request_pool:
+                            status_request = request_pool.submit(
+                                client.post,
+                                "/auth/sessions/recover/status",
+                                json={"recovery_id": "a" * 32},
+                                headers={"Idempotency-Key": "a" * 32},
+                            )
+                            try:
+                                response = status_request.result(timeout=2)
+                            except TimeoutError:
+                                release.set()
+                                self.fail(
+                                    "receipt lookup queued behind occupied password-recovery workers"
+                                )
+                    # A missing receipt is expected, but the status executor
+                    # must serve it while both password workers remain occupied.
+                    self.assertEqual(response.status_code, 404)
+                finally:
+                    release.set()
+                    for worker in workers:
+                        worker.result(timeout=2)
 
     def test_unauthenticated_device_mutations_do_not_consume_owner_slots(self) -> None:
         with self.client() as client:

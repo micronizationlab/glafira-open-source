@@ -8,6 +8,7 @@ from __future__ import annotations
 import base64
 from collections import deque
 import hashlib
+import hmac
 import json
 import logging
 import re
@@ -36,6 +37,10 @@ _AUTH_VERIFY_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_VERIFY_SLOT_WAIT_SECONDS = 30.0
 _MAX_ACTIVE_SESSIONS = 10
 _LOGGER = logging.getLogger("glafira.auth")
+# This key is process-local and never persisted beside the recovery markers.
+# Retransmission deduplication is needed only while a native submission is in
+# flight; a fresh submission after restart receives a new attempt ID.
+_RECOVERY_ATTEMPT_FINGERPRINT_KEY = secrets.token_bytes(32)
 _COOLDOWN_VERIFY_INTERVAL_SECONDS = 1.0
 _MAX_COOLDOWN_ADMISSION_QUEUE = 8
 _COOLDOWN_ADMISSION_CONDITION = threading.Condition()
@@ -228,6 +233,29 @@ def _stamp(value: datetime | None = None) -> str:
     return (value or _now()).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _decode_recovery_failure_marker(value: object) -> dict[str, object]:
+    try:
+        decoded = json.loads(str(value))
+    except (TypeError, ValueError, RecursionError):
+        return {}
+    return decoded if isinstance(decoded, dict) else {}
+
+
+def _parse_utc_timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        return None
+
+
 def _token_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -246,6 +274,25 @@ class IdentityBusyError(IdentityError):
 
 class IdentitySessionLimitError(IdentityError):
     """The owner already has the maximum number of active sessions."""
+
+class IdentityRecoveryExpiredError(IdentityError):
+    """A completed recovery ID has expired and must never be replayed."""
+
+
+class IdentityRecoveryReceiptUnavailableError(IdentityError):
+    """A stored recovery receipt exists but cannot be safely interpreted."""
+
+
+class RecoveryCount(int):
+    """Integer-compatible recovery result with precise cache invalidation metadata."""
+
+    def __new__(
+        cls, value: int, newly_committed: bool, revoked_token_fingerprints: tuple[str, ...] = ()
+    ):
+        result = int.__new__(cls, value)
+        result.newly_committed = newly_committed
+        result.revoked_token_fingerprints = revoked_token_fingerprints
+        return result
 
 
 class IdentityLoginSupersededError(IdentityError):
@@ -308,6 +355,67 @@ class IdentityStore:
                 (client_id,),
             )
             return client_id
+
+    @staticmethod
+    def _compact_expired_recovery_receipts(connection, now_stamp: str) -> None:
+        """Compact a bounded page of old receipts during a new recovery write."""
+        cursor_key = "owner_session_recovery_compaction_cursor"
+        cursor_row = connection.execute(
+            "SELECT value FROM core_metadata WHERE key=?", (cursor_key,)
+        ).fetchone()
+        cursor = str(cursor_row["value"]) if cursor_row is not None else ""
+        rows = connection.execute(
+            """SELECT key, value FROM core_metadata
+               WHERE key GLOB 'owner_session_recovery:*' AND key > ?
+               ORDER BY key LIMIT 32""",
+            (cursor,),
+        ).fetchall()
+        if not rows:
+            connection.execute(
+                "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, '')",
+                (cursor_key,),
+            )
+            return
+        tombstone = '{"status":"expired"}'
+        parsed_now = _parse_utc_timestamp(now_stamp)
+        if parsed_now is None:
+            return
+        for row in rows:
+            try:
+                receipt = json.loads(str(row["value"]))
+            except (TypeError, ValueError, RecursionError):
+                continue
+            if not isinstance(receipt, dict) or receipt.get("status") == "expired":
+                continue
+            expires_at = _parse_utc_timestamp(receipt.get("expires_at"))
+            completed_at = _parse_utc_timestamp(receipt.get("completed_at"))
+            count = receipt.get("revoked_sessions")
+            # Never convert malformed data into an authoritative expiry
+            # tombstone. Only a complete, valid receipt can expire.
+            if (
+                expires_at is not None
+                and completed_at is not None
+                and isinstance(count, int)
+                and not isinstance(count, bool)
+                and count >= 0
+                and expires_at > completed_at
+                and expires_at <= parsed_now
+            ):
+                connection.execute(
+                    "UPDATE core_metadata SET value=? WHERE key=?",
+                    (tombstone, row["key"]),
+                )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            (cursor_key, str(rows[-1]["key"])),
+        )
+
+    def compact_expired_recovery_receipts(self) -> None:
+        """Compact one bounded page of expired recovery receipts."""
+        now_stamp = _stamp()
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            self._compact_expired_recovery_receipts(connection, now_stamp)
 
     @staticmethod
     def _purge_expired_desktop_login_metadata(connection, now_stamp: str) -> None:
@@ -494,6 +602,10 @@ class IdentityStore:
                         return None
     
                     if valid:
+                        # Login is a bounded, regular maintenance opportunity:
+                        # compact one page of expired receipts without making
+                        # the read-only status endpoint mutate storage.
+                        self._compact_expired_recovery_receipts(connection, now_stamp)
                         if client_id is not None and login_generation is not None:
                             latest_key = f"desktop_login_latest_valid:{client_id}"
                             latest_row = connection.execute(
@@ -821,14 +933,25 @@ class IdentityStore:
             connection.execute("DELETE FROM core_metadata WHERE key=?", (pending_key,))
             return "cancelled"
 
-    def recover_sessions(self, password: str) -> int | None:
-        """Revoke all active sessions after proving the owner's password."""
-        if not isinstance(password, str) or len(password) > 1024:
+    def recover_sessions(self, password: str, recovery_id: str, attempt_id: str) -> int | None:
+        """Idempotently revoke sessions for one password-proven recovery attempt."""
+        if (
+            not isinstance(recovery_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", recovery_id)
+            or not isinstance(attempt_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", attempt_id)
+            or not isinstance(password, str)
+            or len(password) > 1024
+        ):
             return None
         try:
             password.encode("utf-8", errors="strict")
         except UnicodeEncodeError:
             return None
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        attempt_key = hashlib.sha256(attempt_id.encode("ascii")).hexdigest()
+        receipt_key = f"owner_session_recovery:{recovery_key}"
+        failure_key = f"owner_session_recovery_failure:{recovery_key}"
         with self.database.connection() as connection:
             row = connection.execute(
                 "SELECT password_hash, failed_attempts, locked_until "
@@ -836,6 +959,14 @@ class IdentityStore:
             ).fetchone()
         if row is None:
             return None
+        # A keyed fingerprint distinguishes a retransmission of the same bad
+        # password from a different guess without persisting plaintext or an
+        # offline-verifiable, unkeyed password digest.
+        password_fingerprint = hmac.new(
+            _RECOVERY_ATTEMPT_FINGERPRINT_KEY,
+            password.encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
         cooldown_ticket, verification_deadline = _acquire_verification_slot(
             self.database, reserve_recovery_slot=True
         )
@@ -847,7 +978,9 @@ class IdentityStore:
             failure_count: int | None = None
             lock_until: str | None = None
             revoked_count = 0
+            revoked_token_fingerprints: tuple[str, ...] = ()
             transition_started = False
+            retry_tracking_exhausted = False
             try:
                 with self.database.connection() as connection:
                     connection.execute("BEGIN IMMEDIATE")
@@ -857,52 +990,273 @@ class IdentityStore:
                     ).fetchone()
                     if current is None or current["password_hash"] != row["password_hash"]:
                         return None
-                    # Sample time only after the SQLite writer lock is acquired.
                     now = _now()
                     now_stamp = _stamp(now)
-                    cooldown_active = bool(
-                        current["locked_until"] and current["locked_until"] > now_stamp
-                    )
-                    if cooldown_active and not valid:
-                        _LOGGER.warning(
-                            "owner_session_recovery_rejected",
-                            extra={
-                                "event": "owner_session_recovery_rejected",
-                                "failed_attempts": int(current["failed_attempts"]),
-                            },
+                    # A receipt is checked under the same writer lock as revocation.
+                    # Replays of an acknowledged operation never revoke later sessions.
+                    recovery_expired = False
+                    receipt_row = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key=?", (receipt_key,)
+                    ).fetchone()
+                    if valid and receipt_row is not None:
+                        try:
+                            receipt = json.loads(str(receipt_row["value"]))
+                            if not isinstance(receipt, dict):
+                                raise IdentityRecoveryReceiptUnavailableError(
+                                    "Stored recovery receipt is malformed"
+                                )
+                            if receipt.get("status") == "expired":
+                                recovery_expired = True
+                            else:
+                                expires_at = receipt.get("expires_at")
+                                completed_at = receipt.get("completed_at")
+                                count = receipt.get("revoked_sessions")
+                                parsed_expiry = _parse_utc_timestamp(expires_at)
+                                parsed_completion = _parse_utc_timestamp(completed_at)
+                                if (
+                                    parsed_expiry is None
+                                    or parsed_completion is None
+                                    or parsed_expiry <= parsed_completion
+                                    or not isinstance(count, int)
+                                    or isinstance(count, bool)
+                                    or count < 0
+                                ):
+                                    raise IdentityRecoveryReceiptUnavailableError(
+                                        "Stored recovery receipt is malformed"
+                                    )
+                                if parsed_expiry > now:
+                                    return RecoveryCount(count, newly_committed=False)
+                                connection.execute(
+                                    "UPDATE core_metadata SET value=? WHERE key=?",
+                                    ('{"status":"expired"}', receipt_key),
+                                )
+                                recovery_expired = True
+                        except (TypeError, ValueError, RecursionError) as error:
+                            raise IdentityRecoveryReceiptUnavailableError(
+                                "Stored recovery receipt is unreadable"
+                            ) from error
+                        # Malformed receipts fail closed. Expired receipts are
+                        # committed as tombstones before the HTTP layer returns 410.
+                        if not recovery_expired:
+                            raise IdentityRecoveryReceiptUnavailableError(
+                                "Stored recovery receipt is malformed"
+                            )
+                    if valid and receipt_row is None:
+                        # Keep this operation's live failed-attempt records until
+                        # their original expiry. A delayed retransmission of a
+                        # rejected password may arrive after this successful
+                        # recovery commits; deleting the marker here would count
+                        # that same attempt again against the reset failure counter.
+                        # Expired markers are pruned by the normal bounded cleanup.
+                        # A bounded page of old receipts is compacted only for a
+                        # new, password-verified recovery operation.
+                        self._compact_expired_recovery_receipts(connection, now_stamp)
+                    if not recovery_expired:
+                        cooldown_active = bool(
+                            current["locked_until"] and current["locked_until"] > now_stamp
                         )
-                        return None
-                    if not valid:
-                        previous_failures = int(current["failed_attempts"])
-                        if current["locked_until"] and current["locked_until"] <= now_stamp:
-                            previous_failures = 0
-                        failure_count = min(previous_failures + 1, 5)
-                        lock_until = (
-                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                        )
-                        if failure_count >= 5 and lock_until is not None:
-                            _begin_cooldown_transition()
-                            transition_started = True
-                        connection.execute(
-                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                               updated_at=? WHERE singleton_id=1""",
-                            (failure_count, lock_until, now_stamp),
-                        )
-                    else:
-                        connection.execute(
-                            """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
-                               updated_at=? WHERE singleton_id=1""",
-                            (now_stamp,),
-                        )
-                        cursor = connection.execute(
-                            """UPDATE auth_sessions SET revoked_at=?
-                               WHERE revoked_at IS NULL AND expires_at > ?""",
-                            (now_stamp, now_stamp),
-                        )
-                        revoked_count = max(0, cursor.rowcount)
+                        if not valid:
+                            # Markers are short-lived and bounded. Prune expired
+                            # or malformed entries before reading this operation's
+                            # record. Live entries are never evicted at capacity.
+                            marker_rows = connection.execute(
+                                "SELECT key, value FROM core_metadata WHERE key GLOB ?",
+                                ("owner_session_recovery_failure:*",),
+                            ).fetchall()
+                            active_markers: list[tuple[datetime, str]] = []
+                            for stored_row in marker_rows:
+                                try:
+                                    stored_marker = _decode_recovery_failure_marker(stored_row["value"])
+                                except (TypeError, ValueError):
+                                    stored_marker = {}
+                                stored_expiry = (
+                                    _parse_utc_timestamp(stored_marker.get("expires_at"))
+                                    if isinstance(stored_marker, dict)
+                                    else None
+                                )
+                                if stored_expiry is None or stored_expiry <= now:
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?",
+                                        (stored_row["key"],),
+                                    )
+                                else:
+                                    active_markers.append((stored_expiry, str(stored_row["key"])))
+
+                            marker_row = connection.execute(
+                                "SELECT value FROM core_metadata WHERE key=?", (failure_key,)
+                            ).fetchone()
+                            attempts: list[dict[str, str]] = []
+                            if marker_row is not None:
+                                try:
+                                    marker = _decode_recovery_failure_marker(marker_row["value"])
+                                except (TypeError, ValueError):
+                                    marker = {}
+                                expires_at = (
+                                    _parse_utc_timestamp(marker.get("expires_at"))
+                                    if isinstance(marker, dict)
+                                    else None
+                                )
+                                stored_attempts = (
+                                    marker.get("attempts", [])
+                                    if isinstance(marker, dict)
+                                    else []
+                                )
+                                if expires_at is not None and expires_at > now:
+                                    if isinstance(stored_attempts, list):
+                                        for item in stored_attempts:
+                                            if not isinstance(item, dict):
+                                                continue
+                                            attempt_expiry = _parse_utc_timestamp(
+                                                item.get("expires_at")
+                                            ) or expires_at
+                                            if (
+                                                attempt_expiry > now
+                                                and isinstance(item.get("attempt_id_hash"), str)
+                                                and re.fullmatch(
+                                                    r"[0-9a-f]{64}", item["attempt_id_hash"]
+                                                )
+                                                and isinstance(item.get("password_fingerprint"), str)
+                                                and re.fullmatch(
+                                                    r"[0-9a-f]{64}", item["password_fingerprint"]
+                                                )
+                                            ):
+                                                attempts.append(item)
+                                        # Keep every live attempt: evicting one would let a lost 401
+                                        # be counted again.
+                                else:
+                                    connection.execute(
+                                        "DELETE FROM core_metadata WHERE key=?", (failure_key,)
+                                    )
+                            marker_active = any(
+                                item["attempt_id_hash"] == attempt_key
+                                and item["password_fingerprint"] == password_fingerprint
+                                for item in attempts
+                            )
+                            if marker_active:
+                                # Only the same client attempt ID and identical
+                                # password submission is treated as a retransmission.
+                                # A fresh attempt ID or changed password is counted.
+                                failure_count = int(current["failed_attempts"])
+                                lock_until = (
+                                    current["locked_until"]
+                                    if current["locked_until"] and current["locked_until"] > now_stamp
+                                    else None
+                                )
+                            else:
+                                # Never evict a live retry record: a lost 401 could then
+                                # be counted again after a normal login resets the counter.
+                                # If tracking is saturated, enforce the cooldown before
+                                # returning 503; otherwise fresh guesses could bypass
+                                # password pacing while no retry marker can be stored.
+                                tracking_full = len(attempts) >= 127 or (
+                                    marker_row is None and len(active_markers) >= 127
+                                )
+                                if tracking_full:
+                                    retry_tracking_exhausted = True
+                                    if cooldown_active:
+                                        failure_count = int(current["failed_attempts"])
+                                        lock_until = current["locked_until"]
+                                    else:
+                                        failure_count = 5
+                                        lock_until = _stamp(now + timedelta(minutes=5))
+                                        _begin_cooldown_transition()
+                                        transition_started = True
+                                        connection.execute(
+                                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                               updated_at=? WHERE singleton_id=1""",
+                                            (failure_count, lock_until, now_stamp),
+                                        )
+                                else:
+                                    if cooldown_active:
+                                        # A rejected submission during cooldown does not
+                                        # consume another guess, but its attempt identity
+                                        # must be recorded before returning 401 so a delayed
+                                        # retransmission stays idempotent after login resets
+                                        # the cooldown counter.
+                                        failure_count = int(current["failed_attempts"])
+                                        lock_until = current["locked_until"]
+                                    else:
+                                        previous_failures = int(current["failed_attempts"])
+                                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                                            previous_failures = 0
+                                        failure_count = min(previous_failures + 1, 5)
+                                        lock_until = (
+                                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                                        )
+                                        if failure_count >= 5 and lock_until is not None:
+                                            _begin_cooldown_transition()
+                                            transition_started = True
+                                        connection.execute(
+                                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                               updated_at=? WHERE singleton_id=1""",
+                                            (failure_count, lock_until, now_stamp),
+                                        )
+                                    attempts.append(
+                                        {
+                                            "attempt_id_hash": attempt_key,
+                                            "password_fingerprint": password_fingerprint,
+                                            "expires_at": _stamp(now + timedelta(minutes=5)),
+                                        }
+                                    )
+                                    failure_marker = json.dumps(
+                                        {
+                                            "attempts": attempts,
+                                            "expires_at": _stamp(now + timedelta(minutes=5)),
+                                        },
+                                        separators=(",", ":"),
+                                        sort_keys=True,
+                                    )
+                                    connection.execute(
+                                        "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+                                        (failure_key, failure_marker),
+                                    )
+                        else:
+                            connection.execute(
+                                """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
+                                   updated_at=? WHERE singleton_id=1""",
+                                (now_stamp,),
+                            )
+                            revoked_rows = connection.execute(
+                                """SELECT token_hash FROM auth_sessions
+                                   WHERE revoked_at IS NULL AND expires_at > ?""",
+                                (now_stamp,),
+                            ).fetchall()
+                            revoked_token_fingerprints = tuple(
+                                str(row["token_hash"]) for row in revoked_rows
+                            )
+                            cursor = connection.execute(
+                                """UPDATE auth_sessions SET revoked_at=?
+                                   WHERE revoked_at IS NULL AND expires_at > ?""",
+                                (now_stamp, now_stamp),
+                            )
+                            revoked_count = max(0, cursor.rowcount)
+                            receipt = json.dumps(
+                                {
+                                    "revoked_sessions": revoked_count,
+                                    "completed_at": now_stamp,
+                                    "expires_at": _stamp(now + timedelta(days=90)),
+                                },
+                                separators=(",", ":"),
+                                sort_keys=True,
+                            )
+                            connection.execute(
+                                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                                (receipt_key, receipt),
+                            )
+                            # Expired receipts remain as minimal idempotency tombstones:
+                            # status lookup hides them after 90 days, but an old ID can
+                            # never be reused to revoke sessions created later.
             finally:
                 if transition_started:
                     _end_cooldown_transition()
+            if retry_tracking_exhausted:
+                raise IdentityBusyError(
+                    "Recovery retry tracking capacity is temporarily exhausted"
+                )
+            if recovery_expired:
+                raise IdentityRecoveryExpiredError(
+                    "Recovery receipt expired; a new recovery ID is required"
+                )
             if failure_count is not None:
                 _LOGGER.warning(
                     "owner_session_recovery_rejected",
@@ -920,11 +1274,75 @@ class IdentityStore:
                     "revoked_sessions": revoked_count,
                 },
             )
-            return revoked_count
+            return RecoveryCount(
+                revoked_count,
+                newly_committed=True,
+                revoked_token_fingerprints=revoked_token_fingerprints,
+            )
         finally:
             _AUTH_VERIFY_SLOTS.release()
             if cooldown_ticket is not None:
                 _release_cooldown_admission(cooldown_ticket)
+
+    def get_recovery_receipt(self, recovery_id: str) -> dict[str, Any] | None:
+        """Read a high-entropy recovery receipt without repeating its side effect."""
+        if (
+            not isinstance(recovery_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", recovery_id)
+        ):
+            return None
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        key = f"owner_session_recovery:{recovery_key}"
+        now_stamp = _stamp()
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT value FROM core_metadata WHERE key=?", (key,)
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            receipt = json.loads(str(row["value"]))
+        except (TypeError, ValueError, RecursionError) as error:
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt is unreadable"
+            ) from error
+        if not isinstance(receipt, dict):
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt is malformed"
+            )
+        if receipt.get("status") == "expired":
+            return {"recovery_id": recovery_id, "status": "expired"}
+        count = receipt.get("revoked_sessions")
+        completed_at = receipt.get("completed_at")
+        expires_at = receipt.get("expires_at")
+        parsed_expiry = _parse_utc_timestamp(expires_at)
+        parsed_completion = _parse_utc_timestamp(completed_at)
+        if parsed_expiry is None or parsed_completion is None:
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt has invalid timestamps"
+            )
+        if parsed_expiry <= parsed_completion:
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt expires before it completed"
+            )
+        if (
+            not isinstance(count, int)
+            or isinstance(count, bool)
+            or count < 0
+        ):
+            raise IdentityRecoveryReceiptUnavailableError(
+                "Stored recovery receipt is incomplete"
+            )
+        if parsed_expiry <= _now():
+            # Receipt lookup is deliberately read-only. Tombstone compaction is
+            # performed by the serialized recovery write path, never by status GET.
+            return {"recovery_id": recovery_id, "status": "expired"}
+        return {
+            "recovery_id": recovery_id,
+            "status": "committed",
+            "revoked_sessions": count,
+            "completed_at": _stamp(parsed_completion),
+        }
 
     @staticmethod
     def _verify_password(
