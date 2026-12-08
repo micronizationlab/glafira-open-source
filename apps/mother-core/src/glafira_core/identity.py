@@ -375,7 +375,7 @@ class IdentityStore:
         for row in rows:
             try:
                 receipt = json.loads(str(row["value"]))
-            except (TypeError, ValueError):
+            except (TypeError, ValueError, RecursionError):
                 continue
             if not isinstance(receipt, dict) or receipt.get("status") == "expired":
                 continue
@@ -1022,7 +1022,7 @@ class IdentityStore:
                                     ('{"status":"expired"}', receipt_key),
                                 )
                                 recovery_expired = True
-                        except (TypeError, ValueError) as error:
+                        except (TypeError, ValueError, RecursionError) as error:
                             raise IdentityRecoveryReceiptUnavailableError(
                                 "Stored recovery receipt is unreadable"
                             ) from error
@@ -1282,7 +1282,7 @@ class IdentityStore:
             return None
         try:
             receipt = json.loads(str(row["value"]))
-        except (TypeError, ValueError) as error:
+        except (TypeError, ValueError, RecursionError) as error:
             raise IdentityRecoveryReceiptUnavailableError(
                 "Stored recovery receipt is unreadable"
             ) from error
