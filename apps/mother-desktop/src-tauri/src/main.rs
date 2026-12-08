@@ -962,6 +962,12 @@ fn owner_recovery_status_body(response: CoreHttpResponse) -> Result<Option<Secre
     Ok(Some(Secret::new(response.body)))
 }
 
+fn require_owner_recovery_status_receipt(response: CoreHttpResponse) -> Result<Secret, String> {
+    owner_recovery_status_body(response)?.ok_or_else(|| {
+        "owner_recovery_pending: The original recovery has no committed receipt yet".to_string()
+    })
+}
+
 fn retire_recovery_covered_owner_session(state: &CoreState) {
     let Some(snapshot) = state
         .pending_owner_recovery_session_snapshot
@@ -2569,12 +2575,7 @@ async fn owner_recovery_status(app: tauri::AppHandle) -> Result<Option<usize>, S
             clear_expired_owner_recovery(&state)?;
             return Err("owner_recovery_expired".to_string());
         }
-        let Some(response_body) = owner_recovery_status_body(response)? else {
-            return Err(
-                "owner_recovery_pending: The original recovery has no committed receipt yet"
-                    .to_string(),
-            );
-        };
+        let response_body = require_owner_recovery_status_receipt(response)?;
         // As above, an unreadable local token is not evidence that no newer
         // session exists. Preserve it while consuming the durable Core receipt.
         let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
@@ -3429,6 +3430,18 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_some());
+    }
+
+    #[test]
+    fn owner_recovery_status_404_keeps_the_pending_operation_locked() {
+        let error = match super::require_owner_recovery_status_receipt(CoreHttpResponse {
+            status: 404,
+            body: Vec::new(),
+        }) {
+            Err(error) => error,
+            Ok(_) => panic!("a missing receipt for a tracked operation must remain pending"),
+        };
+        assert!(error.starts_with("owner_recovery_pending:"));
     }
 
     #[test]
