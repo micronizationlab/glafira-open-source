@@ -93,5 +93,12 @@ class OperationPayloadSchemaTest {
             JSONObject().put("text", "Обычная заметка: план на завтра.")
                 .put("labels", org.json.JSONArray().put("😀".repeat(65)))
         )
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate(
+                "notes", "note.create", 1,
+                JSONObject().put("text", "hello")
+                    .put("labels", org.json.JSONArray().put("😀".repeat(129)))
+            )
+        }
     }
 }
