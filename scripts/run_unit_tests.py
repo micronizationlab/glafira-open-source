@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run every required repository Python test suite and fail closed on discovery errors."""
 from pathlib import Path
+import argparse
 import sys
 import unittest
 
@@ -37,11 +38,23 @@ def load_test_suite(start_dir, pattern):
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--exclude-core-lite",
+        action="store_true",
+        help="Skip Mother Core tests when they are already run by the dedicated Fast CI job.",
+    )
+    args = parser.parse_args()
+    test_groups = tuple(
+        group for group in TEST_GROUPS
+        if not (args.exclude_core_lite and group[0] == "apps/mother-core/tests")
+    )
+
     # Discover every required group before running any tests. This ensures a
     # failure in an early group cannot hide a missing or empty later group.
     discovered = []
     discovery_errors = []
-    for relative_dir, pattern in TEST_GROUPS:
+    for relative_dir, pattern in test_groups:
         start_dir = ROOT / relative_dir
         try:
             if not start_dir.is_dir():
