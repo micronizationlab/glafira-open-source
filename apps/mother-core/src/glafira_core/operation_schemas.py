@@ -63,9 +63,10 @@ def validate_operation_payload(
     if schema is None:
         raise ValueError(f"unsupported operation type: {domain}.{operation_type}")
     required, optional = schema
-    fields = set(payload)
-    if not all(isinstance(key, str) for key in fields):
+    raw_fields = list(payload.keys())
+    if not all(isinstance(key, str) for key in raw_fields):
         raise ValueError("operation payload keys must be strings")
+    fields = set(raw_fields)
     unknown = fields - required - optional
     if unknown:
         raise ValueError(f"operation payload contains unsupported fields: {', '.join(sorted(unknown))}")
