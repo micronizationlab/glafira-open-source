@@ -8,8 +8,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: fast-ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: fast-ci-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
 
 jobs:
   android-apk:
@@ -82,9 +82,17 @@ jobs:
           cache-dependency-path: apps/mother-core/pyproject.toml
       - name: Install hash-locked Core Lite and test dependencies
         working-directory: apps/mother-core
+        shell: pwsh
         run: |
           python -m pip install --disable-pip-version-check --require-hashes -r requirements.lock
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install Core Lite package without resolving dependencies
+        working-directory: apps/mother-core
+        shell: pwsh
+        run: |
           python -m pip install --disable-pip-version-check --no-build-isolation --no-deps -e .
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run Core Lite unit tests
         working-directory: apps/mother-core
         run: python -m unittest discover -s tests -v
@@ -157,6 +165,10 @@ jobs:
       - name: Install frontend dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
+      - name: Run Desktop owner-auth and regression tests
+        working-directory: apps/mother-desktop
+        run: npm test
+
       - name: Build frontend assets
         working-directory: apps/mother-desktop
         run: npx vite build
