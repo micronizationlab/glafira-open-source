@@ -1069,7 +1069,9 @@ fn finalize_owner_recovery(
     // Do not report recovery success while the durable operation marker
     // can still be restored after restart. If deletion fails, retain the ID
     // and require another receipt reconciliation before any fresh operation.
-    clear_owner_recovery_id(state)?;
+    clear_owner_recovery_id(state).map_err(|error| {
+        format!("owner_recovery_committed_cleanup_pending: {error}")
+    })?;
     Ok(revoked)
 }
 
@@ -2434,45 +2436,44 @@ async fn owner_recover_sessions(
         // operation: finalize it, retire its ID, then allocate a fresh ID so
         // this submission can revoke sessions created after that receipt.
         let mut recovery_id = get_or_create_owner_recovery_id(&state)?;
-        let mut recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
-            .map_err(|_| "Protected recovery identifier is malformed".to_string())?
-            .to_string();
-        let status_body = owner_recovery_request_body(None, &recovery_id_text, None);
-        let status_response = core_request_with_idempotency_key(
-            &state,
-            "POST",
-            "/auth/sessions/recover/status",
-            Some(status_body.as_bytes()),
-            recovery_id.as_bytes(),
-        )
-        .map_err(|error| format!("owner_recovery_outcome_unknown: {error}"))?;
-        if status_response.status == 410 {
-            clear_expired_owner_recovery(&state)?;
-            return Err("owner_recovery_expired".to_string());
-        }
-        if let Some(previous_receipt) = owner_recovery_status_body(status_response)? {
+        let previous_receipt = {
+            let recovery_id_text = recovery_id.as_str()?;
+            let status_body = owner_recovery_request_body(None, recovery_id_text, None);
+            let status_response = core_request_with_idempotency_key(
+                &state,
+                "POST",
+                "/auth/sessions/recover/status",
+                Some(status_body.as_bytes()),
+                recovery_id.as_bytes(),
+            )
+            .map_err(|error| format!("owner_recovery_outcome_unknown: {error}"))?;
+            if status_response.status == 410 {
+                clear_expired_owner_recovery(&state)?;
+                return Err("owner_recovery_expired".to_string());
+            }
+            owner_recovery_status_body(status_response)?
+        };
+        if let Some(previous_receipt) = previous_receipt {
             let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
             finalize_owner_recovery(
                 &state,
                 previous_receipt.as_bytes(),
-                &recovery_id_text,
+                recovery_id.as_str()?,
                 preserve_newer_active_session,
             )?;
             recovery_id = get_or_create_owner_recovery_id(&state)?;
-            recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
-                .map_err(|_| "Protected recovery identifier is malformed".to_string())?
-                .to_string();
         } else {
             // No committed receipt exists for this operation. Refresh the
             // credential snapshot before its first password-bearing request.
             capture_owner_recovery_snapshot(&state);
         }
+        let recovery_id_text = recovery_id.as_str()?;
         let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
         let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
             .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
         let body = owner_recovery_request_body(
             Some(password_text),
-            &recovery_id_text,
+            recovery_id_text,
             Some(attempt_id_text),
         );
         let response = match core_request_with_idempotency_key(
