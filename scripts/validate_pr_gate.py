@@ -33,12 +33,11 @@ def validate_gate(
         return False, "Latest and current PR Gate run IDs must be supplied together"
     if (latest_run_attempt is None) != (current_run_attempt is None):
         return False, "Latest and current PR Gate run attempts must be supplied together"
-    if latest_run_id is not None and current_run_id is not None:
-        if latest_run_id != current_run_id or latest_run_attempt != current_run_attempt:
-            return True, (
-                f"Superseded PR Gate run {current_run_id} attempt {current_run_attempt}; "
-                f"latest is {latest_run_id} attempt {latest_run_attempt}"
-            )
+    superseded_run = (
+        latest_run_id is not None
+        and current_run_id is not None
+        and (latest_run_id != current_run_id or latest_run_attempt != current_run_attempt)
+    )
 
     if policy_result != "success":
         return False, f"Policy checks did not succeed: {policy_result}"
@@ -55,6 +54,10 @@ def validate_gate(
     if full_required and full_result != "success":
         return False, f"Live PR requires Full CI, but its result is {full_result}"
 
+    if superseded_run:
+        return True, (
+            "Superseded PR Gate run; this run nevertheless satisfied the current live PR requirements"
+        )
     return True, "Required CI results match the live PR head, latest gate run and label state"
 
 
