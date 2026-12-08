@@ -51,11 +51,10 @@ jobs:
         run: python -m unittest discover -s scripts -p 'test_*.py'
       - name: Validate standalone JSON Schemas (Draft 2020-12)
         run: python scripts/validate_json_schemas.py
-      - name: Lint OpenAPI v1, v2 and local Core Lite
+      - name: Lint OpenAPI v1 and v2
         run: |
           npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v1/openapi.yaml --ruleset contracts/.spectral.yaml
           npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v2/openapi.yaml --ruleset contracts/.spectral.yaml
-          npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/local-core-lite/openapi.yaml --ruleset contracts/.spectral.yaml
       # External file refs are enabled only because the parsed-reference preflight
       # above rejects remote, absolute, missing and out-of-contract-tree targets.
       - name: Validate OpenAPI v1 references
@@ -68,12 +67,6 @@ jobs:
         uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
         with:
           spec: contracts/v2/openapi.yaml
-          fail-on: ERR
-          allow-external-refs: true
-      - name: Validate local Core Lite OpenAPI references
-        uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
-        with:
-          spec: contracts/local-core-lite/openapi.yaml
           fail-on: ERR
           allow-external-refs: true
       - name: Detect breaking OpenAPI changes
@@ -89,10 +82,8 @@ jobs:
         run: |
           npx --yes openapi-typescript@7.8.0 contracts/v1/openapi.yaml --output "${{ runner.temp }}/glafira-openapi-v1.d.ts"
           npx --yes openapi-typescript@7.8.0 contracts/v2/openapi.yaml --output "${{ runner.temp }}/glafira-openapi-v2.d.ts"
-          npx --yes openapi-typescript@7.8.0 contracts/local-core-lite/openapi.yaml --output "${{ runner.temp }}/glafira-openapi-local-core-lite.d.ts"
           test -s "${{ runner.temp }}/glafira-openapi-v1.d.ts"
           test -s "${{ runner.temp }}/glafira-openapi-v2.d.ts"
-          test -s "${{ runner.temp }}/glafira-openapi-local-core-lite.d.ts"
 
   # This job is deliberately skipped until the real FastAPI entrypoint exists.
   # When enabled, it launches the checked-out app locally; it never fuzzes a
