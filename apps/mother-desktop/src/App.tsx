@@ -279,7 +279,7 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingRecovery ? "Проверить квитанцию восстановления" : pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
-            {(pendingLogout || pendingRecovery) && (
+            {pendingLogout && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onRetryRecoveryStatus} disabled={busy}>
                 Проверить квитанцию восстановления
               </button>
@@ -429,6 +429,10 @@ export default function App() {
     const revision = authRevisionRef.current;
     const isCurrent = () => active && revision === authRevisionRef.current;
     if (authBusy) return () => { active = false; };
+    if (pendingRecovery) {
+      setAuthMode("unavailable");
+      return () => { active = false; };
+    }
     if (pendingLogout) {
       setAuthMode("unavailable");
       return () => { active = false; };
@@ -477,8 +481,15 @@ export default function App() {
           }
         } catch (recoveryError) {
           if (isCurrent()) {
+            const message = ownerAuthErrorMessage(recoveryError);
+            if (message.startsWith("owner_recovery_committed_cleanup_pending:")) {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Восстановление подтверждено, но локальная запись ещё не очищена. Проверьте квитанцию повторно.");
+              return;
+            }
             setRecoveryNotice(
-              ownerAuthErrorMessage(recoveryError) === "owner_recovery_expired"
+              message === "owner_recovery_expired"
                 ? "Срок квитанции предыдущего восстановления истёк. Состояние текущей сессии проверяется отдельно."
                 : "Не удалось прочитать квитанцию восстановления. Состояние текущей сессии будет проверено отдельно; запись операции сохранена.",
             );
@@ -505,7 +516,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [coreStatus, authRefreshKey, pendingLogout]);
+  }, [coreStatus, authRefreshKey, pendingLogout, pendingRecovery]);
 
   useEffect(() => {
     if (authMode !== "authenticated" || coreStatus !== "ready") return;
@@ -735,16 +746,16 @@ export default function App() {
           } else if (authRevisionRef.current === authRevision) {
             setPendingRecovery(true);
             setAuthMode("unavailable");
-            setAuthError(
-              "Результат восстановления пока не подтверждён. Квитанция ещё не найдена; исходный запрос мог продолжать обработку. Новая отправка пароля автоматически не выполняется, чтобы не отозвать более поздние сессии. Повторите только проверку статуса.",
+            setRecoveryStatusError(
+              "Квитанция пока не найдена: исходный запрос мог продолжать обработку. Пароль повторно не отправляется; повторите только проверку статуса.",
             );
           }
         } catch {
           if (authRevisionRef.current === authRevision) {
             setPendingRecovery(true);
             setAuthMode("unavailable");
-            setAuthError(
-              "Результат восстановления неизвестен: проверить квитанцию пока не удалось. Рабочее пространство остаётся закрытым. Повторите только проверку статуса; пароль повторно не отправляется.",
+            setRecoveryStatusError(
+              "Не удалось проверить результат восстановления. Рабочее пространство остаётся закрытым. Повторите только проверку квитанции; пароль повторно не отправляется.",
             );
           }
         }
