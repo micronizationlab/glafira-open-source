@@ -21,13 +21,13 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the a
 - Server inference: Ollama + Qwen2.5-14B-Instruct Q4_K_M.
 - Coding models for a later bounded coding workload: Qwen2.5-Coder-14B-Instruct and 7B-Instruct Q4_K_M.
 - Android: Kotlin + llama.cpp + Qwen2.5-1.5B-Instruct GGUF Q4_K_M; initial context 1,024 tokens, 2,048 only after benchmarks.
-- GitHub bots: one read-only PR policy-audit scenario. No code-writing worker, review-comment bot, PR creator, deployment or merge.
+- Coding workers: enabled only for explicit tasks in `.autonomy/tasks/active/*.json`, on GLAFIRA-created branches and exact allowed paths. No bot testing, reviewing, CI analysis, PR creation, deployment or merge.
 - Stage 1 user-facing applications are **GLAFIRA Android** and **GLAFIRA Server Desktop**, both authenticated clients of the server-hosted GLAFIRA Mother Core. Android implementation may be sequenced first; that does not defer Server Desktop from the first-release platform boundary. Ordinary GLAFIRA Desktop, iOS and voice remain later/deferred scope.
 - Qwen2.5-32B-Instruct Q4_K_M is a gated server upgrade, not the v0.1 default.
 
 ## Ownership rule
 
-@micronizationlab is the accountable owner for every WS. A delivery implementer is **not assigned** unless a named GitHub assignee is recorded on an issue/PR. Do not imply that an agent is already executing a task without an assignment and evidence.
+@micronizationlab is the accountable owner for every WS. A coding worker is assigned only when an active task contract exists under `.autonomy/tasks/active/` and GLAFIRA records the exact task branch and allowed paths. A task file is an instruction, not proof that a bot has started or completed work; report execution only with branch/diff/SHA evidence.
 
 ## Workstream register
 

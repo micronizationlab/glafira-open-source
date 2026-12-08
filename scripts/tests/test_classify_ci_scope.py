@@ -33,6 +33,21 @@ class ClassifyCIScopeTests(unittest.TestCase):
     def test_github_issue_templates_are_documentation_only(self):
         self.assert_scope([".github/ISSUE_TEMPLATE/bug.yml"], set())
 
+    def test_active_agent_task_contracts_are_governance_only(self):
+        self.assert_scope(
+            [".autonomy/README.md", ".autonomy/tasks/active/android-outbox-budget-policy-001.json"],
+            set(),
+        )
+
+    def test_android_source_move_into_governance_keeps_android_checks(self):
+        self.assert_scope(
+            [
+                "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+                ".autonomy/tasks/active/moved-source.json",
+            ],
+            {"run_android", "run_architecture", "run_license"},
+        )
+
     def test_root_license_file_is_documentation_only(self):
         self.assert_scope(["LICENSE"], set())
 

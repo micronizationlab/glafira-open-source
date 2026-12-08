@@ -1,6 +1,6 @@
 # Coding Worker / Tester Agent System
 
-**Status:** proposed architecture requirement; implementation and technology choices require evidence and explicit owner approval.
+**Status:** long-term architecture reference. **Current operational permissions are narrower and are defined by root `AGENTS.md`: as of 2026-12-08 only code-writing workers are enabled for explicit task contracts; tester, reviewer, auditor, triage and QA agents remain disabled. This document's broader worker self-check and tester pipeline is not an active permission grant.
 **Scope:** repository engineering agents for GLAFIRA / РРС. This document defines the operating model for agents that write, modify, build, test, review and document project code.
 **Authority:** the orchestrator owns task lifecycle and policy integration; GLAFIRA Core remains the authoritative policy boundary. A model, prompt, role label or successful tool call never grants authority.
 

@@ -15,6 +15,14 @@
 - `releases/`: feature flags, canary and rollback policy.
 - Top-level `specs/`: module specs for Core, Bridge, Android, Desktop, Kadrovik, Commercial, Security and Observability.
 
+## Active code-writing assignments
+
+- GLAFIRA publishes one validated task contract per independent coding assignment under `tasks/active/`.
+- The task contract is the bot's entry point together with root `AGENTS.md`; only code-writing workers are enabled.
+- GLAFIRA creates and assigns the isolated branch and exact allowed paths. Workers return code changes and the exact head SHA only.
+- Workers do not run checks, review, analyze CI, create PRs or merge. GLAFIRA owns verification, PR lifecycle and merge.
+- Tester/reviewer/auditor/triage roles remain disabled.
+
 ## Normative rules
 1. Every executable task validates against the task schema and cites specs, acceptance criteria, paths, checks, risk, data class, budget and approvals.
 2. Deny rules override allows. Task paths narrow, never expand, role capabilities.

@@ -38,6 +38,11 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
         while path.startswith("./"):
             path = path[2:]
 
+        # Active machine-readable coding assignments are governance inputs,
+        # not application code; do not fan them out to platform builds.
+        if path == ".autonomy/README.md" or path.startswith(".autonomy/tasks/active/"):
+            continue
+
         # Documentation-only changes do not trigger application builds.
         if path.startswith("docs/architecture/"):
             selected["run_architecture"] = True
@@ -177,7 +182,7 @@ def main() -> int:
 
     try:
         result = subprocess.run(
-            ["git", "diff", "--name-only", f"{args.base}...{args.head}"],
+            ["git", "diff", "--no-renames", "--name-only", f"{args.base}...{args.head}"],
             check=True,
             capture_output=True,
             text=True,
