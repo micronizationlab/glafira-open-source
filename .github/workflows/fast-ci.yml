@@ -2,7 +2,36 @@ name: Fast CI
 
 on:
   workflow_call:
+    inputs:
+      run_android:
+        type: boolean
+        required: false
+        default: true
+      run_core_lite:
+        type: boolean
+        required: false
+        default: true
+      run_desktop:
+        type: boolean
+        required: false
+        default: true
   workflow_dispatch:
+    inputs:
+      run_android:
+        description: Run Android build and verification
+        type: boolean
+        required: false
+        default: true
+      run_core_lite:
+        description: Run Core Lite build and unit tests
+        type: boolean
+        required: false
+        default: true
+      run_desktop:
+        description: Run Windows Desktop build and tests
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -13,6 +42,7 @@ concurrency:
 
 jobs:
   android-apk:
+    if: ${{ inputs.run_android }}
     name: Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -73,6 +103,7 @@ jobs:
           retention-days: 3
 
   core-lite:
+    if: ${{ inputs.run_core_lite }}
     name: Core Lite wheel and unit tests
     runs-on: windows-2025
     timeout-minutes: 15
@@ -123,6 +154,7 @@ jobs:
           retention-days: 3
 
   tauri-native-build:
+    if: ${{ inputs.run_desktop }}
     name: Tauri native build
     runs-on: windows-2025
     timeout-minutes: 20
