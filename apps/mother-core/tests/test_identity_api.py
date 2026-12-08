@@ -1959,6 +1959,35 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()
             self.assertEqual(stored["value"], '{"status":"expired"}')
 
+    def test_recovery_receipt_normalizes_validated_completion_timestamp(self) -> None:
+        database = Database(Path(self.directory.name) / "recovery-completion-time.sqlite3")
+        database.initialize()
+        store = IdentityStore(database)
+        recovery_id = "6" * 32
+        recovery_key = hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+        completed_at = "2026-12-07 10:00:00+00:00"
+        expires_at = identity_module._stamp(
+            datetime(2027, 3, 7, 10, 0, tzinfo=timezone.utc)
+        )
+        with database.connection() as connection:
+            connection.execute(
+                "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                (
+                    f"owner_session_recovery:{recovery_key}",
+                    json.dumps(
+                        {
+                            "status": "committed",
+                            "revoked_sessions": 2,
+                            "completed_at": completed_at,
+                            "expires_at": expires_at,
+                        }
+                    ),
+                ),
+            )
+        receipt = store.get_recovery_receipt(recovery_id)
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt["completed_at"], "2026-12-07T10:00:00.000Z")
+
     def test_recovery_compaction_and_lookup_handle_deeply_nested_receipts(self) -> None:
         database = Database(Path(self.directory.name) / "recovery-compaction-nested.sqlite3")
         database.initialize()
