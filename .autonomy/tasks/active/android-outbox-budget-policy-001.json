@@ -42,7 +42,12 @@
     "README.md",
     "docs/**",
     "dependency manifests and lockfiles",
-    "secrets, signing keys, release and deployment configuration"
+    "secrets, signing keys, release and deployment configuration",
+    "apps/android/build.gradle",
+    "apps/android/settings.gradle",
+    "apps/android/gradle/**",
+    "gradle/**",
+    "gradle/dependency-metadata.sha256"
   ],
   "risk_level": "low",
   "requires_human_approval": false,
