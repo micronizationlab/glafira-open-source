@@ -17,13 +17,13 @@ object OperationPayloadSchema {
         "credential", "authorization", "bearer", "recovery", "mnemonic",
         "seedphrase", "signingkey", "encryptionkey"
     )
-    private val jwt = Regex("^[A-Za-z0-9_-]{8,}\\\\.[A-Za-z0-9_-]{8,}\\\\.[A-Za-z0-9_-]{8,}$")
+    private val jwt = Regex("^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
     private val knownToken = Regex("(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
     private val authAssignment = Regex(
-        "\\\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\\\s*[:=]",
+        "\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\s*[:=]",
         RegexOption.IGNORE_CASE
     )
-    private val bearer = Regex("\\\\bBearer\\\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
+    private val bearer = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
     private val opaque = Regex("^[A-Za-z0-9_-]{32,}$")
 
     fun validate(
