@@ -3838,24 +3838,46 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
     def test_recovery_status_admission_is_independent_from_submissions(self) -> None:
         with self.client() as client:
-            with patch.object(
-                identity_api_module,
-                "_AUTH_RECOVERY_REQUEST_SLOTS",
-                identity_api_module.threading.BoundedSemaphore(0),
-            ):
-                for path in (
-                    "/auth/sessions/recover/status",
-                    "/auth/sessions/recover/status",
-                ):
-                    with self.subTest(path=path):
-                        response = client.post(
-                            path,
-                            json={"recovery_id": "a" * 32},
-                            headers={"Idempotency-Key": "a" * 32},
-                        )
-                        # No receipt is expected, but the status route must reach
-                        # its handler instead of sharing the saturated submit lane.
-                        self.assertEqual(response.status_code, 404)
+            entered = [Event(), Event()]
+            release = Event()
+
+            def occupy_submission_worker(ready: Event) -> None:
+                ready.set()
+                if not release.wait(5):
+                    raise TimeoutError("test did not release recovery submission worker")
+
+            with ThreadPoolExecutor(max_workers=2) as submission_pool:
+                workers = [
+                    submission_pool.submit(occupy_submission_worker, ready)
+                    for ready in entered
+                ]
+                try:
+                    self.assertTrue(all(ready.wait(2) for ready in entered))
+                    with patch.object(
+                        identity_api_module,
+                        "_AUTH_RECOVERY_EXECUTOR",
+                        submission_pool,
+                    ):
+                        with ThreadPoolExecutor(max_workers=1) as request_pool:
+                            status_request = request_pool.submit(
+                                client.post,
+                                "/auth/sessions/recover/status",
+                                json={"recovery_id": "a" * 32},
+                                headers={"Idempotency-Key": "a" * 32},
+                            )
+                            try:
+                                response = status_request.result(timeout=2)
+                            except TimeoutError:
+                                self.fail(
+                                    "receipt lookup queued behind occupied password-recovery workers"
+                                )
+                    # A missing receipt is expected, but the status executor
+                    # must serve it while both password workers remain occupied.
+                    self.assertEqual(response.status_code, 404)
+                finally:
+                    release.set()
+                    for worker in workers:
+                        worker.result(timeout=2)
 
     def test_unauthenticated_device_mutations_do_not_consume_owner_slots(self) -> None:
         with self.client() as client:
