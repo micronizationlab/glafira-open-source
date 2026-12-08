@@ -98,8 +98,6 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22.12.0"
-          cache: npm
-          cache-dependency-path: apps/mother-desktop/package-lock.json
       - name: Set up Rust 1.92.0
         uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
         with:
@@ -107,9 +105,24 @@ jobs:
           components: rustfmt
           cache: true
           build-warnings: ""
-      - name: Install locked frontend dependencies
+      - name: Generate frontend lockfile when bootstrapping
+        working-directory: apps/mother-desktop
+        shell: pwsh
+        run: |
+          if (-not (Test-Path package-lock.json)) {
+            npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Install frontend dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
+      - name: Generate Cargo lockfile when bootstrapping
+        shell: pwsh
+        run: |
+          if (-not (Test-Path apps/mother-desktop/src-tauri/Cargo.lock)) {
+            cargo generate-lockfile --manifest-path apps/mother-desktop/src-tauri/Cargo.toml
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - name: Build frontend assets
         working-directory: apps/mother-desktop
         run: npx vite build
