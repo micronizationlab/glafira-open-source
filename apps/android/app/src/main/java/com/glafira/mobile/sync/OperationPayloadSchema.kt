@@ -32,7 +32,6 @@ object OperationPayloadSchema {
     )
     private val bearer = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
     private val opaque = Regex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
-    private val uuid = Regex("^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 
     fun validate(
         domain: String,
@@ -89,7 +88,7 @@ object OperationPayloadSchema {
             awsSecretAssignment.containsMatchIn(candidate) ||
             jwt.containsMatchIn(candidate) ||
             knownToken.containsMatchIn(candidate) ||
-            opaque.findAll(candidate).any { !uuid.matches(it.value) && it.value.toSet().size >= 10 }
+            opaque.findAll(candidate).any { it.value.toSet().size >= 10 }
     }
 
     private fun containsSecretKey(key: String): Boolean {
