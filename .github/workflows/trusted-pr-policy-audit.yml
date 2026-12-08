@@ -32,7 +32,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
       (github.event.issue.pull_request != null && (github.event.comment.user.login == github.repository_owner || github.event.comment.author_association == 'OWNER')) ||
-      (github.event_name == 'workflow_run' && (github.event.workflow_run.pull_requests[0].number != null || github.event.workflow_run.name == 'Review Event Relay' || github.event.workflow_run.name == 'PR Gate'))
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'PR Gate' || (github.event.workflow_run.name == 'Review Event Relay' && github.event.workflow_run.conclusion == 'success')))
     permissions:
       contents: read
       pull-requests: read
