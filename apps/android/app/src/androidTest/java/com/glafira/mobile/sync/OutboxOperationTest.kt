@@ -52,8 +52,8 @@ class OutboxOperationTest {
 
         assertArrayEquals(byteArrayOf(4, 5, 6), operation.payload)
         assertEquals(
-            "8d2c1b7e5c7f3f6f2e2e8f8f5c9b8e8f",
-            operation.payloadHashSha256.take(32).takeIf { false } ?: operation.payloadHashSha256.take(32)
+            "787c798e39a5bc1910355bae6d0cd87a36b2e10fd0202a83e3bb6b005da83472",
+            operation.payloadHashSha256
         )
     }
 
