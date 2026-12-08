@@ -98,13 +98,18 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/live-pr.json"
-          gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
-          current_run_present="$(jq -r --arg current "$CURRENT_RUN_ID" '[.[] | .workflow_runs[] | select((.id | tostring) == $current)] | length' "$RUNNER_TEMP/gate-runs.json")"
-          if [[ "$current_run_present" == "0" ]]; then
-            echo "Current PR Gate run is absent from the paginated Actions run listing."
+          HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/live-pr.json")"
+          if [[ -z "$HEAD_REPO" ]]; then
+            echo "Live PR has no readable source repository; refusing to infer run ownership."
             exit 1
           fi
-          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg current "$CURRENT_RUN_ID" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or any(.pull_requests[]?; .number == $pr and .head.sha == $head))] | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
+          gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
+          current_run_present="$(jq -r --arg current "$CURRENT_RUN_ID" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or (.head_sha == $head and .head_repository.full_name == $head_repo))] | length' "$RUNNER_TEMP/gate-runs.json")"
+          if [[ "$current_run_present" == "0" ]]; then
+            echo "Current PR Gate run is absent from the paginated Actions run listing and cannot be matched by head SHA and source repository."
+            exit 1
+          fi
+          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" --arg current "$CURRENT_RUN_ID" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))] | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
           latest_run_id="$(jq -r '.id // empty' <<< "$latest_run")"
           latest_run_attempt="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
           if [[ -z "$latest_run_id" || -z "$latest_run_attempt" ]]; then
