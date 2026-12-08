@@ -510,6 +510,7 @@ export default function App() {
           throw new Error("Core Lite вернул некорректный статус сессии.");
         }
         if (isCurrent()) {
+          setRecoveryStatusError("");
           setAuthMode(resolveOwnerAuthMode(true, true, authenticated));
         }
       } catch (error) {
