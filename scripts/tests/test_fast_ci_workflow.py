@@ -24,6 +24,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
+        self.assertIn("Restore Gradle dependency cache from Fast CI", self.android_full)
 
     def test_desktop_owner_auth_tests_are_blocking_in_fast_ci(self):
         self.assertIn("Run Desktop owner-auth and regression tests", self.fast)
@@ -70,7 +71,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("group: fast-ci-${{ github.run_id }}-${{ github.run_attempt }}", self.fast)
         self.assertIn("cancel-in-progress: false", self.fast)
         self.assertIn("group: full-ci-${{ github.run_id }}-${{ github.run_attempt }}", self.full)
-        self.assertIn("steps.install-frontend-dependencies.outcome == 'success'", self.soft)
+        self.assertIn("!cancelled() && steps.install-frontend-dependencies.outcome == 'success'", self.soft)
 
 
 if __name__ == "__main__":
