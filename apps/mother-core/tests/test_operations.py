@@ -254,7 +254,7 @@ class OperationJournalTests(unittest.TestCase):
             self.journal.apply(operation.operation_id, lambda connection, record: {})
 
     def test_cleanup_removes_expired_receipts_but_preserves_tombstones(self) -> None:
-        operation = self.record(operation_type="note.delete")
+        operation = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
