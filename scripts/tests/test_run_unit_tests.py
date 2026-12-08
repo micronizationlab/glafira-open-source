@@ -42,6 +42,7 @@ class UnitTestRunnerTests(unittest.TestCase):
                  patch.object(run_unit_tests, "ROOT", root), \
                  patch.object(run_unit_tests, "load_test_suite",
                               side_effect=[(suite, 1) for suite in suites]) as discover, \
+                 patch.object(run_unit_tests.sys, "argv", ["unittest", "discover", "-s", "scripts/tests"]), \
                  patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
                 self.assertEqual(run_unit_tests.main(), 0)
 
@@ -50,6 +51,25 @@ class UnitTestRunnerTests(unittest.TestCase):
             call(root / relative_dir, pattern) for relative_dir, pattern in groups
         ])
         self.assertEqual([call.args[0] for call in fake_runner.run.call_args_list], suites)
+
+    def test_main_can_exclude_core_lite_without_parsing_process_arguments(self):
+        groups = (("scripts/tests", "test_*.py"), ("apps/mother-core/tests", "test_*.py"))
+        suite = object()
+        fake_runner = Mock()
+        fake_runner.run.return_value = Mock(wasSuccessful=Mock(return_value=True))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "scripts/tests").mkdir(parents=True)
+            (root / "apps/mother-core/tests").mkdir(parents=True)
+            with patch.object(run_unit_tests, "TEST_GROUPS", groups), \
+                 patch.object(run_unit_tests, "ROOT", root), \
+                 patch.object(run_unit_tests, "load_test_suite", return_value=(suite, 1)) as discover, \
+                 patch.object(run_unit_tests.sys, "argv", ["unittest", "discover", "-s", "scripts/tests"]), \
+                 patch.object(run_unit_tests.unittest, "TextTestRunner", return_value=fake_runner):
+                self.assertEqual(run_unit_tests.main(exclude_core_lite=True), 0)
+
+        discover.assert_called_once_with(root / "scripts/tests", "test_*.py")
 
     def test_main_runs_later_groups_after_an_earlier_group_fails(self):
         groups = (("first", "test_*.py"), ("second", "test_*.py"))
