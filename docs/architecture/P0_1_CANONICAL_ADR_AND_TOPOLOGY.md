@@ -3,6 +3,7 @@
 - **Status:** current reconciliation baseline; ADR-0010–ADR-0016 control Stage 1
 - **Updated:** 2026-12-08
 - **Purpose:** provide one concise, unambiguous reading of the accepted Stage 1 decisions and preserve the earlier audit record without treating superseded topology as current.
+- **Normative sources:** [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](adr/0015-temporary-component-policy.md).
 
 > **Supersession notice:** this document was originally prepared for the 2026-12-05 server-hosted Stage 1 proposal. The owner accepted ADR-0010–ADR-0016 on 2026-12-06. Those later ADRs supersede every conflicting Stage 1 statement below about a server-hosted Mother Core, PostgreSQL, Redis, Ollama, server-side authority or server outage behavior. The historical audit snapshot is retained only for traceability and is not implementation authority.
 
