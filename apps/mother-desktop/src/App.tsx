@@ -85,6 +85,11 @@ function coreStatusDiagnostic(status: string): string {
   return separator >= 0 ? status.slice(separator + 1).trim() : "";
 }
 
+function isPendingOwnerLogoutCleanup(error: unknown): boolean {
+  const message = typeof error === "string" ? error : error instanceof Error ? error.message : "";
+  return message.startsWith("owner_logout_pending:");
+}
+
 function ServerOverview({ coreStatus }: { coreStatus: string }) {
   const coreReady = coreStatus === "ready";
   const coreWarning = coreStatus.startsWith("degraded:") || coreStatus.startsWith("stopped:");
@@ -173,14 +178,18 @@ function OwnerAuthScreen({
   error,
   notice,
   pendingLogoutError,
+  recoveryStatusError,
   password,
   confirmation,
   busy,
   pendingLogout,
+  pendingRecovery,
   onPasswordChange,
   onConfirmationChange,
   onSubmit,
   onRetry,
+  onRetryRecoveryStatus,
+  onCancelRecovery,
   onRecoveryClick,
   onLoginClick,
   onLogout,
@@ -190,14 +199,18 @@ function OwnerAuthScreen({
   error: string;
   notice: string;
   pendingLogoutError: string;
+  recoveryStatusError: string;
   password: string;
   confirmation: string;
   busy: boolean;
   pendingLogout: boolean;
+  pendingRecovery: boolean;
   onPasswordChange: (value: string) => void;
   onConfirmationChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
+  onRetryRecoveryStatus: () => void;
+  onCancelRecovery: () => void;
   onRecoveryClick: () => void;
   onLoginClick: () => void;
   onLogout: () => void;
@@ -223,6 +236,10 @@ function OwnerAuthScreen({
           <span>{coreStatusLabel(coreStatus)}</span>
         </div>
 
+        {notice && !isChecking && (
+          <p className="owner-auth-success" role="status">{notice}</p>
+        )}
+
         {isChecking && (
           <div className="owner-auth-message" aria-live="polite">
             <h1 id="owner-auth-title">Проверка доступа</h1>
@@ -233,16 +250,20 @@ function OwnerAuthScreen({
         {isUnavailable && (
           <div className="owner-auth-message">
             <h1 id="owner-auth-title">
-              {pendingLogout
-                ? "Завершение сессии не подтверждено"
-                : coreStatus === "ready"
+              {pendingRecovery
+                ? "Восстановление ожидает подтверждения"
+                : pendingLogout
+                  ? "Завершение сессии не подтверждено"
+                  : coreStatus === "ready"
                   ? "Проверка сессии не завершена"
                   : "Core Lite недоступно"}
             </h1>
             <p>
-              {pendingLogout
-                ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
-                : coreStatus === "ready"
+              {pendingRecovery
+                ? "Результат восстановления ещё не подтверждён. Рабочее пространство остаётся закрытым. Проверьте только квитанцию; пароль повторно не отправляется."
+                : pendingLogout
+                  ? "Core Lite не подтвердило отзыв предыдущей сессии. Рабочее пространство остаётся закрытым. Повторите отзыв сессии; вход будет доступен только после подтверждения."
+                  : coreStatus === "ready"
                   ? "Core Lite запущено, но состояние сессии не подтверждено. Рабочее пространство остаётся закрытым. Повторите проверку."
                   : "Пока локальное ядро не подтвердит готовность, рабочие модули закрыты. Проверьте запуск GLAFIRA Core Lite и повторите проверку."}
             </p>
@@ -254,20 +275,38 @@ function OwnerAuthScreen({
             {(pendingLogout || coreStatus === "ready") && (pendingLogout ? pendingLogoutError || error : error) && (
               <p className="owner-auth-error" role="alert">{pendingLogout ? pendingLogoutError || error : error}</p>
             )}
+            {recoveryStatusError && (
+              <p className="owner-auth-error" role="alert">{recoveryStatusError}</p>
+            )}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
-              {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
+              {pendingRecovery ? "Проверить квитанцию восстановления" : pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
-            {coreStatus === "ready" && !pendingLogout && (
+            {coreStatus === "ready" && pendingRecovery && !pendingLogout && (
+              <>
+                <p className="owner-auth-notice">
+                  Это действие прекращает только локальное отслеживание. Запрос к Core не отменяется; после этого приложение отдельно проверит текущую сессию.
+                </p>
+                <button className="logout-button" type="button" onClick={onCancelRecovery} disabled={busy}>
+                  Прекратить локальное отслеживание и проверить сессию
+                </button>
+              </>
+            )}
+            {pendingLogout && !pendingRecovery && (
+              <button className="logout-button" type="button" onClick={onRetryRecoveryStatus} disabled={busy}>
+                Проверить квитанцию восстановления
+              </button>
+            )}
+            {coreStatus === "ready" && !pendingLogout && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onLoginClick} disabled={busy}>
                 Вернуться ко входу
               </button>
             )}
-            {coreStatus === "ready" && (
+            {coreStatus === "ready" && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
                 Восстановить доступ паролем владельца
               </button>
             )}
-            {!pendingLogout && coreStatus === "ready" && (
+            {!pendingLogout && !pendingRecovery && coreStatus === "ready" && (
               <button className="logout-button" type="button" onClick={onLogout} disabled={busy}>
                 Отозвать текущую сессию и вернуться ко входу
               </button>
@@ -291,9 +330,6 @@ function OwnerAuthScreen({
               </p>
             </div>
 
-            {mode === "login" && notice && (
-              <p className="owner-auth-success" role="status">{notice}</p>
-            )}
             <label className="owner-auth-label" htmlFor="owner-password">
               Пароль
             </label>
@@ -346,9 +382,15 @@ function OwnerAuthScreen({
               </button>
             )}
             {isRecovery && (
-              <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
-                Вернуться ко входу без отзыва сессий
-              </button>
+              <>
+                <p className="owner-auth-hint">
+                  Отказ от отслеживания удалит локальный идентификатор операции. Если ответ Core был потерян,
+                  отзыв сессий уже мог состояться и отменить его этим действием нельзя.
+                </p>
+                <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
+                  Отказаться от отслеживания восстановления
+                </button>
+              </>
             )}
           </form>
         )}
@@ -366,8 +408,10 @@ export default function App() {
   const [confirmation, setConfirmation] = useState("");
   const [authError, setAuthError] = useState("");
   const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [recoveryStatusError, setRecoveryStatusError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingLogout, setPendingLogout] = useState(false);
+  const [pendingRecovery, setPendingRecovery] = useState(false);
   const [pendingLogoutError, setPendingLogoutError] = useState("");
   const authRevisionRef = useRef(0);
   const authSubmitInFlightRef = useRef(false);
@@ -397,6 +441,10 @@ export default function App() {
     const revision = authRevisionRef.current;
     const isCurrent = () => active && revision === authRevisionRef.current;
     if (authBusy) return () => { active = false; };
+    if (pendingRecovery) {
+      setAuthMode("unavailable");
+      return () => { active = false; };
+    }
     if (pendingLogout) {
       setAuthMode("unavailable");
       return () => { active = false; };
@@ -414,6 +462,7 @@ export default function App() {
 
     setAuthMode("checking");
     setAuthError("");
+    setRecoveryStatusError("");
     const refreshAuth = async () => {
       try {
         const ownerInitialized = await invoke<boolean>("owner_setup_status");
@@ -426,17 +475,63 @@ export default function App() {
           return;
         }
 
+        // Reconcile a durable recovery receipt before interpreting the cached
+        // session. This covers a Desktop restart after Core committed revocation
+        // but before the renderer received the response.
+        try {
+          const recoveredCount = await invoke<number | null>("owner_recovery_status");
+          if (
+            typeof recoveredCount === "number" &&
+            Number.isSafeInteger(recoveredCount) &&
+            recoveredCount >= 0 &&
+            isCurrent()
+          ) {
+            setRecoveryNotice(
+              "Завершённое восстановление подтверждено после перезапуска. Отозвано активных сессий: " +
+                recoveredCount +
+                ".",
+            );
+          }
+        } catch (recoveryError) {
+          if (isCurrent()) {
+            const message = ownerAuthErrorMessage(recoveryError);
+            if (message.startsWith("owner_recovery_pending:")) {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Восстановление ещё обрабатывается. Рабочее пространство закрыто; повторите проверку квитанции.");
+              return;
+            }
+            if (message.startsWith("owner_recovery_committed_cleanup_pending:")) {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Восстановление подтверждено, но локальная запись ещё не очищена. Проверьте квитанцию повторно.");
+              return;
+            }
+            if (message === "owner_recovery_expired") {
+              setRecoveryNotice("Срок квитанции предыдущего восстановления истёк. Состояние текущей сессии проверяется отдельно.");
+            } else {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Не удалось подтвердить результат восстановления. Рабочее пространство остаётся закрытым; повторите проверку квитанции.");
+              return;
+            }
+          }
+        }
+        if (!isCurrent()) return;
         const authenticated = await invoke<boolean>("owner_session_status");
         if (typeof authenticated !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус сессии.");
         }
         if (isCurrent()) {
+          setRecoveryStatusError("");
           setAuthMode(resolveOwnerAuthMode(true, true, authenticated));
         }
       } catch (error) {
         if (isCurrent()) {
           setAuthMode("unavailable");
-          setAuthError(ownerAuthErrorMessage(error));
+          setAuthError(
+        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\s*/, ""),
+      );
         }
       }
     };
@@ -444,7 +539,7 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, [coreStatus, authRefreshKey, pendingLogout]);
+  }, [coreStatus, authRefreshKey, pendingLogout, pendingRecovery]);
 
   useEffect(() => {
     if (authMode !== "authenticated" || coreStatus !== "ready") return;
@@ -455,6 +550,7 @@ export default function App() {
         if (typeof authenticated !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус сессии.");
         }
+        if (active && authenticated) setRecoveryStatusError("");
         if (active && !authenticated) {
           setAuthMode("login");
           setAuthError("Сессия завершилась или была отозвана. Войдите снова.");
@@ -499,10 +595,20 @@ export default function App() {
 
     authSubmitInFlightRef.current = true;
     const startingMode = authMode;
+    const pendingLogoutAtSubmit = startingMode === "recover" && pendingLogout;
     const authRevision = ++authRevisionRef.current;
+    // One ID belongs to this logical form submission. Only the automatic
+    // retransmission below reuses it; a later submit creates a fresh ID.
+    const recoveryAttemptBytes = startingMode === "recover"
+      ? window.crypto.getRandomValues(new Uint8Array(16))
+      : undefined;
+    const recoveryAttemptId = recoveryAttemptBytes
+      ? Array.from(recoveryAttemptBytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+      : undefined;
     let setupCompleted = false;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
     setRecoveryNotice("");
     try {
       if (startingMode === "setup") {
@@ -510,16 +616,49 @@ export default function App() {
         setupCompleted = true;
       }
       if (startingMode === "recover") {
-        const revoked = await invoke<number>("owner_recover_sessions", { password });
+        const revoked = await invoke<number>("owner_recover_sessions", {
+          password,
+          attemptId: recoveryAttemptId,
+        });
         if (!Number.isSafeInteger(revoked) || revoked < 0) {
           throw new Error("Core Lite вернул некорректное число отозванных сессий.");
         }
         if (authRevisionRef.current === authRevision) {
-          setPendingLogout(false);
-          setPendingLogoutError("");
-          setAuthMode("login");
-          setAuthError("");
-          setRecoveryNotice("Восстановление завершено. Отозвано активных сессий: " + revoked + ". Теперь войдите снова.");
+          try {
+            const authenticated = await invoke<boolean>("owner_session_status");
+            if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
+            setPendingRecovery(false);
+            setRecoveryStatusError("");
+            if (pendingLogoutAtSubmit && authenticated) {
+              setPendingLogout(true);
+              setPendingLogoutError("После восстановления Core Lite всё ещё сообщает об активной сессии.");
+              setAuthMode("unavailable");
+              setAuthError("Восстановление подтверждено, но завершение предыдущего выхода ещё не подтверждено. Рабочее пространство остаётся закрытым; повторите завершение сессии.");
+              setRecoveryNotice("Отозвано активных сессий: " + revoked + ". Текущая сессия остаётся закрытой до подтверждения завершения выхода.");
+            } else {
+              setPendingLogout(false);
+              setPendingLogoutError("");
+              setAuthMode(authenticated ? "authenticated" : "login");
+              if (authenticated) setActivePage("overview");
+              setAuthError("");
+              setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
+            }
+          } catch (statusError) {
+            const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+            const keepLogoutPending = pendingLogoutAtSubmit || cleanupPending;
+            setPendingLogout(keepLogoutPending);
+            setPendingLogoutError(
+              keepLogoutPending
+                ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+                : "",
+            );
+            setAuthMode("unavailable");
+            setAuthError(
+              keepLogoutPending
+                ? "Восстановление подтверждено, но завершение предыдущего выхода ещё не подтверждено. Рабочее пространство остаётся закрытым; повторите завершение сессии."
+                : "Восстановление подтверждено, но Core Lite пока не позволяет проверить текущую сессию. Рабочее пространство остаётся закрытым; повторите проверку.",
+            );
+          }
         }
         return;
       }
@@ -576,25 +715,105 @@ export default function App() {
       }
     } catch (error) {
       if (authRevisionRef.current !== authRevision) return;
+      if (
+        startingMode === "recover" &&
+        ownerAuthErrorMessage(error) === "owner_recovery_expired"
+      ) {
+        // An expired receipt proves only that the old recovery completed; it
+        // does not authenticate any later session. Keep the workspace locked.
+        setPendingRecovery(false);
+        setAuthMode("unavailable");
+        setAuthError("");
+        setRecoveryStatusError("Срок действия квитанции восстановления истёк. Состояние текущей сессии нужно проверить отдельно.");
+        setRecoveryNotice(
+          "Срок квитанции предыдущего восстановления истёк. Автоматическая очистка локального идентификатора выполняется по возможности. Если запись осталась, отмените отслеживание восстановления перед новой операцией. Состояние сессии проверяется отдельно.",
+        );
+        return;
+      }
+      if (
+        startingMode === "recover" &&
+        ownerAuthErrorMessage(error).startsWith("owner_recovery_committed_cleanup_pending:")
+      ) {
+        setPendingRecovery(true);
+        setAuthMode("unavailable");
+        setRecoveryStatusError("Восстановление уже подтверждено Core Lite, но локальная запись операции ещё не очищена. Не отправляйте пароль повторно; проверьте квитанцию.");
+        return;
+      }
       if (startingMode === "recover" && isOwnerRecoveryOutcomeUnknown(error)) {
-        let authenticated: boolean | undefined;
+        setPendingRecovery(true);
+        // Never repeat a password-bearing recovery request after an ambiguous
+        // outcome. A 404 may race the original transaction; only a later
+        // read-only receipt check can establish its result.
         try {
-          authenticated = await invoke<boolean>("owner_session_status");
-          if (typeof authenticated !== "boolean") authenticated = undefined;
-        } catch {
-          authenticated = undefined;
-        }
-        if (authRevisionRef.current === authRevision) {
-          const recoveryMessage = "Core могло уже завершить отзыв всех сессий, но ответ потерян или повреждён. Не запускайте восстановление повторно автоматически. Сначала попробуйте обычный вход; если лимит сессий всё ещё мешает, можно явно повторить восстановление — оно отзовёт все сессии, активные на тот момент.";
-          if (pendingLogout) {
-            setPendingLogoutError((current) => current ? current + " " + recoveryMessage : recoveryMessage);
+          const receiptCount = await invoke<number | null>("owner_recovery_status");
+          if (
+            authRevisionRef.current === authRevision &&
+            typeof receiptCount === "number" &&
+            Number.isSafeInteger(receiptCount) &&
+            receiptCount >= 0
+          ) {
+            setPendingRecovery(false);
+            try {
+              const authenticated = await invoke<boolean>("owner_session_status");
+              if (typeof authenticated !== "boolean") {
+                throw new Error("Core Lite вернул некорректный статус сессии.");
+              }
+              setPendingRecovery(false);
+              setPendingLogout(false);
+              setPendingLogoutError("");
+              setAuthMode(authenticated ? "authenticated" : "login");
+              if (authenticated) setActivePage("overview");
+              setAuthError("");
+              setRecoveryNotice(
+                "Квитанция восстановления подтверждена проверкой статуса. Отозвано активных сессий: " +
+                  receiptCount +
+                  ".",
+              );
+            } catch (statusError) {
+              const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+              setPendingLogout(cleanupPending);
+              setPendingLogoutError(
+                cleanupPending
+                  ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+                  : "",
+              );
+              setAuthMode("unavailable");
+              setRecoveryStatusError(
+                cleanupPending
+                  ? "Квитанция восстановления подтверждена, но очередь отзыва более поздней сессии ещё не завершена. Рабочее пространство остаётся закрытым; повторите завершение сессии."
+                  : "Квитанция восстановления найдена, но текущую сессию пока нельзя подтвердить. Рабочее пространство остаётся закрытым; повторите проверку.",
+              );
+            }
+          } else if (authRevisionRef.current === authRevision) {
+            setPendingRecovery(true);
+            setAuthMode("unavailable");
+            setRecoveryStatusError(
+              "Квитанция пока не найдена: исходный запрос мог продолжать обработку. Пароль повторно не отправляется; повторите только проверку статуса.",
+            );
           }
-          setAuthMode(pendingLogout ? "unavailable" : authenticated === false ? "login" : "unavailable");
-          setAuthError(recoveryMessage);
+        } catch (statusError) {
+          if (authRevisionRef.current === authRevision) {
+            const statusMessage = ownerAuthErrorMessage(statusError);
+            if (statusMessage === "owner_recovery_expired") {
+              setPendingRecovery(false);
+              setAuthError("");
+              setRecoveryNotice("");
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Срок действия квитанции восстановления истёк. Состояние сессии будет проверено отдельно; рабочее пространство остаётся закрытым.");
+            } else {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError(
+                "Не удалось проверить результат восстановления. Рабочее пространство остаётся закрытым. Повторите только проверку квитанции; пароль повторно не отправляется.",
+              );
+            }
+          }
         }
         return;
       }
-      setAuthError(ownerAuthErrorMessage(error));
+      setAuthError(
+        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\s*/, ""),
+      );
       if (startingMode === "setup") {
         if (setupCompleted) {
           setAuthMode("login");
@@ -625,10 +844,12 @@ export default function App() {
   };
 
   const handleReturnToLogin = async () => {
-    if (authBusy || pendingLogout) return;
+    if (authBusy || pendingLogout || pendingRecovery) return;
     const revision = ++authRevisionRef.current;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       const ownerInitialized = await invoke<boolean>("owner_setup_status");
       if (typeof ownerInitialized !== "boolean") {
@@ -653,6 +874,8 @@ export default function App() {
     setAuthMode("checking");
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
@@ -675,6 +898,8 @@ export default function App() {
     if (authBusy || !pendingLogout) return;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
@@ -692,13 +917,142 @@ export default function App() {
     }
   };
 
+  const handleRetryRecoveryStatus = async () => {
+    if (authBusy) return;
+    const revision = authRevisionRef.current;
+    setPendingRecovery(true);
+    setAuthBusy(true);
+    setRecoveryStatusError("");
+    try {
+      const receiptCount = await invoke<number | null>("owner_recovery_status");
+      if (authRevisionRef.current !== revision) return;
+      if (
+        typeof receiptCount === "number" &&
+        Number.isSafeInteger(receiptCount) &&
+        receiptCount >= 0
+      ) {
+        setPendingRecovery(false);
+        try {
+          const authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") {
+            throw new Error("Core Lite вернул некорректный статус сессии.");
+          }
+          setPendingRecovery(false);
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setAuthMode(authenticated ? "authenticated" : "login");
+          if (authenticated) setActivePage("overview");
+          setAuthError("");
+          setRecoveryNotice(
+            "Квитанция восстановления подтверждена. Отозвано активных сессий: " +
+              receiptCount +
+              ". Текущее состояние сессии проверено отдельно.",
+          );
+        } catch (statusError) {
+          const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+          setPendingLogout(cleanupPending);
+          setPendingLogoutError(
+            cleanupPending
+              ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+              : "",
+          );
+          setAuthMode("unavailable");
+          setRecoveryStatusError(
+            cleanupPending
+              ? "Квитанция подтверждена, но очередь отзыва более поздней сессии ещё не завершена."
+              : "Квитанция подтверждена, но текущую сессию пока нельзя проверить. Рабочее пространство остаётся закрытым.",
+          );
+        }
+      } else {
+        // No local recovery ID means there is no receipt to reconcile. Preserve
+        // a pending logout so the primary retry returns to logout cleanup.
+        setPendingRecovery(false);
+        setAuthMode("unavailable");
+        setRecoveryStatusError("");
+        setRecoveryNotice(
+          "Квитанция восстановления не найдена. Если завершение сессии ожидает повтора, используйте его отдельную кнопку.",
+        );
+      }
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        const message = ownerAuthErrorMessage(error);
+        if (message === "owner_recovery_expired") {
+          setPendingRecovery(false);
+          setRecoveryStatusError("Срок действия квитанции восстановления истёк. Проверьте состояние сессии отдельно.");
+        } else if (message.startsWith("owner_recovery_outcome_unknown:")) {
+          setPendingRecovery(true);
+          setRecoveryStatusError("Core Lite пока не подтвердило результат восстановления. Рабочее пространство остаётся закрытым; повторите проверку квитанции.");
+        } else if (message.startsWith("owner_recovery_pending:")) {
+          setPendingRecovery(true);
+          setRecoveryStatusError("Восстановление ещё обрабатывается. Повторите проверку квитанции; пароль повторно не отправляется.");
+        } else if (message.startsWith("owner_recovery_committed_cleanup_pending:")) {
+          setPendingRecovery(true);
+          setRecoveryStatusError("Восстановление подтверждено, но локальная запись ещё не очищена. Повторите проверку квитанции.");
+        } else {
+          setRecoveryStatusError(message);
+        }
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleCancelRecovery = async () => {
+    if (authBusy || coreStatus !== "ready" || !pendingRecovery || pendingLogout) return;
+    const revision = authRevisionRef.current;
+    let trackingCancelled = false;
+    setAuthBusy(true);
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
+    setAuthError("");
+    try {
+      await invoke<void>("owner_cancel_recovery");
+      trackingCancelled = true;
+      if (authRevisionRef.current !== revision) return;
+      setPendingRecovery(false);
+      const authenticated = await invoke<boolean>("owner_session_status");
+      if (typeof authenticated !== "boolean") {
+        throw new Error("Core Lite вернул некорректный статус сессии.");
+      }
+      if (authRevisionRef.current !== revision) return;
+      setPendingLogout(false);
+      setPendingLogoutError("");
+      setAuthMode(authenticated ? "authenticated" : "login");
+      if (authenticated) setActivePage("overview");
+      setRecoveryStatusError("");
+      setAuthError("");
+      setRecoveryNotice(
+        authenticated
+          ? "Локальное отслеживание прекращено. Текущая сессия подтверждена."
+          : "Локальное отслеживание прекращено. Активная сессия не найдена; войдите паролем владельца.",
+      );
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        setAuthMode("unavailable");
+        setRecoveryStatusError(
+          trackingCancelled
+            ? "Локальное отслеживание прекращено, но Core Lite не подтвердило состояние сессии. Рабочее пространство остаётся закрытым; повторите проверку."
+            : "Не удалось прекратить локальное отслеживание восстановления. Рабочее пространство остаётся закрытым; повторите попытку.",
+        );
+      }
+    } finally {
+      if (authRevisionRef.current === revision) setAuthBusy(false);
+    }
+  };
+
   const handleRetryAuth = () => {
+    if (pendingRecovery) {
+      void handleRetryRecoveryStatus();
+      return;
+    }
     if (pendingLogout) {
       void handleRetryLogout();
       return;
     }
     ++authRevisionRef.current;
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     setCoreStatus("checking");
     setAuthRefreshKey((current) => current + 1);
   };
@@ -717,25 +1071,64 @@ export default function App() {
         error={authError}
         notice={recoveryNotice}
         pendingLogoutError={pendingLogoutError}
+        recoveryStatusError={recoveryStatusError}
         password={password}
         confirmation={confirmation}
         busy={authBusy}
         pendingLogout={pendingLogout}
+        pendingRecovery={pendingRecovery}
         onPasswordChange={setPassword}
         onConfirmationChange={setConfirmation}
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
+        onRetryRecoveryStatus={handleRetryRecoveryStatus}
+        onCancelRecovery={handleCancelRecovery}
         onRecoveryClick={() => {
+          if (authBusy || authSubmitInFlightRef.current) return;
           if (authMode === "recover") {
-            if (pendingLogout) {
-              setAuthMode("unavailable");
-              return;
-            }
-            setAuthError("");
-            setAuthMode("login");
+            const keepPendingLogout = pendingLogout;
+            authRevisionRef.current += 1;
+            setRecoveryStatusError("");
+            setAuthBusy(true);
+            void invoke<void>("owner_cancel_recovery")
+              .then(async () => {
+                setAuthError("");
+                setRecoveryNotice(
+                  "Локальное ожидание восстановления отменено. Результат запроса к Core мог уже быть зафиксирован; перед новой операцией проверьте состояние сессии.",
+                );
+                if (keepPendingLogout) {
+                  setAuthMode("unavailable");
+                  return;
+                }
+                const authenticated = await invoke<boolean>("owner_session_status");
+                if (typeof authenticated !== "boolean") {
+                  throw new Error("Core Lite вернул некорректный статус сессии.");
+                }
+                setAuthMode(authenticated ? "authenticated" : "login");
+                if (authenticated) setActivePage("overview");
+              })
+              .catch((error) => {
+                const cleanupPending = isPendingOwnerLogoutCleanup(error);
+                const message = ownerAuthErrorMessage(error);
+                setPendingLogout(cleanupPending);
+                setPendingLogoutError(
+                  cleanupPending
+                    ? message.replace(/^owner_logout_pending:\s*/, "")
+                    : "",
+                );
+                setAuthMode("unavailable");
+                setAuthError(
+                  cleanupPending
+                    ? ""
+                    : message.replace(/^owner_recovery_rejected:\s*/, ""),
+                );
+              })
+              .finally(() => setAuthBusy(false));
             return;
           }
-          if (!pendingLogout) setAuthError("");
+          if (!pendingLogout && !pendingRecovery) setAuthError("");
+          setRecoveryStatusError("");
+          setRecoveryNotice("");
           setAuthMode("recover");
         }}
         onLoginClick={() => void handleReturnToLogin()}
@@ -791,6 +1184,9 @@ export default function App() {
         </header>
 
         <div className="page-content">
+          {recoveryNotice && (
+            <p className="owner-auth-success" role="status">{recoveryNotice}</p>
+          )}
           <div className="page-heading">
             <div>
               <div className="page-kicker">{activePage === "overview" ? "ПЕРСОНАЛЬНЫЙ AI-ЦЕНТР" : "РАБОЧИЙ МОДУЛЬ"}</div>

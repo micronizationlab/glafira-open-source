@@ -2,6 +2,7 @@ mod core_supervisor;
 
 use std::{
     env,
+    io::{Read, Write},
     net::SocketAddr,
     path::PathBuf,
     sync::{
@@ -22,11 +23,12 @@ use tauri::{
 use core_supervisor::{generate_random_secret, CoreHttpResponse, CoreSupervisor, Secret};
 
 #[cfg(windows)]
-use windows_sys::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0, WAIT_TIMEOUT};
+use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT};
 #[cfg(windows)]
 use windows_sys::Win32::Security::Cryptography::{
-    CryptProtectMemory, CryptUnprotectMemory, CRYPTPROTECTMEMORY_BLOCK_SIZE,
-    CRYPTPROTECTMEMORY_SAME_PROCESS,
+    CryptProtectData, CryptProtectMemory, CryptUnprotectData, CryptUnprotectMemory,
+    CRYPTPROTECTMEMORY_BLOCK_SIZE, CRYPTPROTECTMEMORY_SAME_PROCESS, CRYPTPROTECT_UI_FORBIDDEN,
+    CRYPT_INTEGER_BLOB,
 };
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
@@ -97,6 +99,15 @@ struct CoreState {
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
     protected_owner_session_token: Mutex<Option<ProtectedSessionToken>>,
+    pending_owner_recovery_id: Mutex<Option<ProtectedSessionToken>>,
+    // A 410 tombstone retires the old operation without requiring immediate
+    // deletion of its DPAPI file. The next explicit submission replaces it.
+    expired_owner_recovery_marker: AtomicBool,
+    pending_owner_recovery_path: Mutex<Option<PathBuf>>,
+    pending_owner_recovery_logout_snapshot: Mutex<Option<Vec<Vec<u8>>>>,
+    pending_owner_recovery_session_snapshot: Mutex<Option<Vec<u8>>>,
+    pending_owner_recovery_login_snapshot: Mutex<Option<Vec<u8>>>,
+    pending_owner_recovery_attempt_id: Mutex<Option<ProtectedSessionToken>>,
     pending_owner_login: Mutex<Option<PendingOwnerLogin>>,
     pending_owner_logout_tokens: Mutex<Vec<ProtectedSessionToken>>,
     desktop_instance_lock: Mutex<Option<DesktopInstanceLock>>,
@@ -119,6 +130,13 @@ impl Default for CoreState {
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
             protected_owner_session_token: Mutex::new(None),
+            pending_owner_recovery_id: Mutex::new(None),
+            expired_owner_recovery_marker: AtomicBool::new(false),
+            pending_owner_recovery_path: Mutex::new(None),
+            pending_owner_recovery_logout_snapshot: Mutex::new(None),
+            pending_owner_recovery_session_snapshot: Mutex::new(None),
+            pending_owner_recovery_login_snapshot: Mutex::new(None),
+            pending_owner_recovery_attempt_id: Mutex::new(None),
             pending_owner_login: Mutex::new(None),
             pending_owner_logout_tokens: Mutex::new(Vec::new()),
             desktop_instance_lock: Mutex::new(None),
@@ -136,6 +154,13 @@ impl Default for CoreState {
 }
 
 impl CoreState {
+    fn set_pending_owner_recovery_path(&self, path: PathBuf) {
+        *self
+            .pending_owner_recovery_path
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(path);
+    }
+
     fn release_desktop_instance_lock(&self) {
         self.desktop_instance_lock
             .lock()
@@ -152,7 +177,7 @@ impl CoreState {
         {
             return Ok(());
         }
-        let response = supervisor.request("GET", "/auth/client-id", None, None, None)?;
+        let response = supervisor.request("GET", "/auth/client-id", None, None, None, None)?;
         if response.status != 200 {
             return Err(response_error(&response));
         }
@@ -199,7 +224,8 @@ impl CoreState {
             // Core consumes a fresh bootstrap token during startup when an
             // owner already exists. Confirm that state before retaining a
             // stale Desktop-side copy in memory.
-            let setup_status = supervisor.request("GET", "/auth/setup/status", None, None, None);
+            let setup_status =
+                supervisor.request("GET", "/auth/setup/status", None, None, None, None);
             (setup_token, setup_status_checked) =
                 retain_setup_token_unless_needed(setup_token, setup_status);
         }
@@ -402,8 +428,14 @@ impl CoreState {
                     }
                 }
                 if ready && should_check_setup {
-                    setup_status_response =
-                        Some(supervisor.request("GET", "/auth/setup/status", None, None, None));
+                    setup_status_response = Some(supervisor.request(
+                        "GET",
+                        "/auth/setup/status",
+                        None,
+                        None,
+                        None,
+                        None,
+                    ));
                 }
                 let running_after = supervisor.is_running();
                 let lock_ready = self
@@ -621,6 +653,10 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
+        self.pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
         self.pending_owner_login
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -651,7 +687,35 @@ fn core_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
 ) -> Result<CoreHttpResponse, String> {
-    core_request_inner(state, method, path, setup_token, session_token, body, false)
+    core_request_inner(
+        state,
+        method,
+        path,
+        setup_token,
+        session_token,
+        body,
+        None,
+        false,
+    )
+}
+
+fn core_request_with_idempotency_key(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+    idempotency_key: &[u8],
+) -> Result<CoreHttpResponse, String> {
+    core_request_inner(
+        state,
+        method,
+        path,
+        None,
+        None,
+        body,
+        Some(idempotency_key),
+        false,
+    )
 }
 
 fn core_request_for_auth_cleanup(
@@ -664,7 +728,16 @@ fn core_request_for_auth_cleanup(
     if method != "POST" || path != "/auth/logout" {
         return Err("Unsupported Desktop authentication cleanup request".to_string());
     }
-    core_request_inner(state, method, path, None, Some(session_token), body, true)
+    core_request_inner(
+        state,
+        method,
+        path,
+        None,
+        Some(session_token),
+        body,
+        None,
+        true,
+    )
 }
 
 fn core_request_inner(
@@ -674,6 +747,7 @@ fn core_request_inner(
     setup_token: Option<&[u8]>,
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
     allow_during_shutdown: bool,
 ) -> Result<CoreHttpResponse, String> {
     // Shutdown rejects new authentication IPC. The only exception is a bounded
@@ -704,7 +778,14 @@ fn core_request_inner(
     let supervisor = supervisor
         .as_mut()
         .ok_or_else(|| "Core Lite is not ready".to_string())?;
-    supervisor.request(method, path, setup_token, session_token, body)
+    supervisor.request(
+        method,
+        path,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+    )
 }
 
 fn response_error(response: &CoreHttpResponse) -> String {
@@ -729,41 +810,315 @@ fn ensure_no_pending_owner_login(has_pending_login: bool) -> Result<(), String> 
     }
 }
 
-fn parse_owner_recovery_count(body: &[u8]) -> Result<usize, String> {
-    let payload: serde_json::Value = serde_json::from_slice(body)
+fn is_rfc3339_datetime(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    if bytes.len() < 20 || !bytes.is_ascii() {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        let slice = bytes.get(range)?;
+        if slice.iter().all(u8::is_ascii_digit) {
+            std::str::from_utf8(slice).ok()?.parse().ok()
+        } else {
+            None
+        }
+    };
+    if bytes.get(4) != Some(&b'-')
+        || bytes.get(7) != Some(&b'-')
+        || bytes.get(10) != Some(&b'T')
+        || bytes.get(13) != Some(&b':')
+        || bytes.get(16) != Some(&b':')
+    {
+        return false;
+    }
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        digits(0..4),
+        digits(5..7),
+        digits(8..10),
+        digits(11..13),
+        digits(14..16),
+        digits(17..19),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    if day == 0 || day > days || hour > 23 || minute > 59 || second > 60 {
+        return false;
+    }
+    let mut index = 19;
+    if bytes.get(index) == Some(&b'.') {
+        index += 1;
+        let start = index;
+        while bytes.get(index).is_some_and(u8::is_ascii_digit) {
+            index += 1;
+        }
+        if index == start {
+            return false;
+        }
+    }
+    match bytes.get(index) {
+        Some(&b'Z') => index += 1,
+        Some(&b'+') | Some(&b'-') => {
+            index += 1;
+            if index + 5 != bytes.len()
+                || bytes.get(index + 2) != Some(&b':')
+                || !bytes[index..index + 2].iter().all(u8::is_ascii_digit)
+                || !bytes[index + 3..index + 5].iter().all(u8::is_ascii_digit)
+            {
+                return false;
+            }
+            let offset_hour = digits(index..index + 2).unwrap_or(24);
+            let offset_minute = digits(index + 3..index + 5).unwrap_or(60);
+            if offset_hour > 23 || offset_minute > 59 {
+                return false;
+            }
+            index += 5;
+        }
+        _ => return false,
+    }
+    index == bytes.len()
+}
+
+fn parse_owner_recovery_count(body: &[u8], expected_recovery_id: &str) -> Result<usize, String> {
+    let mut payload: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "owner_recovery_outcome_unknown: Core Lite returned an invalid session recovery response".to_string())?;
+    if !payload.is_object() {
+        return Err(
+            "owner_recovery_outcome_unknown: Core Lite returned a malformed recovery receipt"
+                .to_string(),
+        );
+    }
+    // serde_json allocates the echoed capability separately from the response
+    // buffer. Remove and wipe that allocation before any validation can return.
+    let mut echoed_id = payload
+        .as_object_mut()
+        .and_then(|object| object.remove("recovery_id"));
+    let recovery_id_matches = matches!(
+        echoed_id.as_ref(),
+        Some(serde_json::Value::String(value)) if value.as_bytes() == expected_recovery_id.as_bytes()
+    );
+    if let Some(serde_json::Value::String(value)) = echoed_id.as_mut() {
+        // String's bytes are valid UTF-8; zero bytes remain valid for wiping.
+        for byte in unsafe { value.as_bytes_mut() } {
+            unsafe { std::ptr::write_volatile(byte, 0) };
+        }
+        std::sync::atomic::compiler_fence(Ordering::SeqCst);
+    }
+    drop(echoed_id);
+
+    let status_committed =
+        payload.get("status").and_then(serde_json::Value::as_str) == Some("committed");
+    let completion_valid = payload
+        .get("completed_at")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(is_rfc3339_datetime);
     let revoked = payload
         .get("revoked_sessions")
-        .and_then(serde_json::Value::as_u64)
-        .ok_or_else(|| {
-            "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count"
-                .to_string()
-        })?;
+        .and_then(serde_json::Value::as_u64);
+    if !status_committed {
+        return Err(
+            "owner_recovery_outcome_unknown: Core Lite did not confirm a committed recovery"
+                .to_string(),
+        );
+    }
+    if !recovery_id_matches {
+        return Err(
+            "owner_recovery_outcome_unknown: Core Lite returned a receipt for another operation"
+                .to_string(),
+        );
+    }
+    if !completion_valid {
+        return Err(
+            "owner_recovery_outcome_unknown: Core Lite returned an invalid recovery completion time"
+                .to_string(),
+        );
+    }
+    let revoked = revoked.ok_or_else(|| {
+        "owner_recovery_outcome_unknown: Core Lite omitted the recovered session count".to_string()
+    })?;
     usize::try_from(revoked).map_err(|_| {
         "owner_recovery_outcome_unknown: Core Lite returned an invalid recovered session count"
             .to_string()
     })
 }
 
-fn clear_pending_owner_logout_tokens(state: &CoreState) {
+fn owner_recovery_status_body(response: CoreHttpResponse) -> Result<Option<Secret>, String> {
+    if response.status == 404 {
+        return Ok(None);
+    }
+    if response.status != 200 {
+        return Err(format!(
+            "owner_recovery_outcome_unknown: {}",
+            login_response_error(&response)
+        ));
+    }
+    Ok(Some(Secret::new(response.body)))
+}
+
+fn require_owner_recovery_status_receipt(response: CoreHttpResponse) -> Result<Secret, String> {
+    owner_recovery_status_body(response)?.ok_or_else(|| {
+        "owner_recovery_pending: The original recovery has no committed receipt yet".to_string()
+    })
+}
+
+fn retire_recovery_covered_owner_session(state: &CoreState) {
+    let Some(snapshot) = state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    else {
+        return;
+    };
+    let mut active = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if active
+        .as_ref()
+        .is_some_and(|token| token.ciphertext.as_bytes() == snapshot.as_slice())
+    {
+        active.take();
+    }
+    drop(active);
+    // Logout may have moved the captured active token into the retry queue
+    // while a recovery outcome was unknown. It is still covered by the same
+    // committed operation and must be retired without decrypting it.
     state
         .pending_owner_logout_tokens
         .lock()
         .unwrap_or_else(|error| error.into_inner())
-        .clear();
+        .retain(|token| token.ciphertext.as_bytes() != snapshot.as_slice());
 }
 
-fn finalize_owner_recovery(state: &CoreState, body: &[u8]) -> Result<usize, String> {
-    let revoked = parse_owner_recovery_count(body)?;
-    clear_owner_session(state);
-    clear_pending_owner_login(state);
-    clear_pending_owner_logout_tokens(state);
+fn retire_recovery_covered_pending_login(state: &CoreState) {
+    let Some(snapshot) = state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    else {
+        return;
+    };
+    let mut pending_login = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if pending_login
+        .as_ref()
+        .is_some_and(|login| login.protected_token.ciphertext.as_bytes() == snapshot.as_slice())
+    {
+        pending_login.take();
+    }
+    drop(pending_login);
+    // If an earlier cleanup moved this ambiguous login to the logout queue,
+    // the receipt proves that the same captured credential was revoked.
+    state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .retain(|token| token.ciphertext.as_bytes() != snapshot.as_slice());
+}
+
+fn retire_recovery_covered_logout_tokens(state: &CoreState) {
+    let Some(snapshot) = state
+        .pending_owner_recovery_logout_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take()
+    else {
+        return;
+    };
+    let mut pending = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    pending.retain(|token| {
+        !snapshot
+            .iter()
+            .any(|ciphertext| ciphertext.as_slice() == token.ciphertext.as_bytes())
+    });
+}
+
+fn finalize_owner_recovery(
+    state: &CoreState,
+    body: &[u8],
+    expected_recovery_id: &str,
+    preserve_newer_active_session: bool,
+) -> Result<usize, String> {
+    let revoked = parse_owner_recovery_count(body, expected_recovery_id)?;
+    // A committed recovery revokes every session represented in the snapshot
+    // captured before its first request. Remove those queued credentials by
+    // protected-blob identity; retain anything added by a later session.
+    retire_recovery_covered_logout_tokens(state);
+    retire_recovery_covered_owner_session(state);
+    retire_recovery_covered_pending_login(state);
+    // A receipt can be replayed after the owner has already signed in again.
+    // The recovered operation must not discard that newer, still-active session.
+    if !preserve_newer_active_session {
+        clear_owner_session(state);
+        // A pending login created after this recovery began is outside the
+        // operation's credential snapshot. Its commit outcome is independent:
+        // leave it pending for the dedicated login reconciliation path rather
+        // than letting this older receipt enqueue and revoke a newer session.
+    }
+    // Pending logout credentials may belong to a later login whose Core
+    // commit succeeded but whose response was lost. Keep them until Core
+    // confirms revocation; recovery replay cannot prove those sessions are dead.
+    // Do not report recovery success while the durable operation marker
+    // can still be restored after restart. If deletion fails, retain the ID
+    // and require another receipt reconciliation before any fresh operation.
+    clear_owner_recovery_id(state)
+        .map_err(|error| format!("owner_recovery_committed_cleanup_pending: {error}"))?;
     Ok(revoked)
+}
+
+fn clear_expired_owner_recovery(state: &CoreState) -> Result<(), String> {
+    // Core retains an expiry tombstone only for a previously committed receipt,
+    // so the original operation's snapshot is safe to retire here as well.
+    retire_recovery_covered_logout_tokens(state);
+    retire_recovery_covered_owner_session(state);
+    retire_recovery_covered_pending_login(state);
+    // Do not make a new operation in this 410 handler. Retire the stale ID in
+    // memory and mark the durable file as expired; the next explicit submit
+    // must atomically replace that file with a fresh protected capability.
+    state
+        .pending_owner_recovery_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_attempt_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    // Best-effort deletion prevents an expired capability from being restored
+    // and announced again after restart. The in-memory tombstone remains set
+    // even if Windows denies deletion during this run.
+    let path = state
+        .pending_owner_recovery_path
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(path) = path {
+        let _ = std::fs::remove_file(path);
+    }
+    state
+        .expired_owner_recovery_marker
+        .store(true, Ordering::Release);
+    Ok(())
 }
 
 fn ensure_no_pending_owner_logout_tokens(pending_count: usize) -> Result<(), String> {
     if pending_count > 0 {
-        Err("A previous session revocation is pending; retry logout before signing in.".to_string())
+        Err("owner_logout_pending: A previous session revocation is pending; retry logout before signing in.".to_string())
     } else {
         Ok(())
     }
@@ -1315,6 +1670,456 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_core_ready(state: &CoreState) -> Result<(), String> {
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err(
+            "GLAFIRA Core is shutting down; pending recovery record was retained".to_string(),
+        );
+    }
+    let mut supervisor_guard = state
+        .supervisor
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let supervisor = supervisor_guard.as_mut().ok_or_else(|| {
+        "Core Lite is not ready; pending recovery record was retained".to_string()
+    })?;
+    if !supervisor.is_running() || !supervisor.is_ready() {
+        return Err("Core Lite is not ready; pending recovery record was retained".to_string());
+    }
+    let lock_ready = state
+        .desktop_instance_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some();
+    if !lock_ready {
+        state.ensure_desktop_instance_lock(supervisor)?;
+    }
+    Ok(())
+}
+
+fn cancel_owner_recovery_tracking(state: &CoreState) -> Result<(), String> {
+    ensure_core_ready(state)?;
+    ensure_auth_available(state)?;
+    clear_owner_recovery_id(state)
+}
+
+fn append_json_string(target: &mut Secret, value: &str) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    target.push(b'"');
+    for byte in value.as_bytes() {
+        match *byte {
+            b'"' | b'\\' => {
+                target.push(b'\\');
+                target.push(*byte);
+            }
+            0x00..=0x1f => {
+                target.extend_from_slice(b"\\u00");
+                target.push(HEX[(byte >> 4) as usize]);
+                target.push(HEX[(byte & 0x0f) as usize]);
+            }
+            _ => target.push(*byte),
+        }
+    }
+    target.push(b'"');
+}
+
+fn owner_recovery_request_body(
+    password: Option<&str>,
+    recovery_id: &str,
+    attempt_id: Option<&str>,
+) -> Secret {
+    // Every input byte can expand to six ASCII bytes (for example, a control
+    // character encoded as \\u00XX). Reserve the full escaped upper bound
+    // before appending any capability or password bytes, so Vec never moves
+    // an allocation containing partially written secrets.
+    let escaped_capacity = recovery_id
+        .len()
+        .saturating_mul(6)
+        .saturating_add(password.map_or(0, |value| value.len().saturating_mul(6)))
+        .saturating_add(attempt_id.map_or(0, |value| value.len().saturating_mul(6)));
+    let mut body = Secret::new(Vec::with_capacity(escaped_capacity.saturating_add(64)));
+    body.extend_from_slice(b"{\"recovery_id\":");
+    append_json_string(&mut body, recovery_id);
+    if let Some(password) = password {
+        body.extend_from_slice(b",\"password\":");
+        append_json_string(&mut body, password);
+        if let Some(attempt_id) = attempt_id {
+            body.extend_from_slice(b",\"attempt_id\":");
+            append_json_string(&mut body, attempt_id);
+        }
+    }
+    body.push(b'}');
+    body
+}
+
+#[cfg(windows)]
+fn protect_recovery_id_for_storage(secret: &Secret) -> Result<Vec<u8>, String> {
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(secret.as_bytes().len())
+            .map_err(|_| "Recovery identifier is too large".to_string())?,
+        pbData: secret.as_bytes().as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    let protected = unsafe {
+        CryptProtectData(
+            &input,
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+    };
+    if protected == 0 {
+        return Err("Windows could not protect the pending recovery identifier".to_string());
+    }
+    if output.pbData.is_null() || output.cbData == 0 || output.cbData > 4096 {
+        if !output.pbData.is_null() {
+            unsafe {
+                LocalFree(output.pbData.cast());
+            }
+        }
+        return Err("Windows returned an invalid protected recovery record".to_string());
+    }
+    let bytes =
+        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
+    unsafe {
+        LocalFree(output.pbData.cast());
+    }
+    Ok(bytes)
+}
+
+#[cfg(not(windows))]
+fn protect_recovery_id_for_storage(_secret: &Secret) -> Result<Vec<u8>, String> {
+    Err("Persistent recovery protection is available only on Windows".to_string())
+}
+
+#[cfg(windows)]
+fn unprotect_recovery_id_from_storage(encrypted: &[u8]) -> Result<Secret, String> {
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(encrypted.len())
+            .map_err(|_| "Protected recovery record is too large".to_string())?,
+        pbData: encrypted.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB::default();
+    let unprotected = unsafe {
+        CryptUnprotectData(
+            &input,
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            std::ptr::null(),
+            std::ptr::null(),
+            CRYPTPROTECT_UI_FORBIDDEN,
+            &mut output,
+        )
+    };
+    if unprotected == 0 {
+        return Err("Windows could not unprotect the pending recovery identifier".to_string());
+    }
+    if output.pbData.is_null() || output.cbData != 32 {
+        if !output.pbData.is_null() {
+            unsafe {
+                std::ptr::write_bytes(output.pbData, 0, output.cbData as usize);
+                LocalFree(output.pbData.cast());
+            }
+        }
+        return Err("Windows returned an invalid unprotected recovery identifier".to_string());
+    }
+    let mut bytes =
+        unsafe { std::slice::from_raw_parts(output.pbData, output.cbData as usize).to_vec() };
+    unsafe {
+        std::ptr::write_bytes(output.pbData, 0, output.cbData as usize);
+        LocalFree(output.pbData.cast());
+    }
+    if bytes.len() != 32
+        || !bytes
+            .iter()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+    {
+        bytes.fill(0);
+        return Err("Protected recovery identifier is malformed".to_string());
+    }
+    Ok(Secret::new(bytes))
+}
+
+#[cfg(not(windows))]
+fn unprotect_recovery_id_from_storage(_encrypted: &[u8]) -> Result<Secret, String> {
+    Err("Persistent recovery protection is available only on Windows".to_string())
+}
+
+fn load_pending_owner_recovery_id(state: &CoreState) -> Result<Option<Secret>, String> {
+    // Once Core has authoritatively expired this operation, never reload its
+    // stale on-disk capability as the ID for a new explicit submission.
+    if state.expired_owner_recovery_marker.load(Ordering::Acquire) {
+        return Ok(None);
+    }
+    let mut pending = state
+        .pending_owner_recovery_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if let Some(protected) = pending.as_ref() {
+        return unprotect_session_token(protected).map(Some);
+    }
+    let path = state
+        .pending_owner_recovery_path
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let Some(path) = path else {
+        return Ok(None);
+    };
+    let mut file = match std::fs::File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(_) => return Err("Could not open the protected pending recovery record".to_string()),
+    };
+    let metadata = file
+        .metadata()
+        .map_err(|_| "Could not inspect the protected pending recovery record".to_string())?;
+    if metadata.len() > 4096 {
+        return Err("Protected pending recovery record exceeds its size limit".to_string());
+    }
+    let mut encrypted = Vec::with_capacity(metadata.len() as usize);
+    std::io::Read::take(&mut file, 4097)
+        .read_to_end(&mut encrypted)
+        .map_err(|_| "Could not read the protected pending recovery record".to_string())?;
+    if encrypted.len() > 4096 {
+        encrypted.fill(0);
+        return Err("Protected pending recovery record exceeds its size limit".to_string());
+    }
+    let secret = unprotect_recovery_id_from_storage(&encrypted)?;
+    *pending = Some(protect_session_token(&secret)?);
+    Ok(Some(secret))
+}
+
+#[cfg(windows)]
+fn windows_verbatim_path(path: &std::path::Path) -> Result<Vec<u16>, String> {
+    use std::os::windows::ffi::OsStrExt;
+
+    if !path.is_absolute() {
+        return Err("Pending recovery storage path must be absolute".to_string());
+    }
+    let mut path: Vec<u16> = path.as_os_str().encode_wide().collect();
+    for unit in &mut path {
+        if *unit == b'/' as u16 {
+            *unit = b'\\' as u16;
+        }
+    }
+    let mut result = Vec::with_capacity(path.len() + 8);
+    if path.starts_with(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]) {
+        result.extend_from_slice(&path);
+    } else if path.starts_with(&[b'\\' as u16, b'\\' as u16]) {
+        result.extend_from_slice(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]);
+        result.extend_from_slice(&[b'U' as u16, b'N' as u16, b'C' as u16, b'\\' as u16]);
+        result.extend_from_slice(&path[2..]);
+    } else if path.len() >= 3
+        && ((b'A' as u16..=b'Z' as u16).contains(&path[0])
+            || (b'a' as u16..=b'z' as u16).contains(&path[0]))
+        && path[1] == b':' as u16
+        && path[2] == b'\\' as u16
+    {
+        result.extend_from_slice(&[b'\\' as u16, b'\\' as u16, b'?' as u16, b'\\' as u16]);
+        result.extend_from_slice(&path);
+    } else {
+        return Err("Pending recovery storage path has an unsupported absolute form".to_string());
+    }
+    result.push(0);
+    Ok(result)
+}
+
+#[cfg(windows)]
+fn commit_pending_recovery_record(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH,
+    };
+    let source = windows_verbatim_path(temporary)?;
+    let target = windows_verbatim_path(destination)?;
+    let moved = unsafe {
+        MoveFileExW(
+            source.as_ptr(),
+            target.as_ptr(),
+            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+        )
+    };
+    if moved == 0 {
+        return Err("Could not durably commit the protected pending recovery record".to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn commit_pending_recovery_record(
+    temporary: &std::path::Path,
+    destination: &std::path::Path,
+) -> Result<(), String> {
+    std::fs::rename(temporary, destination)
+        .map_err(|_| "Could not commit the protected pending recovery record".to_string())
+}
+
+fn capture_owner_recovery_snapshot(state: &CoreState) {
+    // Capture credentials present immediately before the first recovery POST.
+    // Protected ciphertext identity is sufficient; plaintext tokens are never
+    // decrypted merely to build the recovery snapshot.
+    let covered: Vec<Vec<u8>> = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .iter()
+        .map(|token| token.ciphertext.as_bytes().to_vec())
+        .collect();
+    *state
+        .pending_owner_recovery_logout_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(covered);
+    let active_snapshot = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|token| token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = active_snapshot;
+    // A login whose commit response was lost may already be active in Core.
+    // Capture its protected identity too, including when it moved to logout.
+    let pending_login_snapshot = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .as_ref()
+        .map(|login| login.protected_token.ciphertext.as_bytes().to_vec());
+    *state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = pending_login_snapshot;
+}
+
+fn get_or_create_owner_recovery_id(state: &CoreState) -> Result<Secret, String> {
+    if let Some(secret) = load_pending_owner_recovery_id(state)? {
+        return Ok(secret);
+    }
+    let path = state
+        .pending_owner_recovery_path
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    let random = generate_random_secret(16)?;
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut recovery_id = Vec::with_capacity(32);
+    for byte in random.as_bytes() {
+        recovery_id.push(HEX[(byte >> 4) as usize]);
+        recovery_id.push(HEX[(byte & 0x0f) as usize]);
+    }
+    let secret = Secret::new(recovery_id);
+    capture_owner_recovery_snapshot(state);
+    if let Some(path) = path {
+        let parent = path
+            .parent()
+            .ok_or_else(|| "Pending recovery storage path is invalid".to_string())?;
+        std::fs::create_dir_all(parent)
+            .map_err(|_| "Could not create protected recovery storage directory".to_string())?;
+        let encrypted = protect_recovery_id_for_storage(&secret)?;
+        let temporary = path.with_extension("pending");
+        let mut file = std::fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .open(&temporary)
+            .map_err(|_| "Could not create the protected pending recovery record".to_string())?;
+        file.write_all(&encrypted)
+            .map_err(|_| "Could not write the protected pending recovery record".to_string())?;
+        file.sync_all().map_err(|_| {
+            "Could not flush the protected pending recovery record to disk".to_string()
+        })?;
+        drop(file);
+        commit_pending_recovery_record(&temporary, &path)?;
+    }
+    *state
+        .pending_owner_recovery_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(protect_session_token(&secret)?);
+    // The new protected record is durable before the expired marker is
+    // forgotten, so a restart cannot resurrect the previous operation.
+    state
+        .expired_owner_recovery_marker
+        .store(false, Ordering::Release);
+    Ok(secret)
+}
+
+fn set_owner_recovery_attempt_id(state: &CoreState, attempt_id: &str) -> Result<Secret, String> {
+    if attempt_id.len() != 32
+        || !attempt_id
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("Owner recovery attempt identifier is malformed".to_string());
+    }
+    let secret = Secret::new(attempt_id.as_bytes().to_vec());
+    let protected = protect_session_token(&secret)?;
+    *state
+        .pending_owner_recovery_attempt_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner()) = Some(protected);
+    Ok(secret)
+}
+
+fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
+    let path = state
+        .pending_owner_recovery_path
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone();
+    if let Some(path) = path {
+        match std::fs::remove_file(path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => {
+                return Err("Could not clear the protected pending recovery record".to_string())
+            }
+        }
+    }
+    state
+        .pending_owner_recovery_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_logout_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_session_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_login_snapshot
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .pending_owner_recovery_attempt_id
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .take();
+    state
+        .expired_owner_recovery_marker
+        .store(false, Ordering::Release);
+    Ok(())
+}
+
+fn clear_rejected_owner_recovery(state: &CoreState) -> Result<(), String> {
+    // Reaching the definitive 401 branch means any persisted operation was
+    // reconciled above and no earlier unresolved submission remains.
+    clear_owner_recovery_id(state)
+}
+
 fn clear_owner_session(state: &CoreState) {
     state
         .protected_owner_session_token
@@ -1475,7 +2280,12 @@ fn finalize_owner_login_commit(
 ) -> Result<OwnerLoginCommitOutcome, String> {
     match commit_result {
         Ok(()) => {
+            // Core has committed this login. Promote its protected token before
+            // best-effort cleanup of an older recovery marker: a filesystem
+            // deletion failure must never turn a confirmed login into failure.
             promote_pending_owner_login(state)?;
+            // Do not discard an unresolved recovery capability on login. A
+            // later status check must still be able to reconcile its receipt.
             Ok(OwnerLoginCommitOutcome::Fresh)
         }
         Err(commit_error) if shutting_down => Ok(OwnerLoginCommitOutcome::Failed(format!(
@@ -1635,7 +2445,11 @@ async fn owner_login(password: String, app: tauri::AppHandle) -> Result<String, 
 }
 
 #[tauri::command]
-async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Result<usize, String> {
+async fn owner_recover_sessions(
+    password: String,
+    attempt_id: String,
+    app: tauri::AppHandle,
+) -> Result<usize, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
         let _auth_operation = state
@@ -1652,14 +2466,75 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
         if !(12..=1024).contains(&password_length) {
             return Err("Пароль должен содержать от 12 до 1024 символов".to_string());
         }
-        let body = password_request_body(password_text)?;
-        let response = match core_request(
+        // Reject malformed caller input before creating or persisting any
+        // recovery capability or credential snapshot.
+        if attempt_id.len() != 32
+            || !attempt_id
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err("Owner recovery attempt identifier is malformed".to_string());
+        }
+        // Reconcile any persisted operation before starting this explicit
+        // password submission. A committed receipt belongs to the prior
+        // operation: finalize it, retire its ID, then allocate a fresh ID so
+        // this submission can revoke sessions created after that receipt.
+        let (mut recovery_id, had_pending_operation) = match load_pending_owner_recovery_id(&state)?
+        {
+            Some(recovery_id) => (recovery_id, true),
+            None => (get_or_create_owner_recovery_id(&state)?, false),
+        };
+        // A newly allocated ID cannot have a receipt yet. Avoid making a
+        // status request a prerequisite for the first password submission;
+        // only persisted operations need reconciliation before retry.
+        let previous_receipt = if had_pending_operation {
+            let recovery_id_text = recovery_id.as_str()?;
+            let status_body = owner_recovery_request_body(None, recovery_id_text, None);
+            let status_response = core_request_with_idempotency_key(
+                &state,
+                "POST",
+                "/auth/sessions/recover/status",
+                Some(status_body.as_bytes()),
+                recovery_id.as_bytes(),
+            )
+            .map_err(|error| format!("owner_recovery_outcome_unknown: {error}"))?;
+            if status_response.status == 410 {
+                clear_expired_owner_recovery(&state)?;
+                return Err("owner_recovery_expired".to_string());
+            }
+            owner_recovery_status_body(status_response)?
+        } else {
+            None
+        };
+        if let Some(previous_receipt) = previous_receipt {
+            let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
+            finalize_owner_recovery(
+                &state,
+                previous_receipt.as_bytes(),
+                recovery_id.as_str()?,
+                preserve_newer_active_session,
+            )?;
+            recovery_id = get_or_create_owner_recovery_id(&state)?;
+        } else if had_pending_operation {
+            // The persisted operation has no receipt yet. Refresh the
+            // credential snapshot before its explicit password retry.
+            capture_owner_recovery_snapshot(&state);
+        }
+        let recovery_id_text = recovery_id.as_str()?;
+        let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
+        let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
+            .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
+        let body = owner_recovery_request_body(
+            Some(password_text),
+            recovery_id_text,
+            Some(attempt_id_text),
+        );
+        let response = match core_request_with_idempotency_key(
             &state,
             "POST",
             "/auth/sessions/recover",
-            None,
-            None,
             Some(body.as_bytes()),
+            recovery_id.as_bytes(),
         ) {
             Ok(response) => response,
             Err(error) => {
@@ -1672,19 +2547,104 @@ async fn owner_recover_sessions(password: String, app: tauri::AppHandle) -> Resu
                 login_response_error(&response)
             ));
         }
+        if response.status == 410 {
+            clear_expired_owner_recovery(&state)?;
+            return Err("owner_recovery_expired".to_string());
+        }
+        if response.status == 401 {
+            clear_rejected_owner_recovery(&state)?;
+            return Err(format!(
+                "owner_recovery_rejected: {}",
+                login_response_error(&response)
+            ));
+        }
         if response.status != 200 {
             return Err(login_response_error(&response));
         }
 
-        // A valid success response confirms that Core revoked every active
-        // session. Only now may local session and queued-revocation credentials
-        // be discarded, including tokens that could not be decrypted locally.
+        // Only a valid receipt permits finalization. A session that remains
+        // active after the receipt belongs to a later login and is preserved.
         let response_body = Secret::new(response.body);
-        finalize_owner_recovery(&state, response_body.as_bytes())
+        // A local token may be unreadable even though Core has a valid
+        // committed receipt. In that ambiguous case preserve local credentials;
+        // never let a cache-read failure block reconciliation of the receipt.
+        let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
+        finalize_owner_recovery(
+            &state,
+            response_body.as_bytes(),
+            &recovery_id_text,
+            preserve_newer_active_session,
+        )
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
+#[tauri::command]
+async fn owner_recovery_status(app: tauri::AppHandle) -> Result<Option<usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let Some(recovery_id) = load_pending_owner_recovery_id(&state)? else {
+            return Ok(None);
+        };
+        let recovery_id = std::str::from_utf8(recovery_id.as_bytes())
+            .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
+        if recovery_id.len() != 32
+            || !recovery_id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+        {
+            return Err("Protected recovery identifier is malformed".to_string());
+        }
+        let body = owner_recovery_request_body(None, recovery_id, None);
+        let response = core_request_with_idempotency_key(
+            &state,
+            "POST",
+            "/auth/sessions/recover/status",
+            Some(body.as_bytes()),
+            recovery_id.as_bytes(),
+        )
+        .map_err(|error| format!("owner_recovery_outcome_unknown: {error}"))?;
+        if response.status == 410 {
+            clear_expired_owner_recovery(&state)?;
+            return Err("owner_recovery_expired".to_string());
+        }
+        let response_body = require_owner_recovery_status_receipt(response)?;
+        // As above, an unreadable local token is not evidence that no newer
+        // session exists. Preserve it while consuming the durable Core receipt.
+        let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
+        finalize_owner_recovery(
+            &state,
+            response_body.as_bytes(),
+            recovery_id,
+            preserve_newer_active_session,
+        )
+        .map(Some)
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_cancel_recovery(app: tauri::AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        // The live Core probe is repeated here; the renderer's last readiness
+        // snapshot is not sufficient to delete the only receipt lookup ID.
+        cancel_owner_recovery_tracking(&state)
+    })
+    .await
+    .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -1816,7 +2776,14 @@ const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(90);
 fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
     let mut last_error = None;
     for attempt in 0..2 {
-        match supervisor.request("POST", "/auth/logout", None, Some(token.as_bytes()), None) {
+        match supervisor.request(
+            "POST",
+            "/auth/logout",
+            None,
+            Some(token.as_bytes()),
+            None,
+            None,
+        ) {
             Ok(response) if matches!(response.status, 204 | 401) => return,
             Ok(response) if attempt == 0 && matches!(response.status, 429 | 503) => {
                 last_error = Some(format!("Core returned HTTP {}", response.status));
@@ -1903,6 +2870,11 @@ fn main() {
                     .map_err(|error| error.to_string()),
             );
 
+            if let Ok(data_dir) = data_dir.as_ref() {
+                core_state
+                    .set_pending_owner_recovery_path(data_dir.join("owner-recovery-id.dpapi"));
+            }
+
             let worker = thread::spawn(move || match (executable, data_dir) {
                 (Ok(executable), Ok(data_dir)) => {
                     match CoreSupervisor::start(&executable, &data_dir, cancellation) {
@@ -1954,6 +2926,8 @@ fn main() {
             owner_setup,
             owner_login,
             owner_session_status,
+            owner_recovery_status,
+            owner_cancel_recovery,
             owner_recover_sessions,
             owner_logout
         ])
@@ -1995,15 +2969,830 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_owner_initialized, password_request_body, protect_session_token, tray_action,
-        CoreState, Secret, TrayAction,
+        generate_random_secret, parse_owner_initialized, password_request_body,
+        protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
+        Secret, TrayAction,
     };
-    use std::{net::SocketAddr, path::PathBuf, sync::Arc};
+    use std::{
+        net::SocketAddr,
+        path::PathBuf,
+        sync::{atomic::Ordering, Arc},
+    };
+
+    #[test]
+    fn cancel_recovery_tracking_retains_record_when_live_core_probe_fails() {
+        let nonce = generate_random_secret(8).expect("test nonce");
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-owner-recovery-retain-{}-{suffix}.dpapi",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"protected recovery record").expect("write recovery record");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+
+        let result = super::cancel_owner_recovery_tracking(&state);
+        assert!(result.is_err());
+        assert!(
+            path.exists(),
+            "receipt lookup record must survive a failed live Core probe"
+        );
+        std::fs::remove_file(path).expect("remove test recovery record");
+    }
+
+    #[test]
+    fn definitive_recovery_rejection_clears_durable_record_but_preserves_logout_queue() {
+        let nonce = generate_random_secret(8).expect("test nonce");
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-owner-recovery-rejected-{}-{suffix}.dpapi",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"protected recovery record").expect("write recovery record");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        *state.pending_owner_recovery_id.lock().unwrap() = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![1, 2, 3]),
+            plaintext_len: 32,
+        });
+        *state.pending_owner_recovery_attempt_id.lock().unwrap() = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![4, 5, 6]),
+            plaintext_len: 32,
+        });
+        *state.pending_owner_recovery_logout_snapshot.lock().unwrap() = Some(vec![vec![7, 8]]);
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap() = Some(vec![9, 10]);
+        *state.pending_owner_recovery_login_snapshot.lock().unwrap() = Some(vec![11, 12]);
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap()
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(vec![13, 14]),
+                plaintext_len: 48,
+            });
+
+        super::clear_rejected_owner_recovery(&state).expect("clear rejected recovery operation");
+
+        assert!(!path.exists());
+        assert!(state.pending_owner_recovery_id.lock().unwrap().is_none());
+        assert!(state
+            .pending_owner_recovery_attempt_id
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
+        assert!(state
+            .pending_owner_recovery_login_snapshot
+            .lock()
+            .unwrap()
+            .is_none());
+        assert_eq!(state.pending_owner_logout_tokens.lock().unwrap().len(), 1);
+    }
 
     #[test]
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
         assert!(super::ensure_no_pending_owner_login(true).is_err());
         assert!(super::ensure_no_pending_owner_login(false).is_ok());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pending_recovery_id_survives_desktop_state_restart_with_dpapi() {
+        let nonce = generate_random_secret(8).expect("test nonce");
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-owner-recovery-{}-{suffix}.dpapi",
+            std::process::id()
+        ));
+        let first_state = CoreState::default();
+        first_state.set_pending_owner_recovery_path(path.clone());
+        let first = super::get_or_create_owner_recovery_id(&first_state)
+            .expect("persist DPAPI-protected recovery ID");
+
+        let restarted_state = CoreState::default();
+        restarted_state.set_pending_owner_recovery_path(path.clone());
+        let restored = super::load_pending_owner_recovery_id(&restarted_state)
+            .expect("load DPAPI-protected recovery ID")
+            .expect("pending recovery record exists");
+        assert_eq!(first.as_bytes(), restored.as_bytes());
+
+        super::clear_owner_recovery_id(&restarted_state).expect("clear persisted recovery record");
+        assert!(!path.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn new_recovery_id_snapshots_existing_local_session_credentials() {
+        let state = CoreState::default();
+        let queued = vec![6_u8; 16];
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(queued.clone()),
+                plaintext_len: 48,
+            });
+        let active = vec![7_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(active.clone()),
+            plaintext_len: 48,
+        });
+
+        super::get_or_create_owner_recovery_id(&state)
+            .expect("create recovery ID and snapshot covered credentials");
+
+        assert_eq!(
+            *state
+                .pending_owner_recovery_logout_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(vec![queued]),
+        );
+        assert_eq!(
+            *state
+                .pending_owner_recovery_session_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(active),
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn owner_recovery_id_is_random_reused_and_protected_in_native_memory() {
+        let state = CoreState::default();
+        let first =
+            super::get_or_create_owner_recovery_id(&state).expect("create protected recovery ID");
+        let second =
+            super::get_or_create_owner_recovery_id(&state).expect("reuse protected recovery ID");
+        assert_eq!(first.as_bytes(), second.as_bytes());
+        assert_eq!(first.as_bytes().len(), 32);
+
+        let pending = state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let protected = pending.as_ref().expect("protected recovery ID retained");
+        assert_eq!(protected.plaintext_len, 32);
+        assert_ne!(protected.ciphertext.as_bytes(), first.as_bytes());
+        drop(pending);
+
+        super::clear_owner_recovery_id(&state).unwrap();
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn pending_recovery_id_survives_desktop_restart_and_is_reconciled() {
+        let nonce = super::generate_random_secret(8).unwrap();
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-recovery-{}-{suffix}.dpapi",
+            std::process::id(),
+        ));
+        let original = {
+            let state = super::CoreState::default();
+            state.set_pending_owner_recovery_path(path.clone());
+            super::get_or_create_owner_recovery_id(&state).unwrap()
+        };
+        assert!(path.exists());
+
+        let restarted = super::CoreState::default();
+        restarted.set_pending_owner_recovery_path(path.clone());
+        let restored = super::load_pending_owner_recovery_id(&restarted)
+            .unwrap()
+            .expect("pending operation must be restored after restart");
+        assert_eq!(restored.as_bytes(), original.as_bytes());
+        super::clear_owner_recovery_id(&restarted).unwrap();
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn recovery_snapshot_retires_only_credentials_present_when_operation_started() {
+        let state = CoreState::default();
+        let covered_logout = vec![1_u8; 16];
+        let later_logout = vec![2_u8; 16];
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend([
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_logout.clone()),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(later_logout.clone()),
+                    plaintext_len: 48,
+                },
+            ]);
+        *state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![covered_logout]);
+        let covered_active = vec![3_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(covered_active.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_active);
+
+        super::retire_recovery_covered_logout_tokens(&state);
+        super::retire_recovery_covered_owner_session(&state);
+
+        let pending = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].ciphertext.as_bytes(), later_logout.as_slice());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
+    fn recovery_snapshot_retires_captured_credentials_after_they_move_to_logout_queue() {
+        let state = CoreState::default();
+        let covered_active = vec![11_u8; 16];
+        let covered_pending_login = vec![12_u8; 16];
+        let later_logout = vec![13_u8; 16];
+
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_active.clone());
+        *state
+            .pending_owner_recovery_login_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(covered_pending_login.clone());
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .extend([
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_active),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(covered_pending_login),
+                    plaintext_len: 48,
+                },
+                ProtectedSessionToken {
+                    ciphertext: Secret::new(later_logout.clone()),
+                    plaintext_len: 48,
+                },
+            ]);
+
+        super::retire_recovery_covered_owner_session(&state);
+        super::retire_recovery_covered_pending_login(&state);
+
+        let pending = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].ciphertext.as_bytes(), later_logout.as_slice());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn recovery_snapshot_captures_pending_login_identity() {
+        let state = CoreState::default();
+        let login = super::PendingOwnerLogin {
+            protected_token: ProtectedSessionToken {
+                ciphertext: Secret::new(vec![21_u8; 16]),
+                plaintext_len: 48,
+            },
+            client_id: "test-client".to_string(),
+            request_id: "test-request".to_string(),
+        };
+        super::store_pending_owner_login(&state, login).expect("store pending login");
+
+        super::get_or_create_owner_recovery_id(&state).expect("create recovery operation");
+
+        assert_eq!(
+            *state
+                .pending_owner_recovery_login_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()),
+            Some(vec![21_u8; 16]),
+        );
+    }
+
+    #[test]
+    fn confirmed_recovery_retires_captured_unreadable_active_token() {
+        let state = CoreState::default();
+        let recovery_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let protected = vec![31_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(protected.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected);
+
+        let receipt = format!(
+            r#"{{"status":"committed","recovery_id":"{recovery_id}","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":1}}"#
+        );
+        let revoked = super::finalize_owner_recovery(&state, receipt.as_bytes(), recovery_id, true)
+            .expect("finalize confirmed recovery despite unreadable local token");
+
+        assert_eq!(revoked, 1);
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+    }
+
+    #[test]
+    fn recovery_snapshot_preserves_a_later_cached_session() {
+        let state = CoreState::default();
+        let later_active = vec![4_u8; 16];
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(later_active.clone()),
+            plaintext_len: 48,
+        });
+        *state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![5_u8; 16]);
+
+        super::retire_recovery_covered_owner_session(&state);
+
+        assert_eq!(
+            state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .as_ref()
+                .expect("later active session is retained")
+                .ciphertext
+                .as_bytes(),
+            later_active.as_slice()
+        );
+    }
+
+    #[test]
+    fn owner_recovery_receipt_requires_matching_id_status_and_completion_time() {
+        let expected_id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        let valid = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert_eq!(
+            super::parse_owner_recovery_count(valid, expected_id)
+                .expect("complete matching receipt"),
+            3
+        );
+
+        let wrong_id = br#"{"status":"committed","recovery_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(wrong_id, expected_id).is_err());
+
+        let uncommitted = br#"{"recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(uncommitted, expected_id).is_err());
+
+        let missing_completion = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(missing_completion, expected_id).is_err());
+
+        let invalid_completion = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"not-a-date","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(invalid_completion, expected_id).is_err());
+
+        let invalid_calendar_date = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-02-30T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::parse_owner_recovery_count(invalid_calendar_date, expected_id).is_err());
+    }
+
+    #[test]
+    fn expired_owner_recovery_clears_stale_local_credentials_and_operation_id() {
+        let state = CoreState::default();
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![1; 16]),
+            plaintext_len: 32,
+        });
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![2; 16]),
+            plaintext_len: 32,
+        });
+        state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push(ProtectedSessionToken {
+                ciphertext: Secret::new(vec![3; 16]),
+                plaintext_len: 32,
+            });
+        *state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(vec![vec![3; 16]]);
+
+        super::clear_expired_owner_recovery(&state).expect("clear expired recovery state");
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
+        assert!(state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty());
+    }
+
+    #[test]
+    fn explicit_recovery_after_expiry_uses_a_fresh_id_without_reloading_stale_marker() {
+        let state = CoreState::default();
+        let expired_id = super::Secret::new(b"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_vec());
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) =
+            Some(super::protect_session_token(&expired_id).expect("protect expired ID"));
+        super::clear_expired_owner_recovery(&state).expect("retire expired operation");
+        assert!(state.expired_owner_recovery_marker.load(Ordering::Acquire));
+
+        let fresh_id = super::get_or_create_owner_recovery_id(&state)
+            .expect("explicit submission creates a fresh operation");
+        assert_ne!(fresh_id.as_bytes(), expired_id.as_bytes());
+        assert!(!state.expired_owner_recovery_marker.load(Ordering::Acquire));
+        let pending_recovery = state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let stored = pending_recovery
+            .as_ref()
+            .expect("fresh ID stored in protected memory");
+        assert_eq!(
+            super::unprotect_session_token(stored)
+                .expect("unprotect fresh ID")
+                .as_bytes(),
+            fresh_id.as_bytes()
+        );
+    }
+
+    #[test]
+    fn expired_recovery_removes_persisted_marker_file() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-expired-recovery-{}-{}.dpapi",
+            std::process::id(),
+            suffix
+                .as_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ));
+        std::fs::write(&path, b"protected test marker").expect("create marker file");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+
+        super::clear_expired_owner_recovery(&state).expect("retire expired recovery");
+        assert!(
+            !path.exists(),
+            "expired marker must not be restored after restart"
+        );
+        assert!(state.expired_owner_recovery_marker.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn owner_recovery_status_404_is_read_only_and_keeps_pending_state() {
+        let state = CoreState::default();
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![1; 16]),
+            plaintext_len: 32,
+        });
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![2; 16]),
+            plaintext_len: 32,
+        });
+
+        let result = super::owner_recovery_status_body(CoreHttpResponse {
+            status: 404,
+            body: Vec::new(),
+        })
+        .expect("missing receipt is a known not-found outcome");
+        assert!(result.is_none());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+    }
+
+    #[test]
+    fn owner_recovery_status_404_keeps_the_pending_operation_locked() {
+        let error = match super::require_owner_recovery_status_receipt(CoreHttpResponse {
+            status: 404,
+            body: Vec::new(),
+        }) {
+            Err(error) => error,
+            Ok(_) => panic!("a missing receipt for a tracked operation must remain pending"),
+        };
+        assert!(error.starts_with("owner_recovery_pending:"));
+    }
+
+    #[test]
+    fn owner_recovery_status_server_error_remains_ambiguous() {
+        let error = match super::owner_recovery_status_body(CoreHttpResponse {
+            status: 503,
+            body: br#"{"detail":"temporarily unavailable"}"#.to_vec(),
+        }) {
+            Err(error) => error,
+            Ok(_) => panic!("server error cannot be treated as a committed or absent receipt"),
+        };
+        assert!(error.starts_with("owner_recovery_outcome_unknown:"));
+    }
+
+    #[test]
+    fn owner_recovery_status_malformed_receipt_fails_closed() {
+        let state = CoreState::default();
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![1; 16]),
+            plaintext_len: 32,
+        });
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![2; 16]),
+            plaintext_len: 32,
+        });
+
+        let body = super::owner_recovery_status_body(CoreHttpResponse {
+            status: 200,
+            body: b"[]".to_vec(),
+        })
+        .expect("HTTP success contains a response body")
+        .expect("HTTP 200 must carry a receipt");
+        assert!(super::finalize_owner_recovery(
+            &state,
+            body.as_bytes(),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            false
+        )
+        .is_err());
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn owner_recovery_attempt_identifier_is_replaced_per_submission_and_protected() {
+        let state = CoreState::default();
+        let first =
+            super::set_owner_recovery_attempt_id(&state, "11111111111111111111111111111111")
+                .expect("store first submission identifier");
+        let retry =
+            super::set_owner_recovery_attempt_id(&state, "11111111111111111111111111111111")
+                .expect("retain identifier for retransmission");
+        assert_eq!(first.as_bytes(), retry.as_bytes());
+
+        let next = super::set_owner_recovery_attempt_id(&state, "22222222222222222222222222222222")
+            .expect("replace identifier for a new submission");
+        assert_ne!(first.as_bytes(), next.as_bytes());
+        let pending = state
+            .pending_owner_recovery_attempt_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let protected = pending.as_ref().expect("protected attempt identifier");
+        assert_ne!(protected.ciphertext.as_bytes(), next.as_bytes());
+    }
+
+    #[test]
+    fn owner_recovery_request_body_is_json_without_plaintext_intermediates() {
+        let body = super::owner_recovery_request_body(
+            Some("password with \\\"quotes\\\" and \\\\slashes"),
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            Some("11111111111111111111111111111111"),
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(body.as_bytes()).unwrap();
+        assert_eq!(parsed["recovery_id"], "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+        assert_eq!(
+            parsed["password"],
+            "password with \\\"quotes\\\" and \\\\slashes"
+        );
+        assert_eq!(parsed["attempt_id"], "11111111111111111111111111111111");
+        let status =
+            super::owner_recovery_request_body(None, "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", None);
+        let parsed: serde_json::Value = serde_json::from_slice(status.as_bytes()).unwrap();
+        assert_eq!(
+            parsed,
+            serde_json::json!({"recovery_id":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"})
+        );
+
+        let control_password = "\0".repeat(1024);
+        let escaped = super::owner_recovery_request_body(
+            Some(&control_password),
+            "cccccccccccccccccccccccccccccccc",
+            Some("22222222222222222222222222222222"),
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(escaped.as_bytes()).unwrap();
+        assert_eq!(parsed["password"], control_password);
+    }
+
+    #[test]
+    fn replayed_recovery_preserves_a_newer_active_local_session() {
+        let state = super::CoreState::default();
+        *state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![1; 16]),
+            plaintext_len: 1,
+        });
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![2; 16]),
+            plaintext_len: 1,
+        });
+        let receipt = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert_eq!(
+            super::finalize_owner_recovery(
+                &state,
+                receipt,
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                true,
+            )
+            .unwrap(),
+            3,
+        );
+        assert!(state
+            .protected_owner_session_token
+            .lock()
+            .unwrap()
+            .is_some());
+        assert!(state.pending_owner_recovery_id.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn committed_recovery_does_not_succeed_when_marker_cannot_be_cleared() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-recovery-clear-failure-{}-{}.dir",
+            std::process::id(),
+            suffix
+                .as_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ));
+        std::fs::create_dir_all(&path).expect("create directory at marker path");
+        let state = super::CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![2; 16]),
+            plaintext_len: 32,
+        });
+
+        let receipt = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::finalize_owner_recovery(
+            &state,
+            receipt,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            false,
+        )
+        .is_err());
+        assert!(
+            state.pending_owner_recovery_id.lock().unwrap().is_some(),
+            "the protected ID must remain available for receipt reconciliation"
+        );
+
+        std::fs::remove_dir(path).expect("remove marker-path test directory");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn committed_recovery_allocates_a_fresh_id_for_the_next_explicit_submission() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-recovery-rotation-{}-{}.bin",
+            std::process::id(),
+            suffix
+                .as_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ));
+        let state = super::CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        let first =
+            super::get_or_create_owner_recovery_id(&state).expect("create first recovery ID");
+        let first_text = std::str::from_utf8(first.as_bytes())
+            .expect("first recovery ID is UTF-8")
+            .to_string();
+        let receipt = format!(
+            r#"{{"status":"committed","recovery_id":"{first_text}","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}}"#
+        );
+        super::finalize_owner_recovery(&state, receipt.as_bytes(), &first_text, false)
+            .expect("finalize previous committed operation");
+
+        let second =
+            super::get_or_create_owner_recovery_id(&state).expect("create a fresh recovery ID");
+        let second_text =
+            std::str::from_utf8(second.as_bytes()).expect("second recovery ID is UTF-8");
+        assert_ne!(
+            first_text, second_text,
+            "a new submission must not replay an old receipt"
+        );
+        super::clear_owner_recovery_id(&state).expect("clear second recovery ID");
     }
 
     #[test]
@@ -2015,6 +3804,10 @@ mod tests {
         };
         *state
             .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(protected_token());
+        *state
+            .pending_owner_recovery_id
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some(protected_token());
         *state
@@ -2031,7 +3824,18 @@ mod tests {
             .unwrap_or_else(|error| error.into_inner())
             .push(protected_token());
 
-        assert!(super::finalize_owner_recovery(&state, b"not-json").is_err());
+        assert!(super::finalize_owner_recovery(
+            &state,
+            b"not-json",
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            false
+        )
+        .is_err());
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some());
         assert!(state
             .protected_owner_session_token
             .lock()
@@ -2052,9 +3856,14 @@ mod tests {
         );
 
         assert_eq!(
-            super::finalize_owner_recovery(&state, br#"{"revoked_sessions":3}"#).unwrap(),
+            super::finalize_owner_recovery(&state, br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false).unwrap(),
             3
         );
+        assert!(state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_none());
         assert!(state
             .protected_owner_session_token
             .lock()
@@ -2064,12 +3873,14 @@ mod tests {
             .pending_owner_login
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .is_none());
-        assert!(state
-            .pending_owner_logout_tokens
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .is_empty());
+            .is_some(),
+            "a pending login created after the recovery snapshot must remain available for its own reconciliation"
+        );
+        assert_eq!(
+            state.pending_owner_logout_tokens.lock().unwrap().len(),
+            1,
+            "an older recovery receipt must not queue a newer pending login for revocation"
+        );
     }
 
     #[test]
@@ -2582,6 +4393,32 @@ mod tests {
         assert_eq!(handoff_payload["client_id"], client_id);
         assert_eq!(handoff_payload["request_id"], request_id);
         assert!(handoff_payload.get("password").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn verbatim_recovery_paths_support_drive_and_unc_paths() {
+        use std::os::windows::ffi::OsStringExt;
+
+        let drive = super::windows_verbatim_path(std::path::Path::new(
+            r"C:\Users\Owner\AppData\Local\GLAFIRA\Mother\pending.dpapi",
+        ))
+        .expect("absolute drive path");
+        let drive = std::ffi::OsString::from_wide(&drive[..drive.len() - 1]);
+        assert_eq!(
+            drive.to_string_lossy(),
+            r"\\?\C:\Users\Owner\AppData\Local\GLAFIRA\Mother\pending.dpapi"
+        );
+
+        let unc = super::windows_verbatim_path(std::path::Path::new(
+            r"\\server\share\GLAFIRA\pending.dpapi",
+        ))
+        .expect("absolute UNC path");
+        let unc = std::ffi::OsString::from_wide(&unc[..unc.len() - 1]);
+        assert_eq!(
+            unc.to_string_lossy(),
+            r"\\?\UNC\server\share\GLAFIRA\pending.dpapi"
+        );
     }
 
     #[cfg(windows)]

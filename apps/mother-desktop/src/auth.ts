@@ -45,6 +45,11 @@ export function isOwnerRecoveryOutcomeUnknown(error: unknown): boolean {
   return ownerAuthErrorMessage(error).startsWith("owner_recovery_outcome_unknown:");
 }
 
+export function isOwnerRecoveryDefinitiveRejection(error: unknown): boolean {
+  const message = ownerAuthErrorMessage(error);
+  return message.startsWith("owner_recovery_rejected:") || message.startsWith("owner_recovery_expired");
+}
+
 export function ownerAuthErrorMessage(error: unknown): string {
   const message =
     typeof error === "string"
