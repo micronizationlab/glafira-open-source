@@ -137,11 +137,11 @@ The internal workforce proposal now defines a provisional dynamic Trust Score (0
 
 Trust Score and XP are separate. Network type is a routing attribute, not a trust bonus; IP/location changes and root/emulator signals are not automatic fraud findings. No single control-task failure or behavioral anomaly automatically zeros a score or freezes an account. Quarantine is proportionate, reviewable and appealable.
 
-FastAPI and PostgreSQL are selected Stage 1 technologies. Heartbeat cadence remains an implementation parameter to be measured; Android WorkManager does not guarantee immediate background execution. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
+The earlier WS14 proposal named FastAPI and PostgreSQL, but those are not Stage 1 technologies or implementation instructions. Stage 1 uses the Windows-hosted Python Core Lite + SQLite baseline defined by ADR-0010–ADR-0016; PostgreSQL belongs to the Stage 2 Mother Core migration. Any future WS14 runtime requires separate scope and ADR approval. Heartbeat cadence remains an implementation parameter to be measured; Android WorkManager does not guarantee immediate background execution. Agents do not submit authoritative Trust Scores. Task execution uses signed, bounded declarative manifests and local consent/resource enforcement. Verified rewards are emitted as idempotent WS15 events; worker services never write token balances directly.
 
 ### WS14–WS15 data model
 
-The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract remain a separate domain proposal. PostgreSQL is the selected Stage 1 authoritative store; individual workforce and ledger migrations remain gated by their own scope/ADR decisions. User balances are derived from immutable postings, and WS14 may only publish verified idempotent reward events to WS15.
+The proposed user/device/task/assignment/verification schema and WS15 double-entry ledger contract remain separate, frozen domain proposals, not Stage 1 implementation. PostgreSQL is the Stage 2 Mother Core store, not a Stage 1 or WS14 authoritative store; individual workforce and ledger migrations remain gated by their own scope/ADR decisions. User balances are derived from immutable postings, and WS14 may only publish verified idempotent reward events to WS15.
 
 
 ### WS14 cross-validation and consensus contract
