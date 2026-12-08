@@ -1,4 +1,6 @@
 > **Current Stage 1 decision — 2026-12-08:** ADR-0010–ADR-0016 are the controlling owner-accepted decisions for Stage 1. They supersede conflicting Stage 1 topology/deployment statements throughout this historical ADR. Stage 1 is Windows Server Desktop (Tauri shell) + separate Python 3.12/FastAPI Core Lite + SQLite as the sole shared-data authority, with Android as an authenticated client. No separate server, PostgreSQL, Redis/Valkey, Docker, Ollama or LLM is required for Stage 1. Full Mother Core/PostgreSQL and server model runtime are Stage 2. Compatible security, operation-log, idempotency, durable-ACK, tombstone, device-trust, model-router and recovery requirements remain applicable only where consistent with ADR-0010–ADR-0016. This notice does not claim implementation.
+>
+> Normative references: [ADR index](README.md), [ADR-0010](0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](0015-temporary-component-policy.md).
 
 
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
