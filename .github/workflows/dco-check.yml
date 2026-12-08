@@ -27,17 +27,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY_OWNER: ${{ github.repository_owner }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
-          OWNER_COMMIT_AUTHOR: micronizationlab <rustorg1@gmail.com>
         run: |
           set -euo pipefail
           missing=0
           while IFS= read -r commit; do
             [[ -z "$commit" ]] && continue
             author="$(git show -s --format='%an <%ae>' "$commit")"
-            # The repository-owner account's own author identity is exempt
-            # under CONTRIBUTING.md. Avoid a per-commit API lookup here: the
-            # Actions installation token can be rate-limited by parallel CI.
-            if [[ "$PR_AUTHOR" == "$REPOSITORY_OWNER" && "$author" == "$OWNER_COMMIT_AUTHOR" ]]; then
+            author_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.author.login // ""')"
+            if [[ "$author_login" == "$REPOSITORY_OWNER" && "$PR_AUTHOR" == "$REPOSITORY_OWNER" ]]; then
               echo "Owner-authored commit exempt from external-contributor DCO: $commit"
               continue
             fi
@@ -47,7 +44,6 @@ jobs:
               missing=1
             fi
           done < <(git rev-list --no-merges "$BASE_SHA..$HEAD_SHA")
-
           if [[ "$missing" -ne 0 ]]; then
             echo "One or more commits lack a valid DCO 1.1 sign-off."
             exit 1
