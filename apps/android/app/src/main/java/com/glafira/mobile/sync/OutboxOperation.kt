@@ -174,9 +174,15 @@ class OutboxOperation private constructor(
             require(!text.contains(BIG_INTEGER_SENTINEL_PREFIX)) {
                 "payload contains a reserved internal marker"
             }
-            val (parseableText, largeIntegers) = preserveLargeIntegerLiterals(text)
+            // Current allowlisted payload values are strings only. Reject oversized
+            // numeric tokens before any conversion can make them appear as strings.
+            require(LARGE_INTEGER.findAll(maskJsonStringContents(text)).none {
+                it.value.toLongOrNull() == null
+            }) {
+                "payload contains an unsupported large integer literal"
+            }
             val parsed = try {
-                val tokener = JSONTokener(parseableText)
+                val tokener = JSONTokener(text)
                 val value = tokener.nextValue()
                 require(tokener.nextClean().code == 0) {
                     "payload must contain exactly one JSON value"
@@ -187,7 +193,7 @@ class OutboxOperation private constructor(
             }
             require(parsed is JSONObject) { "payload must be a JSON object" }
             OperationPayloadSchema.validate(domain, operationType, schemaVersion, parsed)
-            return canonicalObject(parsed, largeIntegers).toByteArray(StandardCharsets.UTF_8)
+            return canonicalObject(parsed, emptyMap()).toByteArray(StandardCharsets.UTF_8)
         }
 
         private fun maskJsonStringContents(text: String): String = buildString(text.length) {
