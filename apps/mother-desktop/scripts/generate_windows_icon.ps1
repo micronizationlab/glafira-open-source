@@ -87,7 +87,7 @@ try {
 
     # Atomic same-directory replacement: an interrupted write never truncates icon.ico.
     if (Test-Path $IconPath -PathType Leaf) {
-        [System.IO.File]::Replace($TemporaryIconPath, $IconPath, $null)
+        [System.IO.File]::Replace($TemporaryIconPath, $IconPath, [NullString]::Value)
     }
     else {
         [System.IO.File]::Move($TemporaryIconPath, $IconPath)
