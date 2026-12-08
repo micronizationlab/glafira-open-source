@@ -27,6 +27,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Agent Permission Matrix](docs/architecture/AGENT_PERMISSION_MATRIX.md)
 - [Coding Worker / Tester Agent System](docs/architecture/CODING_WORKER_TESTER_SYSTEM.md)
 - [Mandatory repository agent instructions](AGENTS.md)
+- [Active machine-readable coding tasks](.autonomy/tasks/active/)
 - [Independent Pull Request Policy](docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md)
 - [Machine-readable Autonomy Control Plane](.autonomy/README.md)
 - [Machine-readable module specifications](specs/README.md)
