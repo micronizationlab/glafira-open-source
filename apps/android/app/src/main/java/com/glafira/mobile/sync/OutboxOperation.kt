@@ -231,6 +231,7 @@ class OutboxOperation private constructor(
                         '"' -> inString = false
                     }
                 } else {
+                    require(character != '/') { "JSON comments and slash extensions are not permitted" }
                     when (character) {
                         '"' -> inString = true
                         '{', '[' -> {
@@ -239,10 +240,14 @@ class OutboxOperation private constructor(
                                 "payload JSON nesting exceeds the supported limit"
                             }
                         }
-                        '}', ']' -> depth -= 1
+                        '}', ']' -> {
+                            depth -= 1
+                            require(depth >= 0) { "invalid JSON nesting" }
+                        }
                     }
                 }
             }
+            require(!inString && depth == 0) { "invalid JSON structure" }
         }
 
         private fun compareUnicodeCodePoints(left: String, right: String): Int {
