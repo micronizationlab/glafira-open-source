@@ -23,7 +23,7 @@ class OutboxOperationTest {
         sessionId = "session-001",
         domain = "notes",
         aggregateId = "note-001",
-        operationType = "note.update",
+        operationType = "note.create",
         schemaVersion = 1,
         payload = payload,
         baseVersion = baseVersion,
@@ -60,19 +60,19 @@ class OutboxOperationTest {
 
     @Test
     fun acceptsExactOneMebibytePayloadAndRejectsLargerPayload() {
-        val exact = ("{\"value\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 12) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val exact = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payload.size)
 
-        val oversized = ("{\"value\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val oversized = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(oversized) }
     }
 
     @Test
     fun oneMebibyteOutboxEnvelopeReportsCoreLiteJournalSizeBoundary() {
-        val withinCoreLimit = ("{\"value\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 12) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val withinCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         assertEquals(true, operation(withinCoreLimit).isCoreLiteJournalCompatible)
 
-        val aboveCoreLimit = ("{\"value\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
+        val aboveCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
         val acceptedForOutbox = operation(aboveCoreLimit)
         assertEquals(false, acceptedForOutbox.isCoreLiteJournalCompatible)
         assertArrayEquals(aboveCoreLimit, acceptedForOutbox.payload)
@@ -122,7 +122,7 @@ class OutboxOperationTest {
             operation(tooDeep.toByteArray(StandardCharsets.UTF_8))
         }
 
-        val malformed = "{\"note\":\"sensitive-value"
+        val malformed = "{\"text\":\"sensitive-value"
         val error = assertThrows(IllegalArgumentException::class.java) {
             operation(malformed.toByteArray(StandardCharsets.UTF_8))
         }
@@ -137,7 +137,7 @@ class OutboxOperationTest {
 
     @Test
     fun acceptsPublicUuidValuesButRejectsCredentialLikePropertyNames() {
-        val uuidPayload = "{\"reference\":\"123e4567-e89b-12d3-a456-426614174000\"}"
+        val uuidPayload = "{\"text\":\"Public reference 123e4567-e89b-12d3-a456-426614174000\"}"
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(uuidPayload, operation(uuidPayload).payload)
 
@@ -170,7 +170,7 @@ class OutboxOperationTest {
 
     @Test
     fun ordinaryLongRepeatedTextIsNotClassifiedAsOpaqueCredential() {
-        val payload = ("{\"note\":\"" + "x".repeat(40) + "\"}")
+        val payload = ("{\"text\":\"" + "x".repeat(40) + "\"}")
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(payload, operation(payload).payload)
     }
@@ -184,10 +184,10 @@ class OutboxOperationTest {
             operation("{\"profile\":{\"refreshToken\":\"do-not-store\"}}".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"note\":\"Bearer abcdefghijklmnop\"}".toByteArray())
+            operation("{\"text\":\"Bearer abcdefghijklmnop\"}".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"note\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
+            operation("{\"text\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
         }
         listOf(
             "authorization: Bearer abcdefghijklmnop",
@@ -201,7 +201,7 @@ class OutboxOperationTest {
             "prefix 0123456789abcdef0123456789abcdef suffix"
         ).forEach { value ->
             assertThrows(IllegalArgumentException::class.java) {
-                operation(("{\"note\":\"" + value + "\"}").toByteArray())
+                operation(("{\"text\":\"" + value + "\"}").toByteArray())
             }
         }
     }
@@ -213,7 +213,7 @@ class OutboxOperationTest {
             OutboxOperation.create(
                 operationId = "op", idempotencyKey = "idem", ownerId = "owner",
                 deviceId = "device", sessionId = "session", domain = "notes",
-                aggregateId = "note", operationType = "note.update", schemaVersion = 0,
+                aggregateId = "note", operationType = "note.create", schemaVersion = 0,
                 payload = "{\"text\":\"x\"}".toByteArray(), expiresAtEpochMillis = createdAt + 1,
                 createdAtEpochMillis = createdAt
             )
@@ -235,7 +235,7 @@ class OutboxOperationTest {
         val explicit = OutboxOperation.create(
             operationId = "op", idempotencyKey = "idem", ownerId = "owner",
             deviceId = "device", sessionId = "session", domain = "notes",
-            aggregateId = "note", operationType = "note.update", schemaVersion = 1,
+            aggregateId = "note", operationType = "note.create", schemaVersion = 1,
             payload = "{\"text\":\"x\"}".toByteArray(), baseVersion = 42L,
             deviceSequence = 7L, createdAtEpochMillis = createdAt,
             expiresAtEpochMillis = createdAt + 1000L,
