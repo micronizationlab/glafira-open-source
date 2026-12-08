@@ -1075,9 +1075,8 @@ fn finalize_owner_recovery(
     // Do not report recovery success while the durable operation marker
     // can still be restored after restart. If deletion fails, retain the ID
     // and require another receipt reconciliation before any fresh operation.
-    clear_owner_recovery_id(state).map_err(|error| {
-        format!("owner_recovery_committed_cleanup_pending: {error}")
-    })?;
+    clear_owner_recovery_id(state)
+        .map_err(|error| format!("owner_recovery_committed_cleanup_pending: {error}"))?;
     Ok(revoked)
 }
 
@@ -2441,19 +2440,18 @@ async fn owner_recover_sessions(
         // password submission. A committed receipt belongs to the prior
         // operation: finalize it, retire its ID, then allocate a fresh ID so
         // this submission can revoke sessions created after that receipt.
-        let (mut recovery_id, had_pending_operation) =
-            match load_pending_owner_recovery_id(&state)? {
-                Some(recovery_id) => (recovery_id, true),
-                None => (get_or_create_owner_recovery_id(&state)?, false),
-            };
+        let (mut recovery_id, had_pending_operation) = match load_pending_owner_recovery_id(&state)?
+        {
+            Some(recovery_id) => (recovery_id, true),
+            None => (get_or_create_owner_recovery_id(&state)?, false),
+        };
         // A newly allocated ID cannot have a receipt yet. Avoid making a
         // status request a prerequisite for the first password submission;
         // only persisted operations need reconciliation before retry.
         let previous_receipt = if had_pending_operation {
             let recovery_id_text = recovery_id.as_str()?;
-            let status_body = Secret::new(
-                owner_recovery_request_body(None, recovery_id_text, None).into_bytes(),
-            );
+            let status_body =
+                Secret::new(owner_recovery_request_body(None, recovery_id_text, None).into_bytes());
             let status_response = core_request_with_idempotency_key(
                 &state,
                 "POST",
