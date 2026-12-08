@@ -295,9 +295,9 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
 
 
-## Owner-approved implementation refinements (2026-12-04) — ADR-0009
+## Historical implementation refinements (2026-12-04) — ADR-0009 (superseded for Stage 1 by ADR-0010–ADR-0016)
 
-These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They apply to the owner-approved Stage 1 topology of Android + Server Desktop clients and server-hosted Mother Core; they do not restore the historical local-sidecar topology or change the RRS v1.0 freeze.
+**HISTORICAL / NON-NORMATIVE for Stage 1.** These refinements were written for the earlier server-hosted proposal. ADR-0010–ADR-0016 now define the Stage 1 Windows Core Lite + SQLite topology. Preserve only individual requirements that remain compatible with those later ADRs; do not use this section's server-hosted Mother statements as implementation instructions.
 
 ### Historical Mother Desktop ↔ local Core transport — superseded for Stage 1
 
