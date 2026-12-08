@@ -93,6 +93,45 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) { operation("{ \"text\":\"hello\"}".toByteArray()) }
     }
 
+    
+    @Test
+    fun canonicalJsonUsesUnicodeCodePointOrdering() {
+        val bmpKey = "\uE000"
+        val supplementaryKey = String(Character.toChars(0x10000))
+        val payload = "{\"$bmpKey\":\"bmp\",\"$supplementaryKey\":\"supplementary\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(payload, operation(payload).payload)
+    }
+
+    @Test
+    fun rejectsIntegersAndroidWouldOtherwiseRoundThroughDouble() {
+        assertThrows(IllegalArgumentException::class.java) {
+            operation("{\"n\":9223372036854775808}".toByteArray(StandardCharsets.UTF_8))
+        }
+    }
+
+    @Test
+    fun limitsNestingAndSanitizesMalformedJsonErrors() {
+        val tooDeep = "{\"value\":" + "[".repeat(OutboxOperation.MAX_JSON_NESTING_DEPTH) +
+            "0" + "]".repeat(OutboxOperation.MAX_JSON_NESTING_DEPTH) + "}"
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(tooDeep.toByteArray(StandardCharsets.UTF_8))
+        }
+
+        val malformed = "{\"note\":\"sensitive-value"
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            operation(malformed.toByteArray(StandardCharsets.UTF_8))
+        }
+        assertEquals(false, error.message?.contains("sensitive-value") ?: false)
+    }
+
+    @Test
+    fun ordinaryLongRepeatedTextIsNotClassifiedAsOpaqueCredential() {
+        val payload = ("{\"note\":\"" + "x".repeat(40) + "\"}")
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(payload, operation(payload).payload)
+    }
+
     @Test
     fun rejectsSecretFieldsAndRecognizableAuthMaterial() {
         assertThrows(IllegalArgumentException::class.java) {
