@@ -32,8 +32,7 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: fast-gradle-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: fast-gradle-${{ runner.os }}-
+          key: fast-gradle-v2-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/dependency-metadata.sha256') }}
       - name: Install Android SDK platform and build tools
         shell: bash
         run: |
