@@ -1,6 +1,7 @@
 package com.glafira.mobile.sync
 
 import org.json.JSONObject
+import java.math.BigDecimal
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Collections
@@ -140,11 +141,11 @@ class OutboxOperation private constructor(
             is Byte, is Short, is Int, is Long -> value.toString()
             is Float -> {
                 require(value.isFinite()) { "JSON numbers must be finite" }
-                value.toString()
+                canonicalFloatingPoint(value.toString())
             }
             is Double -> {
                 require(value.isFinite()) { "JSON numbers must be finite" }
-                value.toString()
+                canonicalFloatingPoint(value.toString())
             }
             is Map<*, *> -> {
                 val entries = value.entries.associate { (key, item) ->
@@ -157,6 +158,26 @@ class OutboxOperation private constructor(
                 canonicalValue(it)
             }
             else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
+        }
+
+        /**
+         * Match Python json.dumps number notation for finite JVM floating values:
+         * fixed notation for [1e-4, 1e16), otherwise lowercase exponent notation
+         * with an explicit sign and at least two exponent digits.
+         */
+        private fun canonicalFloatingPoint(value: String): String {
+            val decimal = BigDecimal(value).stripTrailingZeros()
+            val absolute = decimal.abs()
+            return if (absolute >= BigDecimal("0.0001") && absolute < BigDecimal("1e16")) {
+                decimal.toPlainString()
+            } else {
+                val parts = decimal.toString().lowercase().split('e')
+                val mantissa = parts[0].removeSuffix(".0")
+                val exponent = parts.getOrNull(1)?.toInt() ?: return mantissa
+                val sign = if (exponent >= 0) "+" else "-"
+                val digits = kotlin.math.abs(exponent).toString().padStart(2, '0')
+                "${mantissa}e${sign}${digits}"
+            }
         }
 
         private fun containsSecretKey(key: String): Boolean {
