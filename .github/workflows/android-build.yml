@@ -31,6 +31,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      - name: Restore Gradle dependency cache from Fast CI
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: fast-gradle-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: fast-gradle-${{ runner.os }}-
+
       - name: Verify and bootstrap pinned Gradle distribution
         working-directory: apps/android
         run: ./gradlew --version
