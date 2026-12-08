@@ -18,7 +18,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         cls.soft = SOFT.read_text(encoding="utf-8")
 
     def test_android_fast_build_checks_reviewed_gradle_metadata(self):
-        self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug", self.fast)
+        self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
         self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
 
     def test_core_lite_fast_build_uses_hash_locked_requirements_and_backend(self):

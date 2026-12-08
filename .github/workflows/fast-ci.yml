@@ -49,7 +49,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK and candidate dependency metadata
         working-directory: apps/android
-        run: ./gradlew --no-daemon --build-cache --write-locks --write-verification-metadata sha256 :app:assembleDebug
+        run: ./gradlew --no-daemon --build-cache --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify reviewed Gradle dependency fingerprints
         working-directory: apps/android
         shell: bash

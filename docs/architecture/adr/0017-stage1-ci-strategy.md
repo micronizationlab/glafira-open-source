@@ -13,7 +13,7 @@ Stage 1 P0 architecture work and contracts remain active. Running every expensiv
 
 Adopt a two-lane CI model with a separate advisory workflow:
 
-- Fast CI on every PR: Android debug APK with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
+- Fast CI on every PR: Android debug APK plus AndroidTest dependency-target assembly, with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
 - Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, the existing required `required-ci` check waits for Full CI success.
 - Advisory `cargo fmt --check` and frontend typecheck run in a separate `soft-ci.yml` workflow outside the required-check dependency chain.
 - The packaged Core Lite lifecycle test runs with the frozen executable in Full CI and is blocking there.

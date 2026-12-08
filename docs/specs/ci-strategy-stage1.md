@@ -12,7 +12,7 @@ Keep every pull request protected by a short, deterministic integration signal w
 Workflow: `.github/workflows/fast-ci.yml`, invoked by `.github/workflows/pr-gate.yml` for every PR. The existing required branch-protection context `required-ci` aggregates policy checks and Fast CI. If a PR has the `full-ci` label, PR Gate also calls Full CI and `required-ci` remains pending until that call succeeds.
 
 Blocking checks:
-- Android debug APK build; Gradle candidate lock/verification metadata is generated and checked against `apps/android/gradle/dependency-metadata.sha256` before the APK is uploaded.
+- Android debug APK build plus AndroidTest target assembly to resolve the complete dependency graph; generated Gradle lock/verification metadata is checked against `apps/android/gradle/dependency-metadata.sha256` before the debug APK is uploaded.
 - Core Lite dependency installation from `apps/mother-core/requirements.lock` with `--require-hashes`, Core Lite wheel build, and all Core Lite unit tests.
 - Desktop frontend asset build and Tauri native compile.
 - All Rust unit tests except `packaged_core_process_starts_and_stops_when_artifact_is_provided`, which requires the frozen Core Lite executable.
