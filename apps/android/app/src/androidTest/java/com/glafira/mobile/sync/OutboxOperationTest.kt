@@ -128,10 +128,10 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) { operation(payload) }
     }
     @Test
-    fun acceptsPublicUuidValuesButRejectsCredentialLikePropertyNames() {
+    fun rejectsUuidShapedValuesAndCredentialLikePropertyNames() {
         val uuidPayload = "{\"text\":\"Public reference 123e4567-e89b-12d3-a456-426614174000\"}"
             .toByteArray(StandardCharsets.UTF_8)
-        assertArrayEquals(uuidPayload, operation(uuidPayload).payload)
+        assertThrows(IllegalArgumentException::class.java) { operation(uuidPayload) }
 
         val credentialKeys = listOf(
             "{\"Bearer abcdefghijklmnop\":\"value\"}",
