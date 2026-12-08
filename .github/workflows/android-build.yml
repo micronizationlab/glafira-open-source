@@ -51,7 +51,7 @@ jobs:
 
       - name: Generate candidate locks and build APKs
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace --write-locks :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enforce reviewed Gradle dependency baseline before publishing
         working-directory: apps/android
