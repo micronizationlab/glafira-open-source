@@ -47,9 +47,9 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK and candidate dependency metadata
+      - name: Build debug APK and resolve dependency locks
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace --write-locks :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify reviewed Gradle dependency fingerprints
         working-directory: apps/android
         shell: bash
