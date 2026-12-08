@@ -54,7 +54,13 @@ class OutboxOperation private constructor(
             "seedphrase", "signingkey", "encryptionkey"
         )
         private val JWT = Regex("^[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}$")
-        private val KNOWN_TOKEN_PREFIX = Regex("^(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
+        private val KNOWN_TOKEN_PREFIX = Regex("(sk-|ghp_|gho_|github_pat_|xox[baprs]-|AKIA)[A-Za-z0-9_-]{8,}", RegexOption.IGNORE_CASE)
+        private val AUTH_ASSIGNMENT = Regex(
+            "\\b(password|passwd|secret|api[_-]?key|access[_-]?token|refresh[_-]?token|authorization)\\s*[:=]",
+            RegexOption.IGNORE_CASE
+        )
+        private val BEARER_VALUE = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
+        private val OPAQUE_TOKEN = Regex("^[A-Za-z0-9_-]{32,}$")
 
         fun create(
             operationId: String,
@@ -199,9 +205,11 @@ class OutboxOperation private constructor(
             val trimmed = value.trim()
             return trimmed.startsWith("-----BEGIN", ignoreCase = true) ||
                 trimmed.contains("PRIVATE KEY-----", ignoreCase = true) ||
-                trimmed.startsWith("Bearer ", ignoreCase = true) ||
+                BEARER_VALUE.containsMatchIn(trimmed) ||
+                AUTH_ASSIGNMENT.containsMatchIn(trimmed) ||
                 JWT.matches(trimmed) ||
-                KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed)
+                KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed) ||
+                OPAQUE_TOKEN.matches(trimmed)
         }
 
         /** Match Python json.dumps(ensure_ascii=false) string escaping. */
