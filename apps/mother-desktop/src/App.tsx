@@ -8,7 +8,6 @@ import {
 } from "./product";
 import {
   isOwnerRecoveryOutcomeUnknown,
-  isOwnerRecoveryDefinitiveRejection,
   ownerAuthErrorMessage,
   ownerAuthModeAfterLogout,
   submitOwnerLogin,
