@@ -1004,6 +1004,7 @@ export default function App() {
           if (authMode === "recover") {
             const keepPendingLogout = pendingLogout;
             authRevisionRef.current += 1;
+            setRecoveryStatusError("");
             setAuthBusy(true);
             void invoke<void>("owner_cancel_recovery")
               .then(async () => {
