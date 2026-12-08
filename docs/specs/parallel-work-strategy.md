@@ -40,3 +40,18 @@ Keep development moving while a pull request is waiting for CI, without changing
 ## Conflict handling
 
 A conflict is a scheduling signal, not a reason to combine PRs. Stop edits to overlapping files, split the task further if possible, or wait until the current PR is integrated. Never resolve a conflict by overwriting an unmerged PR's changes.
+
+
+## Worked example: Offline Sync and Security Model
+
+Assume the current PR is `feat/offline-sync-protocol` and changes:
+- `contracts/**`;
+- `docs/architecture/adr/0012-offline-sync-protocol.md`;
+- `apps/mother-core/src/glafira_core/sync/**`.
+
+While its CI runs, the next independent task may use branch `feat/stage1-security-model` with:
+- `docs/architecture/adr/0019-stage1-security-model.md` (a distinct ADR file);
+- `apps/mother-core/src/glafira_core/identity.py`;
+- `apps/mother-core/tests/test_identity_api.py`.
+
+The Security Model task must not edit `contracts/**`, generated clients, or the Offline Sync ADR/module files. It starts from `main`, not the Offline Sync branch, and remains a Draft PR. It may run Fast CI, but it is not merged until the Offline Sync PR has completed review, required checks, and merge. After Offline Sync merges, refresh the Security branch from the new `main`, verify its diff remains limited to the Security Model task, and rerun Fast CI. Security changes retain the explicit owner-approval gate; passing CI does not authorize merge.
