@@ -1,6 +1,6 @@
 # GLAFIRA Change Review Policy — Stage 1
 
-**Status:** Normative repository policy  
+**Status:** Normative repository policy
 **Scope:** Stage 1 Android + Windows Desktop (Tauri) + Core Lite. Stage 2 server work is out of scope.
 
 ## Purpose
