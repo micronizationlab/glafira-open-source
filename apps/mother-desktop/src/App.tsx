@@ -777,7 +777,9 @@ export default function App() {
         }
         return;
       }
-      setAuthError(ownerAuthErrorMessage(error));
+      setAuthError(
+        ownerAuthErrorMessage(error).replace(/^owner_recovery_rejected:\\s*/, ""),
+      );
       if (startingMode === "setup") {
         if (setupCompleted) {
           setAuthMode("login");
@@ -922,10 +924,13 @@ export default function App() {
           );
         }
       } else {
-        setPendingRecovery(true);
+        // No local recovery ID means there is no receipt to reconcile. Preserve
+        // a pending logout so the primary retry returns to logout cleanup.
+        setPendingRecovery(false);
         setAuthMode("unavailable");
+        setRecoveryStatusError("");
         setRecoveryNotice(
-          "Квитанция восстановления пока не найдена. Исходный запрос мог продолжать обработку; пароль повторно не отправлялся. Рабочее пространство остаётся закрытым.",
+          "Квитанция восстановления не найдена. Если завершение сессии ожидает повтора, используйте его отдельную кнопку.",
         );
       }
     } catch (error) {
@@ -963,6 +968,8 @@ export default function App() {
     }
     ++authRevisionRef.current;
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     setCoreStatus("checking");
     setAuthRefreshKey((current) => current + 1);
   };
@@ -1016,8 +1023,20 @@ export default function App() {
                 if (authenticated) setActivePage("overview");
               })
               .catch((error) => {
+                const cleanupPending = isPendingOwnerLogoutCleanup(error);
+                const message = ownerAuthErrorMessage(error);
+                setPendingLogout(cleanupPending);
+                setPendingLogoutError(
+                  cleanupPending
+                    ? message.replace(/^owner_logout_pending:\\s*/, "")
+                    : "",
+                );
                 setAuthMode("unavailable");
-                setAuthError(ownerAuthErrorMessage(error));
+                setAuthError(
+                  cleanupPending
+                    ? ""
+                    : message.replace(/^owner_recovery_rejected:\\s*/, ""),
+                );
               })
               .finally(() => setAuthBusy(false));
             return;
