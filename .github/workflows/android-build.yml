@@ -1,17 +1,7 @@
 name: Android Debug APK
 
 on:
-  pull_request:
-    paths:
-      - "apps/android/**"
-      - "docs/dependencies/dependency-ledger.csv"
-      - ".github/workflows/android-build.yml"
-  push:
-    branches: [main]
-    paths:
-      - "apps/android/**"
-      - "docs/dependencies/dependency-ledger.csv"
-      - ".github/workflows/android-build.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
