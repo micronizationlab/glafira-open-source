@@ -161,7 +161,7 @@ class OutboxOperationTest {
             operation(malformed.toByteArray(StandardCharsets.UTF_8))
         }
 
-        val hashComment = "{ # " + "]".repeat(100) + "\\n\\"value\\":" +
+        val hashComment = "{ # " + "]".repeat(100) + "\n\"value\":" +
             "[".repeat(65) + "0" + "]".repeat(65) + "}"
         assertThrows(IllegalArgumentException::class.java) {
             operation(hashComment.toByteArray(StandardCharsets.UTF_8))
