@@ -38,8 +38,8 @@ class OutboxOperationTest {
         assertEquals("{\"a\":\"hello\",\"z\":2}", first.payloadJson)
         assertEquals(first.payloadHashSha256, second.payloadHashSha256)
         assertEquals(
-            "f6f1e0e8f6a8a7d8c2a7d0d4b7f8c7a7b2b3e3c3a0d5b4b2a3c4d5e6f7a8b9c0",
-            "placeholder"
+            "b47beaa8bceb9f366200df6ac3ac43f4468ccc534a9edca9d8111134d7330b50",
+            first.payloadHashSha256
         )
     }
 
