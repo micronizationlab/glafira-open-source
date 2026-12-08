@@ -279,6 +279,50 @@ components:
         updated_at:
           type: string
           format: date-time
+    SessionRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [password, recovery_id, attempt_id]
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+          writeOnly: true
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Stable random 128-bit operation identifier reused unchanged for retries.
+        attempt_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit identifier reused only for retransmission of the same password submission; a new submission uses a new identifier.
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
     EffectState:
       type: string
       description: >

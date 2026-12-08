@@ -17,6 +17,7 @@ from .config import Settings, load_settings
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
+from .identity import IdentityStore
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -80,6 +81,9 @@ def create_app(
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
+        # Advance receipt compaction independently of recovery submissions and
+        # status reads. Each startup processes one bounded page only.
+        IdentityStore(database).compact_expired_recovery_receipts()
         OperationJournal(database).cleanup_expired()
         # If an owner already exists, the fresh bootstrap token is no longer
         # needed. Consume it before the API begins accepting requests.
@@ -108,7 +112,7 @@ def create_app(
         request: Request, error: RequestValidationError
     ):
         path = request.url.path
-        if path == "/devices" or path.startswith(("/auth/", "/devices/")):
+        if path == "/devices" or path.startswith(("/auth/", "/v2/auth/", "/devices/")):
             # Pydantic's default validation payload includes the submitted
             # input. Never echo passwords or setup credentials in API errors.
             safe_errors = [
@@ -144,7 +148,8 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
         allow_methods=["GET", "POST"],
-        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token"],
+        allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
+        "Idempotency-Key"],
     )
 
     @app.middleware("http")
