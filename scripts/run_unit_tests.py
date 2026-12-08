@@ -37,11 +37,23 @@ def load_test_suite(start_dir, pattern):
     return suite, count
 
 
-def main(exclude_core_lite=False):
-    test_groups = tuple(
-        group for group in TEST_GROUPS
-        if not (exclude_core_lite and group[0] == "apps/mother-core/tests")
-    )
+def main(exclude_core_lite=False, core_lite_only=False):
+    if exclude_core_lite and core_lite_only:
+        print("Choose either --exclude-core-lite or --core-lite-only.", file=sys.stderr)
+        return 2
+    if core_lite_only:
+        test_groups = tuple(
+            group for group in TEST_GROUPS
+            if group[0] == "apps/mother-core/tests"
+        )
+    else:
+        test_groups = tuple(
+            group for group in TEST_GROUPS
+            if not (exclude_core_lite and group[0] == "apps/mother-core/tests")
+        )
+    if not test_groups:
+        print("No required test groups selected.", file=sys.stderr)
+        return 2
 
     # Discover every required group before running any tests. This ensures a
     # failure in an early group cannot hide a missing or empty later group.
@@ -80,10 +92,19 @@ def main(exclude_core_lite=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument(
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
         "--exclude-core-lite",
         action="store_true",
         help="Skip Mother Core tests when they are already run by the dedicated Fast CI job.",
     )
+    group.add_argument(
+        "--core-lite-only",
+        action="store_true",
+        help="Run only the required Mother Core Lite test group; fail if it is empty.",
+    )
     args = parser.parse_args()
-    raise SystemExit(main(exclude_core_lite=args.exclude_core_lite))
+    raise SystemExit(main(
+        exclude_core_lite=args.exclude_core_lite,
+        core_lite_only=args.core_lite_only,
+    ))
