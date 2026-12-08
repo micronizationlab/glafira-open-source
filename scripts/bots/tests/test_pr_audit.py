@@ -318,3 +318,19 @@ class PrAuditTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+    def test_external_bot_records_are_filtered_before_policy_inputs(self):
+        from scripts.bots.pr_audit import _human_authored_records
+
+        records = [
+            review(1, login="reviewer", account_type="User"),
+            review(2, login="sourcery-ai[bot]", account_type="Bot"),
+            review(3, login="coderabbitai", account_type="Bot"),
+            review(4, login="dependabot[bot]", account_type="User"),
+        ]
+        filtered = _human_authored_records(records)
+        self.assertEqual([item["id"] for item in filtered], [1])
+        self.assertNotIn(records[1], filtered)
+        self.assertNotIn(records[2], filtered)
+        self.assertNotIn(records[3], filtered)

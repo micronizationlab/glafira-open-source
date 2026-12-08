@@ -162,6 +162,17 @@ def evaluate(policy, files, approvals, owner_approval=False):
         "reasons": reasons,
     }
 
+def _human_authored_records(records):
+    """Keep human-authored records before any policy code can inspect their contents."""
+    result = []
+    for record in records:
+        user = record.get("user") or {}
+        login = (user.get("login") or "").casefold()
+        if user.get("type") == "User" and login and not login.endswith("[bot]"):
+            result.append(record)
+    return result
+
+
 def fetch_all_reviews(repository, pr_number, token):
     headers = {
         "Accept": "application/vnd.github+json",
@@ -180,7 +191,7 @@ def fetch_all_reviews(repository, pr_number, token):
             batch = json.loads(response.read().decode("utf-8"))
         if not isinstance(batch, list):
             raise ValueError("GitHub reviews response must be a list")
-        reviews.extend(batch)
+        reviews.extend(_human_authored_records(batch))
         if len(batch) < 100:
             return reviews
         page += 1
@@ -238,7 +249,7 @@ def fetch_all_issue_comments(repository, pr_number, token):
             batch = json.loads(response.read().decode("utf-8"))
         if not isinstance(batch, list):
             raise ValueError("GitHub issue comments response must be a list")
-        comments.extend(batch)
+        comments.extend(_human_authored_records(batch))
         if len(batch) < 100:
             return comments
         page += 1
