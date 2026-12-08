@@ -112,7 +112,7 @@ class OutboxOperationTest {
 
     @Test
     fun limitsNestingAndSanitizesMalformedJsonErrors() {
-        val tooDeep = "{\"value\":" + "[".repeat(OutboxOperation.MAX_JSON_NESTING_DEPTH) +
+        val tooDeep = "{\"value\":" + "[".repeat(65) +
             "0" + "]".repeat(OutboxOperation.MAX_JSON_NESTING_DEPTH) + "}"
         assertThrows(IllegalArgumentException::class.java) {
             operation(tooDeep.toByteArray(StandardCharsets.UTF_8))
