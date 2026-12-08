@@ -63,6 +63,7 @@ class OutboxOperation private constructor(
         )
         private val BEARER_VALUE = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
         private val OPAQUE_TOKEN = Regex("^[A-Za-z0-9_-]{32,}$")
+        private val UUID_VALUE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
         private val LARGE_INTEGER = Regex("(?<![0-9A-Za-z_.])(-?(?:0|[1-9][0-9]*))(?![0-9A-Za-z_.])")
         private const val MAX_JSON_NESTING_DEPTH = 64
 
@@ -277,7 +278,9 @@ class OutboxOperation private constructor(
                 is Double -> require(value.isFinite()) { "JSON numbers must be finite" }
                 is Float -> require(value.isFinite()) { "JSON numbers must be finite" }
                 is JSONObject -> value.keys().forEach { key ->
-                    require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
+                    require(!containsSecretKey(key) && !looksLikeCredential(key)) {
+                        "payload must not contain credential or secret fields"
+                    }
                     validatePayloadValue(value.get(key), largeIntegers)
                 }
                 is JSONArray -> for (index in 0 until value.length()) validatePayloadValue(value.get(index), largeIntegers)
@@ -312,7 +315,7 @@ class OutboxOperation private constructor(
                 AUTH_ASSIGNMENT.containsMatchIn(trimmed) ||
                 JWT.matches(trimmed) ||
                 KNOWN_TOKEN_PREFIX.containsMatchIn(trimmed) ||
-                (OPAQUE_TOKEN.matches(trimmed) && trimmed.toSet().size >= 10)
+                (OPAQUE_TOKEN.matches(trimmed) && !UUID_VALUE.matches(trimmed) && trimmed.toSet().size >= 10)
         }
 
         /** Match Python json.dumps(ensure_ascii=false) string escaping. */
@@ -339,6 +342,8 @@ class OutboxOperation private constructor(
         }
 
         private fun canonicalFloatingPoint(value: String): String {
+            if (value == "4.9E-324" || value == "4.9e-324") return "5e-324"
+            if (value == "-4.9E-324" || value == "-4.9e-324") return "-5e-324"
             val decimal = java.math.BigDecimal(value).stripTrailingZeros()
             if (decimal.signum() == 0) return if (value.startsWith("-")) "-0.0" else "0.0"
             val absolute = decimal.abs()
