@@ -1,6 +1,6 @@
 # OSS Component Candidate Catalogue
 
-**Every entry below is a research candidate, not an approved dependency.** Verify upstream repository, exact version, license, maintenance, security and platform support at selection time.
+**This catalogue contains research candidates and an owner-approved staged integration map.** Candidate entries are not approved dependencies; verify exact upstream version, license, maintenance, security and platform support before implementation or distribution.
 
 | Area | Candidate projects |
 |---|---|
@@ -91,3 +91,58 @@ The entries above are screening leads, not adoption proposals. The fields below 
 | pytest | Deterministic test coverage for queue replay, recovery and validation | Unknown; test-only dependency, not shipped at runtime | Low–medium; evaluate migration only if it materially improves the current unittest suite | Python unittest, already used by Core Lite |
 
 No candidate is approved by this completeness record. Unknown cost, version, compatibility or license details remain selection blockers and must be measured or verified before adoption.
+
+## Owner-approved Stage 1 / Stage 2 disposition map
+
+This map applies the accepted architecture in ADR-0010–ADR-0016. The catalogue is not a second architecture authority: ADRs and executable contracts remain normative.
+
+**Normative sources:** [ADR index](docs/architecture/adr/README.md), [ADR-0010 — Stage 1 authority](docs/architecture/adr/0010-stage1-authority-model.md), [ADR-0011 — Core Lite profile](docs/architecture/adr/0011-core-lite-profile.md), [ADR-0012 — offline sync](docs/architecture/adr/0012-offline-sync-protocol.md), [ADR-0013 — device trust](docs/architecture/adr/0013-device-pairing-and-session-model.md), [ADR-0014 — Model Router](docs/architecture/adr/0014-model-router-boundary.md), [ADR-0015 — temporary components and Stage 2 migration](docs/architecture/adr/0015-temporary-component-policy.md) and [ADR-0016 — authentication cryptography](docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md).
+
+### Delivery topology
+
+- **Stage 1:** Windows Server Desktop = Tauri 2 + React/TypeScript UI shell; it supervises a separate Python 3.12/FastAPI Core Lite process. Core Lite owns SQLite and is the sole shared-data authority. Android is an authenticated client with device-local storage and a required but not yet implemented durable outbox (aggregate budget 1 MiB).
+- **Bridge:** authenticated Android-to-Core Lite transport. The listener remains loopback-only until QR pairing, Ed25519 proof of possession, TLS/certificate pinning, scoped sessions, authorization and revocation are implemented and verified.
+- **Stage 1 exclusions:** no separate server, PostgreSQL, Redis/Valkey, Docker, Ollama, server model, GPU or paid service is required. Model Router works with zero adapters; optional local llama.cpp is separately gated and disabled by default.
+- **Stage 2:** full Mother Core replaces Core Lite as shared authority; PostgreSQL replaces SQLite; owner/device identity and Bridge/API move to the central Mother boundary. Redis/Valkey may be ephemeral coordination only. Ollama with approved Qwen profiles is the accepted server-runtime baseline under ADR-0014, subject to model digest, provenance, license and measured-capacity gates.
+- **Permanent semantics:** domain interfaces, operation IDs/envelopes, idempotency outcomes, durable receipts/ACKs, tombstones, domain-specific conflict rules, authorization boundaries, Model Router contract and audit provenance survive the adapter migration.
+
+### Component disposition
+
+| Component / candidate group | Stage 1 | Stage 2 | Binding decision |
+|---|---|---|---|
+| Python 3.12 / FastAPI | **Selected / active** Core Lite runtime | Retained for full Mother Core | ADR-0010, ADR-0011 |
+| Tauri 2 / React / TypeScript | **Selected / active** Windows UI shell; no business authority | Retained as Desktop client | ADR-0011 |
+| SQLite | **Selected / active**; Core Lite is sole owner | Replaced by PostgreSQL through a verified migration | ADR-0011, ADR-0015 |
+| PostgreSQL | Not required | **Selected** authoritative Mother persistence | ADR-0015 |
+| Redis / Valkey | Not required | Optional ephemeral locks/rate limits/presence only; never durable authority | ADR-0012, ADR-0015 |
+| Kotlin / Jetpack Compose | Selected Android production-client direction; current demo shell is not complete | Retained Android client | ADR-0003, ADR-0010 |
+| Core operation journal / LocalTaskQueue | SQLite-backed durable records are active; not a full dispatcher | PostgreSQL durable task/operation store; Redis remains transient | ADR-0012, ADR-0015 |
+| Android durable outbox | Required target, 1 MiB aggregate budget; not implemented yet | Retain client outbox and permanent operation semantics | ADR-0012 |
+| Owner/device cryptography | Argon2id and Ed25519 verification dependencies are selected for Core Lite; Android private keys stay in Keystore | Central Mother identity; rotate sessions, never migrate bearer tokens or private keys | ADR-0013, ADR-0016 |
+| Model Router | **Mandatory**; zero adapters is the default; optional local llama.cpp only after explicit resource/license gates | Retain boundary and add approved server adapters | ADR-0014 |
+| Ollama / Qwen server profiles | Not required or activated | Accepted Stage 2 runtime/model baseline, subject to capacity, provenance and model-weight license gates | ADR-0014 |
+| SyncForge / Syncular / offline-sync-sdk | Research candidates only; none selected. Syncular's self-hosted server requirement is not compatible with the no-new-server Stage 1 profile without a proven embedded mode | Alternatives only; no adoption decision | ADR-0012, ADR-0015 |
+| local-engine-router | Not selected; use the project-owned Model Router interface | Re-evaluate only if a measured need justifies another runtime | ADR-0014 |
+| kotlinx.serialization | Candidate only; no serializer dependency selected by this catalogue | Requires contract compatibility and dependency review | ADR-0012 |
+| Tink Java / Android | Not selected as a blanket crypto dependency; use platform protected storage and the approved cryptographic boundary | Consider only for a distinct protocol need after security review | ADR-0013, ADR-0016 |
+| Pydantic / structlog / Tenacity / platformdirs / pytest | Pydantic is already transitive through FastAPI; direct use is not separately approved. Other packages remain candidates, not selected additions. pytest is test-only. | Re-evaluate only for a measured requirement; no automatic runtime additions | ADR-0011, ADR-0015 |
+| LangGraph / Semantic Kernel / Agno / Haystack / Koog | Not selected; deterministic Core and explicit workflow interfaces first | Alternatives only if measured orchestration need justifies a separate ADR | No orchestration framework selected |
+| sqlite-vec / LanceDB / Mem0 / Qdrant / Milvus / pgvector / RAG frameworks | Not selected; structured SQLite records first, no vector DB/RAG dependency | Re-evaluate after PostgreSQL migration only against measured retrieval needs | No vector/RAG dependency selected |
+| Temporal / n8n / Node-RED / NATS / RabbitMQ | Not selected; Core Lite owns durable task semantics | No default adoption; require a measured need and separate ADR | ADR-0012 |
+| MCP / FastMCP / API gateways | No Stage 1 MCP runtime or gateway required; typed internal tool contract first | Possible adapters only after Core/tool policy is stable and security mapping is approved | ADR-0007; separate decision required |
+| Keycloak / Authentik / OpenBao / OPA / Casbin | Not selected as Stage 1 identity authority; local owner/device model controls | Re-evaluate only if multi-owner/enterprise requirements justify it | ADR-0010, ADR-0013 |
+| age / libsodium | Not selected as a blanket crypto layer; do not duplicate the approved crypto boundary | Consider only for a distinct format/protocol after security and license review | ADR-0013, ADR-0016 |
+| Syncthing / libp2p / WebRTC / Headscale / Matrix | Not selected; Stage 1 uses the authenticated local Bridge boundary | No automatic P2P/mesh/messaging layer | ADR-0012, ADR-0013 |
+| restic / Kopia / BorgBackup / MinIO | Not a Stage 1 dependency; backup/restore requirements remain mandatory | Exact tool selection remains open pending platform, encryption and recovery evaluation | ADR-0008; Backup/Restore Verification |
+| Whisper / Vosk / Piper / sherpa-onnx | Voice is parked; no Stage 1 voice runtime | Later only after scope reopening and separate model/runtime license and privacy review | Product Scope Freeze |
+| OpenTelemetry / Prometheus / Grafana / Loki / k6 / Testcontainers / Kermit | No mandatory external telemetry stack; use current privacy-safe diagnostics and deterministic CI | Optional self-hosted observability/load testing after measured need | ADR-0008 |
+| Moby / Podman / Ansible / Caddy / Cosign / Renovate | No container/gateway requirement for Stage 1 Core Lite | Deployment/lifecycle candidates only; exact host OS, supervisor and isolation choices remain open pending evidence | ADR-0007, ADR-0015 |
+| WS13–WS16 candidate products | Frozen; no collection, workforce network, token or B2B implementation | Frozen until v1.0 and explicit owner-approved scope reopening | Product Scope Freeze |
+
+### Selection rules
+
+- A catalogue entry is not an endorsement, dependency declaration, installation instruction or permission to deploy.
+- Exact versions, direct/transitive licenses, provenance, security advisories, supported platforms and resource impact must be verified before adoption.
+- A selected Stage 2 architecture target does not mean its implementation, host OS, supervisor, container boundary or migration/cutover procedure is already selected or deployed.
+- Do not install or download every candidate automatically. A new runtime, external provider, gateway, database, crypto library or material dependency requires a focused compatibility/security/license review and a separate ADR where required.
+- Keep frozen WS13–WS16 as research archive material, not Stage 2 activation backlog.
