@@ -1553,6 +1553,51 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ).fetchone()
             self.assertIsNotNone(unrelated_marker)
 
+    def test_recovery_failure_marker_decoder_handles_deeply_nested_json(self) -> None:
+        deeply_nested = "[" * 1200 + "0" + "]" * 1200
+        self.assertEqual(identity_module._decode_recovery_failure_marker(deeply_nested), {})
+
+    def test_recovery_prunes_deeply_nested_failure_marker_without_http_500(self) -> None:
+        secret = "s" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "f" * 32
+        foreign_recovery_id = "e" * 32
+        foreign_marker_key = (
+            "owner_session_recovery_failure:"
+            + hashlib.sha256(foreign_recovery_id.encode("ascii")).hexdigest()
+        )
+        deeply_nested = "[" * 1200 + "0" + "]" * 1200
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (foreign_marker_key, deeply_nested),
+                )
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": "incorrect owner password",
+                    "recovery_id": recovery_id,
+                    "attempt_id": "a" * 32,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+            self.assertEqual(response.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                pruned = connection.execute(
+                    "SELECT value FROM core_metadata WHERE key=?",
+                    (foreign_marker_key,),
+                ).fetchone()
+            self.assertIsNone(pruned)
+
     def test_recovery_retry_history_survives_login_counter_reset(self) -> None:
         secret = "t" * 48
         password = "a sufficiently long owner password"

@@ -301,7 +301,7 @@ function OwnerAuthScreen({
                 Вернуться ко входу
               </button>
             )}
-            {coreStatus === "ready" && !pendingLogout && !pendingRecovery && (
+            {coreStatus === "ready" && !pendingRecovery && (
               <button className="logout-button" type="button" onClick={onRecoveryClick} disabled={busy}>
                 Восстановить доступ паролем владельца
               </button>
@@ -595,6 +595,7 @@ export default function App() {
 
     authSubmitInFlightRef.current = true;
     const startingMode = authMode;
+    const pendingLogoutAtSubmit = startingMode === "recover" && pendingLogout;
     const authRevision = ++authRevisionRef.current;
     // One ID belongs to this logical form submission. Only the automatic
     // retransmission below reuses it; a later submit creates a fresh ID.
@@ -607,6 +608,7 @@ export default function App() {
     let setupCompleted = false;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
     setRecoveryNotice("");
     try {
       if (startingMode === "setup") {
@@ -626,20 +628,34 @@ export default function App() {
             const authenticated = await invoke<boolean>("owner_session_status");
             if (typeof authenticated !== "boolean") throw new Error("Core Lite вернул некорректный статус сессии.");
             setPendingRecovery(false);
-            setPendingLogout(false);
-            setPendingLogoutError("");
-            setAuthMode(authenticated ? "authenticated" : "login");
-            if (authenticated) setActivePage("overview");
-            setAuthError("");
-            setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
+            setRecoveryStatusError("");
+            if (pendingLogoutAtSubmit && authenticated) {
+              setPendingLogout(true);
+              setPendingLogoutError("После восстановления Core Lite всё ещё сообщает об активной сессии.");
+              setAuthMode("unavailable");
+              setAuthError("Восстановление подтверждено, но завершение предыдущего выхода ещё не подтверждено. Рабочее пространство остаётся закрытым; повторите завершение сессии.");
+              setRecoveryNotice("Отозвано активных сессий: " + revoked + ". Текущая сессия остаётся закрытой до подтверждения завершения выхода.");
+            } else {
+              setPendingLogout(false);
+              setPendingLogoutError("");
+              setAuthMode(authenticated ? "authenticated" : "login");
+              if (authenticated) setActivePage("overview");
+              setAuthError("");
+              setRecoveryNotice("Операция восстановления подтверждена. Отозвано активных сессий: " + revoked + ".");
+            }
           } catch (statusError) {
             const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
-            setPendingLogout(cleanupPending);
-            setPendingLogoutError(cleanupPending ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "") : "");
+            const keepLogoutPending = pendingLogoutAtSubmit || cleanupPending;
+            setPendingLogout(keepLogoutPending);
+            setPendingLogoutError(
+              keepLogoutPending
+                ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+                : "",
+            );
             setAuthMode("unavailable");
             setAuthError(
-              cleanupPending
-                ? "Восстановление подтверждено, но очередь отзыва ещё не очищена. Повторите завершение отзыва."
+              keepLogoutPending
+                ? "Восстановление подтверждено, но завершение предыдущего выхода ещё не подтверждено. Рабочее пространство остаётся закрытым; повторите завершение сессии."
                 : "Восстановление подтверждено, но Core Lite пока не позволяет проверить текущую сессию. Рабочее пространство остаётся закрытым; повторите проверку.",
             );
           }

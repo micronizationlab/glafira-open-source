@@ -233,6 +233,14 @@ def _stamp(value: datetime | None = None) -> str:
     return (value or _now()).isoformat(timespec="milliseconds").replace("+00:00", "Z")
 
 
+def _decode_recovery_failure_marker(value: object) -> dict[str, object]:
+    try:
+        decoded = json.loads(str(value))
+    except (TypeError, ValueError, RecursionError):
+        return {}
+    return decoded if isinstance(decoded, dict) else {}
+
+
 def _parse_utc_timestamp(value: object) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
@@ -1058,7 +1066,7 @@ class IdentityStore:
                             active_markers: list[tuple[datetime, str]] = []
                             for stored_row in marker_rows:
                                 try:
-                                    stored_marker = json.loads(str(stored_row["value"]))
+                                    stored_marker = _decode_recovery_failure_marker(stored_row["value"])
                                 except (TypeError, ValueError):
                                     stored_marker = {}
                                 stored_expiry = (
@@ -1080,7 +1088,7 @@ class IdentityStore:
                             attempts: list[dict[str, str]] = []
                             if marker_row is not None:
                                 try:
-                                    marker = json.loads(str(marker_row["value"]))
+                                    marker = _decode_recovery_failure_marker(marker_row["value"])
                                 except (TypeError, ValueError):
                                     marker = {}
                                 expires_at = (

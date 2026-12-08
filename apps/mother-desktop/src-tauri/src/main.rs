@@ -1670,6 +1670,37 @@ fn ensure_auth_available(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
+fn ensure_core_ready(state: &CoreState) -> Result<(), String> {
+    if state.cancellation.load(Ordering::Acquire) {
+        return Err("GLAFIRA Core is shutting down; pending recovery record was retained".to_string());
+    }
+    let mut supervisor_guard = state
+        .supervisor
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let supervisor = supervisor_guard
+        .as_mut()
+        .ok_or_else(|| "Core Lite is not ready; pending recovery record was retained".to_string())?;
+    if !supervisor.is_running() || !supervisor.is_ready() {
+        return Err("Core Lite is not ready; pending recovery record was retained".to_string());
+    }
+    let lock_ready = state
+        .desktop_instance_lock
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some();
+    if !lock_ready {
+        state.ensure_desktop_instance_lock(supervisor)?;
+    }
+    Ok(())
+}
+
+fn cancel_owner_recovery_tracking(state: &CoreState) -> Result<(), String> {
+    ensure_core_ready(state)?;
+    ensure_auth_available(state)?;
+    clear_owner_recovery_id(state)
+}
+
 fn append_json_string(target: &mut Secret, value: &str) {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     target.push(b'"');
@@ -2079,6 +2110,12 @@ fn clear_owner_recovery_id(state: &CoreState) -> Result<(), String> {
         .expired_owner_recovery_marker
         .store(false, Ordering::Release);
     Ok(())
+}
+
+fn clear_rejected_owner_recovery(state: &CoreState) -> Result<(), String> {
+    // Reaching the definitive 401 branch means any persisted operation was
+    // reconciled above and no earlier unresolved submission remains.
+    clear_owner_recovery_id(state)
 }
 
 fn clear_owner_session(state: &CoreState) {
@@ -2513,11 +2550,7 @@ async fn owner_recover_sessions(
             return Err("owner_recovery_expired".to_string());
         }
         if response.status == 401 {
-            state
-                .pending_owner_recovery_attempt_id
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take();
+            clear_rejected_owner_recovery(&state)?;
             return Err(format!(
                 "owner_recovery_rejected: {}",
                 login_response_error(&response)
@@ -2602,11 +2635,9 @@ async fn owner_cancel_recovery(app: tauri::AppHandle) -> Result<(), String> {
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        // This command only clears local tracking/snapshots. Require a ready
-        // Core so the frontend can immediately verify owner_session_status before
-        // opening the workspace.
-        ensure_auth_available(&state)?;
-        clear_owner_recovery_id(&state)
+        // The live Core probe is repeated here; the renderer's last readiness
+        // snapshot is not sufficient to delete the only receipt lookup ID.
+        cancel_owner_recovery_tracking(&state)
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
@@ -2945,6 +2976,70 @@ mod tests {
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn cancel_recovery_tracking_retains_record_when_live_core_probe_fails() {
+        let nonce = generate_random_secret(8).expect("test nonce");
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-owner-recovery-retain-{}-{suffix}.dpapi",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"protected recovery record").expect("write recovery record");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+
+        let result = super::cancel_owner_recovery_tracking(&state);
+        assert!(result.is_err());
+        assert!(path.exists(), "receipt lookup record must survive a failed live Core probe");
+        std::fs::remove_file(path).expect("remove test recovery record");
+    }
+
+    #[test]
+    fn definitive_recovery_rejection_clears_durable_record_but_preserves_logout_queue() {
+        let nonce = generate_random_secret(8).expect("test nonce");
+        let suffix = nonce
+            .as_bytes()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let path = std::env::temp_dir().join(format!(
+            "glafira-owner-recovery-rejected-{}-{suffix}.dpapi",
+            std::process::id()
+        ));
+        std::fs::write(&path, b"protected recovery record").expect("write recovery record");
+        let state = CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        *state.pending_owner_recovery_id.lock().unwrap() = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![1, 2, 3]),
+            plaintext_len: 32,
+        });
+        *state.pending_owner_recovery_attempt_id.lock().unwrap() = Some(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![4, 5, 6]),
+            plaintext_len: 32,
+        });
+        *state.pending_owner_recovery_logout_snapshot.lock().unwrap() = Some(vec![vec![7, 8]]);
+        *state.pending_owner_recovery_session_snapshot.lock().unwrap() = Some(vec![9, 10]);
+        *state.pending_owner_recovery_login_snapshot.lock().unwrap() = Some(vec![11, 12]);
+        state.pending_owner_logout_tokens.lock().unwrap().push(ProtectedSessionToken {
+            ciphertext: Secret::new(vec![13, 14]),
+            plaintext_len: 48,
+        });
+
+        super::clear_rejected_owner_recovery(&state).expect("clear rejected recovery operation");
+
+        assert!(!path.exists());
+        assert!(state.pending_owner_recovery_id.lock().unwrap().is_none());
+        assert!(state.pending_owner_recovery_attempt_id.lock().unwrap().is_none());
+        assert!(state.pending_owner_recovery_logout_snapshot.lock().unwrap().is_none());
+        assert!(state.pending_owner_recovery_session_snapshot.lock().unwrap().is_none());
+        assert!(state.pending_owner_recovery_login_snapshot.lock().unwrap().is_none());
+        assert_eq!(state.pending_owner_logout_tokens.lock().unwrap().len(), 1);
+    }
 
     #[test]
     fn session_status_reports_unresolved_pending_login_instead_of_false() {
