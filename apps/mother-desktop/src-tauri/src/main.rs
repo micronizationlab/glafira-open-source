@@ -2450,8 +2450,7 @@ async fn owner_recover_sessions(
         // only persisted operations need reconciliation before retry.
         let previous_receipt = if had_pending_operation {
             let recovery_id_text = recovery_id.as_str()?;
-            let status_body =
-                Secret::new(owner_recovery_request_body(None, recovery_id_text, None).into_bytes());
+            let status_body = owner_recovery_request_body(None, recovery_id_text, None);
             let status_response = core_request_with_idempotency_key(
                 &state,
                 "POST",
@@ -2486,13 +2485,10 @@ async fn owner_recover_sessions(
         let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
         let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
             .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
-        let body = Secret::new(
-            owner_recovery_request_body(
-                Some(password_text),
-                recovery_id_text,
-                Some(attempt_id_text),
-            )
-            .into_bytes(),
+        let body = owner_recovery_request_body(
+            Some(password_text),
+            recovery_id_text,
+            Some(attempt_id_text),
         );
         let response = match core_request_with_idempotency_key(
             &state,
@@ -2569,7 +2565,7 @@ async fn owner_recovery_status(app: tauri::AppHandle) -> Result<Option<usize>, S
         {
             return Err("Protected recovery identifier is malformed".to_string());
         }
-        let body = Secret::new(owner_recovery_request_body(None, recovery_id, None).into_bytes());
+        let body = owner_recovery_request_body(None, recovery_id, None);
         let response = core_request_with_idempotency_key(
             &state,
             "POST",
