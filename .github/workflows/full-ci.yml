@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: full-ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  group: full-ci-${{ github.run_id }}-${{ github.run_attempt }}
   cancel-in-progress: false
 
 jobs:
