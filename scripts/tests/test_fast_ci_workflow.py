@@ -55,6 +55,15 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked", self.fast)
         self.assertIn("npm ci --no-audit --no-fund", self.fast)
 
+    def test_desktop_lockfile_artifacts_upload_even_when_fingerprint_verification_fails(self):
+        marker = "Upload generated Desktop dependency lockfiles for review"
+        self.assertIn(marker, self.fast)
+        step = self.fast.split(marker, 1)[1].split("      - name:", 1)[0]
+        self.assertIn("if: always()", step)
+        self.assertIn("apps/mother-desktop/package-lock.json", step)
+        self.assertIn("apps/mother-desktop/src-tauri/Cargo.lock", step)
+        self.assertIn("if-no-files-found: ignore", step)
+
     def test_non_lifecycle_rust_unit_tests_are_blocking(self):
         self.assertIn("Run blocking Rust unit tests", self.fast)
         self.assertIn("--skip packaged_core_process_starts_and_stops_when_artifact_is_provided", self.fast)
