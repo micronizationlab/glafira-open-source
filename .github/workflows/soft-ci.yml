@@ -2,6 +2,13 @@ name: Soft CI
 
 on:
   pull_request:
+    paths:
+      - "apps/mother-desktop/**"
+      - "contracts/**"
+      - "schemas/**"
+      - "api/**"
+      - "scripts/verify_dependency_fingerprints.py"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
