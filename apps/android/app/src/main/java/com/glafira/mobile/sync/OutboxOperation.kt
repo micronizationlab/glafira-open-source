@@ -206,7 +206,26 @@ class OutboxOperation private constructor(
         // Android's JSONTokener converts out-of-Long integer literals to Double.
         // Reject those rather than silently changing integers accepted by Core Lite.
         private fun requireSupportedIntegerRange(text: String) {
-            LARGE_INTEGER.findAll(text).forEach { match ->
+            val outsideStrings = buildString(text.length) {
+                var inString = false
+                var escaped = false
+                text.forEach { character ->
+                    if (inString) {
+                        append(' ')
+                        if (escaped) escaped = false
+                        else when (character) {
+                            '\\' -> escaped = true
+                            '"' -> inString = false
+                        }
+                    } else if (character == '"') {
+                        inString = true
+                        append(' ')
+                    } else {
+                        append(character)
+                    }
+                }
+            }
+            LARGE_INTEGER.findAll(outsideStrings).forEach { match ->
                 require(match.groupValues[1].toLongOrNull() != null) {
                     "payload integer exceeds Android's exact integer range"
                 }
