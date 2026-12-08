@@ -1,6 +1,5 @@
 package com.glafira.mobile.sync
 
-import org.json.JSONObject
 import java.math.BigDecimal
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -130,13 +129,13 @@ class OutboxOperation private constructor(
             require(value.isNotEmpty()) { "payload must be a non-empty JSON object" }
             return value.keys.sorted().joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
                 require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
-                "${JSONObject.quote(key)}:${canonicalValue(value[key])}"
+                "${quoteJsonString(key)}:${canonicalValue(value[key])}"
             }
         }
 
         private fun canonicalValue(value: Any?): String = when (value) {
             null -> "null"
-            is String -> JSONObject.quote(value)
+            is String -> quoteJsonString(value)
             is Boolean -> value.toString()
             is Byte, is Short, is Int, is Long -> value.toString()
             is Float -> {
@@ -165,6 +164,29 @@ class OutboxOperation private constructor(
          * fixed notation for [1e-4, 1e16), otherwise lowercase exponent notation
          * with an explicit sign and at least two exponent digits.
          */
+        /** Match Python json.dumps(ensure_ascii=false) string escaping. */
+        private fun quoteJsonString(value: String): String = buildString(value.length + 2) {
+            append('"')
+            value.forEach { character ->
+                when (character) {
+                    '"' -> append("\\\"")
+                    '\\\\' -> append("\\\\\\\\")
+                    '\\b' -> append("\\\\b")
+                    '\\u000c' -> append("\\\\f")
+                    '\\n' -> append("\\\\n")
+                    '\\r' -> append("\\\\r")
+                    '\\t' -> append("\\\\t")
+                    else -> if (character.code < 0x20) {
+                        append("\\\\u")
+                        append(character.code.toString(16).padStart(4, '0'))
+                    } else {
+                        append(character)
+                    }
+                }
+            }
+            append('"')
+        }
+
         private fun canonicalFloatingPoint(value: String): String {
             val decimal = BigDecimal(value).stripTrailingZeros()
             if (decimal.signum() == 0) return if (value.startsWith("-")) "-0.0" else "0.0"
