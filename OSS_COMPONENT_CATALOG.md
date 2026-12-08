@@ -71,3 +71,23 @@ All rows below are **candidate-stage1** research entries, not approved dependenc
 | WS15 Token economy | Append-only ledger / double-entry accounting | No ledger engine selected. Compare database-backed ledger designs and mature accounting components after transferability, custody and legal classification are decided. |
 
 All entries are research leads only. A project name or source category in this table is not permission to collect data or deploy a component.
+
+## Candidate proposal completeness
+
+The entries above are screening leads, not adoption proposals. The fields below complete the minimum proposal record; values not yet established are explicitly marked unknown rather than inferred.
+
+| Candidate | Requirement addressed | Resource / operating cost | Integration and migration effort | Alternatives |
+|---|---|---|---|---|
+| SyncForge | Durable offline operation sync, ACKs, tombstones and conflict handling on Android | Unknown; measure APK/RAM/CPU and any service cost in a focused proof of concept | Medium; verify Kotlin Multiplatform artifacts, Room integration and recovery semantics | Syncular; a project-owned Android outbox and Bridge adapter |
+| Syncular | Reusable offline-first synchronization engine | Unknown; upstream describes a self-hosted sync server, so server cost and fit are unresolved | Medium–high; embedding without adding a server is unproven | SyncForge; project-owned outbox plus Bridge |
+| offline-sync-sdk | SQLite-backed Python outbox/gateway for Core Lite | Unknown; measure storage, CPU and maintenance burden | Medium–high; beta API and source provenance require verification before a compatibility test | Core Lite SQLite journal plus a project-owned replay adapter |
+| local-engine-router | Optional local model process selection and routing when a local model is installed | Unknown; depends on selected model/runtime and hardware | Medium; verify process isolation, allowlisting and explicit no-cloud-fallback behavior | Project-owned Model Router interface with optional llama.cpp adapter |
+| kotlinx.serialization | Typed Kotlin serialization for Android settings and contract payloads | Unknown; measure APK impact and runtime allocation | Low–medium; verify generated schema compatibility with Contracts v1 | Android platform JSON APIs or another contract-compatible serializer |
+| Tink Java / Android | Established cryptographic primitives for authenticated data and envelope encryption | Unknown; measure binary footprint and supported-platform constraints | High; key lifecycle, Android Keystore integration and migration require security review | Android Keystore and platform cryptographic APIs with reviewed protocols |
+| Pydantic | Existing Core request-model validation; possible future explicit direct dependency/schema-generation use | Current transitive dependency is already pinned; incremental direct-use cost unknown | Low–medium; verify schema output and compatibility before changing dependency declarations | Existing FastAPI/Pydantic transitive use; explicit project-owned validation only where justified |
+| structlog | Structured local Core Lite logs with context and redaction-friendly fields | Unknown; measure runtime overhead and log volume | Low; define and test secret redaction before adoption | Python standard-library logging with structured fields |
+| Tenacity | Bounded retries for transient, idempotent Core Lite operations | Unknown; measure retry latency and operational impact | Low; configure stop limits and exception allowlist; ensure no retry of non-idempotent writes | Small project-owned bounded retry helper |
+| platformdirs | Resolve Windows per-user config, state and data directories | Unknown; expected to be small but verify package footprint | Low; map existing paths and test upgrade/migration behavior | Python standard library and Windows known-folder APIs |
+| pytest | Deterministic test coverage for queue replay, recovery and validation | Unknown; test-only dependency, not shipped at runtime | Low–medium; evaluate migration only if it materially improves the current unittest suite | Python unittest, already used by Core Lite |
+
+No candidate is approved by this completeness record. Unknown cost, version, compatibility or license details remain selection blockers and must be measured or verified before adoption.
