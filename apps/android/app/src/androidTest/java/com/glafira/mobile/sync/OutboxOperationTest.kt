@@ -44,6 +44,23 @@ class OutboxOperationTest {
     }
 
     @Test
+    fun floatingPointJsonUsesPythonCompatibleNumberNotation() {
+        val value = operation(
+            linkedMapOf(
+                "smallFixed" to 0.0001,
+                "smallExponent" to 0.00001,
+                "largeExponent" to 1.0e16,
+                "negativeExponent" to -2.5e-7
+            )
+        )
+
+        assertEquals(
+            "{\"largeExponent\":1e+16,\"negativeExponent\":-2.5e-07,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
+            value.payloadJson
+        )
+    }
+
+    @Test
     fun payloadIsDefensivelyCopiedAndNestedCollectionsAreImmutable() {
         val nested = mutableListOf<Any?>("before")
         val source = mutableMapOf<String, Any?>("items" to nested)
