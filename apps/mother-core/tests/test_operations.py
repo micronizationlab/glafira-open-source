@@ -152,7 +152,7 @@ class OperationJournalTests(unittest.TestCase):
             )
 
     def test_tombstone_is_atomic_with_receipt(self) -> None:
-        operation = self.record(operation_type="note.delete")
+        operation = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
@@ -216,7 +216,7 @@ class OperationJournalTests(unittest.TestCase):
         self.assertEqual(operation.status, "pending")
 
     def test_tombstone_quarantines_stale_operation_inside_apply_transaction(self) -> None:
-        deletion = self.record(operation_type="note.delete")
+        deletion = self.record(operation_type="note.delete", payload={})
 
         def delete(connection, record):
             OperationJournal.add_tombstone(connection, record)
