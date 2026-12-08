@@ -1,10 +1,14 @@
-> **Latest Stage 1 owner decision — 2026-12-06:** ADR-0010 through ADR-0015 are the current normative decisions for the Android + Windows integration stage. They supersede only conflicting Stage 1 statements in this historical ADR, including the server-hosted Mother topology and the prohibition on a Windows-hosted Core Lite. Stage 1 uses Windows Desktop (Tauri shell) + separate Python Core Lite + SQLite as the shared local authority, with Android as an authenticated client. Stage 2 remains the full Mother Core deployment with PostgreSQL and server model runtime. Compatible security, operation-log, idempotency, durable-ACK, tombstone, model-router and recovery requirements remain applicable. This notice does not claim implementation.
+> **Current Stage 1 decision — 2026-12-08:** ADR-0010–ADR-0016 are the controlling owner-accepted decisions for Stage 1. They supersede conflicting Stage 1 topology/deployment statements throughout this historical ADR. Stage 1 is Windows Server Desktop (Tauri shell) + separate Python 3.12/FastAPI Core Lite + SQLite as the sole shared-data authority, with Android as an authenticated client. No separate server, PostgreSQL, Redis/Valkey, Docker, Ollama or LLM is required for Stage 1. Full Mother Core/PostgreSQL and server model runtime are Stage 2. Compatible security, operation-log, idempotency, durable-ACK, tombstone, device-trust, model-router and recovery requirements remain applicable only where consistent with ADR-0010–ADR-0016. This notice does not claim implementation.
+>
+> Normative references: [ADR index](README.md), [ADR-0010](0010-stage1-authority-model.md) and [ADR-0015 — Stage 2 migration boundary](0015-temporary-component-policy.md).
 
 
 # ADR-0007 — Core, Server, Bridge, Security and Release Decisions
 
+> **Historical decision record:** the original Stage 1 server-hosted Mother/PostgreSQL topology and the 2026-12-05/06 server-deployment clarifications below are superseded by ADR-0010–ADR-0016. Preserve this material for traceability; do not use conflicting statements as current Stage 1 implementation instructions. Compatible security, privacy, synchronization and recovery constraints remain in force only where the later ADRs retain them.
 
-## Owner-approved Stage 1 autonomy and deployment clarification — 2026-12-06
+
+## Historical Stage 1 autonomy and server-deployment proposal — 2026-12-06 (superseded by ADR-0010–ADR-0016)
 
 This latest owner decision supersedes conflicting physical-hosting, outage, local credential-vault, model-routing and recovery-objective statements in this ADR and related ADRs/specifications. Historical text remains for traceability only.
 
@@ -46,7 +50,7 @@ The deterministic Core skeleton must operate without LLM availability. Vector in
 
 Initial recovery objectives are **RPO ≤24 hours** and **RTO ≤8 hours** for the owner-operated server. These are approved engineering targets, not proven service guarantees; restore drills must measure and report actual recovery point/time before production claims. Android background work scheduled through WorkManager is best-effort and may be delayed by Android/Doze/OEM policies. A qualifying long-running, user-visible transfer or operation may use a Foreground Service with its required notification and stop/cancel behavior; this is not a general bypass of background restrictions.
 
-## Owner-approved Stage 1 topology supersession — 2026-12-05
+## Historical Stage 1 topology supersession — 2026-12-05 (superseded by ADR-0010–ADR-0016)
 
 This section is the current owner-approved topology and supersedes conflicting statements in this ADR and its incorporated ADR-0009 refinements:
 
@@ -293,9 +297,9 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
 
 
-## Owner-approved implementation refinements (2026-12-04) — ADR-0009
+## Historical implementation refinements (2026-12-04) — ADR-0009 (superseded for Stage 1 by ADR-0010–ADR-0016)
 
-These refinements supersede conflicting implementation details above and in ADR-0005/0006 where explicitly stated. They apply to the owner-approved Stage 1 topology of Android + Server Desktop clients and server-hosted Mother Core; they do not restore the historical local-sidecar topology or change the RRS v1.0 freeze.
+**HISTORICAL / NON-NORMATIVE for Stage 1.** These refinements were written for the earlier server-hosted proposal. ADR-0010–ADR-0016 now define the Stage 1 Windows Core Lite + SQLite topology. Preserve only individual requirements that remain compatible with those later ADRs; do not use this section's server-hosted Mother statements as implementation instructions.
 
 ### Historical Mother Desktop ↔ local Core transport — superseded for Stage 1
 
