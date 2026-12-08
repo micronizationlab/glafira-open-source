@@ -246,7 +246,7 @@ class OutboxOperation private constructor(
         }
 
         private fun canonicalObject(value: JSONObject): String {
-            val keys = value.keys().asSequence().toList().sortedWith(::compareUnicodeCodePoints)
+            val keys = value.keys().asSequence().toList().sortedWith(Comparator(::compareUnicodeCodePoints))
             return keys.joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
                 require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
                 val item = value.get(key)
