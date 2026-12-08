@@ -152,6 +152,8 @@ class OutboxOperation private constructor(
             }
         }
 
+        private const val BIG_INTEGER_SENTINEL_PREFIX = "__GLAFIRA_BIG_INTEGER_"
+
         private fun canonicalPayload(bytes: ByteArray): ByteArray {
             val text = try {
                 StandardCharsets.UTF_8.newDecoder()
@@ -162,9 +164,12 @@ class OutboxOperation private constructor(
                 throw IllegalArgumentException("payload must be valid UTF-8 JSON")
             }
             requireMaximumNestingDepth(text)
-            requireSupportedIntegerRange(text)
+            require(!text.contains(BIG_INTEGER_SENTINEL_PREFIX)) {
+                "payload contains a reserved internal marker"
+            }
+            val (parseableText, largeIntegers) = preserveLargeIntegerLiterals(text)
             val parsed = try {
-                val tokener = JSONTokener(text)
+                val tokener = JSONTokener(parseableText)
                 val value = tokener.nextValue()
                 require(tokener.nextClean().code == 0) {
                     "payload must contain exactly one JSON value"
@@ -174,7 +179,43 @@ class OutboxOperation private constructor(
                 throw IllegalArgumentException("payload must be valid canonical JSON")
             }
             require(parsed is JSONObject) { "payload must be a JSON object" }
-            return canonicalObject(parsed).toByteArray(StandardCharsets.UTF_8)
+            return canonicalObject(parsed, largeIntegers).toByteArray(StandardCharsets.UTF_8)
+        }
+
+        private fun maskJsonStringContents(text: String): String = buildString(text.length) {
+            var inString = false
+            var escaped = false
+            text.forEach { character ->
+                if (inString) {
+                    append(' ')
+                    if (escaped) escaped = false
+                    else when (character) {
+                        '\\' -> escaped = true
+                        '"' -> inString = false
+                    }
+                } else if (character == '"') {
+                    inString = true
+                    append(' ')
+                } else {
+                    append(character)
+                }
+            }
+        }
+
+        private fun preserveLargeIntegerLiterals(text: String): Pair<String, Map<String, String>> {
+            val matches = LARGE_INTEGER.findAll(maskJsonStringContents(text))
+                .filter { it.value.toLongOrNull() == null }
+                .toList()
+            if (matches.isEmpty()) return text to emptyMap()
+            val replacements = matches.mapIndexed { index, match ->
+                val marker = BIG_INTEGER_SENTINEL_PREFIX + index + "__"
+                marker to match.value
+            }.toMap()
+            val rewritten = StringBuilder(text)
+            matches.zip(replacements.keys).asReversed().forEach { (match, marker) ->
+                rewritten.replace(match.range.first, match.range.last + 1, "\"$marker\"")
+            }
+            return rewritten.toString() to replacements
         }
 
         private fun requireMaximumNestingDepth(text: String) {
@@ -203,35 +244,6 @@ class OutboxOperation private constructor(
             }
         }
 
-        // Android's JSONTokener converts out-of-Long integer literals to Double.
-        // Reject those rather than silently changing integers accepted by Core Lite.
-        private fun requireSupportedIntegerRange(text: String) {
-            val outsideStrings = buildString(text.length) {
-                var inString = false
-                var escaped = false
-                text.forEach { character ->
-                    if (inString) {
-                        append(' ')
-                        if (escaped) escaped = false
-                        else when (character) {
-                            '\\' -> escaped = true
-                            '"' -> inString = false
-                        }
-                    } else if (character == '"') {
-                        inString = true
-                        append(' ')
-                    } else {
-                        append(character)
-                    }
-                }
-            }
-            LARGE_INTEGER.findAll(outsideStrings).forEach { match ->
-                require(match.groupValues[1].toLongOrNull() != null) {
-                    "payload integer exceeds Android's exact integer range"
-                }
-            }
-        }
-
         private fun compareUnicodeCodePoints(left: String, right: String): Int {
             var leftIndex = 0
             var rightIndex = 0
@@ -245,42 +257,44 @@ class OutboxOperation private constructor(
             return (left.length - leftIndex).compareTo(right.length - rightIndex)
         }
 
-        private fun canonicalObject(value: JSONObject): String {
+        private fun canonicalObject(value: JSONObject, largeIntegers: Map<String, String>): String {
             val keys = value.keys().asSequence().toList().sortedWith(Comparator(::compareUnicodeCodePoints))
             return keys.joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
                 require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
                 val item = value.get(key)
-                validatePayloadValue(item)
-                "${quoteJsonString(key)}:${canonicalValue(item)}"
+                validatePayloadValue(item, largeIntegers)
+                "${quoteJsonString(key)}:${canonicalValue(item, largeIntegers)}"
             }
         }
-        private fun validatePayloadValue(value: Any?) {
+        private fun validatePayloadValue(value: Any?, largeIntegers: Map<String, String>) {
             when (value) {
                 JSONObject.NULL, null, is Boolean, is Int, is Long, is Short, is Byte -> Unit
-                is String -> require(!looksLikeCredential(value)) {
-                    "payload must not contain credential-like values"
+                is String -> if (value !in largeIntegers) {
+                    require(!looksLikeCredential(value)) {
+                        "payload must not contain credential-like values"
+                    }
                 }
                 is Double -> require(value.isFinite()) { "JSON numbers must be finite" }
                 is Float -> require(value.isFinite()) { "JSON numbers must be finite" }
                 is JSONObject -> value.keys().forEach { key ->
                     require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
-                    validatePayloadValue(value.get(key))
+                    validatePayloadValue(value.get(key), largeIntegers)
                 }
-                is JSONArray -> for (index in 0 until value.length()) validatePayloadValue(value.get(index))
+                is JSONArray -> for (index in 0 until value.length()) validatePayloadValue(value.get(index), largeIntegers)
                 else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
             }
         }
 
-        private fun canonicalValue(value: Any?): String = when (value) {
+        private fun canonicalValue(value: Any?, largeIntegers: Map<String, String>): String = when (value) {
             JSONObject.NULL, null -> "null"
-            is String -> quoteJsonString(value)
+            is String -> largeIntegers[value] ?: quoteJsonString(value)
             is Boolean -> value.toString()
             is Byte, is Short, is Int, is Long -> value.toString()
             is Float -> canonicalFloatingPoint(value.toString())
             is Double -> canonicalFloatingPoint(value.toString())
-            is JSONObject -> canonicalObject(value)
+            is JSONObject -> canonicalObject(value, largeIntegers)
             is JSONArray -> (0 until value.length()).joinToString(prefix = "[", postfix = "]", separator = ",") {
-                canonicalValue(value.get(it))
+                canonicalValue(value.get(it), largeIntegers)
             }
             else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
         }
