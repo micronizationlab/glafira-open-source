@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Run every required repository Python test suite and fail closed on discovery errors."""
 from pathlib import Path
+import argparse
 import sys
 import unittest
 
@@ -36,12 +37,29 @@ def load_test_suite(start_dir, pattern):
     return suite, count
 
 
-def main():
+def main(exclude_core_lite=False, core_lite_only=False):
+    if exclude_core_lite and core_lite_only:
+        print("Choose either --exclude-core-lite or --core-lite-only.", file=sys.stderr)
+        return 2
+    if core_lite_only:
+        test_groups = tuple(
+            group for group in TEST_GROUPS
+            if group[0] == "apps/mother-core/tests"
+        )
+    else:
+        test_groups = tuple(
+            group for group in TEST_GROUPS
+            if not (exclude_core_lite and group[0] == "apps/mother-core/tests")
+        )
+    if not test_groups:
+        print("No required test groups selected.", file=sys.stderr)
+        return 2
+
     # Discover every required group before running any tests. This ensures a
     # failure in an early group cannot hide a missing or empty later group.
     discovered = []
     discovery_errors = []
-    for relative_dir, pattern in TEST_GROUPS:
+    for relative_dir, pattern in test_groups:
         start_dir = ROOT / relative_dir
         try:
             if not start_dir.is_dir():
@@ -73,4 +91,20 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser()
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument(
+        "--exclude-core-lite",
+        action="store_true",
+        help="Skip Mother Core tests when they are already run by the dedicated Fast CI job.",
+    )
+    group.add_argument(
+        "--core-lite-only",
+        action="store_true",
+        help="Run only the required Mother Core Lite test group; fail if it is empty.",
+    )
+    args = parser.parse_args()
+    raise SystemExit(main(
+        exclude_core_lite=args.exclude_core_lite,
+        core_lite_only=args.core_lite_only,
+    ))

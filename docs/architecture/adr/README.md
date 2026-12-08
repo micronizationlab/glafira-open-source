@@ -53,3 +53,10 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0014](0014-model-router-boundary.md) | Mandatory Core Model Router boundary | Accepted by owner |
 | [0015](0015-temporary-component-policy.md) | Temporary/permanent components; Android lifecycle constraints | Accepted by owner |
 | [0016](0016-stage1-owner-authentication-cryptography.md) | Stage 1 Argon2id owner-password hashing and Ed25519 verification dependencies | Accepted for Stage 1 implementation; merge approval gate remains |
+
+
+## Proposed Stage 1 process decisions
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0017](0017-stage1-ci-strategy.md) | Split Stage 1 validation into per-PR Fast CI and opt-in Full CI | Proposed |

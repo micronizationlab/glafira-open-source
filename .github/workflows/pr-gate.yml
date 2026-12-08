@@ -4,18 +4,21 @@ on:
   # Use a GitHub App installation token or PAT for automation-created PRs;
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   workflow_dispatch:
 
 permissions:
   contents: read
+  pull-requests: read
+  actions: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}-${{ github.run_attempt > 1 && format('rerun-{0}-{1}', github.run_id, github.run_attempt) || 'current' }}
   cancel-in-progress: true
 
 jobs:
-  required-ci:
-    name: required-ci
+  policy-checks:
+    name: policy-checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -49,4 +52,90 @@ jobs:
         run: python -m pip install --disable-pip-version-check -e "apps/mother-core[test]"
 
       - name: Run Python unit and regression tests
-        run: python scripts/run_unit_tests.py
+        run: python scripts/run_unit_tests.py --exclude-core-lite
+
+  fast-builds:
+    name: Fast CI reusable workflow
+    uses: ./.github/workflows/fast-ci.yml
+
+  full-builds:
+    name: Full CI when requested
+    needs: fast-builds
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci')
+    uses: ./.github/workflows/full-ci.yml
+
+  required-ci:
+    name: required-ci
+    if: ${{ always() }}
+    needs: [policy-checks, fast-builds, full-builds]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact triggering revision without persisting credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Validate required results against live PR state
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          POLICY_RESULT: ${{ needs.policy-checks.result }}
+          FAST_RESULT: ${{ needs.fast-builds.result }}
+          FULL_RESULT: ${{ needs.full-builds.result }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/live-pr.json"
+          HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/live-pr.json")"
+          if [[ -z "$HEAD_REPO" ]]; then
+            echo "Live PR has no readable source repository; refusing to infer run ownership."
+            exit 1
+          fi
+          gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
+          current_run_present="$(jq -r --arg current "$CURRENT_RUN_ID" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or (.head_sha == $head and .head_repository.full_name == $head_repo))] | length' "$RUNNER_TEMP/gate-runs.json")"
+          if [[ "$current_run_present" == "0" ]]; then
+            echo "Current PR Gate run is absent from the paginated Actions run listing and cannot be matched by head SHA and source repository."
+            exit 1
+          fi
+          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" --arg current "$CURRENT_RUN_ID" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))] | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
+          latest_run_id="$(jq -r '.id // empty' <<< "$latest_run")"
+          latest_run_attempt="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
+          if [[ -z "$latest_run_id" || -z "$latest_run_attempt" ]]; then
+            echo "Could not identify the latest PR Gate run for this PR head."
+            exit 1
+          fi
+          python scripts/validate_pr_gate.py \
+            --event-head-sha "$EVENT_HEAD_SHA" \
+            --live-pr-json "$RUNNER_TEMP/live-pr.json" \
+            --policy-result "$POLICY_RESULT" \
+            --fast-result "$FAST_RESULT" \
+            --full-result "$FULL_RESULT" \
+            --latest-run-id "$latest_run_id" \
+            --current-run-id "$CURRENT_RUN_ID" \
+            --latest-run-attempt "$latest_run_attempt" \
+            --current-run-attempt "$CURRENT_RUN_ATTEMPT"
+
+      - name: Validate required results for manual dispatch
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          POLICY_RESULT: ${{ needs.policy-checks.result }}
+          FAST_RESULT: ${{ needs.fast-builds.result }}
+        run: |
+          set -euo pipefail
+          if [[ "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
+            echo "Required policy or Fast CI checks did not succeed."
+            exit 1
+          fi
