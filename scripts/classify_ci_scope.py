@@ -45,7 +45,7 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
             continue
         if path.startswith("docs/design/"):
             selected["run_design"] = True
-            if path.endswith(("asset-ledger.csv", "asset-ledger.json")):
+            if path != "docs/design/tokens.json":
                 selected["run_license"] = True
             continue
         if path.startswith("docs/dependencies/"):
