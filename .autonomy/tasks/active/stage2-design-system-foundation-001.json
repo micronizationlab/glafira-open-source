@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "stage2-design-system-foundation-001",
+  "title": "Build an isolated GLAFIRA Stage 2 design-system foundation",
+  "module": "stage2-design-system",
+  "goal": "Create a reusable, accessible visual design-system foundation for future GLAFIRA Mother / Stage 2 surfaces. Keep it isolated from the live Stage 1 application: do not import it into App.tsx or styles.css, do not change current screens, and do not alter Core Lite, Android, Bridge, contracts or CI. Provide design tokens, small React primitives and focused tests without adding dependencies.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/architecture/adr/0015-temporary-component-policy.md",
+    "apps/mother-desktop/src/styles.css",
+    "apps/mother-desktop/src/product.ts",
+    "apps/mother-desktop/package.json"
+  ],
+  "outputs": [
+    "docs/design-system/README.md",
+    "apps/mother-desktop/src/design-system/tokens.css",
+    "apps/mother-desktop/src/design-system/tokens.ts",
+    "apps/mother-desktop/src/design-system/Button.tsx",
+    "apps/mother-desktop/src/design-system/Panel.tsx",
+    "apps/mother-desktop/src/design-system/Badge.tsx",
+    "apps/mother-desktop/src/design-system/TextField.tsx",
+    "apps/mother-desktop/src/design-system/index.ts",
+    "apps/mother-desktop/tests/design-system.test.ts"
+  ],
+  "acceptance_criteria": [
+    "The design system is an isolated Stage 2 foundation and is not imported by the current App.tsx, main.tsx or styles.css; current Stage 1 UI behavior and visuals remain unchanged.",
+    "Provide documented semantic color, typography, spacing, radius, elevation, motion and focus tokens with light and dark themes.",
+    "Color tokens intended for text and interactive controls meet WCAG 2.2 AA contrast against their documented surfaces; record reproducible contrast calculations in the design-system README or tests.",
+    "Provide typed, dependency-free React Button, Panel, Badge and TextField primitives with semantic HTML, keyboard support, visible focus, disabled states and accessible names/labels.",
+    "TextField supports explicit label, hint and error associations without relying on placeholder as the only label.",
+    "Button supports primary, secondary and danger variants plus loading state without introducing implicit form submission.",
+    "Respect prefers-reduced-motion and avoid color-only status communication.",
+    "Use only existing React and TypeScript dependencies; do not add packages, fonts, icon packs, build tools or external assets.",
+    "No changes to package manifests, lockfiles, Vite/Tauri configuration, current app screens, Core Lite, Android, contracts, CI, authentication, security or release configuration.",
+    "Focused Node built-in tests cover token presence, theme parity, documented contrast values, primitive exports and the no-integration boundary.",
+    "The Test-fix phase runs only the task-listed commands, fixes failures in the exact allowed paths and returns test output summary plus changed-file list."
+  ],
+  "allowed_paths": [
+    "docs/design-system/README.md",
+    "apps/mother-desktop/src/design-system/**",
+    "apps/mother-desktop/tests/design-system.test.ts"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src/main.tsx",
+    "apps/mother-desktop/src/styles.css",
+    "apps/mother-desktop/src/auth.ts",
+    "apps/mother-desktop/src/product.ts",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/pnpm-lock.yaml",
+    "apps/mother-desktop/yarn.lock",
+    "apps/mother-desktop/src-tauri/**",
+    "apps/mother-core/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "AGENTS.md",
+    "STATUS.md",
+    "README.md",
+    "docs/architecture/**",
+    "secrets, signing keys, release and deployment configuration",
+    "all paths not listed in execution_plan.worker.allowed_paths or execution_plan.test_fix.allowed_paths"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/PRODUCT_TOPOLOGY.md",
+    "docs/architecture/adr/0015-temporary-component-policy.md",
+    "apps/mother-desktop/src/styles.css",
+    "apps/mother-desktop/package.json"
+  ],
+  "required_checks": [
+    "Test-fix bot: node --experimental-strip-types --test tests/design-system.test.ts (working directory apps/mother-desktop)",
+    "Test-fix bot: npm run typecheck (working directory apps/mother-desktop)",
+    "GLAFIRA: repeat both focused checks after handoff",
+    "GLAFIRA: verify allowed-path boundary and no import into live Stage 1 UI",
+    "GLAFIRA: final PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "review_roles": [
+    "glafira-coordinator"
+  ],
+  "approval_reason": "Low-risk isolated Stage 2 design-system foundation; no runtime integration, dependency changes, contract changes or Stage 1 behavior changes.",
+  "expires_at": "2026-12-22T00:00:00Z",
+  "idempotency_key": "stage2-design-system-foundation-001-v1",
+  "execution_plan": {
+    "worker": {
+      "role": "coding",
+      "branch": "bots/stage2-design-system-worker",
+      "allowed_paths": [
+        "docs/design-system/README.md",
+        "apps/mother-desktop/src/design-system/**",
+        "apps/mother-desktop/tests/design-system.test.ts"
+      ]
+    },
+    "test_fix": {
+      "role": "test-fix",
+      "branch": "bots/stage2-design-system-testfix",
+      "allowed_paths": [
+        "docs/design-system/README.md",
+        "apps/mother-desktop/src/design-system/**",
+        "apps/mother-desktop/tests/design-system.test.ts"
+      ],
+      "allowed_commands": [
+        "node --experimental-strip-types --test tests/design-system.test.ts",
+        "npm run typecheck"
+      ]
+    },
+    "handoff_order": "sequential-worker-then-test-fix; GLAFIRA creates the test-fix branch from the worker handoff SHA"
+  }
+}
