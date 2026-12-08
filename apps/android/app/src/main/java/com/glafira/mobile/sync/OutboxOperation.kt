@@ -1,11 +1,15 @@
 package com.glafira.mobile.sync
 
+import org.json.JSONObject
+import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
+import java.util.Collections
 
 /**
- * Immutable, credential-free representation of one small offline operation.
+ * Immutable, credential-field-free representation of one offline operation.
  *
- * Persistence, delivery and acknowledgement belong to separate adapters.
+ * Payloads are JSON objects validated with the same reserved-secret-key policy
+ * as Mother Core. The canonical JSON bytes and digest are stable across retries.
  */
 class OutboxOperation private constructor(
     val operationId: String,
@@ -17,23 +21,30 @@ class OutboxOperation private constructor(
     val aggregateId: String,
     val operationType: String,
     val schemaVersion: Int,
-    payload: ByteArray,
-    val baseVersion: Long?,
+    payload: Map<String, Any?>,
+    val payloadJson: String,
+    val baseVersion: Long,
+    val deviceSequence: Long,
+    val createdAtEpochMillis: Long,
     val expiresAtEpochMillis: Long,
     val correlationId: String?,
     val causationId: String?
 ) {
-    private val payloadBytes = payload.copyOf()
+    /** Nested maps and lists are copied and exposed through unmodifiable wrappers. */
+    val payload: Map<String, Any?> = freezeObject(payload)
 
-    /** Returns a copy so callers cannot mutate the accepted operation. */
-    val payload: ByteArray
-        get() = payloadBytes.copyOf()
-
-    /** Lowercase hexadecimal SHA-256 of the exact payload bytes. */
-    val payloadHashSha256: String = sha256(payloadBytes)
+    /** Lowercase hexadecimal SHA-256 of canonical UTF-8 JSON, matching Core Lite. */
+    val payloadHashSha256: String = sha256(payloadJson.toByteArray(StandardCharsets.UTF_8))
 
     companion object {
-        const val MAX_INLINE_PAYLOAD_BYTES: Int = 1024 * 1024
+        const val MAX_INLINE_PAYLOAD_BYTES: Int = 64 * 1024
+        const val IDEMPOTENCY_HORIZON_MILLIS: Long = 90L * 24L * 60L * 60L * 1000L
+        private val IDENTIFIER = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+        private val SECRET_KEY_PARTS = listOf(
+            "password", "passwd", "secret", "token", "apikey", "privatekey",
+            "credential", "authorization", "bearer", "recovery", "mnemonic",
+            "seedphrase", "signingkey", "encryptionkey"
+        )
 
         fun create(
             operationId: String,
@@ -45,9 +56,11 @@ class OutboxOperation private constructor(
             aggregateId: String,
             operationType: String,
             schemaVersion: Int,
-            payload: ByteArray,
-            baseVersion: Long? = null,
+            payload: Map<String, Any?>,
+            baseVersion: Long,
+            deviceSequence: Long,
             expiresAtEpochMillis: Long,
+            createdAtEpochMillis: Long = System.currentTimeMillis(),
             correlationId: String? = null,
             causationId: String? = null
         ): OutboxOperation {
@@ -60,18 +73,24 @@ class OutboxOperation private constructor(
             requireIdentifier("aggregateId", aggregateId)
             requireIdentifier("operationType", operationType)
             require(schemaVersion > 0) { "schemaVersion must be positive" }
-            require(payload.isNotEmpty()) { "payload must not be empty" }
-            require(payload.size <= MAX_INLINE_PAYLOAD_BYTES) {
-                "payload exceeds the 1 MiB inline limit"
+            require(baseVersion >= 0L) { "baseVersion must be non-negative" }
+            require(deviceSequence > 0L) { "deviceSequence must be positive" }
+            require(createdAtEpochMillis > 0L) { "createdAtEpochMillis must be positive" }
+            require(expiresAtEpochMillis > createdAtEpochMillis) {
+                "expiresAtEpochMillis must be after createdAtEpochMillis"
             }
-            require(baseVersion == null || baseVersion >= 0) {
-                "baseVersion must be non-negative"
-            }
-            require(expiresAtEpochMillis > 0) {
-                "expiresAtEpochMillis must be positive"
+            require(expiresAtEpochMillis - createdAtEpochMillis <= IDEMPOTENCY_HORIZON_MILLIS) {
+                "expiry exceeds the 90-day idempotency horizon"
             }
             requireOptionalIdentifier("correlationId", correlationId)
             requireOptionalIdentifier("causationId", causationId)
+
+            val canonicalPayload = canonicalObject(payload)
+            val payloadBytes = canonicalPayload.toByteArray(StandardCharsets.UTF_8)
+            require(payloadBytes.isNotEmpty()) { "payload must not be empty" }
+            require(payloadBytes.size <= MAX_INLINE_PAYLOAD_BYTES) {
+                "payload exceeds the 64 KiB Core Lite journal limit"
+            }
 
             return OutboxOperation(
                 operationId = operationId,
@@ -84,7 +103,10 @@ class OutboxOperation private constructor(
                 operationType = operationType,
                 schemaVersion = schemaVersion,
                 payload = payload,
+                payloadJson = canonicalPayload,
                 baseVersion = baseVersion,
+                deviceSequence = deviceSequence,
+                createdAtEpochMillis = createdAtEpochMillis,
                 expiresAtEpochMillis = expiresAtEpochMillis,
                 correlationId = correlationId,
                 causationId = causationId
@@ -92,19 +114,83 @@ class OutboxOperation private constructor(
         }
 
         private fun requireIdentifier(name: String, value: String) {
-            require(value.isNotBlank()) { "$name must not be blank" }
+            require(IDENTIFIER.matches(value)) {
+                "$name must match the Core Lite identifier format (1-128 safe characters)"
+            }
         }
 
         private fun requireOptionalIdentifier(name: String, value: String?) {
-            require(value == null || value.isNotBlank()) { "$name must not be blank" }
+            require(value == null || IDENTIFIER.matches(value)) {
+                "$name must be null or a valid Core Lite identifier"
+            }
+        }
+
+        private fun canonicalObject(value: Map<String, Any?>): String {
+            require(value.isNotEmpty()) { "payload must be a non-empty JSON object" }
+            return value.keys.sorted().joinToString(prefix = "{", postfix = "}", separator = ",") { key ->
+                require(!containsSecretKey(key)) { "payload must not contain credential or secret fields" }
+                "${JSONObject.quote(key)}:${canonicalValue(value[key])}"
+            }
+        }
+
+        private fun canonicalValue(value: Any?): String = when (value) {
+            null -> "null"
+            is String -> JSONObject.quote(value)
+            is Boolean -> value.toString()
+            is Byte, is Short, is Int, is Long -> value.toString()
+            is Float -> {
+                require(value.isFinite()) { "JSON numbers must be finite" }
+                value.toString()
+            }
+            is Double -> {
+                require(value.isFinite()) { "JSON numbers must be finite" }
+                value.toString()
+            }
+            is Map<*, *> -> {
+                val entries = value.entries.associate { (key, item) ->
+                    require(key is String) { "JSON object keys must be strings" }
+                    key to item
+                }
+                canonicalObject(entries)
+            }
+            is List<*> -> value.joinToString(prefix = "[", postfix = "]", separator = ",") {
+                canonicalValue(it)
+            }
+            else -> throw IllegalArgumentException("payload contains a value not representable as JSON")
+        }
+
+        private fun containsSecretKey(key: String): Boolean {
+            val normalized = key.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
+            return SECRET_KEY_PARTS.any(normalized::contains)
+        }
+
+        private fun freezeObject(value: Map<String, Any?>): Map<String, Any?> {
+            val copy = value.mapValues { (_, item) -> freezeValue(item) }
+            return Collections.unmodifiableMap(copy)
+        }
+
+        private fun freezeValue(value: Any?): Any? = when (value) {
+            is Map<*, *> -> {
+                val copy = value.entries.associate { (key, item) ->
+                    require(key is String) { "JSON object keys must be strings" }
+                    key to freezeValue(item)
+                }
+                Collections.unmodifiableMap(copy)
+            }
+            is List<*> -> Collections.unmodifiableList(value.map(::freezeValue))
+            else -> value
         }
 
         private fun sha256(value: ByteArray): String {
-            return MessageDigest.getInstance("SHA-256")
-                .digest(value)
-                .joinToString(separator = "") { byte ->
-                    "%02x".format(byte.toInt() and 0xff)
+            val digest = MessageDigest.getInstance("SHA-256").digest(value)
+            val alphabet = "0123456789abcdef"
+            return buildString(digest.size * 2) {
+                digest.forEach { byte ->
+                    val unsigned = byte.toInt() and 0xff
+                    append(alphabet[unsigned ushr 4])
+                    append(alphabet[unsigned and 0x0f])
                 }
+            }
         }
     }
 }
