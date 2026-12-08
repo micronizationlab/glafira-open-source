@@ -36,7 +36,7 @@ class OperationPayloadSchemaTest {
         assertThrows(IllegalArgumentException::class.java) {
             OperationPayloadSchema.validate(
                 "notes", "note.create", 1,
-                JSONObject("""{"text":"x","owner_token":"not allowed"}""")
+                JSONObject("""{"text":"x","owner_id":"not allowed"}""")
             )
         }
     }
@@ -67,7 +67,15 @@ class OperationPayloadSchemaTest {
             "authorization: Bearer abcdefghijklmnop",
             "-----BEGIN PRIVATE KEY-----",
             "sk-1234567890abcdefghijk",
-            "0123456789abcdef0123456789abcdef"
+            "0123456789abcdef0123456789abcdef",
+            "client_secret=abc123",
+            "token=abc123",
+            "AWS_SECRET_ACCESS_KEY=" + "A".repeat(40),
+            "AIza" + "A".repeat(35),
+            "ghs_" + "A".repeat(40),
+            "ya29." + "A".repeat(30),
+            "copied JWT: abcdefgh.ijklmnop.qrstuvwx in prose",
+            "prefix 0123456789abcdef0123456789abcdef suffix"
         ).forEach { value ->
             assertThrows(IllegalArgumentException::class.java) {
                 OperationPayloadSchema.validate(
@@ -79,10 +87,11 @@ class OperationPayloadSchemaTest {
     }
 
     @Test
-    fun allowsOrdinaryFreeText() {
+    fun allowsOrdinaryFreeTextAndSupplementaryPlaneLabels() {
         OperationPayloadSchema.validate(
             "notes", "note.create", 1,
             JSONObject().put("text", "Обычная заметка: план на завтра.")
+                .put("labels", org.json.JSONArray().put("😀".repeat(65)))
         )
     }
 }
