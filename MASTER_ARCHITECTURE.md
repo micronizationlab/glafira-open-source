@@ -111,6 +111,8 @@ KMP + CMP remains a conditional candidate. Validate iOS VoiceOver, Dynamic Type,
 
 ## Kadrovik products and token economy (WS13–WS15)
 
+> **HISTORICAL / FROZEN UNTIL v1.0:** WS13–WS16 are archived research tracks, not Stage 1 delivery. Any PostgreSQL/server-hosted references in these proposals do not define Stage 1 architecture and do not authorize implementation.
+
 The project has three newly separated workstreams:
 
 - **WS13 External Kadrovik:** customer-facing B2B/B2C OSINT research and evidence-reporting service. It requires lawful-purpose and source-access gates, source provenance, identity-match confidence, data minimization, anti-doxxing/anti-stalking controls, correction/dispute paths, retention limits and jurisdiction-specific legal review. Maigret, Holehe, FSSP, Fedresurs and GAS "Pravosudie" are research candidates only; no connector or scraping method is approved by their mention.
