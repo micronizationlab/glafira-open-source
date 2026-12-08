@@ -462,6 +462,7 @@ export default function App() {
 
     setAuthMode("checking");
     setAuthError("");
+    setRecoveryStatusError("");
     const refreshAuth = async () => {
       try {
         const ownerInitialized = await invoke<boolean>("owner_setup_status");
@@ -549,6 +550,7 @@ export default function App() {
         if (typeof authenticated !== "boolean") {
           throw new Error("Core Lite вернул некорректный статус сессии.");
         }
+        if (active && authenticated) setRecoveryStatusError("");
         if (active && !authenticated) {
           setAuthMode("login");
           setAuthError("Сессия завершилась или была отозвана. Войдите снова.");
@@ -830,6 +832,8 @@ export default function App() {
     const revision = ++authRevisionRef.current;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       const ownerInitialized = await invoke<boolean>("owner_setup_status");
       if (typeof ownerInitialized !== "boolean") {
@@ -854,6 +858,8 @@ export default function App() {
     setAuthMode("checking");
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
@@ -876,6 +882,8 @@ export default function App() {
     if (authBusy || !pendingLogout) return;
     setAuthBusy(true);
     setAuthError("");
+    setRecoveryStatusError("");
+    setRecoveryNotice("");
     try {
       await invoke<void>("owner_logout");
       setPendingLogout(false);
@@ -1103,6 +1111,7 @@ export default function App() {
             return;
           }
           if (!pendingLogout && !pendingRecovery) setAuthError("");
+          setRecoveryStatusError("");
           setRecoveryNotice("");
           setAuthMode("recover");
         }}

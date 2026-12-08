@@ -31,6 +31,28 @@ class OwnerRecoveryUiPolicyTests(unittest.TestCase):
         self.assertIn('setAuthMode("unavailable")', self.app[start:end])
         self.assertIn("рабочее пространство остаётся закрытым", self.app[start:end])
 
+    def test_independent_auth_transitions_clear_stale_recovery_alerts(self):
+        return_to_login = self.app[
+            self.app.index("const handleReturnToLogin"):
+            self.app.index("const handleLogout", self.app.index("const handleReturnToLogin"))
+        ]
+        self.assertIn('setRecoveryStatusError("")', return_to_login)
+
+        logout = self.app[
+            self.app.index("const handleLogout"):
+            self.app.index("const handleRetryLogout", self.app.index("const handleLogout"))
+        ]
+        self.assertIn('setRecoveryStatusError("")', logout)
+
+        retry_logout = self.app[
+            self.app.index("const handleRetryLogout"):
+            self.app.index("const handleRetryRecoveryStatus", self.app.index("const handleRetryLogout"))
+        ]
+        self.assertIn('setRecoveryStatusError("")', retry_logout)
+
+        self.assertIn('setRecoveryStatusError("");\n    const refreshAuth = async () => {', self.app)
+        self.assertIn('if (active && authenticated) setRecoveryStatusError("");', self.app)
+
     def test_local_recovery_cancel_does_not_depend_on_core_availability(self):
         start = self.tauri_main.index("async fn owner_cancel_recovery")
         end = self.tauri_main.index("\n}", start)
