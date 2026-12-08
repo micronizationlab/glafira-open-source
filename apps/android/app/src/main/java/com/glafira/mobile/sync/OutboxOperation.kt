@@ -70,7 +70,6 @@ class OutboxOperation private constructor(
         )
         private val BEARER_VALUE = Regex("\\bBearer\\s+[A-Za-z0-9._~-]{8,}", RegexOption.IGNORE_CASE)
         private val OPAQUE_TOKEN = Regex("(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
-        private val UUID_VALUE = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$")
         private val LARGE_INTEGER = Regex("(?<![0-9A-Za-z_.])(-?(?:0|[1-9][0-9]*))(?![0-9A-Za-z_.])")
         private const val MAX_JSON_NESTING_DEPTH = 64
 
@@ -323,7 +322,7 @@ class OutboxOperation private constructor(
         private fun looksLikeCredential(value: String): Boolean {
             val trimmed = value.trim()
             val embeddedOpaqueToken = OPAQUE_TOKEN.findAll(trimmed).any { match ->
-                !UUID_VALUE.matches(match.value) && match.value.toSet().size >= 10
+                match.value.toSet().size >= 10
             }
             return trimmed.startsWith("-----BEGIN", ignoreCase = true) ||
                 trimmed.contains("PRIVATE KEY-----", ignoreCase = true) ||
