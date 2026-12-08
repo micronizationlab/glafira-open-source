@@ -178,6 +178,7 @@ function OwnerAuthScreen({
   error,
   notice,
   pendingLogoutError,
+  recoveryStatusError,
   password,
   confirmation,
   busy,
@@ -196,6 +197,7 @@ function OwnerAuthScreen({
   error: string;
   notice: string;
   pendingLogoutError: string;
+  recoveryStatusError: string;
   password: string;
   confirmation: string;
   busy: boolean;
@@ -264,6 +266,9 @@ function OwnerAuthScreen({
             )}
             {(pendingLogout || coreStatus === "ready") && (pendingLogout ? pendingLogoutError || error : error) && (
               <p className="owner-auth-error" role="alert">{pendingLogout ? pendingLogoutError || error : error}</p>
+            )}
+            {recoveryStatusError && (
+              <p className="owner-auth-error" role="alert">{recoveryStatusError}</p>
             )}
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
@@ -385,6 +390,7 @@ export default function App() {
   const [confirmation, setConfirmation] = useState("");
   const [authError, setAuthError] = useState("");
   const [recoveryNotice, setRecoveryNotice] = useState("");
+  const [recoveryStatusError, setRecoveryStatusError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
   const [pendingLogout, setPendingLogout] = useState(false);
   const [pendingLogoutError, setPendingLogoutError] = useState("");
@@ -692,12 +698,12 @@ export default function App() {
               );
             } catch (statusError) {
               const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
-              if (cleanupPending) {
-                setPendingLogout(true);
-                setPendingLogoutError(
-                  ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, ""),
-                );
-              }
+              setPendingLogout(cleanupPending);
+              setPendingLogoutError(
+                cleanupPending
+                  ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+                  : "",
+              );
               setAuthMode("unavailable");
               setAuthError(
                 cleanupPending
@@ -823,7 +829,7 @@ export default function App() {
     if (authBusy) return;
     const revision = authRevisionRef.current;
     setAuthBusy(true);
-    setAuthError("");
+    setRecoveryStatusError("");
     try {
       const receiptCount = await invoke<number | null>("owner_recovery_status");
       if (authRevisionRef.current !== revision) return;
@@ -832,11 +838,36 @@ export default function App() {
         Number.isSafeInteger(receiptCount) &&
         receiptCount >= 0
       ) {
-        setRecoveryNotice(
-          "Квитанция восстановления подтверждена. Отозвано активных сессий: " +
-            receiptCount +
-            ". Очередь отзыва более поздней сессии остаётся отдельной операцией.",
-        );
+        try {
+          const authenticated = await invoke<boolean>("owner_session_status");
+          if (typeof authenticated !== "boolean") {
+            throw new Error("Core Lite вернул некорректный статус сессии.");
+          }
+          setPendingLogout(false);
+          setPendingLogoutError("");
+          setAuthMode(authenticated ? "authenticated" : "login");
+          if (authenticated) setActivePage("overview");
+          setAuthError("");
+          setRecoveryNotice(
+            "Квитанция восстановления подтверждена. Отозвано активных сессий: " +
+              receiptCount +
+              ". Текущее состояние сессии проверено отдельно.",
+          );
+        } catch (statusError) {
+          const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+          setPendingLogout(cleanupPending);
+          setPendingLogoutError(
+            cleanupPending
+              ? ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, "")
+              : "",
+          );
+          setAuthMode("unavailable");
+          setAuthError(
+            cleanupPending
+              ? "Квитанция подтверждена, но очередь отзыва более поздней сессии ещё не завершена."
+              : "Квитанция подтверждена, но текущую сессию пока нельзя проверить. Рабочее пространство остаётся закрытым.",
+          );
+        }
       } else {
         setRecoveryNotice(
           "Квитанция восстановления пока не найдена. Исходный запрос мог продолжать обработку; пароль повторно не отправлялся. Рабочее пространство остаётся закрытым.",
@@ -844,7 +875,7 @@ export default function App() {
       }
     } catch (error) {
       if (authRevisionRef.current === revision) {
-        setAuthError(ownerAuthErrorMessage(error));
+        setRecoveryStatusError(ownerAuthErrorMessage(error));
       }
     } finally {
       setAuthBusy(false);
@@ -876,6 +907,7 @@ export default function App() {
         error={authError}
         notice={recoveryNotice}
         pendingLogoutError={pendingLogoutError}
+        recoveryStatusError={recoveryStatusError}
         password={password}
         confirmation={confirmation}
         busy={authBusy}
