@@ -167,7 +167,9 @@ jobs:
         shell: pwsh
         run: |
           python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json --expected apps/mother-desktop/src-tauri/Cargo.lock
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }      - name: Install locked frontend dependencies
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Install locked frontend dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
       - name: Run Desktop owner-auth and regression tests
