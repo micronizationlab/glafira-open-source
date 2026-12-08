@@ -127,6 +127,16 @@ class OutboxOperationTest {
         val payload = "{\"n\":5e-324}".toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(payload) }
     }
+
+    @Test
+    fun rejectsOversizedIntegerTokensInStringOnlySchemaFields() {
+        val oversizedInteger = "92233720368547758081234567890"
+        val textPayload = ("{\"text\":" + oversizedInteger + "}").toByteArray(StandardCharsets.UTF_8)
+        val labelPayload = ("{\"labels\":[" + oversizedInteger + "]}").toByteArray(StandardCharsets.UTF_8)
+
+        assertThrows(IllegalArgumentException::class.java) { operation(textPayload) }
+        assertThrows(IllegalArgumentException::class.java) { operation(labelPayload) }
+    }
     @Test
     fun rejectsUuidShapedValuesAndCredentialLikePropertyNames() {
         val uuidPayload = "{\"text\":\"Public reference 123e4567-e89b-12d3-a456-426614174000\"}"
