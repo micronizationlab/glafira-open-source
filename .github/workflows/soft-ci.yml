@@ -76,6 +76,6 @@ jobs:
         run: cargo fmt --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -- --check
 
       - name: Advisory frontend typecheck
-        if: ${{ always() && steps.install-frontend-dependencies.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.install-frontend-dependencies.outcome == 'success' }}
         working-directory: apps/mother-desktop
         run: npm run typecheck
