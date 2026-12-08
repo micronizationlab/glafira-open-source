@@ -19,7 +19,7 @@
 - `acceptance_criteria` — проверяемые критерии приёмки.
 - `allowed_paths` — пути, которые бот может менять.
 - `forbidden_paths` — пути, которые бот не должен трогать.
-- `required_tests` — какие проверки должны пройти (build, tests, lint, contracts, security scan).
+- `verification_plan` — какие проверки должна выполнить GLAFIRA после передачи кода; бот только фиксирует критерии, но не запускает и не оценивает проверки.
 - `risk_level` — `low` / `medium` / `high`.
 - `human_approval` — `yes` / `no`.
 - `context_refs` — ссылки на ADR, spec, issue или контракт, которые бот обязан прочитать перед работой.
