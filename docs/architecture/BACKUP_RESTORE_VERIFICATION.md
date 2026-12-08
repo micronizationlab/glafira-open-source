@@ -1,17 +1,19 @@
 # Backup and Restore Verification Plan
 
 **Status:** mandatory acceptance plan before declaring backup/recovery production-ready.
-**Owner:** WS08; each data domain remains accountable for its export/restore semantics. Mother Console is an operator client, not the owner of all data.
+**Owner:** WS08. Each data domain remains accountable for its export/restore semantics.
+**Stage 1 authority:** Windows Core Lite + SQLite. **Stage 2 authority:** full Mother Core + PostgreSQL.
 
-> **MVP backup decisions:** See [ADR-0007 decisions 19–22](adr/0007-core-server-bridge-security-release-decisions.md): provider-agnostic adapters; Yandex Disk first and Google Drive next; daily + manual + pre-critical-operation snapshots; initial 7–14 recent versions; measured RPO/RTO rather than unverified promises. All cloud backups are client-side encrypted.
+> **Current backup decisions:** ADR-0008 decisions 44–45 govern the local backup destination and retention: an application-managed protected user-data directory, optional owner-selected additional destinations, 14 automatic daily snapshots, 3–5 manual snapshots, a storage governor, and preservation of at least one verified recovery point. No cloud provider is selected as a Stage 1 dependency. Any cloud backup requires a separate owner decision, provider/privacy/security review and client-side encryption. ADR-0010–ADR-0016 supersede the conflicting server-hosted Mother/PostgreSQL Stage 1 inventory in older ADR-0007/0008 text.
 
-## Ownership
+## Ownership and authority
 
-- Mobile/Desktop own personal local data exports and device-local restore.
-- Mother owns server-side authoritative data and recovery point policy.
-- Mother Console initiates and monitors authorized Mother backup/restore operations.
-- Agent stores only bounded task artifacts/cache; it is not a backup authority for Mother or personal memory.
-- WS03 defines memory meaning, classification, retention and deletion. WS07 defines replication/reconnect delivery. WS08 defines backup, integrity, retention and restore.
+- **Stage 1 Core Lite** owns backup and restore of shared authoritative SQLite data on the Windows host: shared domain records, task/operation journal, durable receipts, tombstones, owner/device registry, versioned configuration and required schema/migration metadata.
+- **Server Desktop** provides the local owner/operator UI and may supervise Core Lite shutdown/startup for a consistent updater snapshot. It is not a separate backup authority.
+- **Android** owns device-local data and its protected credential vault. A vault export is a separate owner-initiated encrypted export with its own recovery material; private keys and session credentials are not copied into the Core Lite backup.
+- **Stage 2 Mother Core** owns server-side authoritative PostgreSQL backups after the Stage 2 migration. PostgreSQL is not a Stage 1 backup dependency.
+- **Mother Console** is not a separate Stage 1 application; approved administration functions are integrated into Server Desktop.
+- Synchronization/reconnect and backup/restore are separate systems. A sync replica or client cache is not a backup.
 
 ## Backup manifest requirements
 
@@ -24,7 +26,20 @@ Every backup set records:
 - retention/expiry policy and storage location identifier;
 - integrity/signature metadata and restore compatibility range.
 
-A successful upload is not a successful backup until inventory, hashes and completion metadata are verified.
+A successful file write or upload is not a successful backup until inventory, hashes and completion metadata are verified.
+
+## Stage 1 backup and updater snapshot protocol
+
+1. Check that the destination is available, writable, has sufficient free space and is not the live database directory.
+2. For a Core Lite updater/migration snapshot, stop Core Lite cleanly and confirm the process has exited before copying the SQLite database and associated required state. Do not copy a live SQLite database with an ad hoc file copy.
+3. Create a manifest and integrity hashes; verify the snapshot can be opened and passes SQLite integrity checks before allowing the update to proceed.
+4. Keep the snapshot associated with the exact application/Core Lite version and schema version it protects.
+5. Apply the update/migration only after the verified snapshot exists.
+6. If the update fails, stop the new Core Lite process, restore the exact pre-update database snapshot and matching prior application binary, then start the prior version and verify readiness. Never run an older binary against a database migrated by a newer version.
+7. Retain the verified pre-update snapshot until the upgraded Core Lite has passed its acceptance window and a later verified backup exists.
+8. Record the snapshot, update, restore/rollback outcome, integrity results, duration and operator identity.
+
+**Release gate:** binary rollback is permitted only with the matching verified database snapshot. A failed/missing snapshot blocks a schema-changing update. A database backup is not proof of updater rollback until a clean restore drill passes.
 
 ## Restore protocol
 
@@ -33,65 +48,65 @@ A successful upload is not a successful backup until inventory, hashes and compl
 3. Verify schema compatibility and apply migrations in a controlled sequence.
 4. Validate referential integrity, object hashes, event sequence and domain invariants.
 5. For WS04 tasks, verify idempotency and state/attempt reconciliation.
-6. For WS15 ledger data, verify balanced postings, immutable history and projection rebuild; never restore only a cached balance.
+6. For any future ledger domain, verify balanced postings, immutable history and projection rebuild; never restore only a cached balance.
 7. Compare restored counts/checksums and expected recovery point with the backup manifest.
 8. Promote restored state only after explicit operator approval and a successful smoke test.
 9. Record restore evidence, duration, errors, data-loss window and operator identity.
 
 ## Required test scenarios
 
-- Full backup and clean restore on a new device/host.
-- Incremental chain restore with a missing/corrupt chunk (must fail safely).
+- Full Core Lite SQLite backup and clean restore on a new Windows host/user-data directory.
+- Consistent pre-update snapshot, successful migration, failed migration rollback and matching-binary restore.
+- Interrupted backup and process restart; no partial snapshot is marked complete.
+- Corrupt database, missing/corrupt chunk, tampered manifest, hash mismatch and signature failure (all fail safely).
 - Wrong passphrase/key or unavailable recovery key (no partial plaintext exposure).
-- Tampered manifest, object hash mismatch and signature failure.
-- Interrupted backup/upload and restart/resume.
-- Schema migration from previous supported version.
+- Schema migration from each supported prior version.
 - Restore while tasks are pending/running; reconcile without duplicate side effects.
-- Ledger restore with balanced postings and rebuilt projections.
-- Retention expiry and deletion propagation.
-- Restore to a different supported OS/architecture where portability is claimed.
+- Retention expiry and deletion propagation; never remove the only verified recovery point.
+- Android local vault export/restore as a separate owner-initiated flow; verify private keys are re-enrolled rather than copied.
+- Stage 2 PostgreSQL restore is tested separately after that runtime is introduced; it is not evidence for Stage 1 SQLite recovery.
 
 ## Metrics and exit gates
 
-The owner-approved initial server recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours**. They are engineering targets, not verified guarantees. Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Representative data volumes and the owner's actual computer must be used in clean-environment restore drills; record achieved values and any gap against target. Do not claim a backup is valid based only on file existence or successful upload.
+The owner-approved initial recovery targets are **RPO ≤24 hours** and **RTO ≤8 hours** for the owner-operated Stage 1 Windows host and subsequent Stage 2 Mother deployment. They are engineering targets, not verified guarantees. Report backup duration, restore duration, bytes transferred, compression ratio, CPU/RAM peak, integrity failures, restore success rate and measured recovery point/time. Use representative data volumes and the owner's actual computer in clean-environment restore drills; record achieved values and any gap against target.
 
-Each supported product/domain needs automated fixtures plus a documented clean-environment restore drill before production status.
+Each supported product/domain needs automated fixtures plus a documented clean-environment restore drill before production status. Do not claim a backup is valid based only on file existence or successful upload.
 
+## Privacy and secret lifecycle
 
-## P0 foundation and secret lifecycle additions
-
-Backup/recovery is a P0 architecture and data-integrity requirement. Each product/domain may phase its production implementation, but no included durable domain may be declared production-ready without a clean-environment restore drill.
-
-Additional requirements:
-- User consent and clear scope for personal-data backup/export.
-- Portable documented export where feasible.
-- Append-only restore audit containing actor, source snapshot, target, result and timestamp.
+- User consent and clear scope are required for personal-data backup/export.
+- Provide portable documented export where feasible.
+- Append-only restore audit records actor, source snapshot, target, result and timestamp.
 - Long-lived private keys are normally regenerated/re-enrolled, not copied into backup.
 - Session credentials are revoked/reissued after restore.
-- VPN credentials/configuration require separate device-bound secret handling; reusable private keys must never appear in plaintext.
+- VPN credentials/configuration require separate device-bound secret handling; reusable private keys never appear in plaintext.
 - Any recoverable secret requires separately protected, versioned key wrapping and explicit consent.
-- Ledger recovery verifies immutable postings, idempotency uniqueness, accounting invariants and rebuilt balance projections; restoring a balance value alone is insufficient.
+- Logs and manifests never contain plaintext passwords, bearer tokens, private keys or recovery material.
 
-See ARCHITECTURE_AUDIT_01_PLATFORM_MVP_RECONCILIATION.md for the reconciled P0 sequence and domain authority.
+## Stage 1 recovery inventory
 
-## Owner-approved Stage 1 recovery inventory — 2026-12-06
+Back up:
+- the authoritative Core Lite SQLite database and its schema/migration version;
+- task/operation journal, receipts, idempotency outcomes, tombstones and quarantine metadata;
+- shared memory/project source records and versioned configuration that actually exist in Core Lite;
+- required Core Lite application/runtime manifests and restore metadata.
 
-- Back up authoritative PostgreSQL records, server operation/audit journals, memory source records, versioned configuration, module manifests and model configuration/manifests.
-- Treat embeddings and vector indexes as rebuildable derived data; restore source records first and rebuild indexes afterward.
-- Keep model weights out of routine backups by default; re-download only from allowlisted sources and verify immutable digests/licenses.
-- Keep Android's local credential vault device-local. A vault export is a separate owner-initiated encrypted export with its own recovery material; never copy raw passwords or private keys into the server backup.
-- Preserve pending client outbox operations on their originating device until durable ACK or terminal rejection. After device restore, reauthenticate and reconcile by operation ID/idempotency key before retrying any side effect.
-- The initial RPO/RTO targets are RPO ≤24 hours and RTO ≤8 hours for the owner-operated server; only measured restore drills can establish achieved performance.
+Do not include:
+- Android's device-local credential vault or private keys in the Windows Core Lite snapshot;
+- model weights (Stage 1 has no required model runtime);
+- rebuildable indexes or caches as authoritative data;
+- pending Android outbox records in the Core Lite snapshot before they are acknowledged. Those remain on their originating device until durable ACK or terminal rejection and are reconciled by original operation ID/idempotency key after reauthentication.
 
-## Owner-approved backup coverage and cadence
+After Stage 2 migration, extend the inventory to PostgreSQL authoritative records, server operation/audit journals, memory source records, model configuration/manifests and other Mother-owned domains. Embeddings/vector indexes remain derived data and are rebuilt from source records.
 
-The target RRS backup inventory includes source code, authoritative databases, shared Mother memory and knowledge metadata, versioned configuration, documentation, approved agent definitions/settings and required domain metadata. Each domain owner must define export semantics and data classification; secrets and private keys are never copied in plaintext.
+## Destinations, cadence and retention
 
+- Primary Stage 1 destination is an application-managed protected user-data folder with a visible path.
+- Owner-selected additional destinations such as another volume, removable drive or NAS are optional. Validate availability, permissions, free space and integrity before writing.
+- If an additional destination is unavailable, continue the primary backup where possible and notify the owner explicitly; never silently skip a requested destination.
+- Retain 14 automatic daily snapshots and 3–5 bounded manual snapshots. Manual snapshots are not removed by routine automatic rotation.
+- A storage governor monitors total use/free space, warns around 85–90% usage, rotates oldest automatic snapshots first and requires warning/confirmation before removing older manual snapshots. Preserve at least one verified recovery point.
+- No cloud provider or automatic cloud synchronization is selected for Stage 1. Any later cloud copy is opt-in, client-side encrypted and subject to separate provider, privacy, portability, retention and terms-of-service review.
 - Run backups on a documented schedule and before material changes such as migrations, upgrades, policy/configuration changes and releases.
-- Target two independent copies: one under owner control on the self-hosted server and one in a free cloud destination selected only after security, privacy, encryption, portability, retention and terms-of-service review. This target does not approve a particular provider or waive the requirement for a tested restore.
-- Verify both copies' manifests, hashes, signatures and completeness; monitor freshness and alert on missed or invalid backup runs.
-- Perform periodic clean-environment restore drills and test rollback before installing a new application version. A successful upload or the presence of a backup file is not proof of recoverability.
-- Mother may diagnose and prepare recovery, but promotion of restored state over a live authoritative environment requires explicit operator/owner approval under the restore protocol.
 
-This policy does not turn backup into synchronization. The server-authoritative memory change feed and the manual file-transfer rule are specified in `LOCAL_FIRST_SYNC_SEMANTICS.md`.
-\n\n## Local destinations and retention — owner decisions (ADR-0008)\n\n- Primary local backup destination is an application-managed protected user-data folder with a visible path. Owner-selected additional destinations (external volume, removable drive or NAS) are optional.\n- Validate availability, permissions, free space and integrity before writing. If an additional destination is unavailable, continue the primary backup where possible and notify the owner explicitly; never silently skip it.\n- MVP target: 14 automatic daily snapshots plus 3–5 bounded manual snapshots. Manual snapshots are not removed by routine automatic rotation.\n- A storage governor monitors total use/free space, warns around 85–90% usage, rotates oldest automatic snapshots first and requires warning/confirmation before removing older manual snapshots. Preserve at least one verified recovery point.\n- Test restores are required; snapshot count alone is not evidence of recoverability.\n
+This policy does not turn backup into synchronization. See [ADR-0008](adr/0008-privacy-backup-remote-access-and-contribution-governance.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0015](adr/0015-temporary-component-policy.md), [Product Topology](PRODUCT_TOPOLOGY.md) and [Local-First Sync Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md).
