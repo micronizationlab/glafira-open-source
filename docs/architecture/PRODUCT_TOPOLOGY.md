@@ -1,122 +1,93 @@
 # GLAFIRA Product Topology
 
-**Status:** canonical product boundaries; Stage 1 topology is governed by the owner-approved 2026-12-05 supersession in ADR-0005, ADR-0006 and ADR-0007.
+**Status:** canonical product boundaries governed by owner-accepted ADR-0010–ADR-0016 (2026-12-06).
 **Active delivery scope:** WS00–WS12. **WS13–WS16 remain frozen until v1.0.**
 **Stage 1 user-facing applications:** GLAFIRA Android and GLAFIRA Server Desktop.
 
-This document defines product groups and logical architecture boundaries. It is not a deployment manifest and does not claim that any described component is implemented.
+This document defines product and authority boundaries. It does not claim that specified components are implemented.
 
-## Stage 1 topology — controlling decision
+## Stage 1 topology — Windows Core Lite + Android client
 
-The owner-approved 2026-12-05 topology supersession in [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md), repeated in [ADR-0005](adr/0005-android-mother-desktop-sync-policy.md) and [ADR-0006](adr/0006-consolidated-owner-decisions-and-v1-scope.md), controls over all earlier local Mother Desktop test-profile descriptions and supersedes conflicting Stage 1 local-Core, client-authority and Mother-Desktop-runtime wording in older architecture documents, contracts and ADRs. Until each affected document is reconciled on `main`, those conflicting passages are historical and are not implementation authority. Compatible security and protocol constraints remain active unless explicitly superseded; in particular, ADR-0008 remote-access security requirements remain in force.
+Stage 1 is a local Windows-hosted integration test build. It does **not** require a separate server, rented infrastructure, PostgreSQL, Redis, Docker, Ollama or an LLM.
 
-- Stage 1 has exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**.
-- **GLAFIRA Mother main Core** runs on the server with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces.
-- **GLAFIRA Server Desktop** is a full desktop client: it provides ordinary Desktop user-facing capabilities plus server-administration modules.
-- Later ordinary **GLAFIRA Desktop** is a build/profile from the same modular client codebase with server-administration modules excluded. It is not a separate Stage 1 application.
-- The server is execution infrastructure, not a third user-facing application.
-- The owner's own computer is the initial physical server node and runs Mother Core as a separate server process. There is no Mother Core sidecar inside the Server Desktop client process; the desktop client may coexist on the same physical computer without hosting or supervising Core.
-- Android and Server Desktop are authenticated clients. Neither becomes authoritative when the server is unavailable.
+- **GLAFIRA Server Desktop:** Windows application built with Tauri 2 + React/TypeScript. It provides the UI, navigation, narrow OS integration and lifecycle supervision for Core Lite.
+- **Windows Core Lite:** separate Python 3.12 / FastAPI process hosted on the same Windows computer. It owns shared business logic, policy checks, durable task/operation state and SQLite persistence. It is the sole Stage 1 shared-data authority.
+- **SQLite:** durable store owned exclusively by Core Lite. Neither the renderer nor Android accesses the database directly.
+- **GLAFIRA Android:** authenticated client. It owns only explicitly device-local data and a bounded durable outbox; queued work does not become authoritative until Core Lite validates and commits it.
+- **Bridge:** authenticated Android-to-Core Lite transport boundary. The Core Lite listener remains loopback-only until the ADR-0013 pairing, TLS/pinning, authorization and LAN exposure requirements are implemented and verified.
 
-The older Android + Mother Desktop local-core test topology is historical and is superseded for Stage 1. Its laptop-offline authority, two independent local authoritative cores, local sidecar lifecycle and Mother Desktop journal location are not active implementation requirements. The owner-approved 1 MiB configurable outbox limit and queue-full behavior apply to the Android client outbox only; they do not depend on or reinstate the former Mother Desktop endpoint. No equivalent Server Desktop outbox limit is approved. The owner-approved 90-day full synchronization-journal retention without archive is retained as a Stage 1 requirement and mapped to server-owned storage under the 2026-12-05 Stage 1 clarification to ADR-0006; it does not reactivate Mother Desktop as journal authority. Exclude secrets before journal persistence. Implementers must follow the reconciled ADR-0005/ADR-0006 wording and the server-side synchronization contract. Do not combine the old and new topologies into a hybrid. Any later local-only profile requires a separate owner-approved decision.
+The Core Lite profile is temporary. Stage 2 replaces its persistence/identity/transport adapters with full Mother Core and PostgreSQL without changing domain semantics.
 
-### Server outage behavior
+## Stage 2 target
 
-When the server is unavailable, Android retains its owner-only local credential vault, local settings, notes/drafts, permitted files and OS-authorized phone capabilities; an installed local model may perform explicitly local tasks. These functions remain available whether the public internet is available or not. Cached server data is read-only and freshness-labelled. Server-dependent work remains pending/unavailable. No client starts a local authoritative Mother Core or claims server-side completion. Reconnection authenticates, revalidates revocation/expiry, applies idempotency and reconciles uncertain outcomes without duplicate side effects.
+After Stage 1 acceptance, the full **GLAFIRA Mother Core** becomes the shared authority with PostgreSQL as durable source of truth. Redis/Valkey may provide ephemeral coordination only. Ollama and approved Qwen server models are Stage 2 capabilities behind the mandatory Model Router. This target does not create a third user-facing application.
 
-## Five product groups
+## Authority and outage behavior
 
-The product family contains five logical product groups. The table does not mean five independent services or five Stage 1 applications.
+- Core Lite owns shared projects, shared memory, task lifecycle, device enrollment, permissions, accepted operations and durable receipts in Stage 1.
+- Android owns its owner-only local credential vault, local settings, private notes/drafts and explicitly device-local state.
+- Android's bounded outbox retains unacknowledged operations until a per-operation durable ACK is verified. The configured aggregate outbox budget is 1 MiB; queue-full behavior is explicit. A transport response alone is not a durable ACK.
+- When Windows/Core Lite is unavailable, Android may continue device-local functions and optional explicitly local inference. Shared mutations remain pending; the phone does not become a second shared Core.
+- Server Desktop and Core Lite are on the same Windows host. If Core Lite is unavailable, the shell may show diagnostics but must not claim shared operations completed.
+- Reconnect uses stable operation IDs/idempotency keys, authorization revalidation, durable ACKs, tombstones and domain-specific conflict rules. No generic last-write-wins.
+
+## Product groups
+
+The product family has five logical groups; this does not imply five independently deployed services or five Stage 1 applications.
 
 | Product group | Form / Stage 1 status | Primary responsibility | Does not own |
 |---|---|---|---|
-| GLAFIRA Mobile | Android Stage 1; iOS later/frozen | Mobile interaction, owner-only local credential vault, Android OS-authorized phone operations, device permissions, presentation state, permitted cache/drafts and authenticated client requests | Shared server identity, global task truth, policy authority or Agent host privileges |
-| GLAFIRA Desktop | Windows client codebase; Stage 1 ships as Server Desktop | Desktop interaction, local files/workflows, user-level views, permitted local cache and drafts; Server Desktop additionally exposes authorized server administration | Mother Core execution or independent server authority |
-| GLAFIRA Mother | Server-hosted runtime in Stage 1 | Shared orchestration, durable task lifecycle, device registry, policy enforcement, server model/tool adapters and authoritative domain services | User-facing Windows GUI administration; arbitrary client-side authority |
-| GLAFIRA Mother Console | Not a separate Stage 1 application; its approved administration functions are integrated into Server Desktop | Historical product concept for privileged configuration, monitoring, backup/restore, deployment and Agent inventory. Stage 1 uses the Server Desktop application identity with a separately authenticated administrator session and narrowly scoped server-side permissions; no separate Console app ID, signing identity, credential store or update channel is shipped. | Ordinary user chat or independent authority outside server policy |
-| GLAFIRA Agent | Not a Stage 1 user-facing application; separately scoped node runtime only when approved | Bounded local execution on enrolled nodes, health/capability reporting, resource enforcement, isolated workspace and signed result submission | Global task ownership, identity authority, permission issuance, ledger mutation or self-granted privileges |
+| GLAFIRA Mobile | Android Stage 1; iOS later/frozen | Mobile interaction, owner-only local vault, OS-authorized phone operations, device settings, permitted cache/drafts, bounded outbox and authenticated Core Lite requests | Shared-data authority, global task truth, policy authority or Agent host privileges |
+| GLAFIRA Desktop | Windows client codebase; Stage 1 ships as Server Desktop | Desktop user experience, navigation and permitted OS integration; Server Desktop additionally hosts/supervises Core Lite and exposes its approved local administration UI | A second business Core in Rust/React or a separate server authority |
+| GLAFIRA Mother | Stage 2 full Core target | Successor to Core Lite: shared orchestration, durable task lifecycle, identity/policy and authoritative domain services backed by PostgreSQL | Stage 1 runtime dependency |
+| GLAFIRA Mother Console | Not a separate Stage 1 application | Historical concept; approved administration functions are integrated into Server Desktop for Stage 1 | Separate app identity, signing identity, credential store or update channel |
+| GLAFIRA Agent | Conditional/future runtime | Scoped, expiring and policy-approved work in isolated workspaces after its own gates | Identity authority, policy issuance, global task truth or self-granted privileges |
 
-### Product identity and trust separation
+## Identity and trust model
 
-- Each shipped application/runtime has an explicit identity, release artifact, update policy and capability manifest.
-- User sessions, administrator sessions, server service identities and Agent node credentials are distinct.
-- Server Desktop administration controls are enforced by server-side authorization. Hiding a UI control is not authorization. Critical administrative operations require fresh step-up authentication under ADR-0008, even while the full privilege matrix remains open.
-- Agent OS-specific privileged adapters are isolated from its protocol and task parser.
-- An Agent implementation for one operating system does not imply support for another.
-- Do not create or ship a separate Mother Console application in Stage 1 unless the owner explicitly reopens the product boundary.
+Use **Owner → Device → Session → Permission → Operation**.
 
-## Interaction and authority model
+- Owner setup is local to Core Lite in Stage 1; no mandatory email/phone identity provider is required.
+- Android installation identity uses a random installation ID and Ed25519 key pair; private key stays in Android Keystore.
+- Pairing is owner-initiated in Server Desktop using a short-lived QR challenge and proof of possession.
+- LAN presence never grants trust. Authenticated TLS with pairing-time certificate/key pinning is required before LAN Bridge exposure.
+- Sessions are short-lived, revocable and bound to owner/device/scopes. Permissions are default-deny and rechecked by Core Lite when an operation is applied.
+- Revocation blocks future server-authoritative operations; queued offline operations are reauthorized on reconnect.
 
-1. Android and Server Desktop are authenticated user clients of the server-hosted Mother.
-2. Mother is the server-side policy, execution and durable-state authority. Bridge is a transport/synchronization boundary, not an authorization authority.
-3. Mother owns server-side identity, device trust, credentials, permissions, task lifecycle, server memory/project data, agent execution and audit as assigned by domain contracts.
-4. Security/economic records use their designated authoritative domain transitions; they are not generic client-side CRDT or last-write-wins data.
-5. Android additionally owns its owner-only local credential vault, local settings, permitted phone-operation state and explicitly local device data. Android and Server Desktop own their permitted presentation state, drafts/cache/outbox. These local domains do not confer server authority.
-6. Every synchronized domain must specify server authority, client write permissions, conflict policy, deletion behavior and offline semantics.
-7. Agent, if introduced, enrolls with a distinct node identity. Mother assigns signed, scoped and expiring task manifests; Agent validates signature, local policy, consent and resource budget before execution.
-8. Agent reports results idempotently. A revoked, expired or disconnected Agent cannot accept new privileged work; running-work cancellation and reconciliation require explicit policy.
-9. Clients may request authorized pause/revocation actions through APIs; they do not open arbitrary shells on Agent nodes.
-10. Operational metadata is the default for administration views. Private prompts, personal memory and customer dossiers require a separately scoped permission and audited purpose.
+## Five logical planes
 
-## Five-plane system architecture
-
-The five logical planes describe responsibility and contract boundaries, not five independently deployed services.
+These planes describe responsibility, not mandatory microservices.
 
 | Plane | Responsibility | Boundary |
 |---|---|---|
-| **GLAFIRA Core** | Orchestration, identity and policy authority, durable task decisions, authorization and audit | Owns shared/server authority; delegates transport, model execution and node work |
-| **Bridge** | Secure exchange between clients and server: pairing/enrollment, authenticated transport, synchronization and delivery | Transports versioned messages; does not become policy, identity or ledger authority |
-| **Clients — Android / Server Desktop** | User interaction, local permissions, status, approvals and bounded client-side capabilities | Authenticated clients; local state is not a second authoritative Core |
-| **Intelligence Center** | Model routing, model/runtime adapters, knowledge/retrieval, evaluation and quality measurement | Supplies capabilities to Core through versioned interfaces; model output cannot grant permissions |
-| **Commercial Network** | Token ledger/economy, VPN entitlements/services, billing/payment integration and B2B interfaces | Separate commercial domain with its own ledger, entitlements, authorization, audit and legal/security gates; frozen until authorized scope reopening |
-
-### Relationship between planes and products
-
-- Core may initially be a modular monolith hosted on the server; logical planes do not mandate microservices.
-- Bridge is a logical subsystem and protocol boundary, not another user-facing product.
-- Android and Server Desktop are clients, not independent sources of truth.
-- Intelligence Center is a logical capability plane, not a synonym for Core and not necessarily a separately deployed service in the first release.
-- Commercial Network is a logical product/domain plane. Token, VPN, billing and B2B concerns must not become client-side business authority or be mixed into model inference.
-- Mother Console is not an additional Stage 1 application; its approved server-administration functions belong to Server Desktop unless a later owner decision says otherwise.
-
-The first vertical slice uses only the minimum interfaces required across these planes. Do not implement all planes as separately deployed microservices.
+| Core | Stage 1: Python Core Lite + SQLite; Stage 2: Mother Core + PostgreSQL | Sole shared authority for the active stage |
+| Bridge | Authenticated transport, pairing and synchronization | Transports versioned messages; grants no authority |
+| Clients | Android and Server Desktop | Presentation, device-local state and permitted queued operations |
+| Intelligence | Mandatory Model Router and optional approved adapters | Model output is untrusted and cannot authorize side effects |
+| Commercial Network | Token/VPN/B2B domains | Frozen until explicit v1.0 scope reopening |
 
 ## Product-to-workstream ownership
 
-This table assigns logical ownership only. It must be reconciled with the active WS charter and implementation register; it does not authorize frozen workstreams or claim implementation.
-
 | Product / boundary | Primary WS responsibilities |
 |---|---|
-| Android client | WS02 client inference adapter where approved, WS03 permitted local knowledge/cache, WS04 client outbox/drafts, WS06 device-side controls, WS07 Bridge client, WS08 client backup/restore, WS09 mobile UI, WS10 capture/playback, WS11 client telemetry, WS12 mobile release |
-| Server Desktop client | WS03 permitted local presentation state/cache/drafts, WS04 pending client submissions only (no approved fixed outbox cap), WS05 administration API client where approved, WS06 privileged operator identity/UI, WS07 secure server connection, WS08 server backup/restore controls, WS09 desktop user/admin UI, WS11 operational dashboards, WS12 desktop release/update administration |
-| Mother server runtime | WS01 orchestration, WS02 server inference gateway, WS03 authoritative server memory/data, WS04 durable shared workflows, WS05 shared connectors, WS06 identity/policy authority, WS07 Bridge/API and control plane, WS08 server data/recovery, WS11 service observability, WS12 server deployment |
-| Agent node runtime (future/conditional) | WS01 task protocol adapter only, WS02 optional local inference capability, WS04 assigned-attempt execution only, WS05 allow-listed tools, WS06 node identity/local policy, WS07 authenticated node channel, WS08 task-artifact handling, WS09 headless status/configuration, WS11 node telemetry, WS12 signed install/update |
+| Android client | WS02 optional local inference, WS03 device-local data, WS04 durable client outbox, WS06 device identity/key storage, WS07 Bridge client, WS08 encrypted local backup/export, WS09 Android UI, WS11 client diagnostics, WS12 Android release |
+| Server Desktop + Core Lite | WS01 domain/application Core, WS03 shared SQLite data, WS04 durable task/operation lifecycle, WS05 typed integrations, WS06 owner/device/session authority, WS07 authenticated Bridge, WS08 Core Lite backup/restore, WS09 desktop UI, WS11 diagnostics, WS12 Windows packaging/supervision |
+| Stage 2 Mother Core | PostgreSQL authority, server inference/runtime, multi-node execution and server deployment after Stage 1 acceptance |
+| Agent runtime | Conditional scoped execution only after identity, sandbox, resource, revocation and lifecycle gates |
 
-WS13–WS16 remain frozen until v1.0. Archived specifications do not authorize implementation.
+## Implementation status and open boundaries
 
-## Implementation boundaries and open specifications
+The accepted architecture is not proof of implementation. Current Core Lite is loopback-only. Android LAN pairing, TLS pinning, device-issued sessions, Android Bridge client, durable Android outbox, full synchronization, QR UX and end-to-end reconnect remain unimplemented until evidenced in the Implementation Register.
 
-The topology is decided; these implementation/deployment details are not selected merely by this document:
+The Stage 1 Core Lite process must start without PostgreSQL, Redis/Valkey, Docker, a model runtime or external APIs. Keep domain logic independent of SQLite and local identity adapters so Stage 2 migration is testable. Do not add dependencies or expose LAN endpoints outside the accepted security boundary.
 
-- Exact server OS, CPU/GPU/RAM/storage and process supervisor. Physical location/ownership is resolved: the owner's own computer is the initial Stage 1 server node.
-- Model identities and specialization are owner-approved (Qwen2.5-14B-Instruct primary; Qwen2.5-Coder-14B/7B specialized). Exact revisions/digests/licenses, hardware profiles and measured concurrency limits remain evidence gates.
-- Server API and Bridge contract: authentication, device identity, TLS, event schema/versioning, idempotency, durable ACK, tombstones, retries, conflict policy and offline write catalogue. Contracts v1 remains frozen; Contracts v2 defines the server-facing idempotency baseline.
-- Server persistence schema and division between authoritative PostgreSQL data and client-local SQLite/cache/drafts.
-- Durable task scheduler, cancellation, restart recovery, concurrency and resource budgets.
-- Server backup/restore destination, encryption/key lifecycle, retention, integrity and tested recovery. Initial RPO ≤24h / RTO ≤8h targets are approved; restore-drill evidence remains open.
-- Server Desktop administration privilege matrix remains to be specified. Fresh step-up authentication for critical administrative operations remains mandatory under ADR-0008 and is not an open decision.
+## Non-goals
 
-Do not infer exact hardware capacity, server OS or process supervisor before inventory and tests. The initial host is the owner's own computer; no paid hosting is required. Public network exposure remains disabled by default and remote access is opt-in under ADR-0008.
+- No server-hosted Mother Core/PostgreSQL/Ollama dependency in Stage 1.
+- No independent authoritative Core on Android or inside the Tauri renderer.
+- No local-to-server silent authority failover.
+- No separate Stage 1 Mother Console application.
+- No microservice split without measured need and an ADR.
+- No WS13–WS16 implementation before v1.0 and explicit reopening.
 
-## Non-goals and rollout
-
-- No Stage 1 local Mother Core sidecar in Server Desktop.
-- No client-side failover that silently assumes server authority.
-- No separate Stage 1 GLAFIRA Server user-facing app in addition to Server Desktop.
-- No separate Stage 1 Mother Console application unless explicitly re-approved.
-- No requirement for five independent services or one service per workstream.
-- No automatic file-byte replication from memory synchronization; large payloads require a separate content/storage policy.
-- No implementation of WS13–WS16 before v1.0 and the explicit reopening gate.
-- No claim that a documented component, security control or integration is already implemented.
-
-See [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md), [Agent Security and Lifecycle](AGENT_SECURITY_LIFECYCLE.md), [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md), [Performance Benchmark Plan](PERFORMANCE_BENCHMARK_PLAN.md) and [ADR-0007](adr/0007-core-server-bridge-security-release-decisions.md) for the canonical Stage 1 topology. [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md) remains authoritative for freeze and reopening gates only; its earlier topology descriptions are historical and superseded by this document and the controlling ADRs.
+See [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md), [Cross-Product Contracts](CROSS_PRODUCT_CONTRACTS.md) and [Product Scope Freeze](PRODUCT_SCOPE_FREEZE.md).
