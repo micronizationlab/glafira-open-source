@@ -182,7 +182,7 @@ def main() -> int:
 
     try:
         result = subprocess.run(
-            ["git", "diff", "--name-only", f"{args.base}...{args.head}"],
+            ["git", "diff", "--no-renames", "--name-only", f"{args.base}...{args.head}"],
             check=True,
             capture_output=True,
             text=True,
