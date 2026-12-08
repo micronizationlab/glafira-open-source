@@ -81,6 +81,43 @@ class ValidatePrGateTests(unittest.TestCase):
         )
         self.assertTrue(passed)
 
+    def test_fast_ci_skip_passes_when_no_application_component_is_affected(self):
+        passed, message = validate_gate(
+            "current-sha", self.pr(), "success", "skipped", "skipped",
+            run_android=False, run_core_lite=False, run_desktop=False,
+        )
+        self.assertTrue(passed)
+        self.assertIn("no application component is affected", message)
+
+    def test_fast_ci_skip_fails_when_any_component_is_affected(self):
+        for flags in (
+            {"run_android": True, "run_core_lite": False, "run_desktop": False},
+            {"run_android": False, "run_core_lite": True, "run_desktop": False},
+            {"run_android": False, "run_core_lite": False, "run_desktop": True},
+        ):
+            with self.subTest(flags=flags):
+                passed, message = validate_gate(
+                    "current-sha", self.pr(), "success", "skipped", "skipped", **flags
+                )
+                self.assertFalse(passed)
+                self.assertIn("Fast CI was skipped although changed components require it", message)
+
+    def test_fast_ci_failure_is_not_ignored_for_documentation_only_changes(self):
+        passed, message = validate_gate(
+            "current-sha", self.pr(), "success", "failure", "skipped",
+            run_android=False, run_core_lite=False, run_desktop=False,
+        )
+        self.assertFalse(passed)
+        self.assertIn("Fast CI did not succeed", message)
+
+    def test_fast_ci_skip_does_not_bypass_full_ci_label(self):
+        passed, message = validate_gate(
+            "current-sha", self.pr(labels=("full-ci",)), "success", "skipped", "skipped",
+            run_android=False, run_core_lite=False, run_desktop=False,
+        )
+        self.assertFalse(passed)
+        self.assertIn("requires Full CI", message)
+
 
 if __name__ == "__main__":
     unittest.main()

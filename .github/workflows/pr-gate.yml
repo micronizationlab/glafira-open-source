@@ -103,8 +103,8 @@ jobs:
 
   full-builds:
     name: Full CI when requested
-    needs: fast-builds
-    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci')
+    needs: [detect-changes, fast-builds]
+    if: ${{ always() && needs.detect-changes.result == 'success' && github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     uses: ./.github/workflows/full-ci.yml
 
   required-ci:
@@ -137,6 +137,9 @@ jobs:
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
           FULL_RESULT: ${{ needs.full-builds.result }}
+          RUN_ANDROID: ${{ needs.detect-changes.outputs.run_android }}
+          RUN_CORE_LITE: ${{ needs.detect-changes.outputs.run_core_lite }}
+          RUN_DESKTOP: ${{ needs.detect-changes.outputs.run_desktop }}
           CURRENT_RUN_ID: ${{ github.run_id }}
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
@@ -151,13 +154,18 @@ jobs:
             echo "Live PR has no readable source repository; refusing to infer run ownership."
             exit 1
           fi
-          gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
-          current_run_present="$(jq -r --arg current "$CURRENT_RUN_ID" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or (.head_sha == $head and .head_repository.full_name == $head_repo))] | length' "$RUNNER_TEMP/gate-runs.json")"
-          if [[ "$current_run_present" == "0" ]]; then
-            echo "Current PR Gate run is absent from the paginated Actions run listing and cannot be matched by head SHA and source repository."
+          # The current run may not yet appear in the paginated listing when
+          # a docs-only PR reaches this job immediately. Fetch it directly and
+          # merge it into the candidate set before selecting the latest attempt.
+          gh api "repos/${GH_REPO}/actions/runs/${CURRENT_RUN_ID}" > "$RUNNER_TEMP/current-gate-run.json"
+          CURRENT_HEAD_SHA="$(jq -r '.head_sha // empty' "$RUNNER_TEMP/current-gate-run.json")"
+          CURRENT_HEAD_REPO="$(jq -r '.head_repository.full_name // empty' "$RUNNER_TEMP/current-gate-run.json")"
+          if [[ "$CURRENT_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$CURRENT_HEAD_REPO" != "$HEAD_REPO" ]]; then
+            echo "Directly fetched current run does not match the live PR head and source repository."
             exit 1
           fi
-          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" --arg current "$CURRENT_RUN_ID" '[.[] | .workflow_runs[] | select((.id | tostring) == $current or any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))] | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
+          gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
+          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$HEAD_REPO" --slurpfile current "$RUNNER_TEMP/current-gate-run.json" '[.[] | .workflow_runs[]] + $current | unique_by(.id) | map(select(any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))) | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
           latest_run_id="$(jq -r '.id // empty' <<< "$latest_run")"
           latest_run_attempt="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
           if [[ -z "$latest_run_id" || -z "$latest_run_attempt" ]]; then
@@ -173,7 +181,10 @@ jobs:
             --latest-run-id "$latest_run_id" \
             --current-run-id "$CURRENT_RUN_ID" \
             --latest-run-attempt "$latest_run_attempt" \
-            --current-run-attempt "$CURRENT_RUN_ATTEMPT"
+            --current-run-attempt "$CURRENT_RUN_ATTEMPT" \
+            --run-android "$RUN_ANDROID" \
+            --run-core-lite "$RUN_CORE_LITE" \
+            --run-desktop "$RUN_DESKTOP"
 
       - name: Validate required results for manual dispatch
         if: github.event_name != 'pull_request'
