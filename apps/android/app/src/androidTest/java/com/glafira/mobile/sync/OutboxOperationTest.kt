@@ -70,6 +70,26 @@ class OutboxOperationTest {
     }
 
     @Test
+    fun oneMebibyteOutboxEnvelopeReportsCoreLiteJournalSizeBoundary() {
+        val withinCoreLimit = "{\"value\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 12) + "\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertEquals(true, operation(withinCoreLimit).isCoreLiteJournalCompatible)
+
+        val aboveCoreLimit = "{\"value\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        val acceptedForOutbox = operation(aboveCoreLimit)
+        assertEquals(false, acceptedForOutbox.isCoreLiteJournalCompatible)
+        assertArrayEquals(aboveCoreLimit, acceptedForOutbox.payload)
+    }
+
+    @Test
+    fun canonicalJsonPreservesUnicodeAndEscapesControlCharacters() {
+        val bytes = "{\"label\":\"Ж\",\"line\":\"a\\nb\",\"path\":\"a/b\",\"quote\":\"x\\\"y\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(bytes, operation(bytes).payload)
+    }
+
+    @Test
     fun rejectsEmptyMalformedNonObjectAndNonCanonicalPayloads() {
         assertThrows(IllegalArgumentException::class.java) { operation(byteArrayOf()) }
         assertThrows(Exception::class.java) { operation("not-json".toByteArray()) }
