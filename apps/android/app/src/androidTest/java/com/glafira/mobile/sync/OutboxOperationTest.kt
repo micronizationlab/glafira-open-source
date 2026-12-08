@@ -130,6 +130,32 @@ class OutboxOperationTest {
     }
 
     @Test
+    fun canonicalJsonMatchesPythonForSmallestPositiveDouble() {
+        val payload = "{\"n\":5e-324}".toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(payload, operation(payload).payload)
+    }
+
+    @Test
+    fun acceptsPublicUuidValuesButRejectsCredentialLikePropertyNames() {
+        val uuidPayload = "{\"reference\":\"123e4567-e89b-12d3-a456-426614174000\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(uuidPayload, operation(uuidPayload).payload)
+
+        val credentialKey = "{\"Bearer abcdefghijklmnop\":\"value\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertThrows(IllegalArgumentException::class.java) { operation(credentialKey) }
+    }
+
+    @Test
+    fun rejectsCommentBasedDepthCounterEvasionBeforeParsing() {
+        val malformed = "{ /* " + "]".repeat(100) + " */ \"value\":" +
+            "[".repeat(65) + "0" + "]".repeat(65) + "}"
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(malformed.toByteArray(StandardCharsets.UTF_8))
+        }
+    }
+
+    @Test
     fun ordinaryLongRepeatedTextIsNotClassifiedAsOpaqueCredential() {
         val payload = ("{\"note\":\"" + "x".repeat(40) + "\"}")
             .toByteArray(StandardCharsets.UTF_8)
