@@ -19,7 +19,7 @@
 - Обязательные поля schema: `task_id`, `title`, `module`, `goal`, `inputs`, `outputs`, `acceptance_criteria`, `allowed_paths`, `forbidden_paths`, `risk_level`, `requires_human_approval`.
 - Используй `spec_refs` для нормативных источников, `required_checks` — для проверок, которые выполняет GLAFIRA после передачи, `data_classification` и `external_egress` — для границ данных.
 - Перед работой прочитай задачу, AGENTS.md, CONTRIBUTING.md и только относящиеся к ней `inputs`/`spec_refs`. Сверь назначенную GLAFIRA ветку и точные `allowed_paths`.
-- Бот возвращает diff и список изменённых файлов. GLAFIRA применяет/фиксирует изменения в назначенной ветке, получает commit SHA и выполняет проверки.
+- Coding/Fixer bot фиксирует изменения только в назначенной GLAFIRA ветке и передаёт commit SHA, diff и список файлов. Tester bot работает read-only и передаёт точные команды, результаты и воспроизводимые findings. GLAFIRA сверяет SHA и границы, затем выполняет финальную проверку.
 - Если задача не проходит schema validation, не имеет назначенной ветки или неясно пересечение путей — не начинай работу и сообщи GLAFIRA только о конкретном блокере.
 
 ## Роли и полномочия
