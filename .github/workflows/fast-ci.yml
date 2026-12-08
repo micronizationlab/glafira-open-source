@@ -116,7 +116,8 @@ jobs:
         with:
           toolchain: "1.92.0"
           components: rustfmt
-          cache: true
+          # Match the established Windows workflow: this repository has no root Cargo.toml for cache cleanup.
+          cache: false
           build-warnings: ""
       - name: Generate frontend lockfile when bootstrapping
         working-directory: apps/mother-desktop
@@ -139,14 +140,9 @@ jobs:
       - name: Build frontend assets
         working-directory: apps/mother-desktop
         run: npx vite build
-      - name: Provide temporary icon for native compile smoke test
+      - name: Generate GLAFIRA Windows application icon
         shell: pwsh
-        run: |
-          $iconDir = "apps/mother-desktop/src-tauri/icons"
-          New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
-          # Minimal valid 1x1 32-bit ICO. Full CI remains responsible for validating packaged assets.
-          $bytes = [byte[]](0,0,1,0,1,0,1,1,0,0,1,0,32,0,48,0,0,0,22,0,0,0,40,0,0,0,1,0,0,0,2,0,0,0,1,0,32,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)
-          [System.IO.File]::WriteAllBytes((Join-Path $iconDir "icon.ico"), $bytes)
+        run: .\\apps\\mother-desktop\\scripts\\generate_windows_icon.ps1
       - name: Compile Tauri native application
         run: cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
       - name: Soft check Rust formatting
