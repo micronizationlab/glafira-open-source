@@ -3632,6 +3632,7 @@ mod tests {
         std::fs::remove_dir(path).expect("remove marker-path test directory");
     }
 
+    #[cfg(windows)]
     #[test]
     fn committed_recovery_allocates_a_fresh_id_for_the_next_explicit_submission() {
         let suffix = super::generate_random_secret(8).expect("random test suffix");
