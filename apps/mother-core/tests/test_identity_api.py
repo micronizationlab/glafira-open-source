@@ -3868,6 +3868,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                             try:
                                 response = status_request.result(timeout=2)
                             except TimeoutError:
+                                release.set()
                                 self.fail(
                                     "receipt lookup queued behind occupied password-recovery workers"
                                 )
