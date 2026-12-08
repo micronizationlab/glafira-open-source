@@ -35,7 +35,7 @@ def _looks_like_credential(value: str) -> bool:
     candidate = value.strip()
     opaque = bool(_OPAQUE.fullmatch(candidate)) and len(set(candidate)) >= 10
     return (
-        candidate.startswith("-----BEGIN")
+        candidate.upper().startswith("-----BEGIN")
         or "PRIVATE KEY-----" in candidate.upper()
         or bool(_BEARER.search(candidate))
         or bool(_AUTH_ASSIGNMENT.search(candidate))
