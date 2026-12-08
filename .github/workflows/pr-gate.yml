@@ -17,8 +17,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  detect-changes:
+    name: detect-changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run_android: ${{ steps.scope.outputs.run_android }}
+      run_core_lite: ${{ steps.scope.outputs.run_core_lite }}
+      run_desktop: ${{ steps.scope.outputs.run_desktop }}
+      run_architecture: ${{ steps.scope.outputs.run_architecture }}
+      run_license: ${{ steps.scope.outputs.run_license }}
+      run_design: ${{ steps.scope.outputs.run_design }}
+      run_python_tests: ${{ steps.scope.outputs.run_python_tests }}
+    steps:
+      - name: Checkout exact PR head or manual-dispatch revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Classify changed paths
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/classify_ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+
   policy-checks:
     name: policy-checks
+    needs: detect-changes
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -33,30 +60,45 @@ jobs:
         with:
           python-version: "3.12"
 
-      # Run static validators before the test suite so their results remain
-      # visible even when a Python regression test fails. Mother Core tests
-      # are included in this same required gate.
+      - name: Check PR diff whitespace
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git diff --check "$BASE_SHA...$HEAD_SHA"
+
       - name: Validate architecture contracts
+        if: needs.detect-changes.outputs.run_architecture == 'true'
         run: python scripts/validate_architecture_contracts.py
 
       - name: Validate dependency and asset provenance
+        if: needs.detect-changes.outputs.run_license == 'true'
         run: python scripts/check_licenses.py --strict
 
       - name: Validate design token structure
+        if: needs.detect-changes.outputs.run_design == 'true'
         run: python scripts/validate_design_tokens.py docs/design/tokens.json
 
       - name: Check declared WCAG contrast pairs
+        if: needs.detect-changes.outputs.run_design == 'true'
         run: python scripts/verify_wcag_contrast.py docs/design/tokens.json
 
       - name: Install Mother Core runtime and test dependencies
+        if: needs.detect-changes.outputs.run_python_tests == 'true'
         run: python -m pip install --disable-pip-version-check -e "apps/mother-core[test]"
 
       - name: Run Python unit and regression tests
+        if: needs.detect-changes.outputs.run_python_tests == 'true'
         run: python scripts/run_unit_tests.py --exclude-core-lite
 
   fast-builds:
     name: Fast CI reusable workflow
+    needs: detect-changes
     uses: ./.github/workflows/fast-ci.yml
+    with:
+      run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}
+      run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}
+      run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}
 
   full-builds:
     name: Full CI when requested
@@ -67,7 +109,7 @@ jobs:
   required-ci:
     name: required-ci
     if: ${{ always() }}
-    needs: [policy-checks, fast-builds, full-builds]
+    needs: [detect-changes, policy-checks, fast-builds, full-builds]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -90,6 +132,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CHANGES_RESULT: ${{ needs.detect-changes.result }}
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
           FULL_RESULT: ${{ needs.full-builds.result }}
@@ -97,6 +140,10 @@ jobs:
           CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
+          if [[ "$CHANGES_RESULT" != "success" ]]; then
+            echo "Changed-path classification did not succeed: $CHANGES_RESULT"
+            exit 1
+          fi
           gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/live-pr.json"
           HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/live-pr.json")"
           if [[ -z "$HEAD_REPO" ]]; then
@@ -131,11 +178,12 @@ jobs:
         if: github.event_name != 'pull_request'
         shell: bash
         env:
+          CHANGES_RESULT: ${{ needs.detect-changes.result }}
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
         run: |
           set -euo pipefail
-          if [[ "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
-            echo "Required policy or Fast CI checks did not succeed."
+          if [[ "$CHANGES_RESULT" != "success" || "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
+            echo "Required path classification, policy, or Fast CI checks did not succeed."
             exit 1
           fi
