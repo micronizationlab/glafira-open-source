@@ -123,7 +123,7 @@ class OutboxOperation private constructor(
 
             // Snapshot before parsing so validation, hashing and storage use identical bytes.
             val payloadSnapshot = payload.copyOf()
-            val canonical = canonicalPayload(payloadSnapshot)
+            val canonical = canonicalPayload(payloadSnapshot, domain, operationType, schemaVersion)
             require(canonical.contentEquals(payloadSnapshot)) {
                 "payload must be canonical UTF-8 JSON object bytes"
             }
@@ -162,7 +162,7 @@ class OutboxOperation private constructor(
 
         private const val BIG_INTEGER_SENTINEL_PREFIX = "__GLAFIRA_BIG_INTEGER_"
 
-        private fun canonicalPayload(bytes: ByteArray): ByteArray {
+        private fun canonicalPayload(bytes: ByteArray, domain: String, operationType: String, schemaVersion: Int): ByteArray {
             val text = try {
                 StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
@@ -187,6 +187,7 @@ class OutboxOperation private constructor(
                 throw IllegalArgumentException("payload must be valid canonical JSON")
             }
             require(parsed is JSONObject) { "payload must be a JSON object" }
+            OperationPayloadSchema.validate(domain, operationType, schemaVersion, parsed)
             return canonicalObject(parsed, largeIntegers).toByteArray(StandardCharsets.UTF_8)
         }
 
