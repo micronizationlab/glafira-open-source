@@ -110,7 +110,8 @@ This section applies the accepted architecture in ADR-0010–ADR-0016. It supers
 7. **Optional infrastructure:** add Redis/Valkey only for measured transient coordination; add observability, backup, container or gateway components only after their own operational and security evidence passes.
 8. **Ordinary Desktop profile:** build the same modular desktop codebase without server-administration modules; preserve the Stage 1 Server Desktop admin profile as a separate permissioned build configuration.
 9. **Pre-cutover acceptance:** pass migration rollback/recovery, duplicate/reordered operation, revocation, outage/reconnect, backup restore, load/resource and security tests; reconcile the rehearsal export/import evidence and confirm there is no data loss or duplicate effect.
-10. **Authority cutover:** only after every acceptance gate passes and the owner authorizes the transition, switch the single authoritative adapter to PostgreSQL. Enforce one authority throughout: no split-brain period, silent dual writes or automatic production cutover.
+10. **Final cutover window:** temporarily stop accepting new shared writes at Core Lite while allowing device-local drafts and pending outbox records to continue. Drain in-flight commits, take a final consistent snapshot, and import/reconcile every accepted operation and durable receipt through a recorded watermark. Do not ACK an operation that is absent from the final import; keep unacknowledged Android operations pending with their original IDs and idempotency keys.
+11. **Authority cutover:** only after every acceptance gate passes, the final watermark and receipts reconcile, and the owner authorizes the transition, atomically switch the single authoritative adapter to PostgreSQL and then resume shared writes. Enforce one authority throughout: no split-brain period, silent dual writes or automatic production cutover.
 
 ### Implementation rule
 
