@@ -37,17 +37,10 @@ def load_test_suite(start_dir, pattern):
     return suite, count
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--exclude-core-lite",
-        action="store_true",
-        help="Skip Mother Core tests when they are already run by the dedicated Fast CI job.",
-    )
-    args = parser.parse_args()
+def main(exclude_core_lite=False):
     test_groups = tuple(
         group for group in TEST_GROUPS
-        if not (args.exclude_core_lite and group[0] == "apps/mother-core/tests")
+        if not (exclude_core_lite and group[0] == "apps/mother-core/tests")
     )
 
     # Discover every required group before running any tests. This ensures a
@@ -86,4 +79,11 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--exclude-core-lite",
+        action="store_true",
+        help="Skip Mother Core tests when they are already run by the dedicated Fast CI job.",
+    )
+    args = parser.parse_args()
+    raise SystemExit(main(exclude_core_lite=args.exclude_core_lite))
