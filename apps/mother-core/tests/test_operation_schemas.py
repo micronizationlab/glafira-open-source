@@ -23,6 +23,8 @@ class OperationPayloadSchemaTests(unittest.TestCase):
             {"domain": "tasks", "operation_type": "note.create", "version": 1, "payload": {"text": "x"}},
             {"domain": "notes", "operation_type": "task.create", "version": 1, "payload": {"text": "x"}},
             {"domain": "notes", "operation_type": "note.create", "version": 2, "payload": {"text": "x"}},
+            {"domain": "notes", "operation_type": "note.create", "version": 1.0, "payload": {"text": "x"}},
+            {"domain": "notes", "operation_type": "note.create", "version": True, "payload": {"text": "x"}},
             {"domain": "notes", "operation_type": "note.create", "version": 1, "payload": {"text": "x", "owner_token": "bad"}},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
