@@ -1671,7 +1671,9 @@ class TaskRepositoryTests(unittest.TestCase):
                 task_type="chat.reply",
                 payload={"index": index},
             )
-            claim = self.repository.claim(worker_id=f"expired-worker-{index}", lease_duration_seconds=30)
+            claim = self.repository.claim(
+                worker_id=f"expired-worker-{index}", lease_duration_seconds=30
+            )
             assert isinstance(claim, Claimed)
 
         with self.database.connection() as connection:
@@ -1716,6 +1718,12 @@ class TaskRepositoryTests(unittest.TestCase):
                 [row["failure_code"] for row in exhausted],
                 ["worker.max_attempts_exceeded"] * 3,
             )
+            for index in range(3):
+                events = self.repository.events(f"exhausted-pending-{index:02d}")
+                self.assertEqual(
+                    [event.to_status for event in events],
+                    [TaskStatus.PENDING, TaskStatus.FAILED],
+                )
 
             second = self.repository.claim(worker_id="ready-after-batch")
         assert isinstance(second, Claimed)
