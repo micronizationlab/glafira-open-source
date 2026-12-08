@@ -39,6 +39,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_android_source_move_into_governance_keeps_android_checks(self):
+        self.assert_scope(
+            [
+                "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+                ".autonomy/tasks/active/moved-source.json",
+            ],
+            {"run_android", "run_architecture", "run_license"},
+        )
+
     def test_root_license_file_is_documentation_only(self):
         self.assert_scope(["LICENSE"], set())
 
