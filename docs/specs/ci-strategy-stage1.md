@@ -22,7 +22,7 @@ Soft checks (visible, but do not fail the Fast CI result):
 - Frontend `npm run typecheck`.
 - Rust/Core Lite lifecycle test suite when the packaged runtime is not available in the fast lane.
 
-The fast lane does not rebuild the frozen Windows executable or NSIS/MSI installers. It does not regenerate dependency lockfiles or dependency-verification metadata.
+The fast lane does not rebuild the frozen Windows executable or NSIS/MSI installers. It compiles the Tauri Rust application and builds the Vite frontend separately; the Full CI lane remains responsible for the packaged executable and installers. It does not regenerate dependency lockfiles or dependency-verification metadata.
 
 ## Full CI — opt-in and main integration
 
