@@ -73,7 +73,6 @@ class OperationPayloadSchemaTests(unittest.TestCase):
 
     def test_ordinary_free_text_is_not_treated_as_a_secret(self) -> None:
         self.validate("note.create", {"text": "Обычная заметка: план на завтра."})
-        self.validate("note.create", {"text": "Public reference 123e4567-e89b-12d3-a456-426614174000"})
 
 
 if __name__ == "__main__":

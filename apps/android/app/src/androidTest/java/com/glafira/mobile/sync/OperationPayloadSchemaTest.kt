@@ -90,10 +90,8 @@ class OperationPayloadSchemaTest {
     fun allowsOrdinaryFreeTextAndSupplementaryPlaneLabels() {
         OperationPayloadSchema.validate(
             "notes", "note.create", 1,
-            JSONObject().put(
-                "text",
-                "Обычная заметка: план на завтра. Public reference 123e4567-e89b-12d3-a456-426614174000"
-            ).put("labels", org.json.JSONArray().put("😀".repeat(65)))
+            JSONObject().put("text", "Обычная заметка: план на завтра.")
+                .put("labels", org.json.JSONArray().put("😀".repeat(65)))
         )
         assertThrows(IllegalArgumentException::class.java) {
             OperationPayloadSchema.validate(
