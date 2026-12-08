@@ -1,186 +1,126 @@
-# GLAFIRA Phone + Server Architecture
+# GLAFIRA Phone + Windows Core Lite Architecture
 
-**Status:** architecture specification aligned with the owner-approved Stage 1 topology (2026-12-05) and autonomy/model/recovery clarifications (2026-12-06). This document supersedes its earlier local-first/two-Core and optional-server deployment descriptions wherever they conflict with the canonical topology.
+**Status:** current Stage 1 architecture specification, aligned with owner-accepted ADR-0010–ADR-0016 (2026-12-06). Earlier server-hosted Mother/PostgreSQL Stage 1 wording in this document is superseded.
 
-**Normative references:** P0_1_CANONICAL_ADR_AND_TOPOLOGY.md; PRODUCT_TOPOLOGY.md; ADR-0001 through ADR-0009, subject to the precedence and supersession rules in the canonical baseline.
+**Normative references:** [ADR index](adr/README.md), [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md), [ADR-0012](adr/0012-offline-sync-protocol.md), [ADR-0013](adr/0013-device-pairing-and-session-model.md), [ADR-0014](adr/0014-model-router-boundary.md), [ADR-0015](adr/0015-temporary-component-policy.md), [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md).
 
-> **STAGE 1 — OWNER-APPROVED.** Exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. Both are authenticated clients of the server-hosted **GLAFIRA Mother main Core**. The server hosts the Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. The server is infrastructure, not a third user-facing application. There is no authoritative local Mother Core on Android or Windows, no local Mother sidecar in Server Desktop and no automatic authority failover to a client.
+> **STAGE 1 — OWNER-APPROVED.** Windows Server Desktop hosts the only shared business Core: Tauri 2 + React/TypeScript is the UI shell; a separate Python 3.12/FastAPI Core Lite process owns domain logic and SQLite; Android is an authenticated client. No separate server or cloud service is required. Core Lite is temporary; Stage 2 migrates shared authority/storage to full Mother Core/PostgreSQL.
 
-## Owner-approved connectivity and execution clarification — 2026-12-06
+## 1. Product and runtime boundaries
 
-The owner-operated personal computer is the initial server host for Mother Core, PostgreSQL and Ollama. Server Desktop is a separate client process, even when running on the same PC. Bridge is a logical API/synchronization boundary within the FastAPI modular monolith; it is not a required separate microservice.
+- **GLAFIRA Android:** native Kotlin client. It owns its protected local credential vault, local settings, private notes/drafts and permitted device-local state. It does not own shared task, project, memory or permission authority.
+- **GLAFIRA Server Desktop:** Windows Tauri 2 + React/TypeScript application. It provides presentation, navigation, narrow OS integration and supervises the Core Lite process. The UI shell does not contain authoritative business rules.
+- **Windows Core Lite:** separate Python 3.12/FastAPI process with SQLite. It owns Stage 1 shared business logic, policy enforcement, shared data, task/operation state and durable receipts. Only Core Lite accesses its SQLite database.
+- **Bridge:** authenticated Android-to-Core Lite API/transport boundary. It is not a separate microservice or authority.
+- **GLAFIRA Mother:** full Mother Core is a Stage 2 successor, not a Stage 1 runtime dependency.
+- **GLAFIRA Agent:** subordinate scoped execution runtime; no independent identity, policy or task authority.
 
-Android tracks internet availability and Mother-server reachability independently. If the internet is available but the owner's computer/server is unreachable—or if both are unavailable—the phone still provides the owner-only local credential vault, local settings, notes/drafts, permitted files, Android OS-authorized phone operations and optional local llama.cpp inference. These capabilities do not transfer server authority. External model APIs are disabled by default; Qwen2.5-14B-Instruct is the primary self-hosted server model, with configurable Qwen coder specializations and concurrent model execution when host resources permit.
+The initial Stage 1 pair is Android + Windows Server Desktop on the owner's own equipment. Core Lite must run without PostgreSQL, Redis/Valkey, Docker, an LLM, external APIs or paid infrastructure.
 
-## 1. Purpose and terminology
+## 2. Stage 1 authority and data ownership
 
-This document describes the relationship between mobile clients, desktop clients and the server execution environment. “Phone/server hybrid” describes client/server workload placement; it does not authorize two independent authoritative cores or a local-first authority model.
+Core Lite is the sole shared-data authority for:
+- shared projects and shared memory;
+- shared task lifecycle and accepted operations;
+- owner/device enrollment, sessions and permissions;
+- durable operation journal, receipts, quarantine and tombstones.
 
-Product boundaries:
+Android is authoritative only for explicitly device-local domains:
+- owner-only local credential vault;
+- local settings and private notes/drafts;
+- Android OS-authorized phone state and operations;
+- local UI/presentation state.
 
-- **GLAFIRA Android:** Stage 1 mobile user client.
-- **GLAFIRA Server Desktop:** Stage 1 Windows client, combining ordinary desktop user capabilities with approved server-administration modules.
-- **GLAFIRA Mother:** server-hosted Core and execution environment; not a separate Stage 1 user-facing application.
-- **GLAFIRA Desktop (ordinary profile):** later build/profile of the same modular desktop codebase, excluding server-administration modules.
-- **GLAFIRA Agent:** subordinate execution worker/runtime, not a Stage 1 user-facing application and never a second Mother.
-- **Bridge:** authenticated transport and synchronization boundary; not an independent source of authority.
+Server Desktop owns only permitted presentation preferences/cache and its local UI state. It is not a second business Core. The renderer and Android never access Core Lite's SQLite file directly.
 
-The broader product family and later profiles are governed by PRODUCT_TOPOLOGY.md and PRODUCT_SCOPE_FREEZE.md. RRS and WS13–WS16 remain frozen until the stated v1.0 reopening gate.
+A shared mutation becomes authoritative only after Core Lite validates policy and commits the outcome durably. Local drafts and queued operations are not completed shared work.
 
-## 2. Stage 1 topology and authority
+## 3. Request, model and execution flow
 
-The server-hosted Mother Core is the authority for server-owned state and operations, including identity, account/device registry, policy, permissions, task orchestration, model/provider routing, shared memory/data, audit records and domain-specific authoritative transitions.
+1. Android or Desktop creates a typed, versioned request.
+2. Desktop calls Core Lite over loopback; Android uses the separately authenticated Bridge listener only after pairing, TLS/pinning and scoped authorization are implemented.
+3. Core Lite validates owner/device/session, permissions, schema, idempotency and domain invariants.
+4. Core Lite records durable task/operation state and applies allowed domain transitions.
+5. The response is returned with a durable receipt/status. A transport response alone is not proof of commit.
+6. On ambiguous outcomes, clients query using the same operation/idempotency identity before retrying; they never invent a new side effect for an uncertain request.
 
-Android and Server Desktop are authenticated clients. They may hold:
-- transient UI/navigation state;
-- device-bound credentials protected by the platform;
-- explicitly permitted, freshness-bounded read-only cache;
-- local drafts;
-- bounded pending/outbox operations only where the owning API contract permits safe queuing and replay.
+Model Router is mandatory, but Stage 1 Core Lite must work with zero LLM adapters. It may expose at most one optional local adapter only after explicit approval and resource checks. Android-local llama.cpp inference is optional, disabled by default and bounded by device memory/thermal/battery constraints. No silent cloud fallback or automatic model download. Qwen server models and Ollama belong to Stage 2.
 
-These client-side records do not constitute an independent Core or authoritative server state. A server outage never promotes a client to authority.
+## 4. Typed operations and safety
 
-The Core may initially be a Python/FastAPI modular monolith with PostgreSQL authoritative persistence and Redis for transient cache/coordination, as specified by ADR-0001. The accepted local inference/runtime boundaries remain platform-specific as specified by ADR-0001 and ADR-0002. Logical planes do not require microservices.
-
-## 3. Workload placement
-
-Workload placement is a server policy decision, not an independent authority split.
-
-- The Android client handles input capture, presentation, device integrations, user confirmation and permitted local UI/draft operations.
-- Server Mother performs authoritative policy evaluation, task planning/orchestration, approved model inference, agent coordination, shared memory/data access and server-side side effects.
-- Server Desktop provides the Windows user experience and approved administrative controls through authenticated server contracts.
-- Agent workers execute only scoped, expiring, policy-approved work in isolated workspaces. They do not own identity, policy, task truth or ledger state.
-
-Model identities are owner-approved: Qwen2.5-14B-Instruct is the primary general model; Qwen2.5-Coder-14B and Qwen2.5-Coder-7B are specialized profiles. Model-to-task specialization is owner-configurable. Model Router supports at least two concurrent approved models when the owner's computer has measured capacity; exact revisions, licenses, quantization, resource admission and lifecycle tests remain evidence gates. No model output authorizes a side effect.
-
-ADR-0001 selects the Android v0.1 local-inference capability: Kotlin + llama.cpp with the specified Qwen2.5-1.5B-Instruct GGUF artifact. Compact models around 1B parameters are the target; the 1.5B artifact is a conditional exception requiring minimum-device benchmarks. Local inference may serve explicitly local tasks when Mother is unreachable; it does not create a local Mother Core, grant server permissions or execute server-owned tasks. No silent cloud fallback.
-
-## 4. Request and execution flow
-
-The following is the logical flow; exact endpoint paths, message schemas and transport selection belong to the API/Bridge contracts.
-
-1. A client captures the user's request and identifies the intended operation.
-2. The client sends a typed, versioned request through the authenticated service boundary.
-3. The server authenticates the account/device and checks tenant isolation, permissions, policy, data classification, quotas and request validity. Quota checks and reservations are atomic across concurrent requests at the account/device scope, so two clients cannot both consume the same remaining budget. Each reservation has a stable ID; unused reservations are released idempotently on rejection, expiry or cancellation.
-4. The server determines whether clarification, user confirmation or additional authorization is required.
-5. If model inference is appropriate, the server routes task-scoped context to an approved model/agent adapter.
-6. Before dispatching any external side effect, the server durably records the task, attempt, effect intent, authorization context and stable idempotency key. Tool execution is isolated and separately policy-checked. Model output alone never authorizes a side effect.
-7. The server records the effect outcome and authoritative task/audit state durably. If a crash or lost response leaves the outcome unknown, recovery queries/reconciles the external effect using its stable idempotency/effect identity before retrying or marking the task terminal; it must never blindly repeat an uncertain side effect. Follow the durable effect-journal states and fencing rules in [Task Queue Contract](TASK_QUEUE_CONTRACT.md).
-8. The client receives the result/status and renders it with provenance and any required confirmation.
-9. If delivery is interrupted, the client reconciles using stable operation identifiers, idempotency and durable acknowledgements.
-
-Do not transmit the entire personal memory or every chat message by default. Apply data minimization and the approved consent/data-classification rules before any remote processing.
-
-## 5. Typed operations and safety
-
-Requests must use stable, allow-listed operation identifiers and versioned schemas. Parameters require deterministic validation of types, ranges, units, target and expiry. Free-form model text is not an executable command.
+Operation envelopes are versioned, bounded and idempotent. They carry stable operation/idempotency IDs, owner/device/session references (never credentials), domain/aggregate, operation type, schema version, bounded typed payload or content reference, payload hash, causal/base-version metadata where required, expiry and correlation/causation IDs.
 
 - Missing or ambiguous parameters trigger clarification, not execution.
-- Confidence scores are estimates only; they are not authorization or proof of correctness.
-- Unknown operation/schema versions are rejected safely.
-- Side-effecting operations require idempotency and server-side authorization.
-- High-impact, financial, legal, publishing, credential and irreversible operations require the approval flow specified by the relevant policy/ADR.
-- Read-only responses must identify stale/cache status where relevant.
-- Logs retain minimal metadata and must not expose secrets, full private prompts or sensitive personal memory by default.
+- Model output is untrusted and never grants permission.
+- Core Lite rechecks authorization and domain policy at application/commit time.
+- High-impact, financial, legal, credential and irreversible actions require the relevant explicit owner approval gate.
+- Secrets, bearer tokens, private keys and recovery material are never stored in operation payloads or ordinary logs.
+- Unknown schema versions fail closed.
 
-## 6. Offline, outage and reconnect semantics
+## 5. Offline, outage and reconnect
 
-When the server is unavailable:
-- clients may render the app and retain permitted UI state;
-- clients may read only explicitly permitted, freshness-bounded cache;
-- users may create/edit local drafts;
-- operations may be queued only if their owning contract defines bounded durable storage, replay safety, expiry and authorization revalidation.
+When Windows Core Lite is unavailable:
+- Android keeps its owner-only vault, local settings, private notes/drafts and OS-authorized phone capabilities available.
+- Optional local inference is available only if already installed, explicitly enabled and within resource limits.
+- Shared mutations remain pending in a durable Android outbox; the Android client never promotes itself to shared authority.
+- Cached shared data is read-only and must carry freshness information.
+- Server Desktop may display Core Lite stopped/degraded state but must not claim shared actions succeeded.
 
-Server-owned tasks, model orchestration, policy decisions, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. The client must not claim they completed.
+The Android outbox has an owner-approved configurable aggregate limit of **1 MiB**. Queue-full behavior is explicit; rejected operations are retained in durable, visible quarantine rather than silently deleted. Large binary payloads are outside the base operation log.
 
 On reconnect:
-- authenticate and revalidate the session/device;
-- reconcile pending operations using stable IDs and idempotency keys;
-- keep each operation in the active outbox until its own per-operation ACK confirms durable receiver commit or a durable terminal rejection; a transport receipt is never sufficient. For terminal rejection, move the operation into a durable local user-visible quarantine before releasing active outbox capacity;
-- follow [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md) for per-event ACK, idempotency, quarantine, cursor and tombstone rules;
-- query uncertain outcomes before retrying side effects;
-- apply server responses under domain-specific version/conflict rules;
-- label cached content and stale data accurately.
+- reauthenticate and revalidate device/session/permission state;
+- resend using the same operation ID and idempotency key;
+- retain each operation until its durable ACK is verified;
+- query uncertain outcomes before retrying;
+- apply tombstones and cursor-floor/full-resync rules;
+- preserve competing user-authored content unless a tested merge rule exists;
+- never use generic last-write-wins for tasks, identity, permissions or device trust.
 
-There is no generic last-write-wins or client-wins policy. Conflict resolution belongs to each authoritative data/API contract. A timeout is not proof of success. A client must not silently switch to local authority.
+The initial idempotency/retry horizon is 90 days. Expired uncertain operations are reconciled, never automatically replayed as new effects.
 
-## 7. Identity, security and privacy
+## 6. Pairing and trust boundary
 
-- Device pairing and authentication are enforced by the server; device identifiers do not replace credentials.
-- Use platform-protected device credential storage (Android Keystore and Windows-protected credential storage).
-- Enforce account/tenant isolation server-side, not through UI filtering.
-- Server Desktop administrative controls require a distinct privileged administrator session; an ordinary authenticated user session is insufficient. Critical administrative operations require fresh server-enforced step-up authentication and are audited.
-- Use authenticated encrypted transport, scoped permissions, replay protection, bounded quotas, credential rotation and revocation. Quota reservations/consumption must be atomic under concurrent requests and safely releasable when unused.
-- Server agents use least privilege, isolated workspaces and constrained network/file access.
-- Secrets, API keys, private memory and authentication tokens are excluded from model context and ordinary logs.
-- Remote processing is task-scoped, minimized and visible to the user under the approved consent policy.
-- Financial and other high-impact actions require deterministic validation and exact-action approval.
-- Analytics and anti-fraud signals are evidence for policy/review, not silent irreversible decisions.
-- MCP or any transport protocol is interoperability only, never an authorization boundary.
+Use **Owner → Device → Session → Permission → Operation**.
 
-## 8. Technology boundaries
+- Owner setup and authorization are local to Core Lite in Stage 1.
+- Android creates a random installation ID and Ed25519 key pair; private key remains in Android Keystore.
+- Owner initiates pairing in Server Desktop with a short-lived QR challenge containing endpoint, nonce, expiry and certificate/public-key fingerprint; no reusable session token or private key is included.
+- Both sides prove key possession and verify channel identity.
+- LAN presence is never trust. Use authenticated TLS with pairing-time certificate/key pinning.
+- Sessions are short-lived, revocable and bound to owner/device/scopes. Default deny applies.
+- Revocation is authoritative at Core Lite; queued operations are reauthorized on reconnect.
 
-The accepted technology baseline is defined by ADR-0001 and ADR-0002, not by the historical candidate matrix below:
+Until the full ADR-0013 boundary is implemented and verified, Core Lite's HTTP listener remains loopback-only. Do not enable LAN access as a shortcut.
 
-- Server Core: Python 3.12 / FastAPI modular monolith.
-- Server authoritative persistence: PostgreSQL.
-- Redis: transient cache/coordination only, not authoritative persistence.
-- Server inference: Ollama, with exact model identities and routing controlled by the approved model selection.
-- Android client: Kotlin; local inference boundary uses llama.cpp where specified by ADR-0002.
-- Server Desktop: Tauri 2 + Rust with React, TypeScript and Vite, as specified by ADR-0006/ADR-0009 where compatible.
+## 7. Data, persistence and migration
 
-Do not add a vector database, message broker, workflow engine, cloud provider, paid hosting dependency or additional runtime without a separate evidence-based decision and ADR update. Do not package Python in Android.
+Stage 1:
+- SQLite is the durable store owned exclusively by Core Lite.
+- Core Lite uses transactional migrations and a storage-backed task/operation journal.
+- Android outbox persistence is device-local and bounded; its repository interface must keep operation semantics independent of the storage adapter.
+- No PostgreSQL, Redis/Valkey, Docker or external database is required.
 
-## 9. Product profiles and module separation
+Stage 2:
+- replace SQLite persistence with PostgreSQL under full Mother Core;
+- move local identity/pairing to central Mother identity;
+- retain operation IDs, idempotency outcomes, receipts, tombstones, cursors and audit provenance;
+- Redis/Valkey remains optional ephemeral coordination only, never durable source of truth.
 
-Stage 1 Server Desktop contains ordinary desktop capabilities plus approved server-administration modules. The later ordinary Desktop profile is built from the same modular codebase while excluding server-administration modules. These profiles must have separate capability/build boundaries and least-privilege authorization.
+Backup and recovery are separate from synchronization. Initial recovery targets are RPO ≤24 hours and RTO ≤8 hours; these are targets, not proven guarantees until restore drills pass.
 
-The Mother server runtime is not a Windows GUI. Server Desktop is a client of Mother, not its host. The ordinary Desktop profile is not a Stage 1 application. Agent is subordinate execution infrastructure, not a peer user-facing product.
+## 8. Delivery and verification gates
 
-## 10. Delivery and verification gates
+1. Keep Core Lite and Android contracts aligned with ADR-0010–ADR-0016.
+2. Implement Android durable outbox and authenticated Bridge as separate tasks.
+3. Verify pairing, wrong fingerprint, expired/replayed nonce, session expiry, scope denial and revocation.
+4. Verify duplicate/reordered/interrupted delivery, lost ACK, same-key retry, crash after commit, tombstone anti-resurrection, cursor-floor rejection, full resync, 90-day expiry and queue-full behavior.
+5. Verify Android local functions during Windows host outage without claiming shared completion.
+6. Verify Core Lite packaging, process lifecycle, migrations, backup and restore.
+7. Keep Model Router deterministic with no adapter; test optional local inference only after separate resource/license approval.
 
-1. Freeze the canonical topology and ADR precedence in P0.1.
-2. Align Android, Server Desktop, Bridge, sync, privacy and operational documents to that topology.
-3. Define versioned API/Bridge contracts, authentication, authorization, error semantics and idempotency.
-4. Define authoritative data ownership and domain-specific conflict/reconciliation rules.
-5. Define deployment, model selection/routing, worker isolation, encryption/key lifecycle and backup/restore in their owning specifications.
-6. Implement and test one vertical slice at a time; documentation alone is not completion evidence.
+## 9. Stage 2 boundary
 
-Minimum acceptance evidence:
-- Android and Server Desktop authenticate to the same server-hosted Mother authority.
-- No client-local authoritative Mother Core or silent authority failover exists.
-- Server outage leaves authoritative operations pending/unavailable, not falsely completed.
-- Reconnect is idempotent and preserves pending state until durable acknowledgement.
-- Tenant/device authorization is enforced server-side.
-- Model output cannot bypass policy or authorize side effects.
-- Server tasks and worker operations have durable status, audit evidence and revocation behavior.
-- Backup/restore preserves authoritative data integrity and has tested recovery behavior.
-- CI verifies the documented client/server boundaries.
+Full Mother Core, PostgreSQL, server-hosted Qwen models, Ollama, multi-node Agent workspaces and optional Redis/Valkey are Stage 2 capabilities. They must not leak into Stage 1 runtime dependencies or change the single-authority rule. The migration replaces adapters; it does not introduce a second simultaneous Stage 1 authority.
 
-## 11. Superseded legacy material
-
-The following statements in earlier revisions of this file are superseded for Stage 1 and must not be used as implementation requirements:
-
-- Android and Mother Desktop each having an independent local authoritative Core/SQLite database.
-- Mother Desktop hosting the main Mother Core as a local sidecar.
-- The phone being the autonomous local-first source of authority when the server is offline.
-- A separately deployed server being merely an optional future tier for Stage 1.
-- The legacy four-product topology that treated Mother Console as a separate Stage 1 application.
-- The historical product matrix and candidate technology selections where they conflict with ADR-0001/0002, PRODUCT_TOPOLOGY.md or the canonical P0.1 baseline.
-- Historical sample token-purchase and balance flows as authorization to implement financial functionality.
-
-Retain no legacy requirement solely because it appeared in an earlier draft. If a requirement is still needed, map it to the current server/client boundary and its owning ADR.
-
-## 12. Open implementation details
-
-This document intentionally does not decide:
-- exact server OS, hardware capacity, GPU/CPU allocation or process supervisor; the initial host is the owner's own computer and no rented server is required;
-- immutable model revisions/digests, license evidence, measured concurrency limits and resource-admission thresholds; model identities and specializations are approved;
-- API/Bridge endpoint paths, wire schemas and event protocol;
-- task scheduler and worker deployment details;
-- data-classification matrix, cache TTLs and Server Desktop outbox capacity. Android's configurable 1 MiB initial limit and queue-full behavior are settled in [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md);
-- encryption/key custody/rotation details;
-- backup destination, retention and restore-drill implementation; initial recovery targets RPO ≤24 hours and RTO ≤8 hours are owner-approved and require measured evidence;
-- CI architecture checks and Server Desktop privilege matrix.
-
-These details must be resolved in their owning specifications before implementation depends on them.
+See [Product Topology](PRODUCT_TOPOLOGY.md), [Implementation Register](../IMPLEMENTATION_REGISTER.md), [Client ↔ Server Synchronization Semantics](LOCAL_FIRST_SYNC_SEMANTICS.md), [Task Queue Contract](TASK_QUEUE_CONTRACT.md) and [Backup and Restore Verification](BACKUP_RESTORE_VERIFICATION.md).
