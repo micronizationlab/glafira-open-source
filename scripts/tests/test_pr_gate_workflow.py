@@ -27,9 +27,10 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
 
     def test_concurrency_group_separates_pull_requests_from_manual_runs(self):
-        self.assertIn("format('pr-{0}', github.event.pull_request.number)", self.source)
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}", self.source)
         self.assertIn("format('manual-{0}', github.run_id)", self.source)
         self.assertIn("cancel-in-progress: true", self.source)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
         marker = "      - name: Run Python unit and regression tests"
