@@ -1,17 +1,19 @@
 package com.glafira.mobile.sync
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import java.nio.charset.StandardCharsets
 
 class OutboxOperationTest {
     private val createdAt = 1_700_000_000_000L
 
     private fun operation(
-        payload: Map<String, Any?> = mapOf("body" to "hello"),
-        baseVersion: Long = 0L,
-        deviceSequence: Long = 1L,
-        expiresAt: Long = createdAt + 90L * 24L * 60L * 60L * 1000L,
+        payload: ByteArray = "{\"text\":\"hello\"}".toByteArray(StandardCharsets.UTF_8),
+        baseVersion: Long? = null,
+        deviceSequence: Long? = null,
+        expiresAt: Long = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
         operationId: String = "op-001"
     ): OutboxOperation = OutboxOperation.create(
         operationId = operationId,
@@ -31,129 +33,104 @@ class OutboxOperationTest {
     )
 
     @Test
-    fun canonicalJsonAndDigestAreStableRegardlessOfMapInsertionOrder() {
-        val first = operation(linkedMapOf("z" to 2, "a" to "hello"))
-        val second = operation(linkedMapOf("a" to "hello", "z" to 2))
+    fun computesSha256ForExactCanonicalPayloadBytes() {
+        val bytes = "{\"text\":\"hello\"}".toByteArray(StandardCharsets.UTF_8)
+        val first = operation(bytes)
+        val second = operation(bytes.copyOf())
 
-        assertEquals("{\"a\":\"hello\",\"z\":2}", first.payloadJson)
-        assertEquals(first.payloadHashSha256, second.payloadHashSha256)
         assertEquals(
-            "b47beaa8bceb9f366200df6ac3ac43f4468ccc534a9edca9d8111134d7330b50",
+            "cbbbdcd27692344de5dbab3abcaba413fb0f45307267de7081401576df1cb176",
             first.payloadHashSha256
         )
+        assertEquals(first.payloadHashSha256, second.payloadHashSha256)
+        assertArrayEquals(bytes, first.payload)
     }
 
     @Test
-    fun floatingPointJsonUsesPythonCompatibleNumberNotation() {
-        val value = operation(
-            linkedMapOf(
-                "smallFixed" to 0.0001,
-                "positiveZero" to 0.0,
-                "negativeZero" to -0.0,
-                "smallExponent" to 0.00001,
-                "largeExponent" to 1.0e16,
-                "largeFixed" to 1.0e15,
-                "integerValuedFloat" to 1.0,
-                "negativeExponent" to -2.5e-7
-            )
-        )
+    fun payloadIsDefensivelyCopiedOnInputAndOutput() {
+        val source = "{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8)
+        val accepted = operation(source)
+        source[10] = 'X'.code.toByte()
 
-        assertEquals(
-            "{\"integerValuedFloat\":1.0,\"largeExponent\":1e+16,\"largeFixed\":1000000000000000.0,\"negativeExponent\":-2.5e-07,\"negativeZero\":-0.0,\"positiveZero\":0.0,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
-            value.payloadJson
-        )
+        val firstRead = accepted.payload
+        assertArrayEquals("{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8), firstRead)
+        firstRead[10] = 'Y'.code.toByte()
+        assertArrayEquals("{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8), accepted.payload)
     }
 
     @Test
-    fun stringEscapingMatchesCoreLiteWithoutEscapingSlashOrUnicode() {
-        val value = operation(
-            linkedMapOf(
-                "label" to "Ж",
-                "line" to "a\nb",
-                "path" to "a/b",
-                "quote" to "x\"y"
-            )
-        )
+    fun acceptsExactOneMebibytePayloadAndRejectsLargerPayload() {
+        val exact = "{\"value\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 12) + "\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payload.size)
 
-        assertEquals(
-            "{\"label\":\"Ж\",\"line\":\"a\\nb\",\"path\":\"a/b\",\"quote\":\"x\\\"y\"}",
-            value.payloadJson
-        )
-    }
-
-    @Test
-    fun payloadIsDefensivelyCopiedAndNestedCollectionsAreImmutable() {
-        val nested = mutableListOf<Any?>("before")
-        val source = mutableMapOf<String, Any?>("items" to nested)
-        val operation = operation(source)
-        nested[0] = "after"
-        source["new"] = true
-
-        assertEquals(listOf("before"), operation.payload["items"])
-        assertEquals(setOf("items"), operation.payload.keys)
-        assertThrows(UnsupportedOperationException::class.java) {
-            (operation.payload["items"] as MutableList<Any?>).add("mutated")
-        }
-    }
-
-    @Test
-    fun acceptsExactSixtyFourKibibytePayloadAndRejectsLargerPayload() {
-        val exact = mapOf("value" to "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 12))
-        assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payloadJson.toByteArray().size)
-
-        val oversized = mapOf("value" to "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES))
+        val oversized = "{\"value\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}"
+            .toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(oversized) }
     }
 
     @Test
-    fun rejectsSecretBearingFieldsAtAnyDepth() {
+    fun rejectsEmptyMalformedNonObjectAndNonCanonicalPayloads() {
+        assertThrows(IllegalArgumentException::class.java) { operation(byteArrayOf()) }
+        assertThrows(Exception::class.java) { operation("not-json".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { operation("[1,2]".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { operation("{ \"text\":\"hello\"}".toByteArray()) }
+    }
+
+    @Test
+    fun rejectsSecretFieldsAndRecognizableAuthMaterial() {
         assertThrows(IllegalArgumentException::class.java) {
-            operation(mapOf("profile" to mapOf("api_key" to "do-not-store")))
+            operation("{\"api_key\":\"do-not-store\"}".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation(mapOf("safe" to listOf(mapOf("refreshToken" to "do-not-store"))))
+            operation("{\"profile\":{\"refreshToken\":\"do-not-store\"}}".toByteArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation("{\"note\":\"Bearer abcdefghijklmnop\"}".toByteArray())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation("{\"note\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
         }
     }
 
     @Test
-    fun rejectsInvalidIdentifiersAndVersions() {
+    fun rejectsInvalidIdentifiersSchemaVersionAndExpiry() {
         assertThrows(IllegalArgumentException::class.java) { operation(operationId = "bad/id") }
-        assertThrows(IllegalArgumentException::class.java) { operation(baseVersion = -1L) }
-        assertThrows(IllegalArgumentException::class.java) { operation(deviceSequence = 0L) }
         assertThrows(IllegalArgumentException::class.java) {
             OutboxOperation.create(
                 operationId = "op", idempotencyKey = "idem", ownerId = "owner",
                 deviceId = "device", sessionId = "session", domain = "notes",
-                aggregateId = "note", operationType = "note.updated", schemaVersion = 1,
-                payload = mapOf("body" to "x"), baseVersion = 0L, deviceSequence = 1L,
-                createdAtEpochMillis = createdAt, expiresAtEpochMillis = createdAt + 1L,
-                correlationId = "bad/id"
+                aggregateId = "note", operationType = "note.updated", schemaVersion = 0,
+                payload = "{\"text\":\"x\"}".toByteArray(), expiresAtEpochMillis = createdAt + 1,
+                createdAtEpochMillis = createdAt
             )
         }
-    }
-
-    @Test
-    fun expiryCannotExceedNinetyDayIdempotencyHorizon() {
         assertThrows(IllegalArgumentException::class.java) {
-            operation(expiresAt = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS + 1L)
+            operation(expiresAt = createdAt)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(expiresAt = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS + 1)
         }
     }
 
     @Test
-    fun retainsCausalMetadataAndOrderingMetadata() {
-        val value = OutboxOperation.create(
+    fun optionalBaseVersionAndCausalMetadataArePreserved() {
+        val defaulted = operation()
+        assertEquals(null, defaulted.baseVersion)
+        assertEquals(null, defaulted.deviceSequence)
+
+        val explicit = OutboxOperation.create(
             operationId = "op", idempotencyKey = "idem", ownerId = "owner",
             deviceId = "device", sessionId = "session", domain = "notes",
             aggregateId = "note", operationType = "note.updated", schemaVersion = 1,
-            payload = mapOf("body" to "x"), baseVersion = 42L, deviceSequence = 7L,
-            createdAtEpochMillis = createdAt, expiresAtEpochMillis = createdAt + 1000L,
+            payload = "{\"text\":\"x\"}".toByteArray(), baseVersion = 42L,
+            deviceSequence = 7L, createdAtEpochMillis = createdAt,
+            expiresAtEpochMillis = createdAt + 1000L,
             correlationId = "corr-001", causationId = "cause-001"
         )
-
-        assertEquals(42L, value.baseVersion)
-        assertEquals(7L, value.deviceSequence)
-        assertEquals("corr-001", value.correlationId)
-        assertEquals("cause-001", value.causationId)
-        assertEquals(createdAt, value.createdAtEpochMillis)
+        assertEquals(42L, explicit.baseVersion)
+        assertEquals(7L, explicit.deviceSequence)
+        assertEquals("corr-001", explicit.correlationId)
+        assertEquals("cause-001", explicit.causationId)
     }
 }
