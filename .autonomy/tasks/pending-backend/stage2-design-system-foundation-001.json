@@ -3,7 +3,7 @@
   "task_id": "stage2-design-system-foundation-001",
   "title": "Build isolated Stage 2 design-system foundation from approved GLAFIRA tokens",
   "module": "stage2-design-system",
-  "goal": "Prepare the reusable visual foundation for future Stage 2 Mother/Desktop surfaces. Implement only in the new isolated design-system module; do not import it into the current Stage 1 app. Use docs/design/tokens.json as the sole palette source and docs/design/DESIGN_SYSTEM_PROPOSAL.md as the approved visual direction. Do not invent colors, dark-theme mappings, fonts, icon packages, or token-generation tooling.",
+  "goal": "Prepare the reusable visual foundation for future Stage 2 Mother/Desktop surfaces. Implement only in the new isolated design-system module; do not import it into the current Stage 1 app. Use docs/design/tokens.json as the sole palette source and docs/design/DESIGN_SYSTEM_PROPOSAL.md as the approved visual direction. Do not invent colors, dark-theme mappings, fonts, icon packages, or token-generation tooling. Role sequence when a supported runner is verified: Coding worker on GLAFIRA-created branch `bots/stage2-design-system-worker` → read-only Tester on the exact worker SHA → Fixer on separate GLAFIRA-created branch `bots/stage2-design-system-fixer`, limited to reproducible tester findings → Tester re-check on exact fixer SHA. One fixer cycle maximum. The task remains pending-backend until each role's runner and handoff are demonstrated.",
   "inputs": [
     "AGENTS.md",
     "CONTRIBUTING.md",
