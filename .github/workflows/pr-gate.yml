@@ -94,12 +94,15 @@ jobs:
           FAST_RESULT: ${{ needs.fast-builds.result }}
           FULL_RESULT: ${{ needs.full-builds.result }}
           CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           set -euo pipefail
           gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/live-pr.json"
           gh api "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/gate-runs.json"
-          latest_run_id="$(jq -r --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" '[.workflow_runs[] | select(any(.pull_requests[]?; .number == $pr and .head.sha == $head))] | sort_by(.run_number) | last | .id // empty' "$RUNNER_TEMP/gate-runs.json")"
-          if [[ -z "$latest_run_id" ]]; then
+          latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" '[.workflow_runs[] | select(any(.pull_requests[]?; .number == $pr and .head.sha == $head))] | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/gate-runs.json")"
+          latest_run_id="$(jq -r '.id // empty' <<< "$latest_run")"
+          latest_run_attempt="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
+          if [[ -z "$latest_run_id" || -z "$latest_run_attempt" ]]; then
             echo "Could not identify the latest PR Gate run for this PR head."
             exit 1
           fi
@@ -110,7 +113,9 @@ jobs:
             --fast-result "$FAST_RESULT" \
             --full-result "$FULL_RESULT" \
             --latest-run-id "$latest_run_id" \
-            --current-run-id "$CURRENT_RUN_ID"
+            --current-run-id "$CURRENT_RUN_ID" \
+            --latest-run-attempt "$latest_run_attempt" \
+            --current-run-attempt "$CURRENT_RUN_ATTEMPT"
 
       - name: Validate required results for manual dispatch
         if: github.event_name != 'pull_request'
