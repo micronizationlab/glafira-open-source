@@ -1984,6 +1984,41 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         with self.assertRaises(identity_module.IdentityRecoveryReceiptUnavailableError):
             store.get_recovery_receipt(recovery_id)
 
+    def test_recovery_replay_fails_closed_for_deeply_nested_receipt(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        recovery_id = "7" * 32
+        attempt_id = "b" * 32
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            receipt_key = (
+                "owner_session_recovery:"
+                + hashlib.sha256(recovery_id.encode("ascii")).hexdigest()
+            )
+            with client.app.state.database.connection() as connection:
+                connection.execute(
+                    "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
+                    (receipt_key, "[" * 1200 + "]" * 1200),
+                )
+            response = client.post(
+                "/auth/sessions/recover",
+                json={
+                    "password": password,
+                    "recovery_id": recovery_id,
+                    "attempt_id": attempt_id,
+                },
+                headers={"Idempotency-Key": recovery_id},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("receipt is unreadable", response.json()["detail"])
+
     def test_recovery_compaction_does_not_tombstone_malformed_receipt(self) -> None:
         database = Database(Path(self.directory.name) / "recovery-compaction-malformed.sqlite3")
         database.initialize()
