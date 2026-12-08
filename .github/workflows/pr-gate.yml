@@ -58,6 +58,7 @@ jobs:
 
   full-builds:
     name: Full CI when requested
+    needs: fast-builds
     if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci')
     uses: ./.github/workflows/full-ci.yml
 
