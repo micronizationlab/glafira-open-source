@@ -712,6 +712,7 @@ export default function App() {
             Number.isSafeInteger(receiptCount) &&
             receiptCount >= 0
           ) {
+            setPendingRecovery(false);
             try {
               const authenticated = await invoke<boolean>("owner_session_status");
               if (typeof authenticated !== "boolean") {
@@ -873,6 +874,7 @@ export default function App() {
         Number.isSafeInteger(receiptCount) &&
         receiptCount >= 0
       ) {
+        setPendingRecovery(false);
         try {
           const authenticated = await invoke<boolean>("owner_session_status");
           if (typeof authenticated !== "boolean") {
