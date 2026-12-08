@@ -281,7 +281,7 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingRecovery ? "Проверить квитанцию восстановления" : pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
-            {pendingRecovery && !pendingLogout && (
+            {coreStatus === "ready" && pendingRecovery && !pendingLogout && (
               <>
                 <p className="owner-auth-notice">
                   Это действие прекращает только локальное отслеживание. Запрос к Core не отменяется; после этого приложение отдельно проверит текущую сессию.
@@ -982,7 +982,7 @@ export default function App() {
   };
 
   const handleCancelRecovery = async () => {
-    if (authBusy || !pendingRecovery || pendingLogout) return;
+    if (authBusy || coreStatus !== "ready" || !pendingRecovery || pendingLogout) return;
     const revision = authRevisionRef.current;
     let trackingCancelled = false;
     setAuthBusy(true);

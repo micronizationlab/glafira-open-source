@@ -53,12 +53,13 @@ class OwnerRecoveryUiPolicyTests(unittest.TestCase):
         self.assertIn('setRecoveryStatusError("");\n    const refreshAuth = async () => {', self.app)
         self.assertIn('if (active && authenticated) setRecoveryStatusError("");', self.app)
 
-    def test_local_recovery_cancel_does_not_depend_on_core_availability(self):
+    def test_local_recovery_cancel_requires_core_before_clearing_tracking(self):
+        self.assertIn('coreStatus === "ready" && pendingRecovery && !pendingLogout', self.app)
         start = self.tauri_main.index("async fn owner_cancel_recovery")
         end = self.tauri_main.index("\n}", start)
         command = self.tauri_main[start:end]
-        self.assertIn("clear_owner_recovery_id", command)
-        self.assertNotIn("ensure_auth_available", command)
+        self.assertIn("ensure_auth_available", command)
+        self.assertLess(command.index("ensure_auth_available"), command.index("clear_owner_recovery_id"))
 
 
 if __name__ == "__main__":
