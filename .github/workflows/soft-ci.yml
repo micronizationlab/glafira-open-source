@@ -8,7 +8,7 @@ on:
       - "schemas/**"
       - "api/**"
       - "scripts/verify_dependency_fingerprints.py"
-      - ".github/workflows/soft-ci.yml"
+      - ".github/workflows/**"
   workflow_dispatch:
 
 permissions:
