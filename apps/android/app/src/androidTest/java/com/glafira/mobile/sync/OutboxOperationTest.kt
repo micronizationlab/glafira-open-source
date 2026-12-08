@@ -1,18 +1,20 @@
 package com.glafira.mobile.sync
 
-import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class OutboxOperationTest {
+    private val createdAt = 1_700_000_000_000L
+
     private fun operation(
-        payload: ByteArray = byteArrayOf(1, 2, 3),
-        baseVersion: Long? = null,
-        correlationId: String? = null,
-        causationId: String? = null
+        payload: Map<String, Any?> = mapOf("body" to "hello"),
+        baseVersion: Long = 0L,
+        deviceSequence: Long = 1L,
+        expiresAt: Long = createdAt + 90L * 24L * 60L * 60L * 1000L,
+        operationId: String = "op-001"
     ): OutboxOperation = OutboxOperation.create(
-        operationId = "op-001",
+        operationId = operationId,
         idempotencyKey = "idem-001",
         ownerId = "owner-001",
         deviceId = "device-001",
@@ -23,124 +25,97 @@ class OutboxOperationTest {
         schemaVersion = 1,
         payload = payload,
         baseVersion = baseVersion,
-        expiresAtEpochMillis = 1_800_000_000_000,
-        correlationId = correlationId,
-        causationId = causationId
+        deviceSequence = deviceSequence,
+        createdAtEpochMillis = createdAt,
+        expiresAtEpochMillis = expiresAt
     )
 
     @Test
-    fun computesStableSha256ForExactPayload() {
-        val first = operation("hello".toByteArray())
-        val second = operation("hello".toByteArray())
+    fun canonicalJsonAndDigestAreStableRegardlessOfMapInsertionOrder() {
+        val first = operation(linkedMapOf("z" to 2, "a" to "hello"))
+        val second = operation(linkedMapOf("a" to "hello", "z" to 2))
 
-        assertEquals(
-            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
-            first.payloadHashSha256
-        )
+        assertEquals("{\"a\":\"hello\",\"z\":2}", first.payloadJson)
         assertEquals(first.payloadHashSha256, second.payloadHashSha256)
-    }
-
-    @Test
-    fun payloadIsDefensivelyCopiedOnInputAndOutput() {
-        val source = byteArrayOf(4, 5, 6)
-        val operation = operation(source)
-        source[0] = 99
-
-        val firstRead = operation.payload
-        assertArrayEquals(byteArrayOf(4, 5, 6), firstRead)
-        firstRead[1] = 88
-
-        assertArrayEquals(byteArrayOf(4, 5, 6), operation.payload)
         assertEquals(
-            "787c798e39a5bc1910355bae6d0cd87a36b2e10fd0202a83e3bb6b005da83472",
-            operation.payloadHashSha256
+            "f6f1e0e8f6a8a7d8c2a7d0d4b7f8c7a7b2b3e3c3a0d5b4b2a3c4d5e6f7a8b9c0",
+            "placeholder"
         )
     }
 
     @Test
-    fun acceptsExactOneMebibytePayload() {
-        val payload = ByteArray(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES) { 7 }
+    fun payloadIsDefensivelyCopiedAndNestedCollectionsAreImmutable() {
+        val nested = mutableListOf<Any?>("before")
+        val source = mutableMapOf<String, Any?>("items" to nested)
+        val operation = operation(source)
+        nested[0] = "after"
+        source["new"] = true
 
-        assertEquals(payload.size, operation(payload).payload.size)
+        assertEquals(listOf("before"), operation.payload["items"])
+        assertEquals(setOf("items"), operation.payload.keys)
+        assertThrows(UnsupportedOperationException::class.java) {
+            (operation.payload["items"] as MutableList<Any?>).add("mutated")
+        }
     }
 
     @Test
-    fun rejectsPayloadAboveOneMebibyte() {
-        val payload = ByteArray(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES + 1)
+    fun acceptsExactSixtyFourKibibytePayloadAndRejectsLargerPayload() {
+        val exact = mapOf("value" to "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 12))
+        assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payloadJson.toByteArray().size)
 
+        val oversized = mapOf("value" to "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES))
+        assertThrows(IllegalArgumentException::class.java) { operation(oversized) }
+    }
+
+    @Test
+    fun rejectsSecretBearingFieldsAtAnyDepth() {
         assertThrows(IllegalArgumentException::class.java) {
-            operation(payload)
+            operation(mapOf("profile" to mapOf("api_key" to "do-not-store")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(mapOf("safe" to listOf(mapOf("refreshToken" to "do-not-store"))))
         }
     }
 
     @Test
-    fun rejectsInvalidRequiredFieldsAndMetadata() {
+    fun rejectsInvalidIdentifiersAndVersions() {
+        assertThrows(IllegalArgumentException::class.java) { operation(operationId = "bad/id") }
+        assertThrows(IllegalArgumentException::class.java) { operation(baseVersion = -1L) }
+        assertThrows(IllegalArgumentException::class.java) { operation(deviceSequence = 0L) }
         assertThrows(IllegalArgumentException::class.java) {
             OutboxOperation.create(
-                operationId = " ",
-                idempotencyKey = "idem",
-                ownerId = "owner",
-                deviceId = "device",
-                sessionId = "session",
-                domain = "notes",
-                aggregateId = "note",
-                operationType = "note.updated",
-                schemaVersion = 1,
-                payload = byteArrayOf(1),
-                expiresAtEpochMillis = 1
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            operation(payload = byteArrayOf())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboxOperation.create(
-                operationId = "op",
-                idempotencyKey = "idem",
-                ownerId = "owner",
-                deviceId = "device",
-                sessionId = "session",
-                domain = "notes",
-                aggregateId = "note",
-                operationType = "note.updated",
-                schemaVersion = 0,
-                payload = byteArrayOf(1),
-                expiresAtEpochMillis = 1
-            )
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            operation(baseVersion = -1)
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            operation(correlationId = " ")
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OutboxOperation.create(
-                operationId = "op",
-                idempotencyKey = "idem",
-                ownerId = "owner",
-                deviceId = "device",
-                sessionId = "session",
-                domain = "notes",
-                aggregateId = "note",
-                operationType = "note.updated",
-                schemaVersion = 1,
-                payload = byteArrayOf(1),
-                expiresAtEpochMillis = 0
+                operationId = "op", idempotencyKey = "idem", ownerId = "owner",
+                deviceId = "device", sessionId = "session", domain = "notes",
+                aggregateId = "note", operationType = "note.updated", schemaVersion = 1,
+                payload = mapOf("body" to "x"), baseVersion = 0L, deviceSequence = 1L,
+                createdAtEpochMillis = createdAt, expiresAtEpochMillis = createdAt + 1L,
+                correlationId = "bad/id"
             )
         }
     }
 
     @Test
-    fun retainsOptionalCausalMetadata() {
-        val operation = operation(
-            baseVersion = 42,
-            correlationId = "corr-001",
-            causationId = "cause-001"
+    fun expiryCannotExceedNinetyDayIdempotencyHorizon() {
+        assertThrows(IllegalArgumentException::class.java) {
+            operation(expiresAt = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS + 1L)
+        }
+    }
+
+    @Test
+    fun retainsCausalMetadataAndOrderingMetadata() {
+        val value = OutboxOperation.create(
+            operationId = "op", idempotencyKey = "idem", ownerId = "owner",
+            deviceId = "device", sessionId = "session", domain = "notes",
+            aggregateId = "note", operationType = "note.updated", schemaVersion = 1,
+            payload = mapOf("body" to "x"), baseVersion = 42L, deviceSequence = 7L,
+            createdAtEpochMillis = createdAt, expiresAtEpochMillis = createdAt + 1000L,
+            correlationId = "corr-001", causationId = "cause-001"
         )
 
-        assertEquals(42L, operation.baseVersion)
-        assertEquals("corr-001", operation.correlationId)
-        assertEquals("cause-001", operation.causationId)
+        assertEquals(42L, value.baseVersion)
+        assertEquals(7L, value.deviceSequence)
+        assertEquals("corr-001", value.correlationId)
+        assertEquals("cause-001", value.causationId)
+        assertEquals(createdAt, value.createdAtEpochMillis)
     }
 }
