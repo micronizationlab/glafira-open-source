@@ -28,6 +28,7 @@ _AWS_SECRET_ASSIGNMENT = re.compile(
 )
 _BEARER = re.compile(r"\bBearer\s+[A-Za-z0-9._~-]{8,}", re.IGNORECASE)
 _OPAQUE = re.compile(r"(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{32,}(?![A-Za-z0-9_-])")
+_UUID = re.compile(r"^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$")
 
 
 def _contains_secret_key(key: str) -> bool:
@@ -37,7 +38,10 @@ def _contains_secret_key(key: str) -> bool:
 
 def _looks_like_credential(value: str) -> bool:
     candidate = value.strip()
-    opaque = any(len(set(match.group())) >= 10 for match in _OPAQUE.finditer(candidate))
+    opaque = any(
+        not _UUID.fullmatch(match.group()) and len(set(match.group())) >= 10
+        for match in _OPAQUE.finditer(candidate)
+    )
     return (
         candidate.upper().startswith("-----BEGIN")
         or "PRIVATE KEY-----" in candidate.upper()
