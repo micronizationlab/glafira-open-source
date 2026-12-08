@@ -48,6 +48,8 @@ class OutboxOperationTest {
         val value = operation(
             linkedMapOf(
                 "smallFixed" to 0.0001,
+                "positiveZero" to 0.0,
+                "negativeZero" to -0.0,
                 "smallExponent" to 0.00001,
                 "largeExponent" to 1.0e16,
                 "largeFixed" to 1.0e15,
@@ -57,7 +59,7 @@ class OutboxOperationTest {
         )
 
         assertEquals(
-            "{\"integerValuedFloat\":1.0,\"largeExponent\":1e+16,\"largeFixed\":1000000000000000.0,\"negativeExponent\":-2.5e-07,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
+            "{\"integerValuedFloat\":1.0,\"largeExponent\":1e+16,\"largeFixed\":1000000000000000.0,\"negativeExponent\":-2.5e-07,\"negativeZero\":-0.0,\"positiveZero\":0.0,\"smallExponent\":1e-05,\"smallFixed\":0.0001}",
             value.payloadJson
         )
     }
