@@ -1527,9 +1527,22 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     ),
                 ).fetchone()
             self.assertEqual(final_failure_count, 0)
-            self.assertIsNone(failure_marker)
-            # A successful recovery clears its own retry history but must not
-            # erase another operation's marker while its 401 may be in flight.
+            self.assertIsNotNone(failure_marker)
+            # A delayed retransmission of an already-counted wrong password
+            # remains idempotent even after a corrected password commits.
+            delayed_wrong_retry = client.post(
+                "/auth/sessions/recover",
+                json=wrong_attempt,
+                headers=wrong_headers,
+            )
+            self.assertEqual(delayed_wrong_retry.status_code, 401)
+            with client.app.state.database.connection() as connection:
+                delayed_retry_count = connection.execute(
+                    "SELECT failed_attempts FROM owner_credentials WHERE singleton_id=1"
+                ).fetchone()["failed_attempts"]
+            self.assertEqual(delayed_retry_count, 0)
+            # A successful recovery keeps retry history for both this operation
+            # and another operation until their original five-minute expiry.
             with client.app.state.database.connection() as connection:
                 unrelated_marker = connection.execute(
                     "SELECT value FROM core_metadata WHERE key=?",
