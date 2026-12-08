@@ -51,8 +51,8 @@ class ValidatePrGateTests(unittest.TestCase):
     def test_superseded_same_head_run_still_requires_live_full_ci(self):
         passed, message = validate_gate(
             "current-sha", self.pr(labels=("full-ci",)), "success", "success", "skipped",
-            latest_run_id="new-run", current_run_id="old-run",
-            latest_run_attempt="1", current_run_attempt="2",
+            latest_run_id="same-run", current_run_id="same-run",
+            latest_run_attempt="3", current_run_attempt="2",
         )
         self.assertFalse(passed)
         self.assertIn("requires Full CI", message)
