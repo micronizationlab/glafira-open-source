@@ -60,6 +60,11 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
             continue
         if path.startswith("docs/"):
             continue
+
+        # Markdown and plain-text files are documentation even when colocated
+        # with an application; do not trigger that application's build matrix.
+        if path.lower().endswith((".md", ".rst", ".txt")):
+            continue
         if path in {
             "AGENTS.md", "README.md", "CONTRIBUTING.md", "SECURITY.md",
             "CODE_OF_CONDUCT.md", "CHANGELOG.md", "LICENSE", "NOTICE",
