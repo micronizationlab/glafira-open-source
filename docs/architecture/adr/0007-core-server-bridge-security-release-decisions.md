@@ -50,9 +50,9 @@ The deterministic Core skeleton must operate without LLM availability. Vector in
 
 Initial recovery objectives are **RPO ≤24 hours** and **RTO ≤8 hours** for the owner-operated server. These are approved engineering targets, not proven service guarantees; restore drills must measure and report actual recovery point/time before production claims. Android background work scheduled through WorkManager is best-effort and may be delayed by Android/Doze/OEM policies. A qualifying long-running, user-visible transfer or operation may use a Foreground Service with its required notification and stop/cancel behavior; this is not a general bypass of background restrictions.
 
-## Historical Stage 1 topology supersession — 2026-12-05 (superseded by ADR-0010–ADR-0016)
+## Historical Stage 1 topology decision — 2026-12-05 (superseded by ADR-0010–ADR-0016)
 
-This section is the current owner-approved topology and supersedes conflicting statements in this ADR and its incorporated ADR-0009 refinements:
+This section records the topology accepted on 2026-12-05. It was superseded for Stage 1 on 2026-12-06 by owner-accepted ADR-0010–ADR-0016. The bullets below are preserved as decision history only; they are not current implementation instructions:
 
 - **Two user-facing Stage 1 applications:** GLAFIRA Android and GLAFIRA Server Desktop.
 - **Server runtime:** GLAFIRA Mother main Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces run on the server.
@@ -81,9 +81,9 @@ The three apparent answer differences are resolved as follows:
 - Accessibility: baseline accessibility is required in MVP; a full WCAG 2.2 AA audit is a later v0.2 gate.
 - Windows: Windows 10 is the MVP minimum only at a specifically tested build; Windows 11 is supported only after the relevant test matrix passes.
 
-## I. Core, Server Mother and client boundary
+## I. Historical server-hosted Mother proposal — superseded for Stage 1
 
-### 1. Server-hosted Mother Core (Stage 1)
+### 1. Historical server-hosted Mother Core proposal (not Stage 1)
 
 The authoritative GLAFIRA Mother main Core runs on the owner's own computer in its server role. It is a separate server process, not launched, supervised or hosted as a sidecar by the GLAFIRA Server Desktop client. The owner may run both processes on the same physical computer without merging their identities or responsibilities.
 
@@ -91,23 +91,23 @@ The owner-operated computer owns the execution lifecycle, policy boundary, durab
 
 The earlier local user-session sidecar design below is retained only as historical design context and is superseded for Stage 1. It must not be implemented as a Stage 1 dependency.
 
-### 2. Core deployment boundary
+### 2. Historical Core deployment boundary
 
 Stage 1 has one authoritative server-hosted Mother Core. Android and GLAFIRA Server Desktop connect to it as authenticated clients through an explicitly specified remote service boundary.
 
 The owner's computer is the initial server host. Android and Server Desktop connect to that server as authenticated clients. Do not create independent client-local authoritative Mother Core instances or silently fail over server authority. Local Android capabilities—including the owner-only credential vault, OS-authorized phone operations, local settings and local inference—remain available when the server is unreachable, but they do not become shared/server authority.
 
-### 3. Server platform
+### 3. Historical server platform proposal
 
 The server is execution infrastructure for Stage 1, not a third user-facing application. The initial physical ownership/location is resolved as the owner's own computer. Its exact OS, CPU/GPU/RAM/storage, container runtime and process supervisor remain subject to inventory, compatibility tests and reproducible validation.
 
-### 4. Data authority
+### 4. Historical data-authority proposal
 
 The server-hosted Mother Core is authoritative for server-side identity, device trust, credentials, permissions, task lifecycle, memory and project data, agent execution, audit and other domain state assigned to the server. Security- and economic-critical records use authorized append-only/idempotent domain transitions and explicit compensating events where correction is required; they are never generic client-side CRDT/LWW data.
 
 Android and Server Desktop own client-local presentation state, drafts, bounded outbox records and explicitly local device domains. Android additionally owns its local credential vault and local phone-operation state; these remain device-local and are not automatically synchronized. Server-owned identity, device registry, sessions, permissions, task lifecycle, shared memory/project state, model orchestration and audit remain authoritative only on Mother Core. Every synchronized domain declares its owner, permitted client writes, conflict policy and offline behavior.
 
-### 5. Client behavior during Server outage
+### 5. Historical client behavior during server outage
 
 When Mother Core is unreachable, clients distinguish (a) internet available but owner server unreachable and (b) both internet and owner server unavailable. In both states Android may use its owner-only local credential vault, local settings, notes/drafts, permitted local files and Android OS-authorized phone capabilities; an installed local llama.cpp model may perform explicitly local work. Cached server data is read-only and freshness-labelled. Server-owned tasks, shared memory mutations, identity/session/permission administration, server inference and other server-authoritative operations remain pending or unavailable. Clients never claim server completion and never promote local state to shared authority. On reconnection, clients reauthenticate, revalidate device/session/permissions and reconcile queued operations idempotently.
 
@@ -293,7 +293,7 @@ MVP diagnostics follow the retention classes, pipeline-level redaction, encrypti
 
 1. Update the Owner Decision Queue so resolved items are not asked again; retain genuinely unresolved questions only.
 2. Reconcile ADR-0001/0002, ADR-0005, Mother Desktop specification, Core/Server topology, sync semantics, model routing, backup, security and distribution documents against this ADR. Where an older proposal conflicts, this ADR governs for the decisions above; preserve historical text only when clearly labelled superseded/proposal.
-3. Stage 1 topology is GLAFIRA Android + GLAFIRA Server Desktop as the only two user-facing applications. The authoritative Mother Core, three selected models, persistent memory/storage, bot containers and isolated workspaces execute on the server. Both applications are clients. Server Desktop includes ordinary Desktop capabilities plus server administration; ordinary Desktop is a later build profile that excludes server-admin modules. Server infrastructure is not a third app. No local authoritative Core/sidecar is a Stage 1 dependency.
+3. **Historical 2026-12-05 direction — superseded for Stage 1 by ADR-0010–ADR-0016:** the earlier proposal placed Mother Core, models, memory/storage and isolated workspaces on a server, with Android and Server Desktop as clients. Do not implement this topology for Stage 1. The current Stage 1 topology is Windows Server Desktop + separate Python Core Lite + SQLite, with Android as an authenticated client; full Mother Core/PostgreSQL is Stage 2.
 4. Update the Implementation Register only for documentation status; do not mark any runtime feature implemented without executable evidence and tests.
 
 
