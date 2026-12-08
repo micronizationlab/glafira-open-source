@@ -1066,10 +1066,10 @@ fn finalize_owner_recovery(
     // Pending logout credentials may belong to a later login whose Core
     // commit succeeded but whose response was lost. Keep them until Core
     // confirms revocation; recovery replay cannot prove those sessions are dead.
-    // A valid Core receipt is authoritative even if Windows temporarily
-    // refuses marker deletion. Keeping the marker makes the next retry a
-    // read-only receipt reconciliation rather than a new recovery operation.
-    let _ = clear_owner_recovery_id(state);
+    // Do not report recovery success while the durable operation marker
+    // can still be restored after restart. If deletion fails, retain the ID
+    // and require another receipt reconciliation before any fresh operation.
+    clear_owner_recovery_id(state)?;
     Ok(revoked)
 }
 
@@ -3558,6 +3558,45 @@ mod tests {
             .unwrap()
             .is_some());
         assert!(state.pending_owner_recovery_id.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn committed_recovery_does_not_succeed_when_marker_cannot_be_cleared() {
+        let suffix = super::generate_random_secret(8).expect("random test suffix");
+        let path = std::env::temp_dir().join(format!(
+            "glafira-recovery-clear-failure-{}-{}.dir",
+            std::process::id(),
+            suffix
+                .as_bytes()
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>(),
+        ));
+        std::fs::create_dir_all(&path).expect("create directory at marker path");
+        let state = super::CoreState::default();
+        state.set_pending_owner_recovery_path(path.clone());
+        *state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(super::ProtectedSessionToken {
+            ciphertext: super::Secret::new(vec![2; 16]),
+            plaintext_len: 32,
+        });
+
+        let receipt = br#"{"status":"committed","recovery_id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","completed_at":"2026-12-07T10:00:00Z","revoked_sessions":3}"#;
+        assert!(super::finalize_owner_recovery(
+            &state,
+            receipt,
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            false,
+        )
+        .is_err());
+        assert!(
+            state.pending_owner_recovery_id.lock().unwrap().is_some(),
+            "the protected ID must remain available for receipt reconciliation"
+        );
+
+        std::fs::remove_dir(path).expect("remove marker-path test directory");
     }
 
     #[test]
