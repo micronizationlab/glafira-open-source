@@ -17,7 +17,7 @@ Blocking checks:
 - Desktop frontend asset build and Tauri native compile.
 - All Rust unit tests except `packaged_core_process_starts_and_stops_when_artifact_is_provided`, which requires the frozen Core Lite executable.
 
-Desktop dependency resolution is reproducible: Fast CI and Full CI bootstrap missing npm/Cargo lockfiles using pinned Node/Rust toolchains, then verify the generated files against the committed `apps/mother-desktop/dependency-locks.sha256` fingerprints before `npm ci` and `cargo build --locked`. A dependency graph change requires an intentional fingerprint update in a reviewed PR.
+Desktop dependency resolution is reproducible: Fast CI and Full CI bootstrap missing npm/Cargo lockfiles using pinned Node/Rust toolchains, then verify the generated files against the committed `apps/mother-desktop/dependency-locks.sha256` fingerprints before `npm ci` and `cargo build --locked`. A dependency graph change requires an intentional fingerprint update in a reviewed PR. The generated lockfile must match the committed fingerprint or the build fails closed; CI never accepts a newly resolved graph silently.
 
 ## Advisory checks — outside required-ci
 
@@ -34,11 +34,11 @@ Workflow: `.github/workflows/full-ci.yml`.
 Triggers:
 - Push to `main` (post-merge regression evidence).
 - Explicit `workflow_dispatch` for diagnostics.
-- A PR carrying the `full-ci` label. The label event is handled by PR Gate, which calls this reusable workflow as a dependency of `required-ci`.
+- A PR carrying the `full-ci` label. The label event is handled by PR Gate, which calls this reusable workflow as a dependency of `required-ci`. Full CI starts only after Fast CI succeeds, avoiding duplicate Android dependency downloads in parallel.
 
 Full CI calls the existing Android and Windows workflows. It includes hash-locked dependency installation, Android lock/verification checks, Core Lite unit/process tests, compile checks, wheel and frozen executable packaging, strict Rust formatting, frontend typecheck, frontend tests, packaged lifecycle tests, and Windows NSIS/MSI installer build.
 
-Every Full CI job is blocking when the label is applied. The PR's required `required-ci` check cannot pass while Full CI is pending, skipped unexpectedly, or failed. Removing the `full-ci` label is an explicit opt-out; do not remove it to bypass a failed run. A Full CI run caused by a push to `main` is post-merge evidence and cannot retroactively gate that merge.
+Every Full CI job is blocking when the label is applied. The PR's required `required-ci` check cannot pass while Full CI is pending, skipped unexpectedly, or failed. Removing the `full-ci` label is an explicit opt-out; the `unlabeled` PR event starts a fresh PR Gate evaluation against the updated label set and cancels the superseded gate run. Do not remove the label to bypass a failed run. A Full CI run caused by a push to `main` is post-merge evidence and cannot retroactively gate that merge.
 
 ## Merge policy and checks that remain strict
 
