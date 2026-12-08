@@ -50,6 +50,18 @@ jobs:
       - name: Build debug APK and candidate dependency metadata
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Upload generated Android dependency metadata for diagnosis
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GLAFIRA-Android-Gradle-Metadata-Diagnostic
+          path: |
+            apps/android/gradle/verification-metadata.xml
+            apps/android/gradle.lockfile
+            apps/android/app/gradle.lockfile
+          if-no-files-found: ignore
+          retention-days: 3
+
       - name: Verify reviewed Gradle dependency fingerprints
         working-directory: apps/android
         shell: bash
