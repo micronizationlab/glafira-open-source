@@ -186,6 +186,7 @@ function OwnerAuthScreen({
   onConfirmationChange,
   onSubmit,
   onRetry,
+  onRetryRecoveryStatus,
   onRecoveryClick,
   onLoginClick,
   onLogout,
@@ -203,6 +204,7 @@ function OwnerAuthScreen({
   onConfirmationChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onRetry: () => void;
+  onRetryRecoveryStatus: () => void;
   onRecoveryClick: () => void;
   onLoginClick: () => void;
   onLogout: () => void;
@@ -266,6 +268,11 @@ function OwnerAuthScreen({
             <button className="auth-primary-button" type="button" onClick={onRetry} disabled={busy}>
               {pendingLogout ? "Повторить завершение сессии" : "Повторить проверку"}
             </button>
+            {pendingLogout && (
+              <button className="logout-button" type="button" onClick={onRetryRecoveryStatus} disabled={busy}>
+                Проверить квитанцию восстановления
+              </button>
+            )}
             {coreStatus === "ready" && !pendingLogout && (
               <button className="logout-button" type="button" onClick={onLoginClick} disabled={busy}>
                 Вернуться ко входу
@@ -683,10 +690,19 @@ export default function App() {
                   receiptCount +
                   ".",
               );
-            } catch {
+            } catch (statusError) {
+              const cleanupPending = isPendingOwnerLogoutCleanup(statusError);
+              if (cleanupPending) {
+                setPendingLogout(true);
+                setPendingLogoutError(
+                  ownerAuthErrorMessage(statusError).replace(/^owner_logout_pending:\s*/, ""),
+                );
+              }
               setAuthMode("unavailable");
               setAuthError(
-                "Квитанция восстановления найдена, но текущую сессию пока нельзя подтвердить. Рабочее пространство остаётся закрытым; повторите проверку.",
+                cleanupPending
+                  ? "Квитанция восстановления подтверждена, но очередь отзыва более поздней сессии ещё не завершена. Рабочее пространство остаётся закрытым; повторите завершение сессии."
+                  : "Квитанция восстановления найдена, но текущую сессию пока нельзя подтвердить. Рабочее пространство остаётся закрытым; повторите проверку.",
               );
             }
           } else if (authRevisionRef.current === authRevision) {
@@ -803,6 +819,38 @@ export default function App() {
     }
   };
 
+  const handleRetryRecoveryStatus = async () => {
+    if (authBusy) return;
+    const revision = authRevisionRef.current;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const receiptCount = await invoke<number | null>("owner_recovery_status");
+      if (authRevisionRef.current !== revision) return;
+      if (
+        typeof receiptCount === "number" &&
+        Number.isSafeInteger(receiptCount) &&
+        receiptCount >= 0
+      ) {
+        setRecoveryNotice(
+          "Квитанция восстановления подтверждена. Отозвано активных сессий: " +
+            receiptCount +
+            ". Очередь отзыва более поздней сессии остаётся отдельной операцией.",
+        );
+      } else {
+        setRecoveryNotice(
+          "Квитанция восстановления пока не найдена. Исходный запрос мог продолжать обработку; пароль повторно не отправлялся. Рабочее пространство остаётся закрытым.",
+        );
+      }
+    } catch (error) {
+      if (authRevisionRef.current === revision) {
+        setAuthError(ownerAuthErrorMessage(error));
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
   const handleRetryAuth = () => {
     if (pendingLogout) {
       void handleRetryLogout();
@@ -836,6 +884,7 @@ export default function App() {
         onConfirmationChange={setConfirmation}
         onSubmit={handleAuthSubmit}
         onRetry={handleRetryAuth}
+        onRetryRecoveryStatus={handleRetryRecoveryStatus}
         onRecoveryClick={() => {
           if (authBusy || authSubmitInFlightRef.current) return;
           if (authMode === "recover") {
