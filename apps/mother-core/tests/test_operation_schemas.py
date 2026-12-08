@@ -25,7 +25,7 @@ class OperationPayloadSchemaTests(unittest.TestCase):
             {"domain": "notes", "operation_type": "note.create", "version": 2, "payload": {"text": "x"}},
             {"domain": "notes", "operation_type": "note.create", "version": 1.0, "payload": {"text": "x"}},
             {"domain": "notes", "operation_type": "note.create", "version": True, "payload": {"text": "x"}},
-            {"domain": "notes", "operation_type": "note.create", "version": 1, "payload": {"text": "x", "owner_token": "bad"}},
+            {"domain": "notes", "operation_type": "note.create", "version": 1, "payload": {"text": "x", "owner_id": "bad"}},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self.validate(
@@ -54,6 +54,14 @@ class OperationPayloadSchemaTests(unittest.TestCase):
             "-----BEGIN PRIVATE KEY-----",
             "sk-1234567890abcdefghijk",
             "0123456789abcdef0123456789abcdef",
+            "client_secret=abc123",
+            "token=abc123",
+            "AWS_SECRET_ACCESS_KEY=" + "A" * 40,
+            "AIza" + "A" * 35,
+            "ghs_" + "A" * 40,
+            "ya29." + "A" * 30,
+            "copied JWT: abcdefgh.ijklmnop.qrstuvwx in prose",
+            "prefix 0123456789abcdef0123456789abcdef suffix",
         ):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.validate("note.create", {"text": text})
