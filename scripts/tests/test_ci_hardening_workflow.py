@@ -56,6 +56,8 @@ class CIHardeningWorkflowTests(unittest.TestCase):
         self.assertIn('gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}"', self.gate)
         self.assertIn("actions/workflows/pr-gate.yml/runs", self.gate)
         self.assertIn("--latest-run-id", self.gate)
+        self.assertIn("--latest-run-attempt", self.gate)
+        self.assertIn("CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}", self.gate)
         self.assertIn("python scripts/validate_pr_gate.py", self.gate)
         self.assertNotIn("if: ${{ !cancelled() }}", self.gate)
 
