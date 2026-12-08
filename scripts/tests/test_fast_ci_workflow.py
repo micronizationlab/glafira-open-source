@@ -23,7 +23,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
         self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
         self.assertIn("Upload generated Android dependency baseline for Full CI", self.fast)
-        self.assertIn("if: always()", self.fast[self.fast.index("Upload generated Android dependency metadata for diagnosis"):])
+        self.assertIn("if: always()", self.fast[self.fast.index("Upload generated Android dependency baseline for Full CI"):])
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
         self.assertIn("Restore Gradle dependency cache from Fast CI", self.android_full)
