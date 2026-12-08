@@ -27,15 +27,25 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
 
     def test_concurrency_group_separates_pull_requests_from_manual_runs(self):
-        self.assertIn("format('pr-{0}', github.event.pull_request.number)", self.source)
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}", self.source)
         self.assertIn("format('manual-{0}', github.run_id)", self.source)
         self.assertIn("cancel-in-progress: true", self.source)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.source)
+
+    def test_required_check_paginates_runs_and_uses_event_run_id_fallback(self):
+        self.assertIn("gh api --paginate --slurp", self.source)
+        self.assertIn("CURRENT_RUN_ID", self.source)
+        self.assertIn("current_run_present", self.source)
+        self.assertIn("(.id | tostring) == $current", self.source)
+        self.assertIn("any(.pull_requests[]?; .number == $pr and .head.sha == $head)", self.source)
+        self.assertIn(".head.repo.full_name // empty", self.source)
+        self.assertIn(".head_repository.full_name == $head_repo", self.source)
 
     def test_python_runner_is_required_and_cannot_tolerate_failure(self):
         marker = "      - name: Run Python unit and regression tests"
         self.assertIn(marker, self.source)
         step = self.source.split(marker, 1)[1].split("      - name:", 1)[0]
-        self.assertIn("run: python scripts/run_unit_tests.py", step)
+        self.assertIn("run: python scripts/run_unit_tests.py --exclude-core-lite", step)
         self.assertNotIn("continue-on-error", step)
 
     def test_design_token_suite_and_all_required_groups_are_explicit(self):
