@@ -46,8 +46,11 @@ def validate_gate(
         isinstance(label, dict) and label.get("name") == "full-ci"
         for label in labels
     )
-    if superseded_run and not full_required:
-        return True, "Superseded PR Gate run; live PR does not require Full CI and the latest run owns the verdict"
+    if superseded_run:
+        return False, (
+            f"Superseded PR Gate run {current_run_id} attempt {current_run_attempt}; "
+            f"latest is {latest_run_id} attempt {latest_run_attempt}"
+        )
 
     if policy_result != "success":
         return False, f"Policy checks did not succeed: {policy_result}"
@@ -57,10 +60,6 @@ def validate_gate(
     if full_required and full_result != "success":
         return False, f"Live PR requires Full CI, but its result is {full_result}"
 
-    if superseded_run:
-        return True, (
-            "Superseded PR Gate run; this run nevertheless satisfied the current live PR requirements"
-        )
     return True, "Required CI results match the live PR head, latest gate run and label state"
 
 
