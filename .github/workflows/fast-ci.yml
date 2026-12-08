@@ -139,6 +139,14 @@ jobs:
       - name: Build frontend assets
         working-directory: apps/mother-desktop
         run: npx vite build
+      - name: Provide temporary icon for native compile smoke test
+        shell: pwsh
+        run: |
+          $iconDir = "apps/mother-desktop/src-tauri/icons"
+          New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
+          # Minimal valid 1x1 32-bit ICO. Full CI remains responsible for validating packaged assets.
+          $bytes = [byte[]](0,0,1,0,1,0,1,1,0,0,1,0,32,0,48,0,0,0,22,0,0,0,40,0,0,0,1,0,0,0,2,0,0,0,1,0,32,0,0,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)
+          [System.IO.File]::WriteAllBytes((Join-Path $iconDir "icon.ico"), $bytes)
       - name: Compile Tauri native application
         run: cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked
       - name: Soft check Rust formatting
