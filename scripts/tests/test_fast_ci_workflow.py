@@ -23,6 +23,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
         self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
+        self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
 
     def test_core_lite_fast_build_uses_hash_locked_requirements_and_backend(self):
         self.assertIn("--require-hashes -r requirements.lock", self.fast)
