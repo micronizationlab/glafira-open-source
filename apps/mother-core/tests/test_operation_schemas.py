@@ -66,6 +66,11 @@ class OperationPayloadSchemaTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.validate("note.create", {"text": text})
 
+    def test_supplementary_plane_labels_use_code_point_limits(self) -> None:
+        self.validate("note.create", {"text": "hello", "labels": ["😀" * 65]})
+        with self.assertRaises(ValueError):
+            self.validate("note.create", {"text": "hello", "labels": ["😀" * 129]})
+
     def test_ordinary_free_text_is_not_treated_as_a_secret(self) -> None:
         self.validate("note.create", {"text": "Обычная заметка: план на завтра."})
 
