@@ -2429,25 +2429,15 @@ async fn owner_recover_sessions(
         {
             return Err("Owner recovery attempt identifier is malformed".to_string());
         }
-        // Keep the operation capability inside the protected native layer;
-        // renderer state and browser storage never receive it.
-        let recovery_id = get_or_create_owner_recovery_id(&state)?;
-        let recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
-            .map_err(|_| "Protected recovery identifier is malformed".to_string())?;
-        let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
-        let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
-            .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
-        let body = owner_recovery_request_body(
-            Some(password_text),
-            recovery_id_text,
-            Some(attempt_id_text),
-        );
-        // Reconcile a persisted operation before submitting the password.
-        // A visible receipt is not proof that this newly entered password is
-        // valid: the status endpoint is intentionally read-only and unauthenticated.
-        // Continue with the same idempotency key so Core verifies this password
-        // before returning the prior receipt or committing a new recovery.
-        let status_body = owner_recovery_request_body(None, recovery_id_text, None);
+        // Reconcile any persisted operation before starting this explicit
+        // password submission. A committed receipt belongs to the prior
+        // operation: finalize it, retire its ID, then allocate a fresh ID so
+        // this submission can revoke sessions created after that receipt.
+        let mut recovery_id = get_or_create_owner_recovery_id(&state)?;
+        let mut recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
+            .map_err(|_| "Protected recovery identifier is malformed".to_string())?
+            .to_string();
+        let status_body = owner_recovery_request_body(None, &recovery_id_text, None);
         let status_response = core_request_with_idempotency_key(
             &state,
             "POST",
@@ -2460,13 +2450,31 @@ async fn owner_recover_sessions(
             clear_expired_owner_recovery(&state)?;
             return Err("owner_recovery_expired".to_string());
         }
-        let previous_receipt = owner_recovery_status_body(status_response)?;
-        if previous_receipt.is_none() {
-            // The same ID may have survived an earlier rejected submission
-            // while the owner signed in afterward. Refresh the credential
-            // snapshot only when Core confirms no receipt exists for this ID.
+        if let Some(previous_receipt) = owner_recovery_status_body(status_response)? {
+            let preserve_newer_active_session = cached_owner_session_status(&state).unwrap_or(true);
+            finalize_owner_recovery(
+                &state,
+                previous_receipt.as_bytes(),
+                &recovery_id_text,
+                preserve_newer_active_session,
+            )?;
+            recovery_id = get_or_create_owner_recovery_id(&state)?;
+            recovery_id_text = std::str::from_utf8(recovery_id.as_bytes())
+                .map_err(|_| "Protected recovery identifier is malformed".to_string())?
+                .to_string();
+        } else {
+            // No committed receipt exists for this operation. Refresh the
+            // credential snapshot before its first password-bearing request.
             capture_owner_recovery_snapshot(&state);
         }
+        let attempt_id = set_owner_recovery_attempt_id(&state, &attempt_id)?;
+        let attempt_id_text = std::str::from_utf8(attempt_id.as_bytes())
+            .map_err(|_| "Protected recovery attempt identifier is malformed".to_string())?;
+        let body = owner_recovery_request_body(
+            Some(password_text),
+            &recovery_id_text,
+            Some(attempt_id_text),
+        );
         let response = match core_request_with_idempotency_key(
             &state,
             "POST",
