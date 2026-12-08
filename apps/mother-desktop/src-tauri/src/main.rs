@@ -3621,8 +3621,8 @@ mod tests {
         ));
         let state = super::CoreState::default();
         state.set_pending_owner_recovery_path(path.clone());
-        let first = super::get_or_create_owner_recovery_id(&state)
-            .expect("create first recovery ID");
+        let first =
+            super::get_or_create_owner_recovery_id(&state).expect("create first recovery ID");
         let first_text = std::str::from_utf8(first.as_bytes())
             .expect("first recovery ID is UTF-8")
             .to_string();
@@ -3632,11 +3632,14 @@ mod tests {
         super::finalize_owner_recovery(&state, receipt.as_bytes(), &first_text, false)
             .expect("finalize previous committed operation");
 
-        let second = super::get_or_create_owner_recovery_id(&state)
-            .expect("create a fresh recovery ID");
-        let second_text = std::str::from_utf8(second.as_bytes())
-            .expect("second recovery ID is UTF-8");
-        assert_ne!(first_text, second_text, "a new submission must not replay an old receipt");
+        let second =
+            super::get_or_create_owner_recovery_id(&state).expect("create a fresh recovery ID");
+        let second_text =
+            std::str::from_utf8(second.as_bytes()).expect("second recovery ID is UTF-8");
+        assert_ne!(
+            first_text, second_text,
+            "a new submission must not replay an old receipt"
+        );
         super::clear_owner_recovery_id(&state).expect("clear second recovery ID");
     }
 
