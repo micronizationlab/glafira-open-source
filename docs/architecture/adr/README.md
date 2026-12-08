@@ -60,4 +60,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | ADR | Decision | Status |
 |---|---|---|
 | [0017](0017-stage1-ci-strategy.md) | Split Stage 1 validation into per-PR Fast CI and opt-in Full CI | Proposed |
+| [0018](0018-stage1-parallel-work.md) | GLAFIRA-managed parallel coding tasks on disjoint paths; bots write code only and never create PRs or run checks | Proposed |
 | [0019](0019-ai-review-policy.md) | GLAFIRA delta-review method; pre-existing findings remain non-blocking; only diff-attributable regressions and violations block | Proposed |

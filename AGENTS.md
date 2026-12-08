@@ -105,3 +105,13 @@
 - In `mother-core-windows.yml`, ordinary Rust unit tests remain blocking on standalone push/manual runs even when `strict_checks` is false; that input may relax only formatting, frontend typecheck and the packaged lifecycle test.
 - Selective routing changes only which component is relevant to a PR. It must never weaken or skip APK, Core Lite build, Core Lite unit tests, Rust unit tests, Tauri native compile, security checks, or contract compatibility checks for a component that the changed paths affect.
 - Restore strict per-PR formatting, typecheck, and lifecycle gates only after Stage 1 P0 work (Authority Model, Offline Sync, Security/device trust, Model Router) is closed and contracts have an owner-accepted stable baseline.
+
+
+## Stage 1 parallel-work policy
+
+- GLAFIRA may progress independent Stage 1 tasks while another PR waits for CI, but only when the task's allowed paths are disjoint from every open task and it has no dependency on an unmerged contract, schema, generated client, or contract-linked document.
+- GLAFIRA creates every task branch from the latest `main`, records its exact allowed/forbidden paths, and assigns that existing branch to a coding bot when code-writing assistance is useful. Bots do not create branches, PRs, or commits outside the branch assigned by GLAFIRA.
+- A coding bot may only write or modify code in its assigned paths and must return the exact diff, changed-file list, and SHA. It must not run tests/builds/lint/security scans, review code, analyze CI, update PRs, or merge.
+- Each PR is exactly one independent task. Only GLAFIRA creates, opens, updates, marks ready, and merges PRs; only GLAFIRA selects and runs checks, reads logs, and evaluates results.
+- A parallel PR remains Draft or otherwise unmerged until the current PR has completed required checks and merged. After that merge, GLAFIRA refreshes the parallel branch from the new `main`, verifies its diff still contains only its task, and runs the required checks for the updated head.
+- Never merge dependent PR chains out of order, never build parallel work on an unmerged PR branch, and never resolve overlapping paths by overwriting another PR.
