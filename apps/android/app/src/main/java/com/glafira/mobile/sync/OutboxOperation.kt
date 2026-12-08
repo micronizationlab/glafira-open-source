@@ -168,16 +168,18 @@ class OutboxOperation private constructor(
         private fun canonicalFloatingPoint(value: String): String {
             val decimal = BigDecimal(value).stripTrailingZeros()
             val absolute = decimal.abs()
-            return if (absolute >= BigDecimal("0.0001") && absolute < BigDecimal("1e16")) {
-                decimal.toPlainString()
-            } else {
-                val parts = decimal.toString().lowercase().split('e')
-                val mantissa = parts[0].removeSuffix(".0")
-                val exponent = parts.getOrNull(1)?.toInt() ?: return mantissa
-                val sign = if (exponent >= 0) "+" else "-"
-                val digits = kotlin.math.abs(exponent).toString().padStart(2, '0')
-                "${mantissa}e${sign}${digits}"
+            if (absolute >= BigDecimal("0.0001") && absolute < BigDecimal("1e16")) {
+                val fixed = decimal.toPlainString()
+                return if (decimal.scale() <= 0) "$fixed.0" else fixed
             }
+
+            val digits = absolute.unscaledValue().toString()
+            val exponent = digits.length - decimal.scale() - 1
+            val mantissa = if (digits.length == 1) digits else "${digits[0]}.${digits.substring(1)}"
+            val sign = if (exponent >= 0) "+" else "-"
+            val exponentDigits = kotlin.math.abs(exponent).toString().padStart(2, '0')
+            val negative = if (decimal.signum() < 0) "-" else ""
+            return "${negative}${mantissa}e${sign}${exponentDigits}"
         }
 
         private fun containsSecretKey(key: String): Boolean {
