@@ -1,0 +1,27 @@
+name: Full CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  android-full:
+    name: Android full build
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.label.name == 'full-ci')
+    uses: ./.github/workflows/android-build.yml
+
+  windows-core-desktop-full:
+    name: Windows Core Lite and Tauri full build
+    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.label.name == 'full-ci')
+    uses: ./.github/workflows/mother-core-windows.yml
+    with:
+      strict_checks: true
