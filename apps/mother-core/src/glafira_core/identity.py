@@ -1054,7 +1054,6 @@ class IdentityStore:
                                     "failed_attempts": int(current["failed_attempts"]),
                                 },
                             )
-                            return None
                         if not valid:
                             # Markers are short-lived and bounded. Prune expired
                             # or malformed entries before reading this operation's
@@ -1152,21 +1151,30 @@ class IdentityStore:
                                     raise IdentityBusyError(
                                         "Recovery retry tracking capacity is temporarily exhausted"
                                     )
-                                previous_failures = int(current["failed_attempts"])
-                                if current["locked_until"] and current["locked_until"] <= now_stamp:
-                                    previous_failures = 0
-                                failure_count = min(previous_failures + 1, 5)
-                                lock_until = (
-                                    _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                                )
-                                if failure_count >= 5 and lock_until is not None:
-                                    _begin_cooldown_transition()
-                                    transition_started = True
-                                connection.execute(
-                                    """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                                       updated_at=? WHERE singleton_id=1""",
-                                    (failure_count, lock_until, now_stamp),
-                                )
+                                if cooldown_active:
+                                    # A rejected submission during cooldown does not
+                                    # consume another guess, but its attempt identity
+                                    # must be recorded before returning 401 so a delayed
+                                    # retransmission stays idempotent after login resets
+                                    # the cooldown counter.
+                                    failure_count = int(current["failed_attempts"])
+                                    lock_until = current["locked_until"]
+                                else:
+                                    previous_failures = int(current["failed_attempts"])
+                                    if current["locked_until"] and current["locked_until"] <= now_stamp:
+                                        previous_failures = 0
+                                    failure_count = min(previous_failures + 1, 5)
+                                    lock_until = (
+                                        _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                                    )
+                                    if failure_count >= 5 and lock_until is not None:
+                                        _begin_cooldown_transition()
+                                        transition_started = True
+                                    connection.execute(
+                                        """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                           updated_at=? WHERE singleton_id=1""",
+                                        (failure_count, lock_until, now_stamp),
+                                    )
                                 attempts.append(
                                     {
                                         "attempt_id_hash": attempt_key,
