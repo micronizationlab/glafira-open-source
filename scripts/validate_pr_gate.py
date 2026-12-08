@@ -39,11 +39,6 @@ def validate_gate(
         and (latest_run_id != current_run_id or latest_run_attempt != current_run_attempt)
     )
 
-    if policy_result != "success":
-        return False, f"Policy checks did not succeed: {policy_result}"
-    if fast_result != "success":
-        return False, f"Fast CI did not succeed: {fast_result}"
-
     labels = live_pr.get("labels")
     if not isinstance(labels, list):
         return False, "Live PR state has no readable labels array"
@@ -51,6 +46,14 @@ def validate_gate(
         isinstance(label, dict) and label.get("name") == "full-ci"
         for label in labels
     )
+    if superseded_run and not full_required:
+        return True, "Superseded PR Gate run; live PR does not require Full CI and the latest run owns the verdict"
+
+    if policy_result != "success":
+        return False, f"Policy checks did not succeed: {policy_result}"
+    if fast_result != "success":
+        return False, f"Fast CI did not succeed: {fast_result}"
+
     if full_required and full_result != "success":
         return False, f"Live PR requires Full CI, but its result is {full_result}"
 
