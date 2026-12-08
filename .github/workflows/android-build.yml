@@ -32,12 +32,20 @@ jobs:
           java-version: "17"
 
       - name: Restore Gradle dependency cache from Fast CI
+        if: github.event_name == 'pull_request'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: fast-gradle-v2-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/dependency-metadata.sha256') }}
+
+      - name: Download Fast CI verified Gradle dependency baseline
+        if: github.event_name == 'pull_request'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: GLAFIRA-Android-Gradle-Lock-Baseline
+          path: apps/android
 
       - name: Verify and bootstrap pinned Gradle distribution
         working-directory: apps/android
@@ -57,9 +65,15 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate candidate locks and build APKs
+      - name: Generate candidate locks and build APKs on clean non-PR runs
+        if: github.event_name != 'pull_request'
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Build APKs using Fast CI verified dependency baseline
+        if: github.event_name == 'pull_request'
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enforce reviewed Gradle dependency baseline before publishing
         working-directory: apps/android
