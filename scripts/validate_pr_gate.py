@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Fail closed on live PR gate requirements, but ignore superseded heads and runs."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+from typing import Any
+
+
+def validate_gate(
+    event_head_sha: str,
+    live_pr: dict[str, Any],
+    policy_result: str,
+    fast_result: str,
+    full_result: str,
+    latest_run_id: str | None = None,
+    current_run_id: str | None = None,
+) -> tuple[bool, str]:
+    if not isinstance(live_pr, dict):
+        return False, "Live PR state is not an object"
+    live_head = live_pr.get("head")
+    live_head_sha = live_head.get("sha") if isinstance(live_head, dict) else None
+    if not isinstance(live_head_sha, str) or not live_head_sha:
+        return False, "Live PR state has no head SHA"
+    if live_head_sha != event_head_sha:
+        return True, f"Superseded PR head {event_head_sha}; current head is {live_head_sha}"
+
+    if (latest_run_id is None) != (current_run_id is None):
+        return False, "Latest and current PR Gate run IDs must be supplied together"
+    if latest_run_id is not None and current_run_id is not None and latest_run_id != current_run_id:
+        return True, f"Superseded PR Gate run {current_run_id}; latest run is {latest_run_id}"
+
+    if policy_result != "success":
+        return False, f"Policy checks did not succeed: {policy_result}"
+    if fast_result != "success":
+        return False, f"Fast CI did not succeed: {fast_result}"
+
+    labels = live_pr.get("labels")
+    if not isinstance(labels, list):
+        return False, "Live PR state has no readable labels array"
+    full_required = any(
+        isinstance(label, dict) and label.get("name") == "full-ci"
+        for label in labels
+    )
+    if full_required and full_result != "success":
+        return False, f"Live PR requires Full CI, but its result is {full_result}"
+
+    return True, "Required CI results match the live PR head, latest gate run and label state"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--event-head-sha", required=True)
+    parser.add_argument("--live-pr-json", required=True, type=Path)
+    parser.add_argument("--policy-result", required=True)
+    parser.add_argument("--fast-result", required=True)
+    parser.add_argument("--full-result", required=True)
+    parser.add_argument("--latest-run-id")
+    parser.add_argument("--current-run-id")
+    args = parser.parse_args()
+
+    try:
+        live_pr = json.loads(args.live_pr_json.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        print(f"PR GATE STATE ERROR: {error}", file=sys.stderr)
+        return 1
+
+    passed, message = validate_gate(
+        args.event_head_sha,
+        live_pr,
+        args.policy_result,
+        args.fast_result,
+        args.full_result,
+        args.latest_run_id,
+        args.current_run_id,
+    )
+    print(message, file=sys.stdout if passed else sys.stderr)
+    return 0 if passed else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

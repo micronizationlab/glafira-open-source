@@ -21,7 +21,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
 
     def test_android_fast_build_checks_reviewed_gradle_metadata(self):
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
-        self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
+        self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.fast)
         self.assertIn("Upload generated Android dependency baseline for Full CI", self.fast)
         self.assertIn("if: always()", self.fast[self.fast.index("Upload generated Android dependency baseline for Full CI"):])
         self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
@@ -77,7 +77,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("needs: [policy-checks, fast-builds, full-builds]", self.gate)
         self.assertIn("needs: fast-builds", self.gate)
         self.assertIn("FULL_RESULT: ${{ needs.full-builds.result }}", self.gate)
-        self.assertIn("if: ${{ !cancelled() }}", self.gate)
+        self.assertIn("if: ${{ always() }}", self.gate)
         self.assertIn("unlabeled", self.gate)
         self.assertIn("group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}", self.gate)
         self.assertIn("group: fast-ci-${{ github.run_id }}-${{ github.run_attempt }}", self.fast)

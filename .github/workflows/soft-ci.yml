@@ -22,6 +22,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
       - name: Set up Node.js 22.12.0
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -55,19 +60,7 @@ jobs:
       - name: Verify Desktop dependency fingerprints
         shell: pwsh
         run: |
-          $expectedCount = 0
-          foreach ($line in Get-Content apps/mother-desktop/dependency-locks.sha256) {
-            if ($line -notmatch '^([0-9a-f]{64})\s+(.+)$') { throw "Invalid Desktop dependency fingerprint entry: $line" }
-            $expectedHash = $Matches[1]
-            $path = $Matches[2]
-            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Required Desktop lockfile is missing: $path" }
-            $actualHash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-            if ($actualHash -ne $expectedHash) { throw "Desktop dependency lockfile fingerprint mismatch: $path" }
-            $expectedCount++
-          }
-          if ($expectedCount -ne 2) { throw "Expected exactly two Desktop dependency fingerprints, found $expectedCount" }
-
-      - name: Install locked frontend dependencies
+          python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json --expected apps/mother-desktop/src-tauri/Cargo.lock      - name: Install locked frontend dependencies
         id: install-frontend-dependencies
         working-directory: apps/mother-desktop
         run: npm ci --no-audit --no-fund
