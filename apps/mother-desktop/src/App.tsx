@@ -760,13 +760,19 @@ export default function App() {
               "Квитанция пока не найдена: исходный запрос мог продолжать обработку. Пароль повторно не отправляется; повторите только проверку статуса.",
             );
           }
-        } catch {
+        } catch (statusError) {
           if (authRevisionRef.current === authRevision) {
-            setPendingRecovery(true);
-            setAuthMode("unavailable");
-            setRecoveryStatusError(
-              "Не удалось проверить результат восстановления. Рабочее пространство остаётся закрытым. Повторите только проверку квитанции; пароль повторно не отправляется.",
-            );
+            const statusMessage = ownerAuthErrorMessage(statusError);
+            if (statusMessage === "owner_recovery_expired") {
+              setPendingRecovery(false);
+              setRecoveryStatusError("Срок действия квитанции восстановления истёк. Состояние сессии будет проверено отдельно.");
+            } else {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError(
+                "Не удалось проверить результат восстановления. Рабочее пространство остаётся закрытым. Повторите только проверку квитанции; пароль повторно не отправляется.",
+              );
+            }
           }
         }
         return;
