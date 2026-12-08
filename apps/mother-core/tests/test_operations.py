@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from glafira_core.database import Database, SCHEMA_VERSION
+import glafira_core.operations as operations_module
 from glafira_core.operations import (
     OperationConflict,
     OperationJournal,
@@ -68,6 +70,29 @@ class OperationJournalTests(unittest.TestCase):
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM operation_log").fetchone()[0], 1
             )
+
+    def test_payload_is_deep_snapshotted_before_validation_and_serialization(self) -> None:
+        payload = {"text": "safe", "labels": ["original"]}
+        original_json = operations_module._json
+
+        def mutate_caller_payload(snapshot, **kwargs):
+            payload["labels"][0] = "Bearer abcdefghijklmnop"
+            return original_json(snapshot, **kwargs)
+
+        with patch("glafira_core.operations._json", side_effect=mutate_caller_payload):
+            operation = self.record(payload=payload)
+
+        self.assertEqual(payload["labels"], ["Bearer abcdefghijklmnop"])
+        self.assertEqual(operation.payload, {"text": "safe", "labels": ["original"]})
+
+    def test_legacy_idempotent_replay_precedes_current_schema_validation(self) -> None:
+        legacy_payload = {"legacy_field": "previously accepted"}
+        with patch("glafira_core.operations.validate_operation_payload"):
+            original = self.record(payload=legacy_payload)
+
+        replay = self.record(payload=legacy_payload)
+        self.assertEqual(replay.operation_id, original.operation_id)
+        self.assertEqual(replay.payload, legacy_payload)
 
     def test_different_operation_id_for_same_key_conflicts(self) -> None:
         self.record()
