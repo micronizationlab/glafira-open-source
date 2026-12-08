@@ -33,6 +33,12 @@ class ClassifyCIScopeTests(unittest.TestCase):
     def test_github_issue_templates_are_documentation_only(self):
         self.assert_scope([".github/ISSUE_TEMPLATE/bug.yml"], set())
 
+    def test_active_agent_task_contracts_are_governance_only(self):
+        self.assert_scope(
+            [".autonomy/README.md", ".autonomy/tasks/active/android-outbox-budget-policy-001.json"],
+            set(),
+        )
+
     def test_root_license_file_is_documentation_only(self):
         self.assert_scope(["LICENSE"], set())
 
