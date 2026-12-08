@@ -365,6 +365,7 @@ class TaskRepository:
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             deferred_retry_after: float | None = None
             recovery_scan_count = 0
+            pending_failure_count = 0
             while True:
                 if recovery_scan_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
                     candidates = connection.execute(
@@ -389,6 +390,8 @@ class TaskRepository:
                         if candidate_unknown is not None:
                             row = candidate
                             break
+                        if pending_failure_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
+                            continue
                         failed_at = _utc_now_datetime().isoformat(
                             timespec="milliseconds"
                         ).replace("+00:00", "Z")
@@ -411,6 +414,7 @@ class TaskRepository:
                                    ) VALUES (?, 'pending', 'failed', ?)""",
                                 (candidate["task_id"], failed_at),
                             )
+                            pending_failure_count += 1
                     if row is None:
                         future = connection.execute(
                             """SELECT MIN(lease_expires_at) FROM tasks
@@ -493,6 +497,7 @@ class TaskRepository:
                                 (row["task_id"], failed_at),
                             )
                             recovery_scan_count += 1
+                            pending_failure_count += 1
                             continue
                 if previous_status is TaskStatus.RUNNING:
                     defer_now_dt = _utc_now_datetime()
