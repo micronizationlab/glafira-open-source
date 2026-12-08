@@ -36,7 +36,6 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("gh api --paginate --slurp", self.source)
         self.assertIn("CURRENT_RUN_ID", self.source)
         self.assertIn("current_run_present", self.source)
-        self.assertIn("( .id | tostring)", self.source) if False else None
         self.assertIn("(.id | tostring) == $current", self.source)
         self.assertIn("any(.pull_requests[]?; .number == $pr and .head.sha == $head)", self.source)
 
