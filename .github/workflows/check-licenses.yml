@@ -6,6 +6,8 @@ on:
     paths:
       - 'docs/dependencies/**'
       - 'docs/design/asset-ledger.csv'
+      - 'docs/design/assets/**'
+      - 'apps/mother-desktop/scripts/generate_windows_icon.ps1'
       - '**/bom*.json'
       - '**/*.cdx.json'
       - '**/package.json'

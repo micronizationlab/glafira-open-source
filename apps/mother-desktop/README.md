@@ -65,7 +65,7 @@ npm ci
 npm run tauri build
 ~~~
 
-The Windows workflow builds Core Lite first, places that exact artifact in the Tauri resource directory, generates the glossy five-petal Windows icon from `scripts/generate_windows_icon.ps1`, tests the Rust supervisor against the packaged executable, and then builds the NSIS/MSI installers. It also uploads generated lockfiles during initial lockfile bootstrapping; those lockfiles are committed before release qualification.
+The Windows workflow builds Core Lite first, places that exact artifact in the Tauri resource directory, generates the Windows application icon from the owner-supplied transparent PNG at `docs/design/assets/glafira-logo.png` using `scripts/generate_windows_icon.ps1`, tests the Rust supervisor against the packaged executable, and then builds the NSIS/MSI installers. It also uploads generated lockfiles during initial lockfile bootstrapping; those lockfiles are committed before release qualification.
 
 The future ordinary Desktop profile is selected at build time with `VITE_GLAFIRA_PRODUCT_VARIANT=desktop`; omit it (or use `server`) for the Stage 1 Server Desktop. No runtime UI toggle is provided.
 
