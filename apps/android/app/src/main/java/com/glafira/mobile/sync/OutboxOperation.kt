@@ -167,6 +167,7 @@ class OutboxOperation private constructor(
          */
         private fun canonicalFloatingPoint(value: String): String {
             val decimal = BigDecimal(value).stripTrailingZeros()
+            if (decimal.signum() == 0) return if (value.startsWith("-")) "-0.0" else "0.0"
             val absolute = decimal.abs()
             if (absolute >= BigDecimal("0.0001") && absolute < BigDecimal("1e16")) {
                 val fixed = decimal.toPlainString()
