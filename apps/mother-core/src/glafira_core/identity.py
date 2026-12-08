@@ -568,6 +568,7 @@ class IdentityStore:
             failure_count: int | None = None
             lock_until: str | None = None
             transition_started = False
+            retry_tracking_exhausted = False
             try:
                 with self.database.connection() as connection:
                     connection.execute("BEGIN IMMEDIATE")
@@ -1144,56 +1145,71 @@ class IdentityStore:
                             else:
                                 # Never evict a live retry record: a lost 401 could then
                                 # be counted again after a normal login resets the counter.
-                                # Fail closed with a retryable 503 when either bound is full.
-                                if len(attempts) >= 127 or (
+                                # If tracking is saturated, enforce the cooldown before
+                                # returning 503; otherwise fresh guesses could bypass
+                                # password pacing while no retry marker can be stored.
+                                tracking_full = len(attempts) >= 127 or (
                                     marker_row is None and len(active_markers) >= 127
-                                ):
-                                    raise IdentityBusyError(
-                                        "Recovery retry tracking capacity is temporarily exhausted"
-                                    )
-                                if cooldown_active:
-                                    # A rejected submission during cooldown does not
-                                    # consume another guess, but its attempt identity
-                                    # must be recorded before returning 401 so a delayed
-                                    # retransmission stays idempotent after login resets
-                                    # the cooldown counter.
-                                    failure_count = int(current["failed_attempts"])
-                                    lock_until = current["locked_until"]
-                                else:
-                                    previous_failures = int(current["failed_attempts"])
-                                    if current["locked_until"] and current["locked_until"] <= now_stamp:
-                                        previous_failures = 0
-                                    failure_count = min(previous_failures + 1, 5)
-                                    lock_until = (
-                                        _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
-                                    )
-                                    if failure_count >= 5 and lock_until is not None:
+                                )
+                                if tracking_full:
+                                    retry_tracking_exhausted = True
+                                    if cooldown_active:
+                                        failure_count = int(current["failed_attempts"])
+                                        lock_until = current["locked_until"]
+                                    else:
+                                        failure_count = 5
+                                        lock_until = _stamp(now + timedelta(minutes=5))
                                         _begin_cooldown_transition()
                                         transition_started = True
-                                    connection.execute(
-                                        """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
-                                           updated_at=? WHERE singleton_id=1""",
-                                        (failure_count, lock_until, now_stamp),
+                                        connection.execute(
+                                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                               updated_at=? WHERE singleton_id=1""",
+                                            (failure_count, lock_until, now_stamp),
+                                        )
+                                else:
+                                    if cooldown_active:
+                                        # A rejected submission during cooldown does not
+                                        # consume another guess, but its attempt identity
+                                        # must be recorded before returning 401 so a delayed
+                                        # retransmission stays idempotent after login resets
+                                        # the cooldown counter.
+                                        failure_count = int(current["failed_attempts"])
+                                        lock_until = current["locked_until"]
+                                    else:
+                                        previous_failures = int(current["failed_attempts"])
+                                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                                            previous_failures = 0
+                                        failure_count = min(previous_failures + 1, 5)
+                                        lock_until = (
+                                            _stamp(now + timedelta(minutes=5)) if failure_count >= 5 else None
+                                        )
+                                        if failure_count >= 5 and lock_until is not None:
+                                            _begin_cooldown_transition()
+                                            transition_started = True
+                                        connection.execute(
+                                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                                               updated_at=? WHERE singleton_id=1""",
+                                            (failure_count, lock_until, now_stamp),
+                                        )
+                                    attempts.append(
+                                        {
+                                            "attempt_id_hash": attempt_key,
+                                            "password_fingerprint": password_fingerprint,
+                                            "expires_at": _stamp(now + timedelta(minutes=5)),
+                                        }
                                     )
-                                attempts.append(
-                                    {
-                                        "attempt_id_hash": attempt_key,
-                                        "password_fingerprint": password_fingerprint,
-                                        "expires_at": _stamp(now + timedelta(minutes=5)),
-                                    }
-                                )
-                                failure_marker = json.dumps(
-                                    {
-                                        "attempts": attempts,
-                                        "expires_at": _stamp(now + timedelta(minutes=5)),
-                                    },
-                                    separators=(",", ":"),
-                                    sort_keys=True,
-                                )
-                                connection.execute(
-                                    "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
-                                    (failure_key, failure_marker),
-                                )
+                                    failure_marker = json.dumps(
+                                        {
+                                            "attempts": attempts,
+                                            "expires_at": _stamp(now + timedelta(minutes=5)),
+                                        },
+                                        separators=(",", ":"),
+                                        sort_keys=True,
+                                    )
+                                    connection.execute(
+                                        "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+                                        (failure_key, failure_marker),
+                                    )
                         else:
                             connection.execute(
                                 """UPDATE owner_credentials SET failed_attempts=0, locked_until=NULL,
@@ -1233,6 +1249,10 @@ class IdentityStore:
             finally:
                 if transition_started:
                     _end_cooldown_transition()
+            if retry_tracking_exhausted:
+                raise IdentityBusyError(
+                    "Recovery retry tracking capacity is temporarily exhausted"
+                )
             if recovery_expired:
                 raise IdentityRecoveryExpiredError(
                     "Recovery receipt expired; a new recovery ID is required"
