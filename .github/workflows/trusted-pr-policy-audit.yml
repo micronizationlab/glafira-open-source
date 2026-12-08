@@ -56,9 +56,18 @@ jobs:
           WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
           WORKFLOW_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_run" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+            jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${WORKFLOW_RUN_ID}/jobs?per_page=100")"
+            relay_state="$(jq -r '[.jobs[] | select(.name == "relay")] | if length == 1 then .[0].conclusion // "not-completed" else "missing-or-ambiguous" end' <<<"$jobs")"
+            if [[ "$relay_state" != "success" ]]; then
+              echo "Review relay job did not run successfully; external or skipped events cannot trigger a trusted audit."
+              exit 0
+            fi
+          fi
           pr_number="${EVENT_PR_NUMBER:-}"
           if [[ "$EVENT_NAME" == "workflow_run" && ( "$WORKFLOW_NAME" == "Review Event Relay" || ( "$WORKFLOW_NAME" == "PR Gate" && -z "$pr_number" ) ) ]]; then
             if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
