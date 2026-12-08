@@ -47,6 +47,7 @@ GLAFIRA Open Source is independent of **GLAFIRA AI HUB**. It does not inherit th
 - [Product Scope Freeze](docs/architecture/PRODUCT_SCOPE_FREEZE.md)
 - [Experimental RRS archive — frozen until v1.0](docs/experimental/rrs/README.md)
 - [Architecture Decision Records and template](docs/architecture/adr/README.md)
+- [ADR-0015 — temporary components and Stage 2 migration](docs/architecture/adr/0015-temporary-component-policy.md)
 - [Local AI Runtime v0.1 — scope, architecture and estimate](docs/architecture/LOCAL_AI_RUNTIME_V0_1_PLAN.md)
 - [Privacy-graded telemetry specification](docs/architecture/PRIVACY_TELEMETRY_SPEC.md)
 - [Model weights and runtime license ledger](docs/architecture/MODEL_LICENSE_LEDGER.md)
