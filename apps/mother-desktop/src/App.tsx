@@ -482,6 +482,12 @@ export default function App() {
         } catch (recoveryError) {
           if (isCurrent()) {
             const message = ownerAuthErrorMessage(recoveryError);
+            if (message.startsWith("owner_recovery_pending:")) {
+              setPendingRecovery(true);
+              setAuthMode("unavailable");
+              setRecoveryStatusError("Восстановление ещё обрабатывается. Рабочее пространство закрыто; повторите проверку квитанции.");
+              return;
+            }
             if (message.startsWith("owner_recovery_committed_cleanup_pending:")) {
               setPendingRecovery(true);
               setAuthMode("unavailable");
@@ -919,6 +925,9 @@ export default function App() {
         if (message === "owner_recovery_expired") {
           setPendingRecovery(false);
           setRecoveryStatusError("Срок действия квитанции восстановления истёк. Проверьте состояние сессии отдельно.");
+        } else if (message.startsWith("owner_recovery_pending:")) {
+          setPendingRecovery(true);
+          setRecoveryStatusError("Восстановление ещё обрабатывается. Повторите проверку квитанции; пароль повторно не отправляется.");
         } else if (message.startsWith("owner_recovery_committed_cleanup_pending:")) {
           setPendingRecovery(true);
           setRecoveryStatusError("Восстановление подтверждено, но локальная запись ещё не очищена. Повторите проверку квитанции.");
