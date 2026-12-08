@@ -3,20 +3,20 @@ name: Full CI
 on:
   push:
     branches: [main]
-  pull_request:
-    types: [labeled]
+  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: full-ci-${{ github.event.pull_request.number || github.ref }}
+  group: full-ci-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
   android-full:
     name: Android full build
-    if: github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.label.name == 'full-ci')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
     uses: ./.github/workflows/android-build.yml
 
   windows-core-desktop-full:

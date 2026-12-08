@@ -1,0 +1,60 @@
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+FAST = ROOT / ".github" / "workflows" / "fast-ci.yml"
+FULL = ROOT / ".github" / "workflows" / "full-ci.yml"
+GATE = ROOT / ".github" / "workflows" / "pr-gate.yml"
+SOFT = ROOT / ".github" / "workflows" / "soft-ci.yml"
+LOCK_FINGERPRINTS = ROOT / "apps" / "mother-desktop" / "dependency-locks.sha256"
+
+
+class FastCiWorkflowRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fast = FAST.read_text(encoding="utf-8")
+        cls.full = FULL.read_text(encoding="utf-8")
+        cls.gate = GATE.read_text(encoding="utf-8")
+        cls.soft = SOFT.read_text(encoding="utf-8")
+
+    def test_android_fast_build_checks_reviewed_gradle_metadata(self):
+        self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug", self.fast)
+        self.assertIn("sha256sum --check gradle/dependency-metadata.sha256", self.fast)
+
+    def test_core_lite_fast_build_uses_hash_locked_requirements_and_backend(self):
+        self.assertIn("--require-hashes -r requirements.lock", self.fast)
+        self.assertIn("--no-build-isolation --no-deps -e .", self.fast)
+        self.assertIn("--no-build-isolation --wheel-dir dist .", self.fast)
+
+    def test_desktop_lockfiles_are_fingerprinted_before_locked_build(self):
+        self.assertTrue(LOCK_FINGERPRINTS.is_file())
+        self.assertIn("Verify Desktop dependency fingerprints", self.fast)
+        self.assertIn("cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked", self.fast)
+        self.assertIn("npm ci --no-audit --no-fund", self.fast)
+
+    def test_non_lifecycle_rust_unit_tests_are_blocking(self):
+        self.assertIn("Run blocking Rust unit tests", self.fast)
+        self.assertIn("--skip packaged_core_process_starts_and_stops_when_artifact_is_provided", self.fast)
+        self.assertNotIn("continue-on-error", self.fast)
+
+    def test_advisory_checks_are_outside_fast_ci_dependency_chain(self):
+        self.assertNotIn("cargo fmt --check", self.fast)
+        self.assertNotIn("npm run typecheck", self.fast)
+        self.assertIn("cargo fmt --manifest-path", self.soft)
+        self.assertIn("npm run typecheck", self.soft)
+
+    def test_full_ci_supports_dispatch_and_reusable_call(self):
+        self.assertIn("workflow_call:", self.full)
+        self.assertIn("workflow_dispatch:", self.full)
+        self.assertIn("branches: [main]", self.full)
+
+    def test_full_ci_label_is_a_required_pr_gate_dependency(self):
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled]", self.gate)
+        self.assertIn("uses: ./.github/workflows/full-ci.yml", self.gate)
+        self.assertIn("needs: [policy-checks, fast-builds, full-builds]", self.gate)
+        self.assertIn("FULL_RESULT: ${{ needs.full-builds.result }}", self.gate)
+        self.assertIn("if: ${{ !cancelled() }}", self.gate)
+
+
+if __name__ == "__main__":
+    unittest.main()

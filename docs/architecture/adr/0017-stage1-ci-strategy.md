@@ -7,29 +7,33 @@
 
 ## Context and requirements
 
-Stage 1 P0 architecture work and contracts remain active. Running every expensive Windows packaging, process/lifecycle, lock-generation, formatting, and frontend typecheck step on every PR creates long feedback cycles and consumes development time without improving every small change's risk profile. APK/Core Lite/Tauri buildability and Core Lite unit correctness must remain protected on every PR.
+Stage 1 P0 architecture work and contracts remain active. Running every expensive Windows packaging, process/lifecycle, formatting, and frontend typecheck step on every PR creates long feedback cycles. Android/Core Lite/Tauri buildability and Core Lite/Rust unit correctness must remain protected on every PR. Full packaging must be an enforceable pre-merge gate when explicitly requested.
 
 ## Decision
 
-Adopt a two-lane CI model:
-- Fast CI on every PR: Android debug APK, Core Lite wheel + unit tests, frontend asset build + Tauri native compile. These build/test checks block.
-- Full CI on push to `main` and when `full-ci` is applied to a PR: existing complete Android and Windows Core Lite/Tauri workflows, including strict packaging and lifecycle validation.
-- Rust formatting, frontend typecheck, and lifecycle checks are soft in the fast lane and strict in Full CI.
+Adopt a two-lane CI model with a separate advisory workflow:
+
+- Fast CI on every PR: Android debug APK with Gradle dependency fingerprint verification; Core Lite hash-locked dependencies, wheel and unit tests; frontend asset build, Tauri native compile, and non-lifecycle Rust unit tests. These checks block.
+- Full CI on push to `main`, manual dispatch, and as a reusable workflow called by PR Gate when the PR has the `full-ci` label. For labeled PRs, the existing required `required-ci` check waits for Full CI success.
+- Advisory `cargo fmt --check` and frontend typecheck run in a separate `soft-ci.yml` workflow outside the required-check dependency chain.
+- The packaged Core Lite lifecycle test runs with the frozen executable in Full CI and is blocking there.
+- Desktop npm/Cargo lockfiles may be bootstrapped on clean runners, but the resulting dependency graphs must match the committed SHA-256 fingerprints in `apps/mother-desktop/dependency-locks.sha256`.
+- Core Lite Python dependencies are installed from `requirements.lock` with `--require-hashes` and the verified build backend is reused with build isolation disabled.
 - Existing policy, DCO, security, and contract checks remain independent and are not weakened.
 
 ## Alternatives considered
 
 | Alternative | Advantages | Disadvantages / risks | Evidence |
 |---|---|---|---|
-| Keep all expensive checks on every PR | Maximum pre-merge coverage | Long feedback, low throughput while P0/contracts are changing | Existing Android and Windows workflow scope |
-| Two-lane Fast/Full CI (selected) | Fast signal on every PR; full validation remains available | Some regressions may be found only by labelled or post-merge Full CI | Existing workflows can be called as reusable workflows |
+| Keep all expensive checks on every PR | Maximum pre-merge coverage | Long feedback and lower throughput while P0/contracts are changing | Existing Android and Windows workflow scope |
+| Two-lane Fast/Full CI with separate advisory workflow (selected) | Fast blocking signal on every PR; requested full validation is merge-gated; optional signals cannot poison required CI | Some packaging checks run only when Full CI is requested | Existing workflows can be called as reusable workflows |
 | Disable heavy checks entirely | Lowest CI cost | Unacceptable packaging, process and integration risk | Rejected by Stage 1 build requirements |
 | Defer CI changes | No migration cost | Current feedback bottleneck remains | Current PR duration reports |
 
 ## Component and license evidence
 
 - Upstream repository: GitHub Actions workflows already present in this repository.
-- Exact versions/revisions: pinned action SHAs are retained from the current workflows; no new runtime dependencies are introduced.
+- Exact versions/revisions: pinned action SHAs and toolchains are retained from the current workflows; no new runtime dependencies are introduced.
 - Direct/transitive licenses: no new application dependencies.
 - Maintenance/security review: workflow permissions remain read-only; no new secrets or external services.
 - Platform support: Ubuntu 24.04 Android runner; Windows 2025 Core Lite/Tauri runner.
@@ -37,13 +41,15 @@ Adopt a two-lane CI model:
 ## Consequences
 
 ### Positive
-- Build and Core Lite unit regressions remain visible on every PR.
-- Expensive frozen executable and installer packaging move to deliberate Full CI runs.
-- Parallel implementation can proceed without waiting for Full CI.
+- Android APK, Core Lite, Tauri compile, and Rust unit regressions remain visible and blocking on every PR.
+- Optional formatting/typecheck signals are visible without sharing the required job timeout.
+- A labeled Full CI run cannot be bypassed by a successful Fast CI result.
+- Dependency graphs are fingerprinted even when clean runners bootstrap lockfiles.
 
 ### Negative / trade-offs
-- Some packaging, formatting, type, and lifecycle regressions may be detected later than the Fast CI result.
-- Warm-cache 2–5 minute duration is a target, not guaranteed on cold runners.
+- Frozen executable and installer packaging run only in Full CI or after integration to main.
+- Advisory formatting/typecheck failures do not block merges.
+- Warm-cache 2–5 minute duration remains a target, not guaranteed on cold runners.
 
 ### Security and privacy
 - No security, contract, DCO, owner-approval, or production-infrastructure gate is relaxed.
@@ -53,24 +59,26 @@ Adopt a two-lane CI model:
 - Android APK and Windows Tauri/Core Lite compile remain per-PR blocking signals.
 
 ### Performance, resource use, and cost
-- Fast lane uses caches and avoids lock regeneration, frozen executable packaging, and NSIS/MSI bundling.
+- Fast lane avoids frozen executable packaging and NSIS/MSI bundling.
 - Full lane retains exhaustive platform validation.
+- Advisory checks run separately and cannot consume the required Fast CI timeout budget.
 
 ## Validation and acceptance criteria
 
-- Every PR triggers Fast CI.
-- Fast CI fails on Android APK, Core Lite wheel/unit test, frontend asset build, or Tauri native compile failure.
-- Fast CI reports fmt, typecheck, and lifecycle outcomes without failing the overall result.
-- Full CI runs only on `main` push or `full-ci` label event.
-- Full CI passes strict formatting, typecheck, lifecycle and installer packaging.
+- Every PR triggers Fast CI and PR Gate.
+- Fast CI fails on Android APK/dependency fingerprint, Core Lite hash/install/wheel/unit test, Tauri frontend asset/native compile, Rust unit test, or Desktop dependency fingerprint failure.
+- Advisory fmt/typecheck run outside `required-ci`.
+- A PR with `full-ci` cannot pass `required-ci` until the Full CI reusable workflow succeeds.
+- Full CI supports push to main, manual dispatch, and workflow_call from PR Gate.
+- Full CI passes strict formatting, typecheck, lifecycle, and installer packaging.
 - Existing policy, DCO, security, and contract checks remain active.
 
 ## Migration and exit strategy
 
-After Authority Model, Offline Sync, Security/device trust, and Model Router P0 work is closed and contracts are owner-accepted as stable, measure CI reliability and restore strict per-PR gates. Revert by restoring the former PR triggers and removing soft-failure behavior only after a reviewed replacement workflow is in place.
+After Authority Model, Offline Sync, Security/device trust, and Model Router P0 work is closed and contracts are owner-accepted as stable, measure CI reliability and restore strict per-PR formatting/typecheck gates. Revert only after a reviewed replacement workflow is in place.
 
 ## Approval
 
 - Owner decision: Proposed for review.
 - Decision date: 2026-12-08.
-- Conditions: Keep the Fast CI blocking checks and all security/contract approval gates.
+- Conditions: Keep all Fast CI blocking checks, the labeled Full CI merge gate, and all security/contract approval gates.

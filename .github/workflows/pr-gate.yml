@@ -4,13 +4,14 @@ on:
   # Use a GitHub App installation token or PAT for automation-created PRs;
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-gate-${{ github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id) }}
+  group: pr-gate-${{ github.event.action == 'labeled' && format('label-{0}', github.run_id) || (github.event.pull_request.number && format('pr-{0}', github.event.pull_request.number) || format('manual-{0}', github.run_id)) }}
   cancel-in-progress: true
 
 jobs:
@@ -55,10 +56,15 @@ jobs:
     name: Fast CI reusable workflow
     uses: ./.github/workflows/fast-ci.yml
 
+  full-builds:
+    name: Full CI when requested
+    if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci')
+    uses: ./.github/workflows/full-ci.yml
+
   required-ci:
     name: required-ci
-    if: always()
-    needs: [policy-checks, fast-builds]
+    if: ${{ !cancelled() }}
+    needs: [policy-checks, fast-builds, full-builds]
     runs-on: ubuntu-latest
     steps:
       - name: Enforce policy and Fast CI results
@@ -66,11 +72,23 @@ jobs:
         env:
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
+          FULL_REQUIRED: ${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}
+          FULL_RESULT: ${{ needs.full-builds.result }}
         run: |
           set -euo pipefail
           echo "Policy checks: $POLICY_RESULT"
           echo "Fast CI: $FAST_RESULT"
+          echo "Full CI required: $FULL_REQUIRED"
+          echo "Full CI: $FULL_RESULT"
           if [[ "$POLICY_RESULT" != "success" || "$FAST_RESULT" != "success" ]]; then
             echo "Required policy or Fast CI checks did not succeed."
+            exit 1
+          fi
+          if [[ "$FULL_REQUIRED" == "true" && "$FULL_RESULT" != "success" ]]; then
+            echo "The full-ci label requires a successful Full CI run before required-ci can pass."
+            exit 1
+          fi
+          if [[ "$FULL_REQUIRED" != "true" && "$FULL_RESULT" != "success" && "$FULL_RESULT" != "skipped" ]]; then
+            echo "Unexpected Full CI result: $FULL_RESULT"
             exit 1
           fi

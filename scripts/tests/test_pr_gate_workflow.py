@@ -35,7 +35,7 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         marker = "      - name: Run Python unit and regression tests"
         self.assertIn(marker, self.source)
         step = self.source.split(marker, 1)[1].split("      - name:", 1)[0]
-        self.assertIn("run: python scripts/run_unit_tests.py", step)
+        self.assertIn("run: python scripts/run_unit_tests.py --exclude-core-lite", step)
         self.assertNotIn("continue-on-error", step)
 
     def test_design_token_suite_and_all_required_groups_are_explicit(self):
