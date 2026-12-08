@@ -48,6 +48,15 @@ class ValidatePrGateTests(unittest.TestCase):
         self.assertTrue(passed)
         self.assertIn("Superseded PR Gate run", message)
 
+    def test_superseded_rerun_attempt_cannot_publish_stale_success(self):
+        passed, message = validate_gate(
+            "current-sha", self.pr(), "success", "success", "success",
+            latest_run_id="same-run", current_run_id="same-run",
+            latest_run_attempt="3", current_run_attempt="2",
+        )
+        self.assertTrue(passed)
+        self.assertIn("Superseded PR Gate run", message)
+
     def test_current_head_cancellation_fails_closed(self):
         passed, message = validate_gate(
             "current-sha", self.pr(), "success", "cancelled", "skipped",
