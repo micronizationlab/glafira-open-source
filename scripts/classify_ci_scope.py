@@ -43,6 +43,11 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
         if path == ".autonomy/README.md" or path.startswith(".autonomy/tasks/active/"):
             continue
 
+        # Markdown and plain-text files are documentation even when colocated
+        # with an application; do not trigger that application's build matrix.
+        if path.lower().endswith((".md", ".rst", ".txt")):
+            continue
+
         # Documentation-only changes do not trigger application builds.
         if path.startswith("docs/architecture/"):
             selected["run_architecture"] = True
