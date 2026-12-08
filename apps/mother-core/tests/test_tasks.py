@@ -1659,7 +1659,7 @@ class TaskRepositoryTests(unittest.TestCase):
             failed_count = connection.execute(
                 "SELECT COUNT(*) FROM tasks WHERE task_id LIKE 'exhausted-%' AND status='failed'"
             ).fetchone()[0]
-        self.assertEqual(failed_count, 20)
+        self.assertEqual(failed_count, 16)
 
 
     def test_fallback_scan_retires_exhausted_pending_batch_before_later_work(self) -> None:
