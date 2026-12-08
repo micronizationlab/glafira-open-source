@@ -29,6 +29,8 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--require-hashes -r requirements.lock", self.fast)
         self.assertIn("--no-build-isolation --no-deps -e .", self.fast)
         self.assertIn("--no-build-isolation --wheel-dir dist .", self.fast)
+        self.assertIn("shell: pwsh", self.fast)
+        self.assertIn("if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }", self.fast)
 
     def test_desktop_lockfiles_are_fingerprinted_before_locked_build(self):
         self.assertTrue(LOCK_FINGERPRINTS.is_file())
@@ -58,6 +60,12 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("needs: [policy-checks, fast-builds, full-builds]", self.gate)
         self.assertIn("FULL_RESULT: ${{ needs.full-builds.result }}", self.gate)
         self.assertIn("if: ${{ !cancelled() }}", self.gate)
+        self.assertIn("unlabeled", self.gate)
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}", self.gate)
+        self.assertIn("group: fast-ci-${{ github.run_id }}-${{ github.run_attempt }}", self.fast)
+        self.assertIn("cancel-in-progress: false", self.fast)
+        self.assertIn("group: full-ci-${{ github.run_id }}-${{ github.run_attempt }}", self.full)
+        self.assertIn("steps.install-frontend-dependencies.outcome == 'success'", self.soft)
 
 
 if __name__ == "__main__":
