@@ -25,6 +25,7 @@ _SAFE_EVIDENCE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
 _MAX_CHECKPOINT_BYTES = 64 * 1024
 MAX_TASK_ATTEMPTS = 5
 MAX_RECOVERY_ROWS_PER_CLAIM = 16
+MAX_PENDING_SCAN_ROWS_PER_CLAIM = 1000
 RETRY_BACKOFF_BASE_SECONDS = 1.0
 RETRY_BACKOFF_MAX_SECONDS = 60.0
 _FAILURE_CODE = re.compile(r"^[a-z0-9][a-z0-9_.-]{0,63}$")
@@ -364,14 +365,16 @@ class TaskRepository:
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             deferred_retry_after: float | None = None
             recovery_scan_count = 0
+            pending_failure_count = 0
             while True:
                 if recovery_scan_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
                     candidates = connection.execute(
                         """SELECT * FROM tasks
                            WHERE status='pending'
                              AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-                           ORDER BY updated_at, created_at, task_id LIMIT 1000""",
-                        (now,),
+                           ORDER BY updated_at, created_at, task_id
+                           LIMIT ?""",
+                        (now, MAX_PENDING_SCAN_ROWS_PER_CLAIM),
                     ).fetchall()
                     row = None
                     for candidate in candidates:
@@ -387,6 +390,31 @@ class TaskRepository:
                         if candidate_unknown is not None:
                             row = candidate
                             break
+                        if pending_failure_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
+                            continue
+                        failed_at = _utc_now_datetime().isoformat(
+                            timespec="milliseconds"
+                        ).replace("+00:00", "Z")
+                        cursor = connection.execute(
+                            """UPDATE tasks SET status='failed', failure_code=?,
+                               lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                               updated_at=? WHERE task_id=? AND status='pending'
+                               AND lease_generation=?""",
+                            (
+                                "worker.max_attempts_exceeded",
+                                failed_at,
+                                candidate["task_id"],
+                                candidate["lease_generation"],
+                            ),
+                        )
+                        if cursor.rowcount == 1:
+                            connection.execute(
+                                """INSERT INTO task_state_events(
+                                       task_id, from_status, to_status, occurred_at
+                                   ) VALUES (?, 'pending', 'failed', ?)""",
+                                (candidate["task_id"], failed_at),
+                            )
+                            pending_failure_count += 1
                     if row is None:
                         future = connection.execute(
                             """SELECT MIN(lease_expires_at) FROM tasks
@@ -469,6 +497,7 @@ class TaskRepository:
                                 (row["task_id"], failed_at),
                             )
                             recovery_scan_count += 1
+                            pending_failure_count += 1
                             continue
                 if previous_status is TaskStatus.RUNNING:
                     defer_now_dt = _utc_now_datetime()
