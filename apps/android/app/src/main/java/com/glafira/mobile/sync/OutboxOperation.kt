@@ -159,8 +159,6 @@ class OutboxOperation private constructor(
             }
         }
 
-        private const val BIG_INTEGER_SENTINEL_PREFIX = "__GLAFIRA_BIG_INTEGER_"
-
         private fun canonicalPayload(bytes: ByteArray, domain: String, operationType: String, schemaVersion: Int): ByteArray {
             val text = try {
                 StandardCharsets.UTF_8.newDecoder()
@@ -171,9 +169,6 @@ class OutboxOperation private constructor(
                 throw IllegalArgumentException("payload must be valid UTF-8 JSON")
             }
             requireMaximumNestingDepth(text)
-            require(!text.contains(BIG_INTEGER_SENTINEL_PREFIX)) {
-                "payload contains a reserved internal marker"
-            }
             // Current allowlisted payload values are strings only. Reject oversized
             // numeric tokens before any conversion can make them appear as strings.
             require(LARGE_INTEGER.findAll(maskJsonStringContents(text)).none {
@@ -214,22 +209,6 @@ class OutboxOperation private constructor(
                     append(character)
                 }
             }
-        }
-
-        private fun preserveLargeIntegerLiterals(text: String): Pair<String, Map<String, String>> {
-            val matches = LARGE_INTEGER.findAll(maskJsonStringContents(text))
-                .filter { it.value.toLongOrNull() == null }
-                .toList()
-            if (matches.isEmpty()) return text to emptyMap()
-            val replacements = matches.mapIndexed { index, match ->
-                val marker = BIG_INTEGER_SENTINEL_PREFIX + index + "__"
-                marker to match.value
-            }.toMap()
-            val rewritten = StringBuilder(text)
-            matches.zip(replacements.keys).asReversed().forEach { (match, marker) ->
-                rewritten.replace(match.range.first, match.range.last + 1, "\"$marker\"")
-            }
-            return rewritten.toString() to replacements
         }
 
         private fun requireMaximumNestingDepth(text: String) {
