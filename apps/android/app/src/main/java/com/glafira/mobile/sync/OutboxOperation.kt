@@ -35,6 +35,10 @@ class OutboxOperation private constructor(
     val payload: ByteArray
         get() = payloadBytes.copyOf()
 
+    /** Core Lite currently accepts at most 64 KiB per journal payload. */
+    val isCoreLiteJournalCompatible: Boolean
+        get() = payloadBytes.size <= MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES
+
     /** SHA-256 of the exact canonical payload bytes, in lowercase hexadecimal. */
     val payloadHashSha256: String = sha256(payloadBytes)
 
