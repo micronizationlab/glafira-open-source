@@ -80,11 +80,24 @@ class OutboxOperationTest {
 
     @Test
     fun canonicalJsonPreservesUnicodeAndEscapesControlCharacters() {
-        val bytes = "{\"label\":\"Ж\",\"line\":\"a\\nb\",\"path\":\"a/b\",\"quote\":\"x\\\"y\"}"
+        val bytes = "{\"labels\":[\"a/b\"],\"text\":\"Ж\\na/b \\\"y\"\"}"
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(bytes, operation(bytes).payload)
     }
 
+    @Test
+    fun canonicalJsonUsesDeterministicAllowlistedFieldOrdering() {
+        val payload = "{\"labels\":[],\"text\":\"ordered\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(payload, operation(payload).payload)
+    }
+
+    @Test
+    fun preservesLongNumericTextWithoutReserializingItsContents() {
+        val numericText = "{\"text\":\"92233720368547758081234567890\"}"
+            .toByteArray(StandardCharsets.UTF_8)
+        assertArrayEquals(numericText, operation(numericText).payload)
+    }
     @Test
     fun rejectsEmptyMalformedNonObjectAndNonCanonicalPayloads() {
         assertThrows(IllegalArgumentException::class.java) { operation(byteArrayOf()) }
@@ -130,11 +143,10 @@ class OutboxOperationTest {
     }
 
     @Test
-    fun canonicalJsonMatchesPythonForSmallestPositiveDouble() {
+    fun rejectsNumericFieldsOutsideTypedNoteSchema() {
         val payload = "{\"n\":5e-324}".toByteArray(StandardCharsets.UTF_8)
-        assertArrayEquals(payload, operation(payload).payload)
+        assertThrows(IllegalArgumentException::class.java) { operation(payload) }
     }
-
     @Test
     fun acceptsPublicUuidValuesButRejectsCredentialLikePropertyNames() {
         val uuidPayload = "{\"text\":\"Public reference 123e4567-e89b-12d3-a456-426614174000\"}"
