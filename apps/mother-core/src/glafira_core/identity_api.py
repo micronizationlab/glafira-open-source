@@ -62,6 +62,8 @@ _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(1)
 _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+# Remote pairing uploads must not occupy the local Desktop claim admission lane.
+_AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
@@ -79,6 +81,9 @@ _AUTH_RECOVERY_STATUS_EXECUTOR = ThreadPoolExecutor(
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-claim"
+)
+_AUTH_BRIDGE_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-bridge-device-claim"
 )
 _AUTH_DEVICE_REVOKE_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-revoke"
@@ -364,8 +369,10 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_STATUS_REQUEST_SLOTS
         elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
-        elif path in {"/devices/claim", "/bridge/v1/pairing/claim"}:
+        elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
+        elif path == "/bridge/v1/pairing/claim":
+            request_slots = _AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
         ):
@@ -1205,9 +1212,14 @@ def create_identity_router(
                 detail="Too many claims for this pairing challenge",
                 headers={"Retry-After": str(retry_after)},
             )
+        claim_executor = (
+            _AUTH_BRIDGE_DEVICE_CLAIM_EXECUTOR
+            if request.url.path == "/bridge/v1/pairing/claim"
+            else _AUTH_DEVICE_CLAIM_EXECUTOR
+        )
         try:
             return await _run_auth(
-                _AUTH_DEVICE_CLAIM_EXECUTOR,
+                claim_executor,
                 partial(
                     _store(request).claim_pairing,
                     pairing_code=body.pairing_code,
