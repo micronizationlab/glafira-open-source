@@ -17,17 +17,24 @@ from glafira_core.app import create_app
 from glafira_core.config import Settings, load_settings
 
 
-def write_tls_pair(certificate_path: Path, key_path: Path) -> None:
+def write_tls_pair(
+    certificate_path: Path,
+    key_path: Path,
+    *,
+    not_valid_before: datetime | None = None,
+    not_valid_after: datetime | None = None,
+) -> None:
     private_key = ec.generate_private_key(ec.SECP256R1())
     subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "GLAFIRA Bridge Test")])
+    now = datetime.now(timezone.utc)
     certificate = (
         x509.CertificateBuilder()
         .subject_name(subject)
         .issuer_name(subject)
         .public_key(private_key.public_key())
         .serial_number(x509.random_serial_number())
-        .not_valid_before(datetime.now(timezone.utc) - timedelta(minutes=1))
-        .not_valid_after(datetime.now(timezone.utc) + timedelta(days=1))
+        .not_valid_before(not_valid_before or now - timedelta(minutes=1))
+        .not_valid_after(not_valid_after or now + timedelta(days=1))
         .sign(private_key, hashes.SHA256())
     )
     certificate_path.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
@@ -67,6 +74,27 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             self.assertEqual(settings.bridge_port, 8765)
             self.assertEqual(settings.tls_cert_file, cert)
             self.assertEqual(settings.tls_key_file, key)
+
+    def test_non_loopback_bind_rejects_expired_tls_certificate(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cert = root / "bridge.crt"
+            key = root / "bridge.key"
+            now = datetime.now(timezone.utc)
+            write_tls_pair(
+                cert,
+                key,
+                not_valid_before=now - timedelta(days=2),
+                not_valid_after=now - timedelta(days=1),
+            )
+            with patch.dict(os.environ, {
+                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
+                "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
+                "GLAFIRA_DATA_DIR": str(root / "data"),
+            }, clear=True):
+                with self.assertRaisesRegex(ValueError, "validity period"):
+                    load_settings()
 
     def test_tls_files_must_be_configured_as_a_pair(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
