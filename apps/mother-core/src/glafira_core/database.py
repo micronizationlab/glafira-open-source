@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 12
+SCHEMA_VERSION = 13
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -434,6 +434,79 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 12")
 
+    @staticmethod
+    def _migrate_v12_to_v13(connection: sqlite3.Connection) -> None:
+        """Add device-bound short-lived sessions and one-time proof challenges."""
+        connection.execute(
+            """CREATE TABLE device_sessions (
+                session_id TEXT PRIMARY KEY,
+                owner_id INTEGER NOT NULL REFERENCES owner_credentials(singleton_id) ON DELETE RESTRICT,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                token_hash TEXT NOT NULL UNIQUE,
+                scopes_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT,
+                replaced_by_session_id TEXT REFERENCES device_sessions(session_id) ON DELETE RESTRICT,
+                CHECK (replaced_by_session_id IS NULL OR replaced_by_session_id != session_id)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_device_sessions_device_expiry "
+            "ON device_sessions(device_id, revoked_at, expires_at)"
+        )
+        connection.execute(
+            "CREATE INDEX idx_device_sessions_expiry "
+            "ON device_sessions(expires_at, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TABLE device_auth_challenges (
+                challenge_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                purpose TEXT NOT NULL CHECK (purpose IN ('issue', 'renew')),
+                nonce TEXT NOT NULL,
+                session_id TEXT REFERENCES device_sessions(session_id) ON DELETE RESTRICT,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT,
+                CHECK ((purpose = 'issue' AND session_id IS NULL)
+                    OR (purpose = 'renew' AND session_id IS NOT NULL))
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_device_auth_challenges_device_expiry "
+            "ON device_auth_challenges(device_id, expires_at, consumed_at)"
+        )
+        connection.execute(
+            """CREATE TABLE device_session_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                event_type TEXT NOT NULL CHECK (event_type IN ('issued', 'renewed', 'revoked')),
+                actor TEXT NOT NULL CHECK (actor IN ('device', 'owner')),
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                session_id TEXT NOT NULL REFERENCES device_sessions(session_id) ON DELETE RESTRICT,
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_device_session_events_device "
+            "ON device_session_events(device_id, event_id)"
+        )
+        connection.execute(
+            """CREATE TRIGGER device_session_events_no_update
+               BEFORE UPDATE ON device_session_events
+               BEGIN SELECT RAISE(ABORT, 'device_session_events is append-only'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER device_session_events_no_delete
+               BEFORE DELETE ON device_session_events
+               BEGIN SELECT RAISE(ABORT, 'device_session_events is append-only'); END"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "13"),
+        )
+        connection.execute("PRAGMA user_version = 13")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -521,6 +594,9 @@ class Database:
                         current_version = 11
                     if current_version == 11:
                         self._migrate_v11_to_v12(connection)
+                        current_version = 12
+                    if current_version == 12:
+                        self._migrate_v12_to_v13(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

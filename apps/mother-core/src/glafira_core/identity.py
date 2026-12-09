@@ -52,6 +52,14 @@ _COOLDOWN_TRANSITION_PENDING = False
 _COOLDOWN_TRANSITION_COMMITTED = False
 _UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
+_DEVICE_SESSION_LIFETIME = timedelta(minutes=15)
+_DEVICE_AUTH_CHALLENGE_LIFETIME = timedelta(seconds=60)
+_MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE = 3
+_MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE = 5
+# No business-operation permissions are granted by pairing in this slice.
+# The only initial capability is read-only access to the device's own session.
+_DEVICE_SESSION_DEFAULT_SCOPES = ("device:session:self",)
+_DEVICE_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{24,64}$")
 
 
 def _owner_cooldown_active(database: Database) -> bool:
@@ -305,6 +313,18 @@ class IdentityPairingLimitError(IdentityError):
     def __init__(self, retry_after_seconds: int) -> None:
         self.retry_after_seconds = max(1, int(retry_after_seconds))
         super().__init__("Too many active pairing challenges")
+
+
+class IdentityDeviceSessionInvalidError(IdentityError):
+    """A device session or proof challenge is invalid, expired or revoked."""
+
+
+class IdentityDeviceSessionLimitError(IdentityError):
+    """A trusted device has reached its bounded session/challenge capacity."""
+
+    def __init__(self, retry_after_seconds: int = 1) -> None:
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+        super().__init__("Device session capacity is temporarily exhausted")
 
 
 class IdentitySessionInvalidError(IdentityError):
@@ -1687,6 +1707,401 @@ class IdentityStore:
             )
         return {"device_id": device_id, "status": "pending", "key_fingerprint": fingerprint}
 
+    @staticmethod
+    def _device_session_message(
+        purpose: str, challenge_id: str, device_id: str, nonce: str,
+        session_id: str | None,
+    ) -> str:
+        return "\n".join((
+            "GLAFIRA-DEVICE-SESSION-V1",
+            purpose,
+            challenge_id,
+            device_id,
+            nonce,
+            session_id or "-",
+        ))
+
+    @staticmethod
+    def _verify_device_session_signature(
+        public_key: str, signature: str, message: str
+    ) -> None:
+        try:
+            key_bytes = base64.b64decode(public_key, validate=True)
+            signature_bytes = base64.b64decode(signature, validate=True)
+            if len(key_bytes) != 32 or len(signature_bytes) != 64:
+                raise ValueError
+            Ed25519PublicKey.from_public_bytes(key_bytes).verify(
+                signature_bytes, message.encode("utf-8")
+            )
+        except (ValueError, TypeError, InvalidSignature) as error:
+            raise IdentityDeviceSessionInvalidError(
+                "Device session proof is invalid"
+            ) from error
+
+    def start_device_session_challenge(self, device_id: str) -> dict[str, Any]:
+        """Create a bounded, one-use challenge for initial session issuance."""
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityDeviceSessionInvalidError("Device is not trusted")
+        challenge_id = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(32)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            now_stamp = _stamp(now)
+            device = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?",
+                (device_id,),
+            ).fetchone()
+            if device is None or device["status"] != "trusted":
+                raise IdentityDeviceSessionInvalidError("Device is not trusted")
+            connection.execute(
+                "DELETE FROM device_auth_challenges WHERE expires_at <= ?",
+                (now_stamp,),
+            )
+            active = int(connection.execute(
+                """SELECT COUNT(*) FROM device_auth_challenges
+                   WHERE device_id=? AND consumed_at IS NULL AND expires_at > ?""",
+                (device_id, now_stamp),
+            ).fetchone()[0])
+            if active >= _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE:
+                raise IdentityDeviceSessionLimitError()
+            connection.execute(
+                """INSERT INTO device_auth_challenges(
+                       challenge_id, device_id, purpose, nonce, session_id,
+                       created_at, expires_at
+                   ) VALUES (?, ?, 'issue', ?, NULL, ?, ?)""",
+                (
+                    challenge_id, device_id, nonce, now_stamp,
+                    _stamp(now + _DEVICE_AUTH_CHALLENGE_LIFETIME),
+                ),
+            )
+        return {
+            "challenge_id": challenge_id,
+            "device_id": device_id,
+            "purpose": "issue",
+            "signing_message": self._device_session_message(
+                "issue", challenge_id, device_id, nonce, None
+            ),
+            "expires_in": int(_DEVICE_AUTH_CHALLENGE_LIFETIME.total_seconds()),
+        }
+
+    def start_device_session_renewal_challenge(self, token: str) -> dict[str, Any]:
+        """Create a renewal challenge bound to the currently active session."""
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            raise IdentityDeviceSessionInvalidError("Device session is invalid or expired")
+        challenge_id = secrets.token_urlsafe(24)
+        nonce = secrets.token_urlsafe(32)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            now_stamp = _stamp(now)
+            session = connection.execute(
+                """SELECT s.session_id, s.device_id, d.status
+                   FROM device_sessions s
+                   JOIN trusted_devices d ON d.device_id=s.device_id
+                   WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at > ?""",
+                (_token_hash(token), now_stamp),
+            ).fetchone()
+            if session is None or session["status"] != "trusted":
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session is invalid or expired"
+                )
+            device_id = str(session["device_id"])
+            connection.execute(
+                "DELETE FROM device_auth_challenges WHERE expires_at <= ?",
+                (now_stamp,),
+            )
+            active = int(connection.execute(
+                """SELECT COUNT(*) FROM device_auth_challenges
+                   WHERE device_id=? AND consumed_at IS NULL AND expires_at > ?""",
+                (device_id, now_stamp),
+            ).fetchone()[0])
+            if active >= _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE:
+                raise IdentityDeviceSessionLimitError()
+            connection.execute(
+                """INSERT INTO device_auth_challenges(
+                       challenge_id, device_id, purpose, nonce, session_id,
+                       created_at, expires_at
+                   ) VALUES (?, ?, 'renew', ?, ?, ?, ?)""",
+                (
+                    challenge_id, device_id, nonce, session["session_id"],
+                    now_stamp, _stamp(now + _DEVICE_AUTH_CHALLENGE_LIFETIME),
+                ),
+            )
+        return {
+            "challenge_id": challenge_id,
+            "device_id": device_id,
+            "purpose": "renew",
+            "signing_message": self._device_session_message(
+                "renew", challenge_id, device_id, nonce, str(session["session_id"])
+            ),
+            "expires_in": int(_DEVICE_AUTH_CHALLENGE_LIFETIME.total_seconds()),
+        }
+
+    def issue_device_session(self, challenge_id: str, signature: str) -> dict[str, Any]:
+        """Issue a short-lived token once, after trusted-device proof of possession."""
+        if not isinstance(challenge_id, str) or not _DEVICE_CHALLENGE_ID_RE.fullmatch(
+            challenge_id
+        ):
+            raise IdentityDeviceSessionInvalidError("Device session challenge is invalid")
+        token = secrets.token_urlsafe(32)
+        session_id = secrets.token_urlsafe(18)
+        scopes = list(_DEVICE_SESSION_DEFAULT_SCOPES)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            now_stamp = _stamp(now)
+            challenge = connection.execute(
+                """SELECT c.device_id, c.purpose, c.nonce, c.session_id,
+                          c.expires_at, c.consumed_at, d.public_key, d.status
+                   FROM device_auth_challenges c
+                   JOIN trusted_devices d ON d.device_id=c.device_id
+                   WHERE c.challenge_id=?""",
+                (challenge_id,),
+            ).fetchone()
+            if (
+                challenge is None
+                or challenge["purpose"] != "issue"
+                or challenge["session_id"] is not None
+                or challenge["consumed_at"] is not None
+                or challenge["expires_at"] <= now_stamp
+                or challenge["status"] != "trusted"
+            ):
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session challenge is invalid or expired"
+                )
+            message = self._device_session_message(
+                "issue", challenge_id, str(challenge["device_id"]),
+                str(challenge["nonce"]), None,
+            )
+            self._verify_device_session_signature(
+                str(challenge["public_key"]), signature, message
+            )
+            active_count = int(connection.execute(
+                """SELECT COUNT(*) FROM device_sessions
+                   WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (challenge["device_id"], now_stamp),
+            ).fetchone()[0])
+            if active_count >= _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE:
+                raise IdentityDeviceSessionLimitError()
+            expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
+            connection.execute(
+                """INSERT INTO device_sessions(
+                       session_id, owner_id, device_id, token_hash, scopes_json,
+                       created_at, expires_at
+                   ) VALUES (?, 1, ?, ?, ?, ?, ?)""",
+                (
+                    session_id, challenge["device_id"], _token_hash(token),
+                    json.dumps(scopes, separators=(",", ":")), now_stamp, expires_at,
+                ),
+            )
+            connection.execute(
+                """UPDATE device_auth_challenges SET consumed_at=?
+                   WHERE challenge_id=? AND consumed_at IS NULL""",
+                (now_stamp, challenge_id),
+            )
+            connection.execute(
+                "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
+                (now_stamp, challenge["device_id"]),
+            )
+            connection.execute(
+                """INSERT INTO device_session_events(
+                       event_type, actor, device_id, session_id, occurred_at
+                   ) VALUES ('issued', 'device', ?, ?, ?)""",
+                (challenge["device_id"], session_id, now_stamp),
+            )
+        return {
+            "access_token": token,
+            "token_type": "Bearer",
+            "expires_in": int(_DEVICE_SESSION_LIFETIME.total_seconds()),
+            "device_id": str(challenge["device_id"]),
+            "scopes": scopes,
+        }
+
+    def renew_device_session(
+        self, token: str, challenge_id: str, signature: str
+    ) -> dict[str, Any]:
+        """Rotate an active device token after fresh proof; old/new state commits atomically."""
+        if (
+            not isinstance(token, str)
+            or not _SESSION_TOKEN_RE.fullmatch(token)
+            or not isinstance(challenge_id, str)
+            or not _DEVICE_CHALLENGE_ID_RE.fullmatch(challenge_id)
+        ):
+            raise IdentityDeviceSessionInvalidError("Device session is invalid or expired")
+        new_token = secrets.token_urlsafe(32)
+        new_session_id = secrets.token_urlsafe(18)
+        token_hash = _token_hash(token)
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _now()
+            now_stamp = _stamp(now)
+            current = connection.execute(
+                """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at,
+                          s.revoked_at, d.status, d.public_key
+                   FROM device_sessions s
+                   JOIN trusted_devices d ON d.device_id=s.device_id
+                   WHERE s.token_hash=?""",
+                (token_hash,),
+            ).fetchone()
+            challenge = connection.execute(
+                """SELECT device_id, purpose, nonce, session_id, expires_at, consumed_at
+                   FROM device_auth_challenges WHERE challenge_id=?""",
+                (challenge_id,),
+            ).fetchone()
+            if (
+                current is None
+                or current["revoked_at"] is not None
+                or current["expires_at"] <= now_stamp
+                or current["status"] != "trusted"
+                or challenge is None
+                or challenge["purpose"] != "renew"
+                or challenge["device_id"] != current["device_id"]
+                or challenge["session_id"] != current["session_id"]
+                or challenge["consumed_at"] is not None
+                or challenge["expires_at"] <= now_stamp
+            ):
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session or renewal challenge is invalid or expired"
+                )
+            self._verify_device_session_signature(
+                str(current["public_key"]),
+                signature,
+                self._device_session_message(
+                    "renew", challenge_id, str(current["device_id"]),
+                    str(challenge["nonce"]), str(current["session_id"]),
+                ),
+            )
+            try:
+                existing_scopes = json.loads(str(current["scopes_json"]))
+            except (TypeError, ValueError, json.JSONDecodeError):
+                raise IdentityDeviceSessionInvalidError("Device session scopes are invalid")
+            if (
+                not isinstance(existing_scopes, list)
+                or not all(isinstance(scope, str) for scope in existing_scopes)
+                or any(scope not in _DEVICE_SESSION_DEFAULT_SCOPES for scope in existing_scopes)
+            ):
+                raise IdentityDeviceSessionInvalidError("Device session scopes are invalid")
+            # Renewal preserves only the existing server-granted scopes; it never
+            # accepts a client-supplied scope list or widens an existing grant.
+            scopes = list(existing_scopes)
+            expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
+            revoked = connection.execute(
+                """UPDATE device_sessions SET revoked_at=?, replaced_by_session_id=?
+                   WHERE session_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (now_stamp, new_session_id, current["session_id"], now_stamp),
+            )
+            if revoked.rowcount != 1:
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session is invalid or expired"
+                )
+            connection.execute(
+                """INSERT INTO device_sessions(
+                       session_id, owner_id, device_id, token_hash, scopes_json,
+                       created_at, expires_at
+                   ) VALUES (?, 1, ?, ?, ?, ?, ?)""",
+                (
+                    new_session_id, current["device_id"], _token_hash(new_token),
+                    json.dumps(scopes, separators=(",", ":")), now_stamp, expires_at,
+                ),
+            )
+            connection.execute(
+                """UPDATE device_auth_challenges SET consumed_at=?
+                   WHERE challenge_id=? AND consumed_at IS NULL""",
+                (now_stamp, challenge_id),
+            )
+            connection.execute(
+                "UPDATE trusted_devices SET last_seen_at=? WHERE device_id=?",
+                (now_stamp, current["device_id"]),
+            )
+            connection.execute(
+                """INSERT INTO device_session_events(
+                       event_type, actor, device_id, session_id, occurred_at
+                   ) VALUES ('renewed', 'device', ?, ?, ?)""",
+                (current["device_id"], new_session_id, now_stamp),
+            )
+        return {
+            "access_token": new_token,
+            "token_type": "Bearer",
+            "expires_in": int(_DEVICE_SESSION_LIFETIME.total_seconds()),
+            "device_id": str(current["device_id"]),
+            "scopes": scopes,
+        }
+
+    def get_device_session(self, token: str) -> dict[str, Any] | None:
+        """Return the current session's non-secret metadata, if still authorized."""
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            return None
+        now = _now()
+        with self.database.connection() as connection:
+            row = connection.execute(
+                """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at
+                   FROM device_sessions s
+                   JOIN trusted_devices d ON d.device_id=s.device_id
+                   WHERE s.token_hash=? AND s.revoked_at IS NULL
+                     AND s.expires_at > ? AND d.status='trusted'""",
+                (_token_hash(token), _stamp(now)),
+            ).fetchone()
+        if row is None:
+            return None
+        try:
+            scopes = json.loads(str(row["scopes_json"]))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            return None
+        if (
+            not isinstance(scopes, list)
+            or not all(isinstance(scope, str) for scope in scopes)
+            or any(scope not in _DEVICE_SESSION_DEFAULT_SCOPES for scope in scopes)
+        ):
+            return None
+        expires_at = datetime.fromisoformat(
+            str(row["expires_at"]).replace("Z", "+00:00")
+        )
+        remaining = (expires_at - now).total_seconds()
+        if remaining <= 0:
+            return None
+        return {
+            "session_id": str(row["session_id"]),
+            "device_id": str(row["device_id"]),
+            "scopes": scopes,
+            "expires_in": max(1, int(remaining + 0.999)),
+        }
+
+    def device_session_has_scope(self, token: str, required_scope: str) -> bool:
+        """Default-deny scope check; only exact server-granted scope names match."""
+        if (
+            not isinstance(required_scope, str)
+            or required_scope not in _DEVICE_SESSION_DEFAULT_SCOPES
+        ):
+            return False
+        session = self.get_device_session(token)
+        return bool(session and required_scope in session["scopes"])
+
+    def revoke_device_session(self, token: str) -> bool:
+        if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
+            return False
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now_stamp = _stamp(_now())
+            row = connection.execute(
+                """SELECT session_id, device_id FROM device_sessions
+                   WHERE token_hash=? AND revoked_at IS NULL AND expires_at > ?""",
+                (_token_hash(token), now_stamp),
+            ).fetchone()
+            if row is None:
+                return False
+            connection.execute(
+                "UPDATE device_sessions SET revoked_at=? WHERE session_id=? AND revoked_at IS NULL",
+                (now_stamp, row["session_id"]),
+            )
+            connection.execute(
+                """INSERT INTO device_session_events(
+                       event_type, actor, device_id, session_id, occurred_at
+                   ) VALUES ('revoked', 'device', ?, ?, ?)""",
+                (row["device_id"], row["session_id"], now_stamp),
+            )
+            return True
+
     def list_devices(
         self,
         owner_session_token: str,
@@ -1776,6 +2191,23 @@ class IdentityStore:
                    WHERE device_id=? AND status!='revoked'""",
                 (occurred_at, device_id),
             )
+            revoked_sessions = connection.execute(
+                """SELECT session_id FROM device_sessions
+                   WHERE device_id=? AND revoked_at IS NULL""",
+                (device_id,),
+            ).fetchall()
+            connection.execute(
+                """UPDATE device_sessions SET revoked_at=?
+                   WHERE device_id=? AND revoked_at IS NULL""",
+                (occurred_at, device_id),
+            )
+            for session in revoked_sessions:
+                connection.execute(
+                    """INSERT INTO device_session_events(
+                           event_type, actor, device_id, session_id, occurred_at
+                       ) VALUES ('revoked', 'owner', ?, ?, ?)""",
+                    (device_id, session["session_id"], occurred_at),
+                )
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",
