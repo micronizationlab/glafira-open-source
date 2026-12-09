@@ -113,7 +113,12 @@
       "title_normalization": "lowercase_remove_severity_prefixes_and_punctuation_collapse_whitespace_ignore_line_numbers_and_incidental_wording",
       "location_normalization": "prefer_symbol_or_enclosing_declaration; line_number_is_fallback_metadata_not_identity",
       "review_base_sha": true,
-      "reassess_on_base_advance": "targeted_affected_interactions_without_full_pr_rescan"
+      "reassess_on_base_advance": "targeted_affected_interactions_without_full_pr_rescan",
+      "external_bot_events": "filtered_before_trusted_audit_by_relay_job_execution_evidence",
+      "external_bot_comments": "filter_by_actor_metadata_before_policy_evaluation; never_read_body_reply_or_treat_as_findings_or_tasks_unless_owner_explicitly_requests_analysis_of_a_specific_comment",
+      "external_bot_triggers": "disabled; no repository-wide PR_push_issue_review_or_comment_trigger",
+      "agent_execution": "explicit_assigned_task_only; isolated_module_and_allowed_paths_only; no automatic PR-triggered execution",
+      "unscoped_runner": "disabled"
     },
     "review_actor": "GLAFIRA_only",
     "external_review_bots_enabled": false,
