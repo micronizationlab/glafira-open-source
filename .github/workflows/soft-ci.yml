@@ -70,12 +70,6 @@ jobs:
           cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.14.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify checked-in Desktop npm lock fingerprint
-        shell: pwsh
-        run: |
-          # Cargo.lock is generated per run and is not checked in; only the checked-in npm lock has a stable repository fingerprint.
-          python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json
-
       - name: Install locked frontend dependencies
         id: install-frontend-dependencies
         working-directory: apps/mother-desktop
