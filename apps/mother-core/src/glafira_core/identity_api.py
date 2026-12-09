@@ -108,6 +108,12 @@ _AUTH_DEVICE_SESSION_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_SESSION_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-session"
 )
+# Remote Bridge reads cannot consume the admission capacity reserved for
+# local device renewal and logout.
+_AUTH_BRIDGE_SESSION_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_BRIDGE_SESSION_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-bridge-session"
+)
 _VALIDATED_OWNER_TOKEN_CACHE: dict[str, float] = {}
 _VALIDATED_OWNER_TOKEN_CACHE_LOCK = threading.Lock()
 _VALIDATED_OWNER_TOKEN_TTL_SECONDS = 30.0
@@ -1496,15 +1502,15 @@ def create_identity_router(
         try:
             token = _bearer(authorization)
             session = await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                _AUTH_BRIDGE_SESSION_SLOTS,
+                _AUTH_BRIDGE_SESSION_EXECUTOR,
                 _store(request).get_device_session,
                 token,
                 saturation_detail="Too many concurrent Bridge requests",
             )
             has_scope = await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                _AUTH_BRIDGE_SESSION_SLOTS,
+                _AUTH_BRIDGE_SESSION_EXECUTOR,
                 _store(request).device_session_has_scope,
                 token,
                 "device:session:self",
