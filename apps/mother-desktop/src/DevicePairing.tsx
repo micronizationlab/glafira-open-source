@@ -59,16 +59,18 @@ export function DevicePairingScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const activeChallengeRef = useRef(false);
+  const mountedRef = useRef(false);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       if (activeChallengeRef.current) {
         activeChallengeRef.current = false;
         void invoke<number>("owner_cancel_device_pairing").catch(() => undefined);
       }
-    },
-    [],
-  );
+    };
+  }, []);
 
   const payload = useMemo(
     () => (challenge ? buildPairingQrPayload(challenge) : null),
@@ -103,6 +105,10 @@ export function DevicePairingScreen() {
     setNotice(null);
     try {
       const next = await invoke<OwnerPairingChallenge>("owner_start_device_pairing");
+      if (!mountedRef.current) {
+        void invoke<number>("owner_cancel_device_pairing").catch(() => undefined);
+        return;
+      }
       buildPairingQrPayload(next);
       activeChallengeRef.current = true;
       setChallenge(next);
