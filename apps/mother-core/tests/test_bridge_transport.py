@@ -177,6 +177,30 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_remote_bridge_accepts_zero_content_length_with_leading_zeroes(self) -> None:
+        response = self.client.get(
+            "/bridge/v1/session",
+            headers={"Content-Length": "00"},
+        )
+        self.assertEqual(response.status_code, 401)
+
+    def test_local_bridge_rejects_request_body(self) -> None:
+        client = TestClient(
+            self.app,
+            base_url="http://127.0.0.1:8765",
+            client=("127.0.0.1", 12345),
+        )
+        try:
+            response = client.request(
+                "GET",
+                "/bridge/v1/session",
+                content=b"unexpected",
+                headers={"Content-Length": "10"},
+            )
+            self.assertEqual(response.status_code, 403)
+        finally:
+            client.close()
+
     def test_remote_bridge_rejects_plain_http(self) -> None:
         client = TestClient(
             self.app,
