@@ -173,6 +173,14 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         # not mistaken for an unexposed remote route.
         self.assertEqual(response.status_code, 409)
 
+    def test_remote_bridge_claim_validation_does_not_echo_pairing_secrets(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/pairing/claim",
+            json={"pairing_code": "secret-pairing-code"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertNotIn("secret-pairing-code", response.text)
+
     def test_remote_bridge_claim_rejects_oversized_body(self) -> None:
         response = self.client.post(
             "/bridge/v1/pairing/claim",
