@@ -169,7 +169,8 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_remote_bridge_rejects_request_body(self) -> None:
-        response = self.client.get(
+        response = self.client.request(
+            "GET",
             "/bridge/v1/session",
             content=b"unexpected",
             headers={"Content-Length": "10"},
