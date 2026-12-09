@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -70,6 +71,7 @@ def create_app(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
     ready = False
+    bridge_request_slots = threading.BoundedSemaphore(64)
     setup_token_state = SetupTokenState(setup_token)
     # The bridge secret is accepted only from the supervisor's one-shot
     # stdin handoff; ambient environment variables are never credentials.
@@ -163,6 +165,24 @@ def create_app(
             and not _is_loopback_client(client_host)
             and request.url.path == "/bridge/v1/session"
         )
+        bridge_session_request = request.url.path == "/bridge/v1/session"
+        invalid_bridge_framing = False
+        if bridge_session_request:
+            content_lengths = request.headers.getlist("content-length")
+            invalid_bridge_framing = (
+                request.headers.get("transfer-encoding") is not None
+                or len(content_lengths) > 1
+            )
+            if content_lengths and not invalid_bridge_framing:
+                raw_length = content_lengths[0]
+                invalid_bridge_framing = (
+                    not raw_length.isascii()
+                    or not raw_length.isdecimal()
+                    or int(raw_length) != 0
+                )
+            if invalid_bridge_framing:
+                return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
+
         if remote_bridge_request:
             expected_host = active_settings.bridge_host
             supplied_host = host_values[0] if len(host_values) == 1 else None
@@ -189,8 +209,6 @@ def create_app(
                 request.url.scheme != "https"
                 or not host_matches
                 or origin_values
-                or request.headers.get("transfer-encoding") is not None
-                or request.headers.get("content-length") not in (None, "0")
             ):
                 return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
         elif (
@@ -204,6 +222,14 @@ def create_app(
             return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
         if origin_values and origin_values[0] not in active_settings.allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+
+        if remote_bridge_request:
+            if not bridge_request_slots.acquire(blocking=False):
+                return JSONResponse(status_code=503, content={"detail": "Bridge is busy"})
+            try:
+                return await call_next(request)
+            finally:
+                bridge_request_slots.release()
 
         return await call_next(request)
 
