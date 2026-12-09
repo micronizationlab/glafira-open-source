@@ -164,12 +164,13 @@ def create_app(
             and request.url.path == "/bridge/v1/session"
         )
         if remote_bridge_request:
-            expected_host = active_settings.host
+            expected_host = active_settings.bridge_host
             supplied_host = host_values[0] if len(host_values) == 1 else None
             try:
                 parsed_host = urlsplit("//" + supplied_host) if supplied_host else None
                 host_matches = bool(
                     parsed_host
+                    and expected_host is not None
                     and parsed_host.hostname == expected_host
                     and parsed_host.path == ""
                     and parsed_host.query == ""
