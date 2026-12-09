@@ -65,9 +65,9 @@ jobs:
           }
           # Keep the reviewed desktop dependency baseline stable when crates.io
           # publishes newer compatible releases between CI runs.
-          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p serde --precise 1.0.229
+          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p serde --precise 1.0.230
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.13.3
+          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.14.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify Desktop dependency fingerprints
