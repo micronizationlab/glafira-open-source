@@ -5,6 +5,9 @@ from __future__ import annotations
 import ipaddress
 import os
 import ssl
+from datetime import datetime, timezone
+
+from cryptography import x509
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -87,8 +90,14 @@ def _validate_tls_pair(certificate: Path, private_key: Path) -> None:
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
         context.load_cert_chain(certfile=str(certificate), keyfile=str(private_key))
-    except (OSError, ssl.SSLError) as exc:
-        raise ValueError("TLS certificate/private-key pair is invalid") from exc
+        parsed_certificate = x509.load_pem_x509_certificate(certificate.read_bytes())
+        now = datetime.now(timezone.utc)
+        not_before = parsed_certificate.not_valid_before.replace(tzinfo=timezone.utc)
+        not_after = parsed_certificate.not_valid_after.replace(tzinfo=timezone.utc)
+        if not_before > now or not_after <= now:
+            raise ValueError("TLS certificate is outside its validity period")
+    except (OSError, ssl.SSLError, ValueError) as exc:
+        raise ValueError("TLS certificate/private-key pair is invalid or outside its validity period") from exc
 
 
 def load_settings() -> Settings:
