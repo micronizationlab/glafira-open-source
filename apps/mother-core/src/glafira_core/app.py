@@ -168,13 +168,20 @@ def create_app(
             supplied_host = host_values[0] if len(host_values) == 1 else None
             try:
                 parsed_host = urlsplit("//" + supplied_host) if supplied_host else None
+                expected_port = active_settings.bridge_port
                 host_matches = bool(
                     parsed_host
                     and expected_host is not None
                     and parsed_host.hostname == expected_host
+                    and parsed_host.username is None
+                    and parsed_host.password is None
                     and parsed_host.path == ""
                     and parsed_host.query == ""
                     and parsed_host.fragment == ""
+                    and (
+                        parsed_host.port == expected_port
+                        or (parsed_host.port is None and expected_port == 443)
+                    )
                 )
             except ValueError:
                 host_matches = False
@@ -182,6 +189,8 @@ def create_app(
                 request.url.scheme != "https"
                 or not host_matches
                 or origin_values
+                or request.headers.get("transfer-encoding") is not None
+                or request.headers.get("content-length") not in (None, "0")
             ):
                 return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
         elif (
