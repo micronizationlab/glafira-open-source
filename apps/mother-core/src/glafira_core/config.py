@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import ssl
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -77,6 +78,17 @@ def _parse_origins(raw: str | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(canonical))
 
 
+
+def _validate_tls_pair(certificate: Path, private_key: Path) -> None:
+    """Fail startup before binding if the TLS chain or matching key is invalid."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        context.load_cert_chain(certfile=str(certificate), keyfile=str(private_key))
+    except (OSError, ssl.SSLError) as exc:
+        raise ValueError("TLS certificate/private-key pair is invalid") from exc
+
+
 def load_settings() -> Settings:
     profile = os.getenv("GLAFIRA_CORE_PROFILE", "local").strip().lower()
     if profile != "local":
@@ -85,7 +97,7 @@ def load_settings() -> Settings:
     host = os.getenv("GLAFIRA_CORE_HOST", "127.0.0.1").strip()
     try:
         address = ipaddress.ip_address(host)
-        if str(address) != host:
+        if not isinstance(address, ipaddress.IPv4Address) or str(address) != host:
             raise ValueError
     except ValueError as exc:
         raise ValueError("GLAFIRA_CORE_HOST must be a literal IP address") from exc
@@ -103,6 +115,7 @@ def load_settings() -> Settings:
             raise ValueError("TLS certificate and private key paths must be absolute")
         if not tls_cert_file.is_file() or not tls_key_file.is_file():
             raise ValueError("TLS certificate and private key files must exist")
+        _validate_tls_pair(tls_cert_file, tls_key_file)
     elif tls_cert_file is not None and (
         not tls_cert_file.is_absolute() or not tls_key_file.is_absolute()
     ):
