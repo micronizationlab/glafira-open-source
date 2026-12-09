@@ -120,6 +120,8 @@ def main() -> None:
             log_level="info",
             access_log=False,
             proxy_headers=False,
+            ssl_certfile=str(settings.tls_cert_file) if settings.tls_cert_file else None,
+            ssl_keyfile=str(settings.tls_key_file) if settings.tls_key_file else None,
         )
         server = uvicorn.Server(config)
 
