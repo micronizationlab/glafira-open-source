@@ -13,6 +13,8 @@ from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
 
 from .config import Settings, load_settings
 from .database import Database
@@ -70,6 +72,17 @@ def create_app(
     database = Database(
         active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
     )
+    bridge_certificate_sha256: str | None = None
+    if active_settings.bridge_host is not None:
+        if active_settings.tls_cert_file is None:
+            raise ValueError("Bridge pairing metadata requires a TLS certificate")
+        try:
+            bridge_certificate = x509.load_pem_x509_certificate(
+                active_settings.tls_cert_file.read_bytes()
+            )
+            bridge_certificate_sha256 = bridge_certificate.fingerprint(hashes.SHA256()).hex()
+        except (OSError, ValueError) as error:
+            raise ValueError("Bridge pairing certificate fingerprint is unavailable") from error
     ready = False
     bridge_request_slots = threading.BoundedSemaphore(64)
     setup_token_state = SetupTokenState(setup_token)
@@ -135,6 +148,8 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     app.state.database = database
+    app.state.settings = active_settings
+    app.state.bridge_certificate_sha256 = bridge_certificate_sha256
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
