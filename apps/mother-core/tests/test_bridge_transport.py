@@ -157,6 +157,9 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         self.assertEqual(response.status_code, 403)
 
     def test_remote_bridge_claim_reaches_pairing_validation(self) -> None:
+        # This TestClient is intentionally outside the app lifespan context;
+        # initialize the SQLite schema before exercising the claim store.
+        self.app.state.database.initialize()
         response = self.client.post(
             "/bridge/v1/pairing/claim",
             json={
