@@ -1210,7 +1210,8 @@ fn parse_owner_pairing_challenge(body: &[u8]) -> Result<serde_json::Value, Strin
     let address: SocketAddr = authority
         .parse()
         .map_err(|_| "Core Lite returned an invalid Bridge endpoint".to_string())?;
-    if address.ip().is_loopback()
+    if address.port() == 0
+        || address.ip().is_loopback()
         || address.ip().is_unspecified()
         || address.ip().is_multicast()
     {
@@ -2814,6 +2815,18 @@ async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, Str
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
         let token = {
             let token_guard = state
                 .protected_owner_session_token
