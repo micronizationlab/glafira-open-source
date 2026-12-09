@@ -1157,10 +1157,26 @@ def create_identity_router(
             request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
+        settings = request.app.state.settings
+        bridge_enabled = settings.bridge_host is not None
+        certificate_sha256 = request.app.state.bridge_certificate_sha256
+        if bridge_enabled and certificate_sha256 is None:
+            raise HTTPException(status_code=503, detail="Bridge TLS identity is unavailable")
+        bridge_metadata = {
+            "bridge_enabled": bridge_enabled,
+            "bridge_url": (
+                f"https://{settings.bridge_host}:{settings.bridge_port}"
+                if bridge_enabled else None
+            ),
+            "certificate_sha256": (
+                f"sha256:{certificate_sha256}" if certificate_sha256 is not None else None
+            ),
+        }
         try:
-            return await _run_auth(
+            challenge = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR, _store(request).start_pairing, owner_token
             )
+            return {**challenge, **bridge_metadata}
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
         except IdentityPairingLimitError as error:
