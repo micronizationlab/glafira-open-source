@@ -204,6 +204,17 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+      - name: Upload unverified Desktop lockfiles for fingerprint diagnostics
+        if: always() && steps.verify-desktop-dependency-fingerprints.outcome == 'failure' && (hashFiles('apps/mother-desktop/package-lock.json') != '' || hashFiles('apps/mother-desktop/src-tauri/Cargo.lock') != '')
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: GLAFIRA-Desktop-Lockfiles-Diagnostic
+          path: |
+            apps/mother-desktop/package-lock.json
+            apps/mother-desktop/src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 1
+
       - name: Upload Windows Desktop installers
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
