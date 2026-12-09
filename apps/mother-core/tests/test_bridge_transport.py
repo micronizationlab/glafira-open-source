@@ -165,7 +165,10 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
             self.assertEqual(response.status_code, 201)
             self.assertEqual(response.headers.get("cache-control"), "no-store")
             payload = response.json()
-            certificate = x509.load_pem_x509_certificate(self.cert.read_bytes())
+            self.assertIsNotNone(self.settings.tls_cert_file)
+            certificate = x509.load_pem_x509_certificate(
+                self.settings.tls_cert_file.read_bytes()
+            )
             expected_pin = "sha256:" + certificate.fingerprint(hashes.SHA256()).hex()
             self.assertTrue(payload["bridge_enabled"])
             self.assertEqual(payload["bridge_url"], "https://192.0.2.10:8765")
