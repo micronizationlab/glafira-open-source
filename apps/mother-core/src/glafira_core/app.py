@@ -158,7 +158,32 @@ def create_app(
         host_values = request.headers.getlist("host")
         origin_values = request.headers.getlist("origin")
 
-        if (
+        remote_bridge_request = (
+            client_host is not None
+            and not _is_loopback_client(client_host)
+            and request.url.path == "/bridge/v1/session"
+        )
+        if remote_bridge_request:
+            expected_host = active_settings.host
+            supplied_host = host_values[0] if len(host_values) == 1 else None
+            try:
+                parsed_host = urlsplit("//" + supplied_host) if supplied_host else None
+                host_matches = bool(
+                    parsed_host
+                    and parsed_host.hostname == expected_host
+                    and parsed_host.path == ""
+                    and parsed_host.query == ""
+                    and parsed_host.fragment == ""
+                )
+            except ValueError:
+                host_matches = False
+            if (
+                request.url.scheme != "https"
+                or not host_matches
+                or origin_values
+            ):
+                return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
+        elif (
             len(host_values) != 1
             or not _is_loopback_client(client_host)
             or not _is_loopback_host_header(host_values[0] if host_values else None)
