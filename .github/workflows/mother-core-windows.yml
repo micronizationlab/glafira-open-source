@@ -152,7 +152,7 @@ jobs:
         id: verify-desktop-dependency-fingerprints
         shell: pwsh
         run: |
-# Cargo.lock is generated per run and is not checked in; only the checked-in npm lock has a stable repository fingerprint.
+          # Cargo.lock is generated per run and is not checked in; only the checked-in npm lock has a stable repository fingerprint.
           python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
