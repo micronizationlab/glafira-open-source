@@ -56,7 +56,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             key = root / "bridge.key"
             write_tls_pair(cert, key)
             with patch.dict(os.environ, {
-                "GLAFIRA_CORE_HOST": "192.0.2.10",
+                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
                 "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
@@ -74,7 +74,6 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             cert.write_text("certificate placeholder", encoding="utf-8")
             with patch.dict(os.environ, {
                 "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
-                "GLAFIRA_CORE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
                 with self.assertRaisesRegex(ValueError, "configured together"):
@@ -87,8 +86,7 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         root = Path(self.directory.name)
         cert = root / "bridge.crt"
         key = root / "bridge.key"
-        cert.write_text("certificate placeholder", encoding="utf-8")
-        key.write_text("private key placeholder", encoding="utf-8")
+        write_tls_pair(cert, key)
         settings = Settings(
             profile="local",
             host="127.0.0.1",
