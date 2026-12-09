@@ -3359,7 +3359,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             connection.execute("DROP TRIGGER identity_events_no_update")
             connection.execute("DROP TRIGGER identity_events_no_delete")
+            connection.execute("DROP TRIGGER device_session_events_no_update")
+            connection.execute("DROP TRIGGER device_session_events_no_delete")
             for table in (
+                "device_session_events",
+                "device_auth_challenges",
+                "device_sessions",
                 "identity_events",
                 "pairing_codes",
                 "trusted_devices",
