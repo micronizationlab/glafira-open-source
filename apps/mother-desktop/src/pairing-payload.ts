@@ -11,10 +11,17 @@ const SHA256_PIN = /^sha256:[0-9a-f]{64}$/i;
 
 export function buildPairingQrPayload(challenge: OwnerPairingChallenge): string {
   const endpoint = new URL(challenge.bridge_url);
+  const authority = challenge.bridge_url.slice("https://".length).split(/[/?#]/, 1)[0] ?? "";
+  const explicitPort = authority.startsWith("[")
+    ? /^\[[^\]]+\]:(\d+)$/.exec(authority)?.[1]
+    : /^[^:]+:(\d+)$/.exec(authority)?.[1];
+  const port = explicitPort === undefined ? Number.NaN : Number(explicitPort);
   if (
     endpoint.protocol !== "https:" ||
     !endpoint.hostname ||
-    !endpoint.port ||
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
     endpoint.username ||
     endpoint.password ||
     endpoint.search ||
