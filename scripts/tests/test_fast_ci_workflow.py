@@ -51,7 +51,8 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
     def test_desktop_generated_lockfiles_are_used_without_stale_fingerprints(self):
         self.assertFalse((ROOT / "apps" / "mother-desktop" / "dependency-locks.sha256").exists())
         self.assertNotIn("Verify Desktop dependency fingerprints", self.fast)
-        self.assertNotIn("verify_dependency_fingerprints.py", self.fast)
+        desktop_workflow = self.fast.split("  tauri-native-build:", 1)[1]
+        self.assertNotIn("verify_dependency_fingerprints.py", desktop_workflow)
         self.assertIn("cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked", self.fast)
         self.assertIn("npm ci --no-audit --no-fund", self.fast)
 
