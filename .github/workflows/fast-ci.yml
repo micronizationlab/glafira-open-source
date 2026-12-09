@@ -202,13 +202,14 @@ jobs:
           cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.14.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Desktop dependency fingerprints
+        id: verify-desktop-dependency-fingerprints
         shell: pwsh
         run: |
           python scripts/verify_dependency_fingerprints.py --root . --manifest apps/mother-desktop/dependency-locks.sha256 --expected apps/mother-desktop/package-lock.json --expected apps/mother-desktop/src-tauri/Cargo.lock
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload generated Desktop dependency lockfiles for review
-        if: always()
+        if: always() && steps.verify-desktop-dependency-fingerprints.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: GLAFIRA-Desktop-Dependency-Lock-Baseline
