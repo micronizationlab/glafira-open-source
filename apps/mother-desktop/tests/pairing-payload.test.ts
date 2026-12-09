@@ -36,6 +36,16 @@ test("pairing QR payload rejects cleartext endpoints and malformed certificate p
   );
 });
 
+test("pairing QR payload accepts an explicitly configured default HTTPS port", () => {
+  const payload = JSON.parse(
+    buildPairingQrPayload({ ...validChallenge, bridge_url: "https://192.0.2.10:443" }),
+  );
+  assert.equal(payload.bridge_url, "https://192.0.2.10");
+  assert.throws(() =>
+    buildPairingQrPayload({ ...validChallenge, bridge_url: "https://192.0.2.10" }),
+  );
+});
+
 test("pairing QR payload rejects credentials and query strings in the endpoint", () => {
   assert.throws(() =>
     buildPairingQrPayload({ ...validChallenge, bridge_url: "https://user:pass@192.0.2.10:8765" }),
