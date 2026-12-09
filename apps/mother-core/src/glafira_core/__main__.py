@@ -100,7 +100,7 @@ def main() -> None:
             if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 bridge_listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             bridge_listener.bind((settings.bridge_host, settings.bridge_port))
-            bridge_listener.listen()
+            bridge_listener.listen(64)
             bridge_listener.setblocking(False)
             bridge_bound_host, bridge_bound_port = bridge_listener.getsockname()
         else:
@@ -143,6 +143,8 @@ def main() -> None:
                 proxy_headers=False,
                 ssl_certfile=str(settings.tls_cert_file),
                 ssl_keyfile=str(settings.tls_key_file),
+                timeout_keep_alive=2,
+                backlog=64,
                 # The loopback server owns the single application lifespan.
                 lifespan="off",
             ))
