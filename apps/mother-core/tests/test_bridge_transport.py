@@ -16,6 +16,7 @@ from cryptography.x509.oid import NameOID
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings, load_settings
+from glafira_core.identity import IdentityStore
 
 
 def write_tls_pair(
@@ -143,6 +144,38 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         self.assertEqual(self.client.get("/auth/session").status_code, 403)
         self.assertEqual(self.client.get("/devices").status_code, 403)
         self.assertEqual(self.client.post("/devices/claim", json={}).status_code, 403)
+
+    def test_owner_pairing_challenge_includes_bridge_endpoint_and_certificate_pin(self) -> None:
+        self.app.state.database.initialize()
+        store = IdentityStore(self.app.state.database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        token = store.authenticate(password)
+        self.assertIsNotNone(token)
+        client = TestClient(
+            self.app,
+            base_url="http://127.0.0.1:8765",
+            client=("127.0.0.1", 12346),
+        )
+        try:
+            response = client.post(
+                "/devices/pairing",
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            self.assertEqual(response.status_code, 201)
+            self.assertEqual(response.headers.get("cache-control"), "no-store")
+            payload = response.json()
+            certificate = x509.load_pem_x509_certificate(self.cert.read_bytes())
+            expected_pin = "sha256:" + certificate.fingerprint(hashes.SHA256()).hex()
+            self.assertTrue(payload["bridge_enabled"])
+            self.assertEqual(payload["bridge_url"], "https://192.0.2.10:8765")
+            self.assertEqual(payload["certificate_sha256"], expected_pin)
+            self.assertIn("pairing_code", payload)
+            self.assertIn("challenge", payload)
+            self.assertIn("expires_at", payload)
+            self.assertNotIn("private_key", response.text)
+        finally:
+            client.close()
 
     def test_bridge_route_requires_device_bearer_session(self) -> None:
         response = self.client.get("/bridge/v1/session")
