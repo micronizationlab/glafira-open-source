@@ -188,13 +188,19 @@ jobs:
             npm install --package-lock-only --ignore-scripts --no-audit --no-fund
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-      - name: Generate Cargo lockfile when bootstrapping
+      - name: Generate and pin Cargo lockfile when bootstrapping
         shell: pwsh
         run: |
           if (-not (Test-Path apps/mother-desktop/src-tauri/Cargo.lock)) {
             cargo generate-lockfile --manifest-path apps/mother-desktop/src-tauri/Cargo.toml
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # Keep the reviewed desktop dependency baseline stable when crates.io
+          # publishes newer compatible releases between CI runs.
+          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p serde --precise 1.0.229
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.13.3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify Desktop dependency fingerprints
         shell: pwsh
         run: |
