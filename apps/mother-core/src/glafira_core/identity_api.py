@@ -1486,4 +1486,35 @@ def create_identity_router(
         response.status_code = 204
         return response
 
+    @router.get("/bridge/v1/session")
+    async def bridge_session(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Expose only the authenticated device's own metadata over the TLS Bridge."""
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer(authorization)
+        try:
+            session = await _run_auth_with_slot(
+                _AUTH_DEVICE_SESSION_SLOTS,
+                _AUTH_DEVICE_SESSION_EXECUTOR,
+                _store(request).get_device_session,
+                token,
+                saturation_detail="Too many concurrent Bridge requests",
+            )
+            has_scope = await _run_auth_with_slot(
+                _AUTH_DEVICE_SESSION_SLOTS,
+                _AUTH_DEVICE_SESSION_EXECUTOR,
+                _store(request).device_session_has_scope,
+                token,
+                "device:session:self",
+                saturation_detail="Too many concurrent Bridge requests",
+            )
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if session is None or not has_scope:
+            raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        return {"authenticated": True, **session}
+
     return router
