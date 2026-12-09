@@ -1986,15 +1986,8 @@ class IdentityStore:
             # accepts a client-supplied scope list or widens an existing grant.
             scopes = list(existing_scopes)
             expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
-            revoked = connection.execute(
-                """UPDATE device_sessions SET revoked_at=?, replaced_by_session_id=?
-                   WHERE session_id=? AND revoked_at IS NULL AND expires_at > ?""",
-                (now_stamp, new_session_id, current["session_id"], now_stamp),
-            )
-            if revoked.rowcount != 1:
-                raise IdentityDeviceSessionInvalidError(
-                    "Device session is invalid or expired"
-                )
+            # Insert the replacement first so the self-referencing
+            # replaced_by_session_id foreign key is satisfied in this transaction.
             connection.execute(
                 """INSERT INTO device_sessions(
                        session_id, owner_id, device_id, token_hash, scopes_json,
@@ -2005,6 +1998,15 @@ class IdentityStore:
                     json.dumps(scopes, separators=(",", ":")), now_stamp, expires_at,
                 ),
             )
+            revoked = connection.execute(
+                """UPDATE device_sessions SET revoked_at=?, replaced_by_session_id=?
+                   WHERE session_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (now_stamp, new_session_id, current["session_id"], now_stamp),
+            )
+            if revoked.rowcount != 1:
+                raise IdentityDeviceSessionInvalidError(
+                    "Device session is invalid or expired"
+                )
             connection.execute(
                 """UPDATE device_auth_challenges SET consumed_at=?
                    WHERE challenge_id=? AND consumed_at IS NULL""",
