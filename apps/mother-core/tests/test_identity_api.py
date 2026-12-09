@@ -3413,6 +3413,36 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
 
 
+    def test_desktop_pairing_requires_bridge_without_creating_an_unusable_challenge(self) -> None:
+        secret = "g" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            setup = client.post(
+                "/auth/setup",
+                json={"password": password},
+                headers={"X-GLAFIRA-Setup-Token": secret},
+            )
+            self.assertEqual(setup.status_code, 201)
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            desktop_pairing = client.post(
+                "/devices/pairing?require_bridge=true", headers=headers
+            )
+            self.assertEqual(desktop_pairing.status_code, 201)
+            self.assertFalse(desktop_pairing.json()["bridge_enabled"])
+            self.assertNotIn("pairing_code", desktop_pairing.json())
+            self.assertEqual(
+                client.post("/devices/pairing/cancel", headers=headers).json()["cancelled"],
+                0,
+            )
+
+            # Local Core pairing remains available to internal callers.
+            local_pairing = client.post("/devices/pairing", headers=headers)
+            self.assertEqual(local_pairing.status_code, 201)
+            self.assertTrue(local_pairing.json()["pairing_code"])
+
     def test_device_management_api_requires_owner_and_tracks_pairing_transitions(self) -> None:
         secret = "d" * 48
         password = "a sufficiently long owner password"
