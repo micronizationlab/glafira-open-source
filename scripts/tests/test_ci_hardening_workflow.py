@@ -32,15 +32,14 @@ class CIHardeningWorkflowTests(unittest.TestCase):
         self.assertIn("full-gradle-v1-", self.android_full)
         self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.android_full)
 
-    def test_desktop_fingerprints_are_verified_before_locked_builds(self):
-        self.assertIn("python scripts/verify_dependency_fingerprints.py --root .", self.fast)
-        verify_at = self.fast.index("Verify Desktop dependency fingerprints")
-        install_at = self.fast.index("Install locked frontend dependencies")
-        compile_at = self.fast.index("Compile Tauri native application")
-        self.assertLess(verify_at, install_at)
-        self.assertLess(verify_at, compile_at)
-        self.assertIn("python scripts/verify_dependency_fingerprints.py --root .", self.mother_windows)
-        self.assertIn("python scripts/verify_dependency_fingerprints.py --root .", self.soft)
+    def test_desktop_generated_lockfiles_are_not_checked_against_stale_fingerprints(self):
+        self.assertNotIn("Verify Desktop dependency fingerprints", self.fast)
+        self.assertNotIn("verify_dependency_fingerprints.py --root .", self.fast)
+        self.assertNotIn("verify_dependency_fingerprints.py --root .", self.mother_windows)
+        self.assertNotIn("verify_dependency_fingerprints.py --root .", self.soft)
+        self.assertIn("Install locked frontend dependencies", self.fast)
+        self.assertIn("Compile Tauri native application", self.fast)
+        self.assertIn("cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked", self.fast)
 
     def test_core_lite_job_checks_dependencies_and_requires_nonempty_tests(self):
         self.assertIn("python -m pip check", self.fast)
