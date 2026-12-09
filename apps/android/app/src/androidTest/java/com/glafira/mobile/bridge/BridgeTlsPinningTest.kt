@@ -5,8 +5,6 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.security.cert.CertificateException
-import java.security.cert.X509Certificate
 
 @RunWith(AndroidJUnit4::class)
 class BridgeTlsPinningTest {
@@ -35,7 +33,7 @@ class BridgeTlsPinningTest {
     }
 
     @Test
-    fun rejectsServerWithoutCertificate() {
+    fun createsTlsSocketFactoryForValidFingerprint() {
         val manager = BridgeTlsPinning.socketFactory("00".repeat(32))
         // Creating the factory validates the pin and installs a strict trust manager.
         assertEquals(false, manager.supportedCipherSuites.isEmpty())
