@@ -160,10 +160,16 @@ def create_app(
         host_values = request.headers.getlist("host")
         origin_values = request.headers.getlist("origin")
 
+        bridge_route = (
+            request.method == "GET" and request.url.path == "/bridge/v1/session"
+        ) or (
+            request.method == "POST"
+            and request.url.path == "/bridge/v1/pairing/claim"
+        )
         remote_bridge_request = (
             client_host is not None
             and not _is_loopback_client(client_host)
-            and request.url.path == "/bridge/v1/session"
+            and bridge_route
         )
         bridge_session_request = request.url.path == "/bridge/v1/session"
         invalid_bridge_framing = False
@@ -209,6 +215,10 @@ def create_app(
                 request.url.scheme != "https"
                 or not host_matches
                 or origin_values
+                or (
+                    request.method == "POST"
+                    and request.headers.get("transfer-encoding") is not None
+                )
             ):
                 return JSONResponse(status_code=403, content={"detail": "Bridge transport denied"})
         elif (
