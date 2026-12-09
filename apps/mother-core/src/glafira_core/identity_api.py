@@ -350,6 +350,7 @@ class RequestBodyLimitMiddleware:
                 path.startswith("/auth/")
                 or path.startswith("/v2/auth/")
                 or path.startswith("/devices/")
+                or path == "/bridge/v1/pairing/claim"
             )
         ):
             await self.app(scope, receive, send)
@@ -363,7 +364,7 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_STATUS_REQUEST_SLOTS
         elif path == "/auth/sessions/recover":
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
-        elif path == "/devices/claim":
+        elif path in {"/devices/claim", "/bridge/v1/pairing/claim"}:
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
@@ -1185,14 +1186,16 @@ def create_identity_router(
             raise _sqlite_busy(error) from error
         return {"cancelled": cancelled}
 
+    @router.post("/bridge/v1/pairing/claim", status_code=202)
     @router.post("/devices/claim", status_code=202)
     async def claim_device(
         body: DeviceClaimBody, request: Request, response: Response
     ):
         """Register a signed device claim as pending owner approval.
 
-        This endpoint remains protected by the loopback-only Core boundary.
-        It is not the Android LAN Bridge and must not be exposed remotely yet.
+        The local endpoint remains available to Desktop; the versioned Bridge
+        alias admits only this bounded claim operation over the TLS listener.
+        The device remains pending until the local owner explicitly approves it.
         """
         response.headers["Cache-Control"] = "no-store"
         allowed, retry_after = _consume_device_claim_attempt(body.pairing_code)
