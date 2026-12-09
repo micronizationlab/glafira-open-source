@@ -118,7 +118,7 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         cert = root / "bridge.crt"
         key = root / "bridge.key"
         write_tls_pair(cert, key)
-        settings = Settings(
+        self.settings = Settings(
             profile="local",
             host="127.0.0.1",
             port=0,
@@ -128,7 +128,7 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
             tls_cert_file=cert,
             tls_key_file=key,
         )
-        self.app = create_app(settings=settings, setup_token=b"s" * 48)
+        self.app = create_app(settings=self.settings, setup_token=b"s" * 48)
         self.client = TestClient(
             self.app,
             base_url="https://192.0.2.10:8765",
