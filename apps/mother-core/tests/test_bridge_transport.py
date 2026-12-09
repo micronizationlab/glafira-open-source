@@ -64,6 +64,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
                 settings = load_settings()
             self.assertEqual(settings.host, "127.0.0.1")
             self.assertEqual(settings.bridge_host, "192.0.2.10")
+            self.assertEqual(settings.bridge_port, 8765)
             self.assertEqual(settings.tls_cert_file, cert)
             self.assertEqual(settings.tls_key_file, key)
 
