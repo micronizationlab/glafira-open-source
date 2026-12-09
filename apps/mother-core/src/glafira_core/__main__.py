@@ -143,6 +143,7 @@ def main() -> None:
                 proxy_headers=False,
                 ssl_certfile=str(settings.tls_cert_file),
                 ssl_keyfile=str(settings.tls_key_file),
+                limit_concurrency=64,
                 # The loopback server owns the single application lifespan.
                 lifespan="off",
             ))
