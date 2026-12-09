@@ -2034,17 +2034,19 @@ class IdentityStore:
         """Return the current session's non-secret metadata, if still authorized."""
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
             return None
-        now = _now()
         with self.database.connection() as connection:
             row = connection.execute(
                 """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at
                    FROM device_sessions s
                    JOIN trusted_devices d ON d.device_id=s.device_id
                    WHERE s.token_hash=? AND s.revoked_at IS NULL
-                     AND s.expires_at > ? AND d.status='trusted'""",
-                (_token_hash(token), _stamp(now)),
+                     AND d.status='trusted'""",
+                (_token_hash(token),),
             ).fetchone()
         if row is None:
+            return None
+        now = _now()
+        if str(row["expires_at"]) <= _stamp(now):
             return None
         try:
             scopes = json.loads(str(row["scopes_json"]))
