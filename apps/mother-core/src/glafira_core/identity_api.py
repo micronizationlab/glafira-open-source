@@ -62,6 +62,8 @@ _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(1)
 _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
 _AUTH_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
+# Remote pairing uploads must not occupy the local Desktop claim admission lane.
+_AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Keep blocking SQLite/Argon2 handlers out of AnyIO's shared worker pool so
 # authentication saturation cannot starve readiness or unrelated API routes.
@@ -79,6 +81,9 @@ _AUTH_RECOVERY_STATUS_EXECUTOR = ThreadPoolExecutor(
 _AUTH_LOGOUT_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-logout")
 _AUTH_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-claim"
+)
+_AUTH_BRIDGE_DEVICE_CLAIM_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-bridge-device-claim"
 )
 _AUTH_DEVICE_REVOKE_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-revoke"
@@ -350,6 +355,7 @@ class RequestBodyLimitMiddleware:
                 path.startswith("/auth/")
                 or path.startswith("/v2/auth/")
                 or path.startswith("/devices/")
+                or path == "/bridge/v1/pairing/claim"
             )
         ):
             await self.app(scope, receive, send)
@@ -365,6 +371,8 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_RECOVERY_REQUEST_SLOTS
         elif path == "/devices/claim":
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
+        elif path == "/bridge/v1/pairing/claim":
+            request_slots = _AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
         ):
@@ -1185,14 +1193,16 @@ def create_identity_router(
             raise _sqlite_busy(error) from error
         return {"cancelled": cancelled}
 
+    @router.post("/bridge/v1/pairing/claim", status_code=202)
     @router.post("/devices/claim", status_code=202)
     async def claim_device(
         body: DeviceClaimBody, request: Request, response: Response
     ):
         """Register a signed device claim as pending owner approval.
 
-        This endpoint remains protected by the loopback-only Core boundary.
-        It is not the Android LAN Bridge and must not be exposed remotely yet.
+        The local endpoint remains available to Desktop; the versioned Bridge
+        alias admits only this bounded claim operation over the TLS listener.
+        The device remains pending until the local owner explicitly approves it.
         """
         response.headers["Cache-Control"] = "no-store"
         allowed, retry_after = _consume_device_claim_attempt(body.pairing_code)
@@ -1202,9 +1212,14 @@ def create_identity_router(
                 detail="Too many claims for this pairing challenge",
                 headers={"Retry-After": str(retry_after)},
             )
+        claim_executor = (
+            _AUTH_BRIDGE_DEVICE_CLAIM_EXECUTOR
+            if request.url.path == "/bridge/v1/pairing/claim"
+            else _AUTH_DEVICE_CLAIM_EXECUTOR
+        )
         try:
             return await _run_auth(
-                _AUTH_DEVICE_CLAIM_EXECUTOR,
+                claim_executor,
                 partial(
                     _store(request).claim_pairing,
                     pairing_code=body.pairing_code,
