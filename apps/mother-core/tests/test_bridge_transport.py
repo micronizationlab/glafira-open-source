@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import os
 import tempfile
 import unittest
@@ -141,6 +142,7 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         self.assertEqual(self.client.get("/health/ready").status_code, 403)
         self.assertEqual(self.client.get("/auth/session").status_code, 403)
         self.assertEqual(self.client.get("/devices").status_code, 403)
+        self.assertEqual(self.client.post("/devices/claim", json={}).status_code, 403)
 
     def test_bridge_route_requires_device_bearer_session(self) -> None:
         response = self.client.get("/bridge/v1/session")
@@ -151,6 +153,41 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         response = self.client.get(
             "/bridge/v1/session",
             headers={"Origin": "https://untrusted.example"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_remote_bridge_claim_reaches_pairing_validation(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/pairing/claim",
+            json={
+                "pairing_code": "x" * 32,
+                "device_name": "Test Android",
+                "public_key": base64.b64encode(b"k" * 32).decode("ascii"),
+                "signature": base64.b64encode(b"s" * 64).decode("ascii"),
+            },
+        )
+        # Invalid/unknown pairing codes reach the claim validator; they are
+        # not mistaken for an unexposed remote route.
+        self.assertEqual(response.status_code, 409)
+
+    def test_remote_bridge_claim_rejects_oversized_body(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/pairing/claim",
+            content=b"x" * (16 * 1024 + 1),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_remote_bridge_claim_rejects_browser_origins(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/pairing/claim",
+            headers={"Origin": "https://untrusted.example"},
+            json={
+                "pairing_code": "x" * 32,
+                "device_name": "Test Android",
+                "public_key": base64.b64encode(b"k" * 32).decode("ascii"),
+                "signature": base64.b64encode(b"s" * 64).decode("ascii"),
+            },
         )
         self.assertEqual(response.status_code, 403)
 
