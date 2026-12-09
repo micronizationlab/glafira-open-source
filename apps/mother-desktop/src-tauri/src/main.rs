@@ -2782,7 +2782,7 @@ async fn owner_start_device_pairing(app: tauri::AppHandle) -> Result<serde_json:
             };
             unprotect_session_token(token)?
         };
-        let response = core_request(
+        let mut response = core_request(
             &state,
             "POST",
             "/devices/pairing",
@@ -2797,7 +2797,9 @@ async fn owner_start_device_pairing(app: tauri::AppHandle) -> Result<serde_json:
         if response.status != 201 {
             return Err(session_response_error(&response));
         }
-        parse_owner_pairing_challenge(&response.body)
+        let parsed = parse_owner_pairing_challenge(&response.body);
+        response.body.fill(0);
+        parsed
     })
     .await
     .map_err(|_| "Core pairing worker failed".to_string())?
