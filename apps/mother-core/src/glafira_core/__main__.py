@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import socket
@@ -82,19 +83,29 @@ def main() -> None:
             raise
 
     listener: socket.socket | None = None
+    bridge_listener: socket.socket | None = None
     try:
-        # Include socket construction in the cleanup scope: even an allocation
-        # or descriptor failure must not leave bootstrap credentials in memory.
+        # Keep the Desktop control listener loopback-only. The Bridge receives
+        # its own TLS socket and cannot expose owner/admin routes remotely.
         listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        # On Windows, reserve the endpoint exclusively. No reuse is needed for
-        # an ephemeral loopback listener and would weaken endpoint ownership.
         if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
             listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-
         listener.bind((settings.host, settings.port))
         listener.listen()
         listener.setblocking(False)
         bound_host, bound_port = listener.getsockname()
+
+        if settings.bridge_host is not None:
+            bridge_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                bridge_listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            bridge_listener.bind((settings.bridge_host, settings.bridge_port))
+            bridge_listener.listen()
+            bridge_listener.setblocking(False)
+            bridge_bound_host, bridge_bound_port = bridge_listener.getsockname()
+        else:
+            bridge_bound_host = None
+            bridge_bound_port = None
 
         try:
             app = create_app(
@@ -107,24 +118,35 @@ def main() -> None:
             _clear_secret(bridge_secret)
             raise
         # The app factory copies both values into mutable process-local state.
-        # Zeroize the stdin buffers before the HTTP server starts accepting work.
+        # Zeroize the stdin buffers before either HTTP server accepts work.
         _clear_secret(setup_token)
         _clear_secret(bridge_secret)
         setup_token = None
         bridge_secret = None
 
-        config = uvicorn.Config(
+        local_server = uvicorn.Server(uvicorn.Config(
             app,
             host=settings.host,
             port=int(bound_port),
             log_level="info",
             access_log=False,
             proxy_headers=False,
-        )
-        server = uvicorn.Server(config)
+        ))
+        bridge_server = None
+        if bridge_listener is not None:
+            bridge_server = uvicorn.Server(uvicorn.Config(
+                app,
+                host=str(bridge_bound_host),
+                port=int(bridge_bound_port),
+                log_level="info",
+                access_log=False,
+                proxy_headers=False,
+                ssl_certfile=str(settings.tls_cert_file),
+                ssl_keyfile=str(settings.tls_key_file),
+                # The loopback server owns the single application lifespan.
+                lifespan="off",
+            ))
 
-        # This record confirms only that the socket is bound. Database startup
-        # happens later in ASGI lifespan; readiness is reported by /health/ready.
         print(
             json.dumps(
                 {"event": "mother_core_socket_bound", "host": bound_host, "port": int(bound_port)},
@@ -132,12 +154,49 @@ def main() -> None:
             ),
             flush=True,
         )
-        server.run(sockets=[listener])
+        if bridge_listener is not None:
+            print(
+                json.dumps(
+                    {"event": "mother_core_bridge_socket_bound",
+                     "host": bridge_bound_host, "port": int(bridge_bound_port), "tls": True},
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+
+        async def serve() -> None:
+            local_task = asyncio.create_task(local_server.serve(sockets=[listener]))
+            if bridge_server is None:
+                await local_task
+                return
+
+            while not local_server.started:
+                if local_task.done():
+                    await local_task
+                    return
+                await asyncio.sleep(0.01)
+
+            bridge_task = asyncio.create_task(
+                bridge_server.serve(sockets=[bridge_listener])
+            )
+            try:
+                await asyncio.wait(
+                    {local_task, bridge_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+            finally:
+                local_server.should_exit = True
+                bridge_server.should_exit = True
+                await asyncio.gather(local_task, bridge_task)
+
+        asyncio.run(serve())
     finally:
         _clear_secret(setup_token)
         _clear_secret(bridge_secret)
         if listener is not None:
             listener.close()
+        if bridge_listener is not None:
+            bridge_listener.close()
 
 if __name__ == "__main__":
     main()

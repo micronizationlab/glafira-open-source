@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import ipaddress
 import os
+import ssl
+from datetime import datetime, timezone
+
+from cryptography import x509
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +27,10 @@ class Settings:
     port: int
     data_dir: Path
     allowed_origins: tuple[str, ...]
+    bridge_host: str | None = None
+    bridge_port: int = 8765
+    tls_cert_file: Path | None = None
+    tls_key_file: Path | None = None
 
     @property
     def database_path(self) -> Path:
@@ -75,17 +83,73 @@ def _parse_origins(raw: str | None) -> tuple[str, ...]:
     return tuple(dict.fromkeys(canonical))
 
 
+
+def _validate_tls_pair(certificate: Path, private_key: Path) -> None:
+    """Fail startup before binding if the TLS chain or matching key is invalid."""
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        context.load_cert_chain(certfile=str(certificate), keyfile=str(private_key))
+        parsed_certificate = x509.load_pem_x509_certificate(certificate.read_bytes())
+        now = datetime.now(timezone.utc)
+        not_before = parsed_certificate.not_valid_before.replace(tzinfo=timezone.utc)
+        not_after = parsed_certificate.not_valid_after.replace(tzinfo=timezone.utc)
+        if not_before > now or not_after <= now:
+            raise ValueError("TLS certificate is outside its validity period")
+    except (OSError, ssl.SSLError, ValueError) as exc:
+        raise ValueError("TLS certificate/private-key pair is invalid or outside its validity period") from exc
+
+
 def load_settings() -> Settings:
     profile = os.getenv("GLAFIRA_CORE_PROFILE", "local").strip().lower()
     if profile != "local":
         raise ValueError("This executable currently supports only the local profile")
 
     host = os.getenv("GLAFIRA_CORE_HOST", "127.0.0.1").strip()
+    if host != "127.0.0.1":
+        raise ValueError("GLAFIRA_CORE_HOST must remain 127.0.0.1")
+
+    raw_bridge_host = os.getenv("GLAFIRA_BRIDGE_HOST", "").strip()
+    bridge_host: str | None = None
+    if raw_bridge_host:
+        try:
+            bridge_address = ipaddress.ip_address(raw_bridge_host)
+            if (
+                not isinstance(bridge_address, ipaddress.IPv4Address)
+                or str(bridge_address) != raw_bridge_host
+                or bridge_address.is_loopback
+                or bridge_address.is_unspecified
+                or bridge_address.is_multicast
+            ):
+                raise ValueError
+        except ValueError as exc:
+            raise ValueError("GLAFIRA_BRIDGE_HOST must be a specific non-loopback IPv4 address") from exc
+        bridge_host = raw_bridge_host
+
+    raw_cert = os.getenv("GLAFIRA_BRIDGE_TLS_CERT_FILE")
+    raw_key = os.getenv("GLAFIRA_BRIDGE_TLS_KEY_FILE")
+    if bool(raw_cert) != bool(raw_key):
+        raise ValueError("Bridge TLS certificate and private key must be configured together")
+    tls_cert_file = Path(raw_cert).expanduser() if raw_cert else None
+    tls_key_file = Path(raw_key).expanduser() if raw_key else None
+    if bridge_host is not None:
+        if tls_cert_file is None or tls_key_file is None:
+            raise ValueError("Bridge listener requires TLS certificate and private key")
+        if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
+            raise ValueError("Bridge TLS certificate and private key paths must be absolute")
+        if not tls_cert_file.is_file() or not tls_key_file.is_file():
+            raise ValueError("Bridge TLS certificate and private key files must exist")
+        _validate_tls_pair(tls_cert_file, tls_key_file)
+    elif tls_cert_file is not None:
+        raise ValueError("Bridge TLS files require GLAFIRA_BRIDGE_HOST")
+
+    default_bridge_port = "8765" if bridge_host is not None else "0"
     try:
-        if not ipaddress.ip_address(host).is_loopback or host != "127.0.0.1":
-            raise ValueError
+        bridge_port = int(os.getenv("GLAFIRA_BRIDGE_PORT", default_bridge_port))
     except ValueError as exc:
-        raise ValueError("GLAFIRA_CORE_HOST must be 127.0.0.1") from exc
+        raise ValueError("GLAFIRA_BRIDGE_PORT must be an integer") from exc
+    if not 0 <= bridge_port <= 65535 or (bridge_host is not None and bridge_port == 0):
+        raise ValueError("GLAFIRA_BRIDGE_PORT must be between 1 and 65535 when Bridge is enabled")
 
     try:
         port = int(os.getenv("GLAFIRA_CORE_PORT", "0"))
@@ -117,4 +181,8 @@ def load_settings() -> Settings:
         port=port,
         data_dir=data_dir,
         allowed_origins=_parse_origins(os.getenv("GLAFIRA_ALLOWED_ORIGINS")),
+        bridge_host=bridge_host,
+        bridge_port=bridge_port,
+        tls_cert_file=tls_cert_file,
+        tls_key_file=tls_key_file,
     )
