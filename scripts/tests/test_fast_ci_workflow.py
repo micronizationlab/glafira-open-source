@@ -6,7 +6,6 @@ FAST = ROOT / ".github" / "workflows" / "fast-ci.yml"
 FULL = ROOT / ".github" / "workflows" / "full-ci.yml"
 GATE = ROOT / ".github" / "workflows" / "pr-gate.yml"
 SOFT = ROOT / ".github" / "workflows" / "soft-ci.yml"
-LOCK_FINGERPRINTS = ROOT / "apps" / "mother-desktop" / "dependency-locks.sha256"
 ANDROID_FULL = ROOT / ".github" / "workflows" / "android-build.yml"
 
 
@@ -49,17 +48,19 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("shell: pwsh", self.fast)
         self.assertIn("if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }", self.fast)
 
-    def test_desktop_lockfiles_are_fingerprinted_before_locked_build(self):
-        self.assertTrue(LOCK_FINGERPRINTS.is_file())
-        self.assertIn("Verify Desktop dependency fingerprints", self.fast)
+    def test_desktop_generated_lockfiles_are_used_without_stale_fingerprints(self):
+        self.assertFalse((ROOT / "apps" / "mother-desktop" / "dependency-locks.sha256").exists())
+        self.assertNotIn("Verify Desktop dependency fingerprints", self.fast)
+        self.assertNotIn("verify_dependency_fingerprints.py", self.fast)
         self.assertIn("cargo build --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked", self.fast)
         self.assertIn("npm ci --no-audit --no-fund", self.fast)
 
-    def test_desktop_lockfile_artifacts_upload_even_when_fingerprint_verification_fails(self):
+    def test_desktop_lockfile_artifacts_upload_without_fingerprint_gate(self):
         marker = "Upload generated Desktop dependency lockfiles for review"
         self.assertIn(marker, self.fast)
         step = self.fast.split(marker, 1)[1].split("      - name:", 1)[0]
         self.assertIn("if: always()", step)
+        self.assertNotIn("verify-desktop-dependency-fingerprints", step)
         self.assertIn("apps/mother-desktop/package-lock.json", step)
         self.assertIn("apps/mother-desktop/src-tauri/Cargo.lock", step)
         self.assertIn("if-no-files-found: ignore", step)
