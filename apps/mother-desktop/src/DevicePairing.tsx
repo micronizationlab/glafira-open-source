@@ -90,11 +90,8 @@ export function DevicePairingScreen() {
     setNotice(null);
     try {
       const next = await invoke<OwnerPairingChallenge>("owner_start_device_pairing");
-      const nextPayload = buildPairingQrPayload(next);
+      buildPairingQrPayload(next);
       setChallenge(next);
-      if (!nextPayload) {
-        throw new Error("Не удалось сформировать QR-код сопряжения.");
-      }
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -149,8 +146,9 @@ export function DevicePairingScreen() {
             {payload && <PairingQrCode value={payload} />}
           </div>
           <div className="device-pairing-details">
-            <strong>Отсканируйте код на Android</strong>
+            <strong>QR-код для защищённого Android-сопряжения</strong>
             <p>Срок действия: {formatRemaining(remainingSeconds)}</p>
+            <p>Сканирование внутри приложения GLAFIRA Android подключается следующим этапом.</p>
             <p className="device-pairing-endpoint">{challenge.bridge_url}</p>
             <p className="device-pairing-fingerprint">
               TLS pin: {challenge.certificate_sha256}
