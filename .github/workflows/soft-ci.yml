@@ -70,6 +70,17 @@ jobs:
           cargo update --manifest-path apps/mother-desktop/src-tauri/Cargo.toml -p unicode-segmentation --precise 1.14.0
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Upload generated Desktop dependency lockfiles for review
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLAFIRA-Desktop-Dependency-Lock-Baseline
+          path: |
+            apps/mother-desktop/package-lock.json
+            apps/mother-desktop/src-tauri/Cargo.lock
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Verify Desktop dependency fingerprints
         shell: pwsh
         run: |
