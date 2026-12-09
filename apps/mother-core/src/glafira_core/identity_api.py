@@ -108,6 +108,12 @@ _AUTH_DEVICE_SESSION_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_SESSION_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-session"
 )
+# Remote Bridge reads cannot consume the admission capacity reserved for
+# local device renewal and logout.
+_AUTH_BRIDGE_SESSION_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_BRIDGE_SESSION_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-bridge-session"
+)
 _VALIDATED_OWNER_TOKEN_CACHE: dict[str, float] = {}
 _VALIDATED_OWNER_TOKEN_CACHE_LOCK = threading.Lock()
 _VALIDATED_OWNER_TOKEN_TTL_SECONDS = 30.0
@@ -1485,5 +1491,41 @@ def create_identity_router(
             raise HTTPException(status_code=401, detail="Device session is invalid or expired")
         response.status_code = 204
         return response
+
+    @router.get("/bridge/v1/session")
+    async def bridge_session(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Expose only the authenticated device's own metadata over the TLS Bridge."""
+        try:
+            token = _bearer(authorization)
+            session = await _run_auth_with_slot(
+                _AUTH_BRIDGE_SESSION_SLOTS,
+                _AUTH_BRIDGE_SESSION_EXECUTOR,
+                _store(request).get_device_session,
+                token,
+                saturation_detail="Too many concurrent Bridge requests",
+            )
+            has_scope = await _run_auth_with_slot(
+                _AUTH_BRIDGE_SESSION_SLOTS,
+                _AUTH_BRIDGE_SESSION_EXECUTOR,
+                _store(request).device_session_has_scope,
+                token,
+                "device:session:self",
+                saturation_detail="Too many concurrent Bridge requests",
+            )
+            if session is None or not has_scope:
+                raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+            response.headers["Cache-Control"] = "no-store"
+            return {"authenticated": True, **session}
+        except HTTPException as error:
+            error.headers = {**(error.headers or {}), "Cache-Control": "no-store"}
+            raise
+        except sqlite3.OperationalError as error:
+            busy = _sqlite_busy(error)
+            busy.headers = {**(busy.headers or {}), "Cache-Control": "no-store"}
+            raise busy from error
 
     return router
