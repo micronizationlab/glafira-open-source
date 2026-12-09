@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildPairingQrPayload, type OwnerPairingChallenge } from "./pairing-payload";
 import { qrcodegen } from "./vendor/qrcodegen";
 
@@ -58,6 +58,17 @@ export function DevicePairingScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const activeChallengeRef = useRef(false);
+
+  useEffect(
+    () => () => {
+      if (activeChallengeRef.current) {
+        activeChallengeRef.current = false;
+        void invoke<number>("owner_cancel_device_pairing").catch(() => undefined);
+      }
+    },
+    [],
+  );
 
   const payload = useMemo(
     () => (challenge ? buildPairingQrPayload(challenge) : null),
@@ -73,6 +84,8 @@ export function DevicePairingScreen() {
       const expiresAt = Date.parse(challenge.expires_at);
       const remaining = Math.ceil((expiresAt - Date.now()) / 1000);
       if (!Number.isFinite(remaining) || remaining <= 0) {
+        activeChallengeRef.current = false;
+        void invoke<number>("owner_cancel_device_pairing").catch(() => undefined);
         setChallenge(null);
         setNotice("Срок действия QR-кода истёк. Создайте новый код.");
         return;
@@ -91,6 +104,7 @@ export function DevicePairingScreen() {
     try {
       const next = await invoke<OwnerPairingChallenge>("owner_start_device_pairing");
       buildPairingQrPayload(next);
+      activeChallengeRef.current = true;
       setChallenge(next);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -103,9 +117,14 @@ export function DevicePairingScreen() {
     setBusy(true);
     setError(null);
     try {
-      await invoke<number>("owner_cancel_device_pairing");
+      const cancelled = await invoke<number>("owner_cancel_device_pairing");
+      activeChallengeRef.current = false;
       setChallenge(null);
-      setNotice("Запрос на сопряжение отменён.");
+      setNotice(
+        cancelled > 0
+          ? "Запрос на сопряжение отменён."
+          : "Активный запрос сопряжения уже отсутствует: он истёк или был использован.",
+      );
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
