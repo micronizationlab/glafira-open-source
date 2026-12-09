@@ -43,7 +43,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             with patch.dict(os.environ, {
-                "GLAFIRA_CORE_HOST": "192.0.2.10",
+                "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
                 with self.assertRaisesRegex(ValueError, "requires TLS"):
@@ -57,12 +57,13 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             write_tls_pair(cert, key)
             with patch.dict(os.environ, {
                 "GLAFIRA_CORE_HOST": "192.0.2.10",
-                "GLAFIRA_CORE_TLS_CERT_FILE": str(cert),
-                "GLAFIRA_CORE_TLS_KEY_FILE": str(key),
+                "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
+                "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
                 settings = load_settings()
-            self.assertEqual(settings.host, "192.0.2.10")
+            self.assertEqual(settings.host, "127.0.0.1")
+            self.assertEqual(settings.bridge_host, "192.0.2.10")
             self.assertEqual(settings.tls_cert_file, cert)
             self.assertEqual(settings.tls_key_file, key)
 
@@ -72,7 +73,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             cert = root / "bridge.crt"
             cert.write_text("certificate placeholder", encoding="utf-8")
             with patch.dict(os.environ, {
-                "GLAFIRA_CORE_HOST": "127.0.0.1",
+                "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_CORE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_DATA_DIR": str(root / "data"),
             }, clear=True):
@@ -90,10 +91,11 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         key.write_text("private key placeholder", encoding="utf-8")
         settings = Settings(
             profile="local",
-            host="192.0.2.10",
+            host="127.0.0.1",
             port=0,
             data_dir=root,
             allowed_origins=("http://tauri.localhost",),
+            bridge_host="192.0.2.10",
             tls_cert_file=cert,
             tls_key_file=key,
         )
