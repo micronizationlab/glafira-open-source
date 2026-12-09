@@ -2788,7 +2788,7 @@ async fn owner_start_device_pairing(app: tauri::AppHandle) -> Result<serde_json:
         let mut response = core_request(
             &state,
             "POST",
-            "/devices/pairing",
+            "/devices/pairing?require_bridge=true",
             None,
             Some(token.as_bytes()),
             None,
