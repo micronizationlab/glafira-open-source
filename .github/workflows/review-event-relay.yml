@@ -13,6 +13,8 @@ permissions: {}
 
 jobs:
   relay:
+    # External bot reviews must not fan out into trusted PR policy audits.
+    if: github.event.sender.type != 'Bot'
     runs-on: ubuntu-latest
     steps:
       - name: Signal review event completion
