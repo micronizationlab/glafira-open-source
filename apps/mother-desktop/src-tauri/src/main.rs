@@ -1186,7 +1186,9 @@ fn parse_owner_pairing_challenge(body: &[u8]) -> Result<serde_json::Value, Strin
         .and_then(serde_json::Value::as_bool)
         .unwrap_or(false);
     if !bridge_enabled {
-        return Err("TLS Bridge is not configured; enable the Bridge listener before pairing".to_string());
+        return Err(
+            "TLS Bridge is not configured; enable the Bridge listener before pairing".to_string(),
+        );
     }
 
     let pairing_code = required_string("pairing_code")?;
@@ -2847,7 +2849,9 @@ async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, Str
         )?;
         if response.status == 401 {
             clear_owner_session(&state);
-            return Err("owner_session_expired: sign in again before cancelling pairing".to_string());
+            return Err(
+                "owner_session_expired: sign in again before cancelling pairing".to_string(),
+            );
         }
         if response.status != 200 {
             return Err(session_response_error(&response));
@@ -3155,8 +3159,7 @@ mod tests {
     use super::{
         generate_random_secret, parse_cancelled_pairings, parse_owner_initialized,
         parse_owner_pairing_challenge, password_request_body, protect_session_token, tray_action,
-        CoreHttpResponse, CoreState, ProtectedSessionToken,
-        Secret, TrayAction,
+        CoreHttpResponse, CoreState, ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
@@ -3181,7 +3184,10 @@ mod tests {
             .expect("valid pairing challenge");
         assert!(parsed.get("owner_session_token").is_none());
         assert_eq!(parsed["bridge_url"], "https://192.0.2.10:8765");
-        assert_eq!(parsed["certificate_sha256"], format!("sha256:{}", "c".repeat(64)));
+        assert_eq!(
+            parsed["certificate_sha256"],
+            format!("sha256:{}", "c".repeat(64))
+        );
         assert_eq!(parsed["pairing_code"], "a".repeat(32));
         assert_eq!(parsed["challenge"], "b".repeat(43));
     }
