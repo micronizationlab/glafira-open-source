@@ -25,7 +25,7 @@ class Settings:
     data_dir: Path
     allowed_origins: tuple[str, ...]
     bridge_host: str | None = None
-    bridge_port: int = 0
+    bridge_port: int = 8765
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
 
@@ -134,12 +134,13 @@ def load_settings() -> Settings:
     elif tls_cert_file is not None:
         raise ValueError("Bridge TLS files require GLAFIRA_BRIDGE_HOST")
 
+    default_bridge_port = "8765" if bridge_host is not None else "0"
     try:
-        bridge_port = int(os.getenv("GLAFIRA_BRIDGE_PORT", "0"))
+        bridge_port = int(os.getenv("GLAFIRA_BRIDGE_PORT", default_bridge_port))
     except ValueError as exc:
         raise ValueError("GLAFIRA_BRIDGE_PORT must be an integer") from exc
-    if not 0 <= bridge_port <= 65535:
-        raise ValueError("GLAFIRA_BRIDGE_PORT must be between 0 and 65535")
+    if not 0 <= bridge_port <= 65535 or (bridge_host is not None and bridge_port == 0):
+        raise ValueError("GLAFIRA_BRIDGE_PORT must be between 1 and 65535 when Bridge is enabled")
 
     try:
         port = int(os.getenv("GLAFIRA_CORE_PORT", "0"))
