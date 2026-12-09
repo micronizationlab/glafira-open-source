@@ -23,6 +23,8 @@ class Settings:
     port: int
     data_dir: Path
     allowed_origins: tuple[str, ...]
+    tls_cert_file: Path | None = None
+    tls_key_file: Path | None = None
 
     @property
     def database_path(self) -> Path:
@@ -82,10 +84,29 @@ def load_settings() -> Settings:
 
     host = os.getenv("GLAFIRA_CORE_HOST", "127.0.0.1").strip()
     try:
-        if not ipaddress.ip_address(host).is_loopback or host != "127.0.0.1":
+        address = ipaddress.ip_address(host)
+        if str(address) != host:
             raise ValueError
     except ValueError as exc:
-        raise ValueError("GLAFIRA_CORE_HOST must be 127.0.0.1") from exc
+        raise ValueError("GLAFIRA_CORE_HOST must be a literal IP address") from exc
+
+    raw_cert = os.getenv("GLAFIRA_CORE_TLS_CERT_FILE")
+    raw_key = os.getenv("GLAFIRA_CORE_TLS_KEY_FILE")
+    if bool(raw_cert) != bool(raw_key):
+        raise ValueError("TLS certificate and private key must be configured together")
+    tls_cert_file = Path(raw_cert).expanduser() if raw_cert else None
+    tls_key_file = Path(raw_key).expanduser() if raw_key else None
+    if not address.is_loopback:
+        if tls_cert_file is None or tls_key_file is None:
+            raise ValueError("Non-loopback Core binding requires TLS certificate and private key")
+        if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
+            raise ValueError("TLS certificate and private key paths must be absolute")
+        if not tls_cert_file.is_file() or not tls_key_file.is_file():
+            raise ValueError("TLS certificate and private key files must exist")
+    elif tls_cert_file is not None and (
+        not tls_cert_file.is_absolute() or not tls_key_file.is_absolute()
+    ):
+        raise ValueError("TLS certificate and private key paths must be absolute")
 
     try:
         port = int(os.getenv("GLAFIRA_CORE_PORT", "0"))
@@ -117,4 +138,6 @@ def load_settings() -> Settings:
         port=port,
         data_dir=data_dir,
         allowed_origins=_parse_origins(os.getenv("GLAFIRA_ALLOWED_ORIGINS")),
+        tls_cert_file=tls_cert_file,
+        tls_key_file=tls_key_file,
     )
