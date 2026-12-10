@@ -54,27 +54,28 @@ class BridgePairingClient(
         val endpoint = URL(payload.bridgeUrl.trimEnd('/') + CLAIM_PATH)
         var connection: HttpsURLConnection? = null
         try {
-            connection = connectionFactory(endpoint)
+            val activeConnection = connectionFactory(endpoint)
+            connection = activeConnection
             // Pin only the certificate leaf supplied by the owner-generated QR.
             // Do not replace the default hostname verifier.
-            BridgeTlsPinning.configure(connection, payload.certificateSha256)
-            connection.requestMethod = "POST"
-            connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
-            connection.readTimeout = READ_TIMEOUT_MILLIS
-            connection.doOutput = true
-            connection.useCaches = false
-            connection.instanceFollowRedirects = false
-            connection.setRequestProperty("Accept", "application/json")
+            BridgeTlsPinning.configure(activeConnection, payload.certificateSha256)
+            activeConnection.requestMethod = "POST"
+            activeConnection.connectTimeout = CONNECT_TIMEOUT_MILLIS
+            activeConnection.readTimeout = READ_TIMEOUT_MILLIS
+            activeConnection.doOutput = true
+            activeConnection.useCaches = false
+            activeConnection.instanceFollowRedirects = false
+            activeConnection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             connection.setRequestProperty("Cache-Control", "no-store")
-            connection.setFixedLengthStreamingMode(requestBody.size)
+            activeConnection.setFixedLengthStreamingMode(requestBody.size)
 
-            connection.outputStream.use { output ->
+            activeConnection.outputStream.use { output ->
                 output.write(requestBody)
                 output.flush()
             }
 
-            val status = connection.responseCode
+            val status = activeConnection.responseCode
             if (status != HttpURLConnection.HTTP_ACCEPTED) {
                 throw PairingClientException(
                     when (status) {
@@ -88,7 +89,7 @@ class BridgePairingClient(
                 )
             }
 
-            val response = connection.inputStream.use { input ->
+            val response = activeConnection.inputStream.use { input ->
                 readBounded(input, MAX_RESPONSE_BYTES)
             }
             val result = try {
