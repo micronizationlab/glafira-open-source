@@ -1639,6 +1639,31 @@ mod tests {
     }
 
     #[test]
+    fn persisted_manifest_keeps_local_core_startup_recoverable_when_material_is_missing() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-missing-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        let generation = "b".repeat(32);
+        fs::write(
+            root.join("active.json"),
+            serde_json::json!({
+                "generation": generation,
+                "bind_host": "192.0.2.10",
+                "bind_port": 8765
+            }).to_string(),
+        ).expect("write active manifest");
+
+        let restored = BridgeEnvironment::from_manifest(&data_dir)
+            .expect("manifest can be read")
+            .expect("manifest exists")
+            .expect("Bridge configuration remains recoverable");
+        assert_eq!(restored.generation().as_deref(), Some(generation.as_str()));
+
+        fs::remove_dir_all(&data_dir).expect("remove missing-material test data");
+    }
+
+    #[test]
     fn persisted_bridge_manifest_rejects_legacy_or_incomplete_schema() {
         let data_dir = env::temp_dir().join(format!("glafira-bridge-legacy-{}", process::id()));
         let root = data_dir.join("bridge-tls");
