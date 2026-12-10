@@ -35,11 +35,11 @@ sealed class DeviceIdentityException(message: String, cause: Throwable? = null) 
 class DeviceIdentityStore(
     context: Context,
     private val keyStoreProvider: String = KEYSTORE_PROVIDER,
-) {
+) : DeviceIdentityProvider {
     private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     @Throws(DeviceIdentityException::class)
-    fun getOrCreateIdentity(): DeviceIdentity = synchronized(processLock) {
+    override fun getOrCreateIdentity(): DeviceIdentity = synchronized(processLock) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             throw DeviceIdentityException.Unsupported("Ed25519 Android Keystore identity requires Android 13 or later")
         }
@@ -94,7 +94,7 @@ class DeviceIdentityStore(
     }
 
     @Throws(DeviceIdentityException::class)
-    fun sign(challenge: ByteArray): ByteArray = synchronized(processLock) {
+    override fun sign(challenge: ByteArray): ByteArray = synchronized(processLock) {
         require(challenge.isNotEmpty()) { "Signing challenge must not be empty" }
         val identity = getOrCreateIdentity()
         try {
