@@ -1318,6 +1318,34 @@ mod tests {
     };
 
     #[test]
+    fn explicit_bridge_environment_rejects_unsafe_restart_settings() {
+        let certificate = Path::new("C:\\glafira\\bridge\\certificate.pem");
+        let private_key = Path::new("C:\\glafira\\bridge\\private-key.pem");
+        assert!(BridgeEnvironment::from_values("127.0.0.1", 8765, certificate, private_key).is_err());
+        assert!(BridgeEnvironment::from_values("192.0.2.10", 0, certificate, private_key).is_err());
+        assert!(BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            Path::new("relative-certificate.pem"),
+            private_key,
+        ).is_err());
+        assert!(BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            certificate,
+            certificate,
+        ).is_err());
+        let valid = BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            certificate,
+            private_key,
+        ).expect("explicit Bridge TLS settings should be accepted");
+        assert_eq!(valid.host, "192.0.2.10");
+        assert_eq!(valid.port, "8765");
+    }
+
+    #[test]
     fn bridge_environment_is_disabled_when_no_opt_in_values_are_present() {
         let environment =
             BridgeEnvironment::from_lookup(|_| None).expect("unset Bridge environment is valid");
