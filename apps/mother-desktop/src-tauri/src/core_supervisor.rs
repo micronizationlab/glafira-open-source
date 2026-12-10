@@ -1637,7 +1637,7 @@ mod tests {
     }
 
     #[test]
-    fn bridge_environment_requires_all_four_values() {
+    fn partial_bridge_environment_is_disabled_without_failing_core_startup() {
         let environment = [("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10"))];
         let result = BridgeEnvironment::from_lookup(|name| {
             environment
@@ -1645,7 +1645,7 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.clone())
         });
-        assert!(result.is_err());
+        assert!(result.expect("partial Bridge configuration is non-fatal").is_none());
     }
 
     #[test]
