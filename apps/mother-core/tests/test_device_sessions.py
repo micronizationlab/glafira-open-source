@@ -125,6 +125,73 @@ class DeviceSessionStoreTests(unittest.TestCase):
         next_challenge = self.store.start_device_session_challenge(self.device_id)
         self.assertNotEqual(next_challenge["challenge_id"], first["challenge_id"])
 
+
+    def test_operation_write_scope_requires_owner_grant_and_fresh_device_proof(self) -> None:
+        issued = self._issue()
+        original_token = str(issued["access_token"])
+        self.assertEqual(issued["scopes"], ["device:session:self"])
+        self.assertFalse(self.store.device_session_has_scope(
+            original_token, "device:operations:write"
+        ))
+
+        self.assertTrue(self.store.set_device_operations_write(
+            self.device_id, True, self.owner_token
+        ))
+        self.assertIsNone(self.store.get_device_session(original_token))
+        self.assertFalse(self.store.device_session_has_scope(
+            original_token, "device:operations:write"
+        ))
+
+        granted_session = self._issue()
+        granted_token = str(granted_session["access_token"])
+        self.assertEqual(
+            granted_session["scopes"],
+            ["device:session:self", "device:operations:write"],
+        )
+        self.assertTrue(self.store.device_session_has_scope(
+            granted_token, "device:operations:write"
+        ))
+
+        self.assertFalse(self.store.set_device_operations_write(
+            self.device_id, False, self.owner_token
+        ))
+        self.assertIsNone(self.store.get_device_session(granted_token))
+        revoked_session = self._issue()
+        self.assertEqual(revoked_session["scopes"], ["device:session:self"])
+        self.assertFalse(self.store.device_session_has_scope(
+            str(revoked_session["access_token"]), "device:operations:write"
+        ))
+
+        with self.database.connection() as connection:
+            events = connection.execute(
+                "SELECT action, actor FROM device_operation_grant_events "
+                "WHERE device_id=? ORDER BY event_id",
+                (self.device_id,),
+            ).fetchall()
+        self.assertEqual([(row["action"], row["actor"]) for row in events],
+                         [("granted", "owner"), ("revoked", "owner")])
+
+    def test_operation_write_grant_rejects_untrusted_device_and_non_boolean(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        other_key = Ed25519PrivateKey.generate()
+        public_key = other_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Pending",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                other_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        with self.assertRaises(Exception):
+            self.store.set_device_operations_write(
+                claim["device_id"], True, self.owner_token
+            )
+        with self.assertRaises(ValueError):
+            self.store.set_device_operations_write(self.device_id, 1, self.owner_token)
+
     def test_renewal_requires_fresh_proof_and_atomically_rotates_token(self) -> None:
         issued = self._issue()
         old_token = str(issued["access_token"])
