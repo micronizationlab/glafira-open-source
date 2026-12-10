@@ -349,6 +349,14 @@ impl BridgeEnvironment {
         &self.port
     }
 
+    pub(crate) fn generation(&self) -> Option<String> {
+        Path::new(&self.tls_cert_file)
+            .parent()?
+            .file_name()?
+            .to_str()
+            .map(str::to_string)
+    }
+
     fn apply_to(&self, command: &mut Command) {
         command
             .env("GLAFIRA_BRIDGE_HOST", &self.host)
