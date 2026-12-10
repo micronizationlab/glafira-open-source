@@ -2944,6 +2944,7 @@ struct BridgeTlsStageRequest<'a> {
 struct BridgeTlsGenerationRequest<'a> {
     generation: &'a str,
     bind_host: &'a str,
+    bind_port: u16,
 }
 
 fn owner_core_call(
@@ -3116,6 +3117,10 @@ fn restore_bridge_manifest(
             let body = serde_json::to_vec(&BridgeTlsGenerationRequest {
                 generation,
                 bind_host: environment.host(),
+                bind_port: environment
+                    .port()
+                    .parse::<u16>()
+                    .map_err(|_| "Stored Bridge port is invalid".to_string())?,
             })
             .map_err(|_| "Unable to prepare Bridge TLS rollback metadata".to_string())?;
             owner_core_call(state, owner_token, "POST", "/bridge/tls/activate", Some(&body))?;
@@ -3233,6 +3238,7 @@ fn owner_bridge_tls_rotate(
     let activation_body = serde_json::to_vec(&BridgeTlsGenerationRequest {
         generation: &generation,
         bind_host: &bind_host,
+        bind_port,
     })
     .map_err(|_| "Unable to prepare Bridge TLS activation request".to_string())?;
     let activation = owner_core_call(
