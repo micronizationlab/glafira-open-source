@@ -350,8 +350,9 @@ class RequestBodyLimitMiddleware:
                 _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
             return
 
+        bridge_session_read = method == "GET" and path == "/bridge/v1/session"
         if (
-            method not in {"POST", "PUT", "PATCH"}
+            (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read)
             or not (
                 path.startswith("/auth/")
                 or path.startswith("/v2/auth/")
@@ -362,7 +363,9 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if path == "/auth/logout":
+        if bridge_session_read:
+            request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
+        elif path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
         elif path in {
             "/auth/sessions/recover/status",
@@ -542,6 +545,13 @@ class RequestBodyLimitMiddleware:
                     break
 
             body = b"".join(chunks)
+            if bridge_session_read and body:
+                await Response(
+                    status_code=400,
+                    content="Bridge request body is not allowed",
+                    headers={"Cache-Control": "no-store"},
+                )(scope, receive, send)
+                return
             replayed = False
 
             async def replay_receive():
