@@ -69,11 +69,20 @@ class DeviceIdentityStore(
                 throw DeviceIdentityException.Unsupported("Android Keystore returned an exportable Ed25519 private key")
             }
             val id = UUID.randomUUID().toString()
+            val identity = try {
+                // Verify that this platform can retrieve the newly generated key by alias
+                // before committing the installation ID. Some Android 13 builds have
+                // reported Ed25519 Keystore alias-retrieval failures.
+                readIdentity(keyStore, id)
+            } catch (error: Exception) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                throw error
+            }
             if (!preferences.edit().putString(INSTALLATION_ID_KEY, id).commit()) {
                 keyStore.deleteEntry(KEY_ALIAS)
                 throw DeviceIdentityException.StorageFailure("Unable to persist the device installation identifier")
             }
-            readIdentity(keyStore, id)
+            identity
         } catch (error: DeviceIdentityException) {
             throw error
         } catch (error: Exception) {
