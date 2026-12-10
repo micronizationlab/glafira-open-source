@@ -156,6 +156,30 @@ public class AndroidSmokeInstrumentationTest {
         }
     }
 
+
+    @Test public void storeOrdersByUpdateTimeAndPreservesCreationTime() {
+        resetState();
+        PrivateNotesStore store = new PrivateNotesStore(appContext());
+        try {
+            long firstId = store.createNote("First", "one");
+            long secondId = store.createNote("Second", "two");
+            java.util.List<PrivateNote> initial = store.listNotes();
+            assertTrue("Newest note should be listed first", initial.get(0).getId() == secondId);
+            long originalCreatedAt = initial.get(1).getCreatedAt();
+            android.os.SystemClock.sleep(3);
+            store.updateNote(firstId, "First updated", "one changed");
+            java.util.List<PrivateNote> updated = store.listNotes();
+            assertTrue("Updated note should move to the top", updated.get(0).getId() == firstId);
+            assertTrue("Editing must preserve creation time", updated.get(0).getCreatedAt() == originalCreatedAt);
+            assertTrue("Update time must not precede creation time",
+                updated.get(0).getUpdatedAt() >= updated.get(0).getCreatedAt());
+            store.deleteNote(secondId);
+            assertTrue("Delete must remove the selected note", store.listNotes().size() == 1);
+        } finally {
+            store.close();
+        }
+    }
+
     @Test public void notesSurviveActivityRecreation() {
         resetState(); launchAndAssertReady(); createNote("Survives recreation", "Stored only on this device.");
         activityScenario.recreate();
