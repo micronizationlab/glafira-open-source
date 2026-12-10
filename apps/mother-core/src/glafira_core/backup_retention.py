@@ -57,9 +57,11 @@ def plan_snapshot_retention(
     if not verified:
         return RetentionPlan((), (), None, ("no_verified_recovery_point",))
 
-    protected = max(
+    # Keep the same tie-break order as the per-kind retention lists so a
+    # protected recovery point cannot fall beyond the cutoff on equal times.
+    protected = min(
         verified,
-        key=lambda record: (record.created_at_epoch_seconds, record.snapshot_id),
+        key=lambda record: (-record.created_at_epoch_seconds, record.snapshot_id),
     )
     automatic = sorted(
         (record for record in records if record.kind == "automatic"),
