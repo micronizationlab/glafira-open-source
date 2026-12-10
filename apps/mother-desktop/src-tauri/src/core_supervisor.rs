@@ -670,8 +670,11 @@ impl CoreSupervisor {
     }
 
     pub fn is_ready(&mut self) -> bool {
+        self.is_running() && health_ready(self.address)
+    }
+
+    fn is_bridge_ready(&mut self) -> bool {
         self.is_running()
-            && health_ready(self.address)
             && self.bridge_environment.as_ref().map_or(true, |environment| {
                 health_bridge_ready(self.address) && bridge_listener_ready(environment)
             })
@@ -692,6 +695,7 @@ impl CoreSupervisor {
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
         bridge_environment: Option<BridgeEnvironment>,
+        require_bridge_ready: bool,
     ) -> Result<Self, String> {
         let mut replacement = Self::start_with_bridge_environment(
             executable,
@@ -705,7 +709,9 @@ impl CoreSupervisor {
                 replacement.shutdown();
                 return Err("Core Lite restart was cancelled".to_string());
             }
-            if replacement.is_ready() {
+            if replacement.is_ready()
+                && (!require_bridge_ready || replacement.is_bridge_ready())
+            {
                 return Ok(replacement);
             }
             if !replacement.is_running() {
@@ -736,7 +742,8 @@ impl CoreSupervisor {
             &executable,
             &data_dir,
             Arc::clone(&cancellation),
-            bridge_environment,
+            bridge_environment.clone(),
+            bridge_environment.is_some(),
         ) {
             Ok(replacement) => {
                 *self = replacement;
@@ -751,6 +758,7 @@ impl CoreSupervisor {
                     &data_dir,
                     Arc::clone(&cancellation),
                     previous_bridge_environment,
+                    false,
                 ) {
                     Ok(restored) => {
                         *self = restored;
