@@ -228,6 +228,14 @@ impl BridgeEnvironment {
         }))
     }
 
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub(crate) fn port(&self) -> &str {
+        &self.port
+    }
+
     fn apply_to(&self, command: &mut Command) {
         command
             .env("GLAFIRA_BRIDGE_HOST", &self.host)
