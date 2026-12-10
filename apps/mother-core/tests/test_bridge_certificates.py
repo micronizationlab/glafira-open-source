@@ -8,7 +8,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 
-from glafira_core.bridge_certificates import validate_certificate_pair
+from glafira_core.bridge_certificates import BridgeCertificateStore, validate_certificate_pair
 
 
 def make_pair(
@@ -118,6 +118,73 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             validate_certificate_pair(
                 certificate, private_key, "192.0.2.10", now=datetime.now()
             )
+
+    def test_store_activates_complete_generation_with_restrictive_posix_permissions(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            metadata = store.provision(certificate, private_key, "192.0.2.10")
+            active = store.active_pair()
+            self.assertIsNotNone(active)
+            cert_path, key_path = active
+            self.assertTrue(cert_path.is_file())
+            self.assertTrue(key_path.is_file())
+            self.assertEqual(metadata.sha256_fingerprint, validate_certificate_pair(
+                cert_path.read_bytes(), key_path.read_bytes(), "192.0.2.10"
+            ).sha256_fingerprint)
+            if os.name != "nt":
+                self.assertEqual(cert_path.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
+                self.assertEqual(store.root.stat().st_mode & 0o777, 0o700)
+
+    def test_failed_provisioning_preserves_previous_active_generation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+            with self.assertRaises(ValueError):
+                store.provision(certificate, b"not a private key", "192.0.2.10")
+            self.assertEqual(store.active_pair(), previous)
+
+    def test_disable_atomically_clears_active_reference_but_retains_recovery_generation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+            self.assertIsNotNone(previous)
+            store.disable()
+            self.assertIsNone(store.active_pair())
+            self.assertTrue(previous[0].is_file())
+            self.assertTrue(previous[1].is_file())
+
+    def test_store_rejects_symlinked_active_manifest(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if os.name == "nt":
+            self.skipTest("symlink creation may require elevated Windows privileges")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = BridgeCertificateStore(root)
+            store.root.mkdir(mode=0o700)
+            target = root / "outside.json"
+            target.write_text('{"generation":null}', encoding="utf-8")
+            (store.root / "active.json").symlink_to(target)
+            with self.assertRaises(ValueError):
+                store.active_pair()
 
 
 if __name__ == "__main__":
