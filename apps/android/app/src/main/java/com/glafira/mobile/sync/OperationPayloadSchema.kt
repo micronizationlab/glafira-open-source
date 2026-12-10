@@ -76,7 +76,7 @@ object OperationPayloadSchema {
 
         for (key in keys) {
             when (key) {
-                "text" -> validateText(payload, key, 8192)
+                "text" -> validateText(payload, key, 65536)
                 "name" -> validateText(payload, key, 160)
                 "title" -> validateText(payload, key, 240)
                 "description" -> validateText(payload, key, 4096, allowEmpty = true)
