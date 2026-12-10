@@ -169,6 +169,29 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertTrue(previous[0].is_file())
             self.assertTrue(previous[1].is_file())
 
+    def test_windows_directory_acl_uses_inheritable_full_control_syntax(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            system32 = root / "System32"
+            system32.mkdir()
+            (system32 / "whoami.exe").touch()
+            (system32 / "icacls.exe").touch()
+            target = root / "bridge-tls"
+            target.mkdir()
+            whoami = SimpleNamespace(stdout='"MACHINE\\\\owner","S-1-5-21-1-2-3-1001"\\n')
+            with patch.dict("os.environ", {"SystemRoot": str(root)}):
+                with patch("glafira_core.bridge_certificates.subprocess.run", return_value=whoami) as run:
+                    BridgeCertificateStore._apply_windows_acl(target, directory=True)
+
+            command = run.call_args_list[1].args[0]
+            self.assertIn("*S-1-5-21-1-2-3-1001:(OI)(CI)F", command)
+            self.assertIn("*S-1-5-18:(OI)(CI)F", command)
+
     def test_store_rejects_symlinked_storage_ancestor(self) -> None:
         import os
         import tempfile
