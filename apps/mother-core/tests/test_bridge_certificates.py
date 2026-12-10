@@ -183,7 +183,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             (system32 / "icacls.exe").touch()
             target = root / "bridge-tls"
             target.mkdir()
-            whoami = SimpleNamespace(stdout='"MACHINE\\\\owner","S-1-5-21-1-2-3-1001"\\n')
+            whoami = SimpleNamespace(stdout='"MACHINE","S-1-5-21-1-2-3-1001"\\n')
             with patch.dict("os.environ", {"SystemRoot": str(root)}):
                 with patch("glafira_core.bridge_certificates.subprocess.run", return_value=whoami) as run:
                     BridgeCertificateStore._apply_windows_acl(target, directory=True)
