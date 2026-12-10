@@ -2977,21 +2977,33 @@ fn owner_core_call(
     Ok(response)
 }
 
-fn parse_bridge_tls_status(body: &[u8]) -> Result<Option<String>, String> {
+struct BridgeTlsStatus {
+    active_generation: Option<String>,
+    listener_ready: bool,
+}
+
+fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
     let value: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned invalid Bridge TLS status".to_string())?;
     let enabled = value
         .get("enabled")
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| "Core Lite returned invalid Bridge TLS status".to_string())?;
-    let generation = value
+    let active_generation = value
         .get("active_generation")
         .and_then(serde_json::Value::as_str)
         .map(str::to_string);
-    if enabled != generation.is_some() {
+    let listener_ready = value
+        .get("listener_ready")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned incomplete Bridge TLS status".to_string())?;
+    if enabled != active_generation.is_some() {
         return Err("Core Lite returned inconsistent Bridge TLS status".to_string());
     }
-    Ok(generation)
+    Ok(BridgeTlsStatus {
+        active_generation,
+        listener_ready,
+    })
 }
 
 fn parse_staged_bridge_tls(
@@ -3122,32 +3134,6 @@ fn restart_core_for_bridge(
     }
 }
 
-fn restore_bridge_manifest(
-    state: &CoreState,
-    owner_token: &[u8],
-    previous_generation: Option<&str>,
-    previous_environment: Option<&BridgeEnvironment>,
-) -> Result<(), String> {
-    match (previous_generation, previous_environment) {
-        (Some(generation), Some(environment)) => {
-            let body = serde_json::to_vec(&BridgeTlsGenerationRequest {
-                generation,
-                bind_host: environment.host(),
-                bind_port: environment
-                    .port()
-                    .parse::<u16>()
-                    .map_err(|_| "Stored Bridge port is invalid".to_string())?,
-            })
-            .map_err(|_| "Unable to prepare Bridge TLS rollback metadata".to_string())?;
-            owner_core_call(state, owner_token, "POST", "/bridge/tls/activate", Some(&body))?;
-        }
-        (None, None) => {
-            owner_core_call(state, owner_token, "POST", "/bridge/tls/disable", None)?;
-        }
-        _ => return Err("Previous Bridge TLS state is inconsistent; automatic manifest rollback is unsafe".to_string()),
-    }
-    Ok(())
-}
 
 #[tauri::command]
 fn owner_bridge_tls_rotate(
@@ -3169,7 +3155,8 @@ fn owner_bridge_tls_rotate(
     }
 
     let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
-    let previous_generation = parse_bridge_tls_status(&status.body)?;
+    let previous_status = parse_bridge_tls_status(&status.body)?;
+    let previous_generation = previous_status.active_generation;
     let (previous_environment, data_dir) = {
         let supervisor_guard = state
             .supervisor
@@ -3270,7 +3257,7 @@ fn owner_bridge_tls_rotate(
         "/bridge/tls/activate",
         Some(&activation_body),
     );
-    if activation.is_err() {
+    if let Err(activation_error) = activation {
         let active_now = owner_core_call(
             state,
             owner_token.as_bytes(),
@@ -3278,29 +3265,36 @@ fn owner_bridge_tls_rotate(
             "/bridge/tls/status",
             None,
         )
-        .ok()
-        .and_then(|response| parse_bridge_tls_status(&response.body).ok())
-        .flatten();
-        if active_now.as_deref() != Some(generation.as_str()) {
-            restart_core_for_bridge(state, previous_environment.clone())?;
-            restore_bridge_manifest(
-                state,
-                owner_token.as_bytes(),
-                previous_generation.as_deref(),
-                previous_environment.as_ref(),
-            )?;
-            let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
-                generation: &generation,
-            })
-            .unwrap_or_default();
-            let _ = owner_core_call(
-                state,
-                owner_token.as_bytes(),
-                "POST",
-                "/bridge/tls/retire",
-                Some(&retire_body),
-            );
-            return Err(activation.err().unwrap_or_else(|| "Bridge TLS activation failed".to_string()));
+        .and_then(|response| parse_bridge_tls_status(&response.body));
+        match active_now {
+            Ok(status)
+                if status.active_generation.as_deref() == Some(generation.as_str())
+                    && status.listener_ready => {}
+            Ok(status) if status.active_generation == previous_generation => {
+                restart_core_for_bridge(state, previous_environment.clone())?;
+                let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+                    generation: &generation,
+                })
+                .unwrap_or_default();
+                let _ = owner_core_call(
+                    state,
+                    owner_token.as_bytes(),
+                    "POST",
+                    "/bridge/tls/retire",
+                    Some(&retire_body),
+                );
+                return Err(activation_error);
+            }
+            Ok(_) => {
+                return Err(format!(
+                    "Bridge TLS activation outcome is inconsistent; the new Core remains running and both generations are retained: {activation_error}"
+                ));
+            }
+            Err(status_error) => {
+                return Err(format!(
+                    "Bridge TLS activation outcome is unknown; the new Core remains running and both generations are retained: {activation_error}; status: {status_error}"
+                ));
+            }
         }
     }
 
@@ -3391,16 +3385,15 @@ fn owner_bridge_tls_disable(
         )
         .and_then(|response| parse_bridge_tls_status(&response.body));
         match active_now {
-            Ok(None) => {}
-            Ok(Some(_)) | Err(_) => {
+            Ok(status) if status.active_generation.is_none() && !status.listener_ready => {}
+            Ok(_) => {
                 restart_core_for_bridge(state, previous_environment.clone())?;
-                restore_bridge_manifest(
-                    state,
-                    owner_token.as_bytes(),
-                    previous_generation.as_deref(),
-                    previous_environment.as_ref(),
-                )?;
                 return Err(disable_error);
+            }
+            Err(status_error) => {
+                return Err(format!(
+                    "Bridge TLS disablement outcome is unknown; the local Bridge listener remains disabled and the generation is retained: {disable_error}; status: {status_error}"
+                ));
             }
         }
     }
