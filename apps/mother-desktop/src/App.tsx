@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { DevicePairingScreen } from "./DevicePairing";
 import {
   getModuleGroups,
   getProductName,
@@ -1196,7 +1197,13 @@ export default function App() {
             <span className="mode-chip">{productName}</span>
           </div>
 
-          {activePage === "overview" ? <ServerOverview coreStatus={coreStatus} /> : <SectionPlaceholder item={activeModule} />}
+          {activePage === "overview" ? (
+            <ServerOverview coreStatus={coreStatus} />
+          ) : activePage === "devices" ? (
+            <DevicePairingScreen />
+          ) : (
+            <SectionPlaceholder item={activeModule} />
+          )}
         </div>
 
         <footer className="statusbar">

@@ -1171,6 +1171,84 @@ fn cached_owner_session_status(state: &CoreState) -> Result<bool, String> {
     cached_owner_session_is_active(&response)
 }
 
+fn parse_owner_pairing_challenge(body: &[u8]) -> Result<serde_json::Value, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid pairing challenge".to_string())?;
+    let required_string = |field: &str| {
+        value
+            .get(field)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Core Lite returned an incomplete pairing challenge".to_string())
+    };
+    let bridge_enabled = value
+        .get("bridge_enabled")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if !bridge_enabled {
+        return Err(
+            "TLS Bridge is not configured; enable the Bridge listener before pairing".to_string(),
+        );
+    }
+
+    let pairing_code = required_string("pairing_code")?;
+    let challenge = required_string("challenge")?;
+    let expires_at = required_string("expires_at")?;
+    let bridge_url = required_string("bridge_url")?;
+    let certificate_sha256 = required_string("certificate_sha256")?;
+
+    let is_url_safe_token = |token: &str| {
+        (32..=128).contains(&token.len())
+            && token
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    };
+    if !is_url_safe_token(pairing_code) || !is_url_safe_token(challenge) {
+        return Err("Core Lite returned an invalid pairing challenge".to_string());
+    }
+    let authority = bridge_url
+        .strip_prefix("https://")
+        .ok_or_else(|| "Core Lite returned an invalid Bridge endpoint".to_string())?;
+    let address: SocketAddr = authority
+        .parse()
+        .map_err(|_| "Core Lite returned an invalid Bridge endpoint".to_string())?;
+    if address.port() == 0
+        || address.ip().is_loopback()
+        || address.ip().is_unspecified()
+        || address.ip().is_multicast()
+    {
+        return Err("Core Lite returned an unsafe Bridge endpoint".to_string());
+    }
+
+    let fingerprint = certificate_sha256
+        .strip_prefix("sha256:")
+        .ok_or_else(|| "Core Lite returned an invalid Bridge certificate pin".to_string())?;
+    if fingerprint.len() != 64 || !fingerprint.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("Core Lite returned an invalid Bridge certificate pin".to_string());
+    }
+    if !expires_at.contains('T') {
+        return Err("Core Lite returned an invalid pairing expiry".to_string());
+    }
+
+    Ok(serde_json::json!({
+        "pairing_code": pairing_code,
+        "challenge": challenge,
+        "expires_at": expires_at,
+        "bridge_url": bridge_url,
+        "certificate_sha256": certificate_sha256,
+    }))
+}
+
+fn parse_cancelled_pairings(body: &[u8]) -> Result<usize, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid pairing cancellation response".to_string())?;
+    value
+        .get("cancelled")
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok())
+        .ok_or_else(|| "Core Lite returned an invalid pairing cancellation response".to_string())
+}
+
 fn session_response_error(response: &CoreHttpResponse) -> String {
     if response.status == 503 {
         "Core Lite временно занят. Повторите попытку позже".to_string()
@@ -2677,6 +2755,114 @@ async fn owner_session_status(app: tauri::AppHandle) -> Result<bool, String> {
 }
 
 #[tauri::command]
+async fn owner_start_device_pairing(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Err("owner_session_required: sign in before pairing a device".to_string());
+            };
+            unprotect_session_token(token)?
+        };
+        let mut response = core_request(
+            &state,
+            "POST",
+            "/devices/pairing?require_bridge=true",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        if response.status == 401 {
+            clear_owner_session(&state);
+            return Err("owner_session_expired: sign in again before pairing a device".to_string());
+        }
+        if response.status != 201 {
+            return Err(session_response_error(&response));
+        }
+        let parsed = parse_owner_pairing_challenge(&response.body);
+        response.body.fill(0);
+        parsed
+    })
+    .await
+    .map_err(|_| "Core pairing worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Err("owner_session_required: sign in before cancelling pairing".to_string());
+            };
+            unprotect_session_token(token)?
+        };
+        let response = core_request(
+            &state,
+            "POST",
+            "/devices/pairing/cancel",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        if response.status == 401 {
+            clear_owner_session(&state);
+            return Err(
+                "owner_session_expired: sign in again before cancelling pairing".to_string(),
+            );
+        }
+        if response.status != 200 {
+            return Err(session_response_error(&response));
+        }
+        parse_cancelled_pairings(&response.body)
+    })
+    .await
+    .map_err(|_| "Core pairing worker failed".to_string())?
+}
+
+#[tauri::command]
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
@@ -2926,6 +3112,8 @@ fn main() {
             owner_setup,
             owner_login,
             owner_session_status,
+            owner_start_device_pairing,
+            owner_cancel_device_pairing,
             owner_recovery_status,
             owner_cancel_recovery,
             owner_recover_sessions,
@@ -2969,15 +3157,70 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        generate_random_secret, parse_owner_initialized, password_request_body,
-        protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
-        Secret, TrayAction,
+        generate_random_secret, parse_cancelled_pairings, parse_owner_initialized,
+        parse_owner_pairing_challenge, password_request_body, protect_session_token, tray_action,
+        CoreHttpResponse, CoreState, ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn pairing_challenge_parser_returns_only_public_pairing_fields() {
+        let pairing_code = "a".repeat(32);
+        let challenge = "b".repeat(43);
+        let body = serde_json::json!({
+            "bridge_enabled": true,
+            "bridge_url": "https://192.0.2.10:8765",
+            "certificate_sha256": format!("sha256:{}", "c".repeat(64)),
+            "pairing_code": pairing_code,
+            "challenge": challenge,
+            "expires_at": "2026-12-09T12:00:00Z",
+            "owner_session_token": "must-not-be-forwarded",
+        });
+        let parsed = parse_owner_pairing_challenge(body.to_string().as_bytes())
+            .expect("valid pairing challenge");
+        assert!(parsed.get("owner_session_token").is_none());
+        assert_eq!(parsed["bridge_url"], "https://192.0.2.10:8765");
+        assert_eq!(
+            parsed["certificate_sha256"],
+            format!("sha256:{}", "c".repeat(64))
+        );
+        assert_eq!(parsed["pairing_code"], "a".repeat(32));
+        assert_eq!(parsed["challenge"], "b".repeat(43));
+    }
+
+    #[test]
+    fn pairing_challenge_parser_rejects_disabled_bridge_and_unsafe_endpoint() {
+        let disabled = serde_json::json!({
+            "bridge_enabled": false,
+            "pairing_code": "a".repeat(32),
+            "challenge": "b".repeat(43),
+            "expires_at": "2026-12-09T12:00:00Z",
+        });
+        assert!(parse_owner_pairing_challenge(disabled.to_string().as_bytes()).is_err());
+
+        let unsafe_endpoint = serde_json::json!({
+            "bridge_enabled": true,
+            "bridge_url": "http://192.0.2.10:8765",
+            "certificate_sha256": format!("sha256:{}", "c".repeat(64)),
+            "pairing_code": "a".repeat(32),
+            "challenge": "b".repeat(43),
+            "expires_at": "2026-12-09T12:00:00Z",
+        });
+        assert!(parse_owner_pairing_challenge(unsafe_endpoint.to_string().as_bytes()).is_err());
+    }
+
+    #[test]
+    fn pairing_cancel_parser_requires_a_cancelled_count() {
+        assert_eq!(
+            parse_cancelled_pairings(br#"{"cancelled":2}"#).expect("cancel count"),
+            2
+        );
+        assert!(parse_cancelled_pairings(br#"{"ok":true}"#).is_err());
+    }
 
     #[test]
     fn cancel_recovery_tracking_retains_record_when_live_core_probe_fails() {

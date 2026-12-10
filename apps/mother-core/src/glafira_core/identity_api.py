@@ -1151,6 +1151,7 @@ def create_identity_router(
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
+        require_bridge: bool = Query(default=False),
     ):
         """Create a short-lived one-time pairing challenge for the owner UI."""
         owner_token = await _require_owner_async(
@@ -1172,6 +1173,11 @@ def create_identity_router(
                 f"sha256:{certificate_sha256}" if certificate_sha256 is not None else None
             ),
         }
+        # Desktop QR pairing must not create a claim that cannot be delivered
+        # over the TLS Bridge. The local Core API keeps its existing pairing
+        # behavior for internal callers that do not require a Bridge endpoint.
+        if require_bridge and not bridge_enabled:
+            return bridge_metadata
         try:
             challenge = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR, _store(request).start_pairing, owner_token
