@@ -388,3 +388,24 @@ class BridgeCertificateStore:
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
         self._atomic_manifest(generation)
         return metadata
+
+    def retire_generation(self, generation: str) -> None:
+        """Remove an inactive generation after the replacement listener is ready.
+
+        The active generation is never eligible for retirement. Callers must
+        retain the previous generation until restart/readiness succeeds so a
+        failed activation can still be rolled back.
+        """
+        if self.active_generation() == generation:
+            raise ValueError("Cannot retire the active Bridge TLS generation")
+        certificate, private_key = self._generation_paths(generation)
+        # Re-check every component immediately before unlinking; never follow
+        # a link introduced after the generation was originally staged.
+        self._reject_reparse(certificate)
+        self._reject_reparse(private_key)
+        certificate.unlink()
+        private_key.unlink()
+        directory = certificate.parent
+        self._reject_reparse(directory)
+        directory.rmdir()
+
