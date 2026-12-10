@@ -52,8 +52,9 @@ class BridgePairingClient(
         require(requestBody.size <= MAX_REQUEST_BYTES) { "Pairing claim request is too large" }
 
         val endpoint = URL(payload.bridgeUrl.trimEnd('/') + CLAIM_PATH)
-        val connection = connectionFactory(endpoint)
+        var connection: HttpsURLConnection? = null
         try {
+            connection = connectionFactory(endpoint)
             // Pin only the certificate leaf supplied by the owner-generated QR.
             // Do not replace the default hostname verifier.
             BridgeTlsPinning.configure(connection, payload.certificateSha256)
@@ -80,7 +81,7 @@ class BridgePairingClient(
                         HttpURLConnection.HTTP_UNAUTHORIZED,
                         HttpURLConnection.HTTP_FORBIDDEN -> "Bridge rejected the pairing claim"
                         HttpURLConnection.HTTP_CONFLICT -> "Pairing code is invalid, expired or already used"
-                        HttpURLConnection.HTTP_TOO_MANY_REQUESTS -> "Too many pairing attempts; wait and retry"
+                        429 -> "Too many pairing attempts; wait and retry"
                         in 500..599 -> "Core Lite is temporarily unavailable"
                         else -> "Bridge pairing request failed (HTTP $status)"
                     },
@@ -97,8 +98,8 @@ class BridgePairingClient(
             }
             val deviceId = result.optString("device_id")
             val state = result.optString("status")
-            require(DEVICE_ID_PATTERN.matches(deviceId) && state == PENDING_STATUS) {
-                "Bridge did not confirm a pending device claim"
+            if (!DEVICE_ID_PATTERN.matches(deviceId) || state != PENDING_STATUS) {
+                throw PairingClientException("Bridge did not confirm a pending device claim")
             }
             return PendingDeviceClaim(deviceId = deviceId)
         } catch (error: PairingClientException) {
@@ -108,7 +109,7 @@ class BridgePairingClient(
         } finally {
             // The body contains a one-time claim and proof; discard the in-memory copy.
             requestBody.fill(0)
-            connection.disconnect()
+            connection?.disconnect()
         }
     }
 
