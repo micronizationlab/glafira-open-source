@@ -230,7 +230,9 @@ class BridgeCertificateStore:
             finally:
                 raise
 
-    def stage(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str) -> StagedCertificate:
+    def stage(
+        self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str
+    ) -> StagedCertificate:
         """Write and validate an immutable generation without changing the active pair."""
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
         self._secure_directory()
@@ -271,8 +273,6 @@ class BridgeCertificateStore:
             raise
 
     def _generation_paths(self, generation: str):
-        from pathlib import Path
-
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Bridge TLS generation reference is invalid")
         directory = self.root / generation
