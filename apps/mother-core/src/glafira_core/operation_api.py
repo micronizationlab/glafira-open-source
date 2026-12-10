@@ -10,7 +10,7 @@ from functools import partial
 from typing import Literal
 
 from fastapi import APIRouter, Header, HTTPException, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from .identity import IdentityStore
 from .operations import (
@@ -36,10 +36,10 @@ class OperationSubmissionBody(BaseModel):
         "project.create", "project.update", "project.delete",
         "task.create", "task.update", "task.delete",
     ]
-    schema_version: int = Field(ge=1, le=1)
+    schema_version: StrictInt = Field(ge=1, le=1)
     payload: dict
-    base_version: int = Field(ge=0)
-    device_sequence: int = Field(ge=1)
+    base_version: StrictInt = Field(ge=0)
+    device_sequence: StrictInt = Field(ge=1)
     causal_parent_id: str | None = Field(default=None, min_length=1, max_length=128)
 
 
