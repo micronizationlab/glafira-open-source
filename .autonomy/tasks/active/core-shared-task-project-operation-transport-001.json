@@ -60,7 +60,8 @@
     "apps/android/app/src/main/java/com/glafira/mobile/sync/OperationPayloadSchema.kt",
     "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt",
     "apps/mother-core/tests/test_identity_api.py",
-    "apps/mother-core/tests/test_tasks.py"
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
