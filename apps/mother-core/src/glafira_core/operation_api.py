@@ -74,7 +74,17 @@ async def _run_bounded(operation, *args, **kwargs):
             _OPERATION_SLOTS.release()
 
     future.add_done_callback(release)
-    return await asyncio.shield(future)
+    try:
+        return await asyncio.shield(future)
+    except sqlite3.OperationalError as error:
+        message = str(error).lower()
+        if "locked" in message or "busy" in message:
+            raise HTTPException(
+                status_code=503,
+                detail="Core database is temporarily busy",
+                headers={"Retry-After": "1"},
+            ) from error
+        raise
 
 
 def _receipt(record) -> dict:
