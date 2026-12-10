@@ -125,11 +125,17 @@ data class PairingQrPayload(
                 return address.isAnyLocalAddress || address.isLoopbackAddress || address.isMulticastAddress
             }
 
-            val octets = normalized.split('.')
-            if (octets.size == 4 && octets.all { part ->
-                    val octet = part.toIntOrNull()
-                    part.isNotEmpty() && part.all { it.isDigit() } && octet != null && octet in 0..255
-                }) {
+            // Reject non-canonical numeric host forms (for example 127.1 or 2130706433).
+            // Some URL stacks interpret these as IPv4 loopback even though they are not dotted quads.
+            if (normalized.all { it.isDigit() || it == '.' } || normalized.startsWith("0x")) {
+                val octets = normalized.split('.')
+                if (octets.size != 4 || octets.any { part ->
+                        val octet = part.toIntOrNull()
+                        part.isEmpty() || part.length > 1 && part.startsWith('0') ||
+                            !part.all { it.isDigit() } || octet == null || octet !in 0..255
+                    }) {
+                    return true
+                }
                 val first = octets[0].toInt()
                 return first == 0 || first == 127 || first in 224..239 || first >= 240
             }
