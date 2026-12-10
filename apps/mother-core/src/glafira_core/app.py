@@ -18,6 +18,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from .config import Settings, load_settings
+from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
@@ -70,9 +71,9 @@ def create_app(
 ) -> FastAPI:
     # Explicit settings must remain usable even if ambient process variables are invalid.
     active_settings = settings if settings is not None else load_settings()
-    database = Database(
-        active_settings.database_path if data_dir is None else data_dir / "mother-core.sqlite3"
-    )
+    core_data_dir = active_settings.data_dir if data_dir is None else data_dir
+    database = Database(core_data_dir / "mother-core.sqlite3")
+    bridge_certificate_store = BridgeCertificateStore(core_data_dir)
     bridge_certificate_sha256: str | None = None
     if active_settings.bridge_host is not None:
         if active_settings.tls_cert_file is None:
@@ -128,7 +129,7 @@ def create_app(
         request: Request, error: RequestValidationError
     ):
         path = request.url.path
-        if path in {"/devices", "/bridge/v1/pairing/claim"} or path.startswith(("/auth/", "/v2/auth/", "/devices/", "/bridge/v1/")):
+        if path in {"/devices", "/bridge/v1/pairing/claim"} or path.startswith(("/auth/", "/v2/auth/", "/devices/", "/bridge/v1/", "/bridge/tls/")):
             # Pydantic's default validation payload includes the submitted
             # input. Never echo passwords or setup credentials in API errors.
             safe_errors = [
@@ -150,6 +151,7 @@ def create_app(
 
     app.state.database = database
     app.state.settings = active_settings
+    app.state.bridge_certificate_store = bridge_certificate_store
     app.state.bridge_certificate_sha256 = bridge_certificate_sha256
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
