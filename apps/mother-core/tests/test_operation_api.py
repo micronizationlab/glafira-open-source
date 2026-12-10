@@ -174,6 +174,59 @@ class SharedOperationApiTests(unittest.TestCase):
         )
         self.assertEqual(other_device_receipt.status_code, 404)
 
+
+    def test_pending_operation_replay_survives_device_session_renewal(self) -> None:
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        old_token = self.issue_session()
+        operation = {
+            "operation_id": "renewal-replay-operation",
+            "idempotency_key": "renewal-replay-idempotency",
+            "domain": "projects",
+            "aggregate_id": "renewal-replay-project",
+            "operation_type": "project.create",
+            "schema_version": 1,
+            "payload": {"name": "Recovered after renewal"},
+            "base_version": 0,
+            "device_sequence": 1,
+        }
+        journal = OperationJournal(self.app.state.database)
+        old_session = self.store.get_device_session(old_token)
+        pending = journal.record(
+            **{
+                "operation_id": operation["operation_id"],
+                "idempotency_key": operation["idempotency_key"],
+                "owner_id": "1",
+                "device_id": self.device_id,
+                "session_id": old_session["session_id"],
+                "domain": operation["domain"],
+                "aggregate_id": operation["aggregate_id"],
+                "operation_type": operation["operation_type"],
+                "schema_version": operation["schema_version"],
+                "payload": operation["payload"],
+                "base_version": operation["base_version"],
+                "device_sequence": operation["device_sequence"],
+                "require_device_write_grant": True,
+            }
+        )
+        self.assertEqual(pending.status, "pending")
+
+        challenge = self.store.start_device_session_renewal_challenge(old_token)
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.store.renew_device_session(
+            old_token, challenge["challenge_id"], signature
+        )
+        new_token = str(renewed["access_token"])
+        response = self.client.post(
+            "/bridge/v1/operations",
+            json=operation,
+            headers={"Authorization": f"Bearer {new_token}"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "applied")
+        self.assertEqual(response.json()["operation_id"], pending.operation_id)
+
     def test_revoked_grant_is_rechecked_inside_atomic_apply_transaction(self) -> None:
         self.store.set_device_operations_write(self.device_id, True, self.owner_token)
         token = self.issue_session()
