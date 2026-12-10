@@ -664,7 +664,7 @@ impl CoreSupervisor {
             && self
                 .bridge_environment
                 .as_ref()
-                .is_none_or(bridge_listener_ready)
+                .map_or(true, bridge_listener_ready)
     }
 
     /// Stop the current child and start a fresh Core Lite process with the
@@ -1537,6 +1537,27 @@ mod tests {
         ).expect("explicit Bridge TLS settings should be accepted");
         assert_eq!(valid.host, "192.0.2.10");
         assert_eq!(valid.port, "8765");
+    }
+
+    #[test]
+    fn bridge_listener_readiness_requires_the_configured_socket_to_accept_connections() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind readiness test listener");
+        let port = listener.local_addr().expect("listener address").port();
+        let environment = BridgeEnvironment {
+            host: "127.0.0.1".to_string(),
+            port: port.to_string(),
+            tls_cert_file: env::temp_dir()
+                .join("bridge-readiness-certificate.pem")
+                .to_string_lossy()
+                .into_owned(),
+            tls_key_file: env::temp_dir()
+                .join("bridge-readiness-private-key.pem")
+                .to_string_lossy()
+                .into_owned(),
+        };
+        assert!(super::bridge_listener_ready(&environment));
+        drop(listener);
+        assert!(!super::bridge_listener_ready(&environment));
     }
 
     #[test]
