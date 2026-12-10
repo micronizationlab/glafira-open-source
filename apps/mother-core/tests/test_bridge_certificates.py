@@ -165,6 +165,21 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 ).sha256_fingerprint,
             )
 
+    def test_activation_revalidates_san_and_preserves_previous_generation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair(host="192.0.2.11")
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(first_certificate, first_key, "192.0.2.10")
+            previous = store.active_pair()
+            staged = store.stage(second_certificate, second_key, "192.0.2.11")
+            with self.assertRaisesRegex(ValueError, "SAN"):
+                store.activate(staged.generation, "192.0.2.10")
+            self.assertEqual(store.active_pair(), previous)
+
     def test_activate_rejects_invalid_generation_without_changing_active_pair(self) -> None:
         import tempfile
         from pathlib import Path
