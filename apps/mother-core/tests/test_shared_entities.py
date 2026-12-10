@@ -116,6 +116,26 @@ class SharedEntityOperationTests(unittest.TestCase):
             domain="projects", aggregate_id="project-1"
         ))
 
+
+    def test_tombstoned_project_id_cannot_be_recreated(self) -> None:
+        self.submit(
+            domain="projects", aggregate_id="project-1",
+            operation_type="project.create", payload={"name": "Roadmap"},
+            base_version=0,
+        )
+        self.submit(
+            domain="projects", aggregate_id="project-1",
+            operation_type="project.delete", payload={}, base_version=1,
+        )
+        recreated = self.submit(
+            domain="projects", aggregate_id="project-1",
+            operation_type="project.create", payload={"name": "Resurrected"},
+            base_version=0,
+        )
+        self.assertEqual(recreated.status, "quarantined")
+        self.assertEqual(recreated.failure_code, "aggregate_tombstoned")
+        self.assertIsNone(self.entity("projects", "project-1"))
+
     def test_task_cannot_reference_missing_project(self) -> None:
         with self.assertRaises(OperationConflict):
             self.submit(
