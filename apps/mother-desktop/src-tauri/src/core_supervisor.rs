@@ -191,35 +191,29 @@ impl BridgeEnvironment {
     fn from_lookup(
         mut lookup: impl FnMut(&str) -> Option<OsString>,
     ) -> Result<Option<Self>, String> {
-        let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| (name, lookup(name)));
-        let present = values.iter().filter(|(_, value)| value.is_some()).count();
-        if present != BRIDGE_ENVIRONMENT_KEYS.len() {
+        let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| lookup(name));
+        if values.iter().any(Option::is_none) {
             return Ok(None);
         }
-
         let mut values = values.into_iter();
-        let (host_name, host) = values.next().expect("fixed Bridge environment key count");
-        let (port_name, port) = values.next().expect("fixed Bridge environment key count");
-        let (cert_name, tls_cert_file) = values.next().expect("fixed Bridge environment key count");
-        let (key_name, tls_key_file) = values.next().expect("fixed Bridge environment key count");
-
-        let into_value = |name: &str, value: Option<OsString>| -> Result<String, String> {
-            let value = value
-                .ok_or_else(|| format!("Bridge TLS configuration is missing {name}"))?
-                .into_string()
-                .map_err(|_| format!("Bridge TLS configuration {name} is not valid UTF-8"))?;
-            if value.is_empty() {
-                return Err(format!("Bridge TLS configuration {name} must not be empty"));
-            }
-            Ok(value)
+        let host = values.next().and_then(|value| value?.into_string().ok());
+        let port = values.next().and_then(|value| value?.into_string().ok());
+        let tls_cert_file = values.next().and_then(|value| value?.into_string().ok());
+        let tls_key_file = values.next().and_then(|value| value?.into_string().ok());
+        let (Some(host), Some(port), Some(tls_cert_file), Some(tls_key_file)) =
+            (host, port, tls_cert_file, tls_key_file)
+        else {
+            return Ok(None);
         };
-
-        Ok(Some(Self {
-            host: into_value(host_name, host)?,
-            port: into_value(port_name, port)?,
-            tls_cert_file: into_value(cert_name, tls_cert_file)?,
-            tls_key_file: into_value(key_name, tls_key_file)?,
-        }))
+        match Self::from_values(
+            &host,
+            &port,
+            Path::new(&tls_cert_file),
+            Path::new(&tls_key_file),
+        ) {
+            Ok(environment) => Ok(Some(environment)),
+            Err(_) => Ok(None),
+        }
     }
 
     fn from_manifest(data_dir: &Path) -> Result<Option<Option<Self>>, String> {
