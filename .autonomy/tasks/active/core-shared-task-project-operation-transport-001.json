@@ -58,8 +58,7 @@
     "apps/mother-core/src/glafira_core/shared_entities.py",
     "apps/mother-core/tests/test_shared_entities.py",
     "apps/android/app/src/main/java/com/glafira/mobile/sync/OperationPayloadSchema.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt"
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
@@ -85,7 +84,8 @@
   ],
   "required_checks": [
     "python -m unittest discover -s apps/mother-core/tests -v",
-    "python scripts/validate_architecture_contracts.py"
+    "python scripts/validate_architecture_contracts.py",
+    "Android Gradle Debug and AndroidTest APK build for the updated outbox schema"
   ],
   "data_classification": "confidential",
   "external_egress": "denied",
