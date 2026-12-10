@@ -1742,8 +1742,6 @@ class IdentityStore:
         """Create a bounded, one-use challenge for initial session issuance."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityDeviceSessionInvalidError("Device is not trusted")
-        challenge_id = secrets.token_urlsafe(24)
-        nonce = secrets.token_urlsafe(32)
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             now = _now()
@@ -1758,6 +1756,40 @@ class IdentityStore:
                 "DELETE FROM device_auth_challenges WHERE expires_at <= ?",
                 (now_stamp,),
             )
+            # The public challenge endpoint must be safe to retry. Reuse the
+            # current unconsumed issue challenge so callers who know a device
+            # ID cannot fill all per-device slots and starve the real device.
+            existing = connection.execute(
+                """SELECT challenge_id, nonce FROM device_auth_challenges
+                   WHERE device_id=? AND purpose='issue'
+                     AND consumed_at IS NULL AND expires_at > ?
+                   ORDER BY created_at DESC, rowid DESC LIMIT 1""",
+                (device_id, now_stamp),
+            ).fetchone()
+            if existing is not None:
+                challenge_id = str(existing["challenge_id"])
+                nonce = str(existing["nonce"])
+                return {
+                    "challenge_id": challenge_id,
+                    "device_id": device_id,
+                    "purpose": "issue",
+                    "signing_message": self._device_session_message(
+                        "issue", challenge_id, device_id, nonce, None
+                    ),
+                    "expires_in": max(
+                        1,
+                        int(
+                            (
+                                _parse_utc_timestamp(
+                                    connection.execute(
+                                        "SELECT expires_at FROM device_auth_challenges WHERE challenge_id=?",
+                                        (challenge_id,),
+                                    ).fetchone()["expires_at"],
+                                ) - now
+                            ).total_seconds()
+                        ),
+                    ),
+                }
             active = int(connection.execute(
                 """SELECT COUNT(*) FROM device_auth_challenges
                    WHERE device_id=? AND consumed_at IS NULL AND expires_at > ?""",
@@ -1765,6 +1797,8 @@ class IdentityStore:
             ).fetchone()[0])
             if active >= _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE:
                 raise IdentityDeviceSessionLimitError()
+            challenge_id = secrets.token_urlsafe(24)
+            nonce = secrets.token_urlsafe(32)
             connection.execute(
                 """INSERT INTO device_auth_challenges(
                        challenge_id, device_id, purpose, nonce, session_id,
