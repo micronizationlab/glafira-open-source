@@ -91,8 +91,12 @@ def _validate_tls_file_path(path: Path) -> None:
     """Reject symlink/reparse components before reading owner-supplied key material."""
     try:
         metadata = path.lstat()
-        if not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
-            raise ValueError("Bridge TLS material must be a regular file")
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or stat.S_ISLNK(metadata.st_mode)
+            or metadata.st_nlink != 1
+        ):
+            raise ValueError("Bridge TLS material must be a private regular file")
         if getattr(metadata, "st_file_attributes", 0) & 0x400:
             raise ValueError("Bridge TLS material must not be a reparse point")
         for parent in (path.parent, path.parent.parent):
