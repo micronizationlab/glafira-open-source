@@ -1,6 +1,6 @@
 # Реестр фактической реализации GLAFIRA Open Source
 
-**Актуальный срез:** `main` — `f99631161b43f44d93f85b2fadda02ffcc3402b2`, 2026-12-06.
+**Актуальный срез:** `main` — `3c94f1f900d2613921cd7825d0c14ec3e1f2de00`, 2026-12-10.
 
 **Правило учёта:** архитектурное решение, ADR, интерфейс или тестовая заглушка сами по себе не считаются реализованной продуктовой функцией. Реализация подтверждается исполняемым кодом и относящимися к нему проверками. У каждого пункта ниже отдельно указано, что именно доказано и что ещё не реализовано.
 
@@ -27,7 +27,7 @@ Stage 1 — получение работающей связки **Android + Win
 | Core Lite process supervision | `apps/mother-desktop/src-tauri/src/core_supervisor.rs`, `src-tauri/src/main.rs`; PR #160 | Tauri запускает поставляемый Core Lite executable с минимальным environment, проверяет startup record и readiness, сохраняет ограниченный stderr log, отслеживает статус и завершает/reaps процесс. На Windows используется Job Object с kill-on-close. Это локальная supervision, не LAN Bridge. |
 | Windows Desktop installer | PR #160, Windows workflow run [47647036641](https://github.com/micronizationlab/glafira-open-source/actions/runs/47647036641) | Windows CI успешно выполнил Core tests/build, packaged Core smoke test, Rust supervisor tests и NSIS/MSI installer build. Артефакты Core Lite и Desktop installer были загружены в Actions; срок хранения — 7 дней от сборки. Успех на CI runner не заменяет тест на физическом компьютере владельца и не гарантирует каждую конфигурацию Windows 10. |
 | Model Router boundary | `apps/mother-core/src/glafira_core/model_router.py`, tests; PR #162 | Типизированный provider-independent interface и нормализованные ошибки; работает с нулём подключённых adapters. Default-off. Не означает наличия llama.cpp/Ollama adapter или работающего inference. |
-| Android lifecycle/build shell | `apps/android`, `.github/workflows/fast-ci.yml`, `.github/workflows/android-build.yml` | Kotlin Activity, Android Views and a demonstration counter with local SharedPreferences. Fast CI builds the debug APK and assembles the AndroidTest target on every PR so the full dependency graph is included in Gradle lock/verification metadata; it checks the committed SHA-256 fingerprint and publishes the debug APK. Full CI additionally publishes the instrumentation-test APK; Full CI's debug and instrumentation APK artifacts are retained for seven days (the Fast CI debug artifact is retained for three days). CI compiles the test APK but does not run emulator/instrumentation tests. This is a reproducible test-shell build, not a finished GLAFIRA client. |
+| Android durable outbox and payload schema | `apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxBudget.kt`, `OutboxOperation.kt`, `OperationPayloadSchema.kt`, `OutboxStore.kt` and Android tests; PRs #206/#216 | Реализованы локальная SQLite-backed FIFO очередь, configurable byte budget (default 1 MiB), immutable canonical UTF-8 operation envelopes, SHA-256 integrity/fingerprint checks, allowlisted versioned note payload schema, idempotency identity retention (90 days), persisted retry metadata, expiry reconciliation separation and deletion only after a verified durable-acknowledgement object. This proves local durable admission/storage primitives, not an operational transport, Core receipt verification, automatic delivery or end-to-end sync. |
 | Architecture/contract checks | `scripts/validate_architecture_contracts.py`, `.github/workflows/*` | Статические architecture, contract, DCO, dependency/license и PR checks выполняются в CI в соответствующих сценариях. Они не доказывают продуктовую готовность Android/Bridge. |
 
 ### Проверяемые Windows build artifacts
@@ -40,13 +40,15 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 
 Артефакты предназначены для загрузки из страницы указанного workflow run и автоматически истекают через семь дней. Сборка проверяет упаковку и процессный lifecycle на Windows runner; физическое тестирование установщика на целевом ПК ещё требуется.
 
+| Android pairing primitives | `apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt`, `BridgeTlsPinning.kt` and Android tests; PR #230 | Реализованы side-effect-free parser для точного `glafira.device-pairing.v1` QR payload, строгая проверка HTTPS endpoint/port, одноразовых кодов, SHA-256 certificate fingerprint и expiry, а также TLS socket-factory primitive с certificate pinning и сохранением стандартной hostname verification. Parser не выполняет сеть и не создаёт доверие; TLS primitive пока не означает завершённый pairing/transport flow. |
+
 ## 3. Специфицировано, но ещё не реализовано
 
 | Область | Нормативный документ | Что отсутствует в исполняемом продукте |
 |---|---|---|
-| Android ↔ Windows Bridge | ADR-0010–0013 | Отдельный authenticated LAN listener, Android Bridge client, pairing flow и end-to-end обмен данными. Core сейчас loopback-only. |
-| Device/session security | ADR-0013 | QR enrollment, Ed25519 installation identity, protected private-key storage, TLS certificate/key pinning, short-lived sessions, scopes, revocation и повторная авторизация queued operations. |
-| Android outbox и offline sync | ADR-0012 | Клиентский durable outbox, отправка/повтор, запрос статуса по idempotency key, durable ACK handling, cursor management, quarantine UI, tombstone reconciliation и full resync. Core operation journal — только серверная/host-side основа. |
+| Android ↔ Windows Bridge | ADR-0010–0013 | Отдельный authenticated LAN listener, Android Bridge client, интеграция QR scanner/parser с owner-confirmed enrollment, authenticated transport и end-to-end обмен данными. Core сейчас loopback-only; QR payload parser и TLS pinning primitive сами по себе не открывают Bridge и не выполняют сетевой pairing. |
+| Device/session security | ADR-0013 | Не завершены owner-confirmed QR enrollment, Ed25519 installation identity/proof of possession, protected private-key storage, pairing claim/session issuance, scopes, revocation и повторная авторизация queued operations. QR payload validation parser и TLS certificate pinning primitive уже существуют, но не интегрированы в законченный enrollment/Bridge transport. |
+| Android outbox и offline sync | ADR-0012 | Локальный durable bounded outbox, immutable operation envelope, payload allowlist и persisted retry metadata реализованы (см. раздел 2). Отсутствуют интегрированные transport send/retry worker, Core status lookup по idempotency key, production receipt verification/ACK flow, cursor management, quarantine UI, tombstone reconciliation и full resync. Core operation journal и Android outbox — существующие storage primitives, а не end-to-end sync. |
 | Android product client | ADR-0010–0013 | Полноценный чат, проекты, память, задачи, вложения, pairing UX и реальное отображение состояния Core. Текущий экран — counter. |
 | Model inference | ADR-0014 | Нет подключённого Stage 1 model adapter и подтверждённого inference flow. llama.cpp может быть добавлен отдельно и только после проверки ресурсов. |
 | Agent execution | Core specifications | Нет полного agent dispatcher/executor, безопасного worker isolation и рабочих агентных сценариев. |
@@ -82,9 +84,9 @@ APK build baseline теперь воспроизводим и подтвержд
 ## 6. Следующий Stage 1 delivery order
 
 1. **Android build baseline — implemented:** pinned Gradle 8.9 bootstrap scripts with distribution SHA-256 verification; Fast CI builds the debug APK after validating generated Gradle dependency metadata, while Full CI additionally compiles the instrumentation-test APK. Emulator tests intentionally remain disabled until instrumentation readiness requirements are met.
-2. **Device identity and pairing:** реализовать ADR-0013 — ключ устройства, QR challenge, proof of possession, защищённое хранение ключа, TLS pinning, sessions/scopes/revocation.
+2. **Device identity and pairing:** QR payload parser и TLS pinning primitive реализованы; завершить owner-confirmed enrollment, Ed25519 installation identity, proof of possession, protected key storage, session/scopes/revocation и интеграцию pinning в transport.
 3. **Authenticated Bridge:** открыть отдельный защищённый LAN Bridge listener; сохранить loopback-only границу UI/admin endpoints; добавить typed API и негативные security tests.
-4. **Android client outbox:** локальное durable хранение, стабильные operation/idempotency IDs, at-least-once delivery, ACK только после durable commit, retry/status lookup и reauthorization.
+4. **Android client outbox:** локальный durable bounded SQLite outbox и immutable operation/idempotency envelopes реализованы; завершить transport delivery/retry, verified durable receipt/ACK, status lookup и reauthorization.
 5. **Reconnect and conflict tests:** потеря/восстановление Wi-Fi, Core restart, duplicate/reordered delivery, lost ACK, tombstones, expiry, queue-full, revocation while offline и full resync.
 6. **Physical-device acceptance:** установить Android APK на Realme 8i и Windows installer на целевой Windows PC; проверить pairing, двусторонний обмен, host sleep/restart, reconnect и сохранение данных.
 7. **Только после подтверждения связки:** расширять чат и общие пользовательские функции. LLM остаётся optional; не блокировать Stage 1 из-за отсутствия мощного сервера.
