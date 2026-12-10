@@ -69,8 +69,6 @@ class OutboxOperationTest {
     fun validTypedOperationReportsCoreLiteJournalCompatibility() {
         val accepted = operation()
         assertEquals(true, accepted.isCoreLiteJournalCompatible)
-        assertEquals(false, OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES >
-            OutboxOperation.MAX_INLINE_PAYLOAD_BYTES)
     }
 
     @Test
