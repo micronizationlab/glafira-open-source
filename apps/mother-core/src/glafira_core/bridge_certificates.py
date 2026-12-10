@@ -257,7 +257,12 @@ class BridgeCertificateStore:
             return None
         self._reject_reparse(manifest)
         try:
-            data = json.loads(manifest.read_text(encoding="utf-8"))
+            flags = os.O_RDONLY
+            if hasattr(os, "O_NOFOLLOW"):
+                flags |= os.O_NOFOLLOW
+            descriptor = os.open(manifest, flags)
+            with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
+                data = json.load(stream)
             generation = data.get("generation")
         except (OSError, ValueError, AttributeError) as error:
             raise ValueError("Bridge TLS active manifest is invalid") from error
