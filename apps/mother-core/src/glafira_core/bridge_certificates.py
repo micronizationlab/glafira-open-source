@@ -379,8 +379,8 @@ class BridgeCertificateStore:
             return None
         metadata = manifest.lstat()
         self._reject_reparse(manifest)
-        if metadata.st_size > 1024:
-            raise ValueError("Bridge TLS active manifest exceeds its size limit")
+        if metadata.st_size > 1024 or metadata.st_nlink != 1:
+            raise ValueError("Bridge TLS active manifest is not a private bounded file")
         try:
             flags = os.O_RDONLY
             if hasattr(os, "O_NOFOLLOW"):
