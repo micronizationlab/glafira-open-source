@@ -136,10 +136,16 @@ def create_operation_router() -> APIRouter:
                 base_version=body.base_version,
                 device_sequence=body.device_sequence,
                 causal_parent_id=body.causal_parent_id,
+                require_device_write_grant=True,
             )
             applied = await _run_bounded(
-                journal.apply, operation.operation_id, apply_shared_entity_operation
+                journal.apply,
+                operation.operation_id,
+                apply_shared_entity_operation,
+                require_device_write_grant=True,
             )
+            if applied.failure_code == "permission_revoked":
+                raise HTTPException(status_code=403, detail="Device operation write access was revoked")
         except OperationConflict as error:
             if operation is not None and operation.status == "pending":
                 try:
@@ -149,6 +155,8 @@ def create_operation_router() -> APIRouter:
             raise HTTPException(status_code=409, detail="Operation conflicts with current Core state") from error
         except OperationNotReplayable as error:
             raise HTTPException(status_code=409, detail="Operation is no longer replayable") from error
+        except PermissionError as error:
+            raise HTTPException(status_code=403, detail="Device operation write access is not granted") from error
         except ValueError as error:
             raise HTTPException(status_code=422, detail="Operation payload is invalid") from error
         except sqlite3.OperationalError as error:
