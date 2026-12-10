@@ -15,7 +15,6 @@ from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import (
     IdentityDeviceSessionInvalidError,
-    IdentityDeviceSessionLimitError,
     IdentityStore,
 )
 
