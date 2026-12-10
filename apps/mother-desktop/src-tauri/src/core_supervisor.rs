@@ -211,6 +211,9 @@ pub struct CoreHttpResponse {
 pub struct CoreSupervisor {
     child: Child,
     address: SocketAddr,
+    executable: PathBuf,
+    data_dir: PathBuf,
+    cancellation: Arc<AtomicBool>,
     setup_token: Option<Secret>,
     bridge_secret: Secret,
     #[cfg(test)]
@@ -427,6 +430,9 @@ impl CoreSupervisor {
         Ok(Self {
             child,
             address: SocketAddr::from(([127, 0, 0, 1], port)),
+            executable: executable.to_path_buf(),
+            data_dir: data_dir.to_path_buf(),
+            cancellation,
             setup_token: Some(setup_token),
             bridge_secret,
             #[cfg(test)]
@@ -480,6 +486,22 @@ impl CoreSupervisor {
 
     pub fn is_ready(&mut self) -> bool {
         self.is_running() && health_ready(self.address)
+    }
+
+    /// Stop the current child and start a fresh Core Lite process with the
+    /// supervisor's original executable, data directory and cancellation guard.
+    ///
+    /// The caller is responsible for updating the explicit Bridge environment
+    /// before invoking this method. If startup fails, the child remains stopped
+    /// and the caller may restore its previous Bridge configuration and retry.
+    pub fn restart(&mut self) -> Result<(), String> {
+        let executable = self.executable.clone();
+        let data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        self.shutdown();
+        let replacement = Self::start(&executable, &data_dir, cancellation)?;
+        *self = replacement;
+        Ok(())
     }
 
     pub fn shutdown(&mut self) {
@@ -1761,6 +1783,19 @@ mod tests {
             "packaged Core Lite should become ready"
         );
         assert!(supervisor.endpoint().starts_with("http://127.0.0.1:"));
+
+        supervisor
+            .restart()
+            .expect("supervisor should restart the same Core Lite executable");
+        let restart_deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while !supervisor.is_ready() && std::time::Instant::now() < restart_deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(
+            supervisor.is_ready(),
+            "restarted Core Lite should pass its readiness probe"
+        );
+
         supervisor.shutdown();
         assert!(!supervisor.is_ready());
 
