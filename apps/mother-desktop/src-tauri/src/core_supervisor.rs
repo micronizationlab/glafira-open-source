@@ -1532,15 +1532,13 @@ mod tests {
         assert!(
             BridgeEnvironment::from_values("192.0.2.10", 0, &certificate, &private_key).is_err()
         );
-        assert!(
-            BridgeEnvironment::from_values(
-                "192.0.2.10",
-                8765,
-                Path::new("relative-certificate.pem"),
-                &private_key,
-            )
-            .is_err()
-        );
+        assert!(BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            Path::new("relative-certificate.pem"),
+            &private_key,
+        )
+        .is_err());
         assert!(
             BridgeEnvironment::from_values("192.0.2.10", 8765, &certificate, &certificate,)
                 .is_err()
