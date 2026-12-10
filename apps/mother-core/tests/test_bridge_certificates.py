@@ -294,5 +294,58 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 store.active_pair()
 
 
+    def test_restore_switches_back_to_previous_valid_generation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            first = store.stage(first_certificate, first_key, "192.0.2.10")
+            store.activate(first.generation, "192.0.2.10")
+            second = store.stage(second_certificate, second_key, "192.0.2.10")
+            store.activate(second.generation, "192.0.2.10")
+
+            self.assertEqual(store.active_generation(), second.generation)
+            restored = store.restore(first.generation, "192.0.2.10")
+
+            self.assertEqual(store.active_generation(), first.generation)
+            self.assertEqual(
+                restored.sha256_fingerprint,
+                validate_certificate_pair(first_certificate, first_key, "192.0.2.10").sha256_fingerprint,
+            )
+
+    def test_restore_rejects_invalid_generation_without_changing_active_pair(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+
+            with self.assertRaisesRegex(ValueError, "generation reference"):
+                store.restore("../outside", "192.0.2.10")
+
+            self.assertEqual(store.active_pair(), previous)
+
+    def test_restore_none_returns_to_disabled_state_without_deleting_recovery_material(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+
+            self.assertIsNone(store.restore(None, "192.0.2.10"))
+            self.assertIsNone(store.active_pair())
+            self.assertTrue(previous[0].is_file())
+            self.assertTrue(previous[1].is_file())
+
+
 if __name__ == "__main__":
     unittest.main()
