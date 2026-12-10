@@ -172,11 +172,19 @@ impl BridgeEnvironment {
         if certificate == private_key {
             return Err("Bridge TLS certificate and private key paths must differ".to_string());
         }
+        let tls_cert_file = certificate
+            .to_str()
+            .ok_or_else(|| "Bridge TLS certificate path is not valid Unicode".to_string())?
+            .to_string();
+        let tls_key_file = private_key
+            .to_str()
+            .ok_or_else(|| "Bridge TLS private-key path is not valid Unicode".to_string())?
+            .to_string();
         Ok(Self {
             host: address.to_string(),
             port: port.to_string(),
-            tls_cert_file: certificate.to_string_lossy().into_owned(),
-            tls_key_file: private_key.to_string_lossy().into_owned(),
+            tls_cert_file,
+            tls_key_file,
         })
     }
 
