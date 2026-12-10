@@ -660,6 +660,7 @@ class BridgeTlsGenerationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     generation: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
     bind_host: str = Field(min_length=7, max_length=15)
+    bind_port: int = Field(ge=1, le=65535)
 
 
 class BridgeTlsRetireBody(BaseModel):
@@ -1718,6 +1719,7 @@ def create_identity_router(
                 request.app.state.bridge_certificate_store.activate,
                 body.generation,
                 body.bind_host,
+                body.bind_port,
             )
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be activated") from error
