@@ -299,6 +299,7 @@ class OperationJournal:
         handler: Callable[[sqlite3.Connection, OperationRecord], Mapping[str, Any]],
         *,
         require_device_write_grant: bool = False,
+        authorized_session_id: str | None = None,
     ) -> OperationRecord:
         """Apply domain writes and the durable receipt atomically."""
         operation_id = _identifier(operation_id, "operation_id")
@@ -319,7 +320,7 @@ class OperationJournal:
                 connection,
                 owner_id=operation.owner_id,
                 device_id=operation.device_id,
-                session_id=operation.session_id,
+                session_id=authorized_session_id or operation.session_id,
                 now=now,
             ):
                 connection.execute(
