@@ -20,7 +20,7 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::{generate_random_secret, CoreHttpResponse, CoreSupervisor, Secret};
+use core_supervisor::{generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreSupervisor, Secret};
 
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -2932,6 +2932,440 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
+#[derive(serde::Serialize)]
+struct BridgeTlsStageRequest<'a> {
+    bind_host: &'a str,
+    bind_port: u16,
+    certificate_pem: &'a str,
+    private_key_pem: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct BridgeTlsGenerationRequest<'a> {
+    generation: &'a str,
+    bind_host: &'a str,
+}
+
+fn owner_core_call(
+    state: &CoreState,
+    owner_token: &[u8],
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    let response = core_request(state, method, path, None, Some(owner_token), body)?;
+    if !(200..300).contains(&response.status) {
+        return Err(response_error(&response));
+    }
+    Ok(response)
+}
+
+fn parse_bridge_tls_status(body: &[u8]) -> Result<Option<String>, String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned invalid Bridge TLS status".to_string())?;
+    let enabled = value
+        .get("enabled")
+        .and_then(serde_json::Value::as_bool)
+        .ok_or_else(|| "Core Lite returned invalid Bridge TLS status".to_string())?;
+    let generation = value
+        .get("active_generation")
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string);
+    if enabled != generation.is_some() {
+        return Err("Core Lite returned inconsistent Bridge TLS status".to_string());
+    }
+    Ok(generation)
+}
+
+fn parse_staged_bridge_tls(
+    body: &[u8],
+    data_dir: &std::path::Path,
+    expected_host: &str,
+    expected_port: u16,
+) -> Result<(String, PathBuf, PathBuf, String), String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned invalid staged Bridge TLS metadata".to_string())?;
+    let string_field = |name: &str| {
+        value
+            .get(name)
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| !value.is_empty())
+            .ok_or_else(|| "Core Lite returned incomplete staged Bridge TLS metadata".to_string())
+    };
+    let generation = string_field("generation")?.to_string();
+    if generation.len() != 32
+        || !generation
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("Core Lite returned an invalid Bridge TLS generation".to_string());
+    }
+    if string_field("bind_host")? != expected_host
+        || value.get("bind_port").and_then(serde_json::Value::as_u64)
+            != Some(u64::from(expected_port))
+    {
+        return Err("Core Lite staged a different Bridge endpoint than requested".to_string());
+    }
+    let fingerprint = string_field("certificate_sha256")?.to_string();
+    if fingerprint.len() != 64
+        || !fingerprint
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
+        return Err("Core Lite returned an invalid Bridge certificate fingerprint".to_string());
+    }
+    let certificate_path = PathBuf::from(string_field("certificate_path")?);
+    let private_key_path = PathBuf::from(string_field("private_key_path")?);
+    let generation_dir = data_dir.join("bridge-tls").join(&generation);
+    if certificate_path != generation_dir.join("certificate.pem")
+        || private_key_path != generation_dir.join("private-key.pem")
+    {
+        return Err("Core Lite returned Bridge TLS paths outside its managed generation".to_string());
+    }
+    Ok((generation, certificate_path, private_key_path, fingerprint))
+}
+
+fn owner_bridge_session_token(state: &CoreState) -> Result<Secret, String> {
+    let protected = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let protected = protected
+        .as_ref()
+        .ok_or_else(|| "An authenticated owner session is required".to_string())?;
+    unprotect_session_token(protected)
+}
+
+fn ensure_bridge_lifecycle_idle(state: &CoreState) -> Result<(), String> {
+    if state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some()
+        || state
+            .pending_owner_recovery_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        || state
+            .pending_owner_recovery_attempt_id
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        || !state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_empty()
+    {
+        return Err("Resolve pending owner authentication or recovery work before changing Bridge TLS".to_string());
+    }
+    Ok(())
+}
+
+fn restart_core_for_bridge(
+    state: &CoreState,
+    bridge_environment: Option<BridgeEnvironment>,
+) -> Result<(), String> {
+    let restart_result = {
+        let mut supervisor_guard = state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let supervisor = supervisor_guard
+            .as_mut()
+            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
+        supervisor.restart_with_bridge_environment(bridge_environment)
+    };
+    let refresh_result = state.refresh_after_supervisor_restart();
+    match (restart_result, refresh_result) {
+        (Ok(()), Ok(())) => {
+            if !cached_owner_session_status(state)? {
+                return Err("Core restarted, but the owner session is no longer active; sign in again".to_string());
+            }
+            Ok(())
+        }
+        (Err(restart_error), Ok(())) => Err(restart_error),
+        (Ok(()), Err(refresh_error)) => Err(format!(
+            "Core restarted but Desktop state could not be refreshed: {refresh_error}"
+        )),
+        (Err(restart_error), Err(refresh_error)) => Err(format!(
+            "{restart_error}; Desktop state refresh also failed: {refresh_error}"
+        )),
+    }
+}
+
+fn restore_bridge_manifest(
+    state: &CoreState,
+    owner_token: &[u8],
+    previous_generation: Option<&str>,
+    previous_environment: Option<&BridgeEnvironment>,
+) -> Result<(), String> {
+    match (previous_generation, previous_environment) {
+        (Some(generation), Some(environment)) => {
+            let body = serde_json::to_vec(&BridgeTlsGenerationRequest {
+                generation,
+                bind_host: environment.host(),
+            })
+            .map_err(|_| "Unable to prepare Bridge TLS rollback metadata".to_string())?;
+            owner_core_call(state, owner_token, "POST", "/bridge/tls/activate", Some(&body))?;
+        }
+        (None, None) => {
+            owner_core_call(state, owner_token, "POST", "/bridge/tls/disable", None)?;
+        }
+        _ => return Err("Previous Bridge TLS state is inconsistent; automatic manifest rollback is unsafe".to_string()),
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn owner_bridge_tls_rotate(
+    state: State<'_, Arc<CoreState>>,
+    bind_host: String,
+    bind_port: u16,
+    certificate_pem: String,
+    private_key_pem: String,
+) -> Result<serde_json::Value, String> {
+    let state = state.inner();
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    ensure_bridge_lifecycle_idle(state)?;
+    let owner_token = owner_bridge_session_token(state)?;
+    if !cached_owner_session_status(state)? {
+        return Err("Owner session is invalid or expired".to_string());
+    }
+
+    let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
+    let previous_generation = parse_bridge_tls_status(&status.body)?;
+    let (previous_environment, data_dir) = {
+        let supervisor_guard = state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let supervisor = supervisor_guard
+            .as_ref()
+            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
+        (supervisor.bridge_environment(), supervisor.data_dir().to_path_buf())
+    };
+    if let Some(previous) = previous_environment.as_ref() {
+        if previous.host() != bind_host || previous.port() != bind_port.to_string() {
+            return Err("Bridge certificate rotation must retain the existing bind host and port".to_string());
+        }
+    }
+
+    let mut certificate_bytes = certificate_pem.into_bytes();
+    let mut private_key_bytes = private_key_pem.into_bytes();
+    let certificate_text = std::str::from_utf8(&certificate_bytes)
+        .map_err(|_| "Bridge certificate PEM must be UTF-8".to_string())?;
+    let private_key_text = std::str::from_utf8(&private_key_bytes)
+        .map_err(|_| "Bridge private-key PEM must be UTF-8".to_string())?;
+    let mut stage_body = serde_json::to_vec(&BridgeTlsStageRequest {
+        bind_host: &bind_host,
+        bind_port,
+        certificate_pem: certificate_text,
+        private_key_pem: private_key_text,
+    })
+    .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())?;
+    let stage_response = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "POST",
+        "/bridge/tls/stage",
+        Some(&stage_body),
+    );
+    stage_body.fill(0);
+    certificate_bytes.fill(0);
+    private_key_bytes.fill(0);
+    let stage_response = stage_response?;
+    let (generation, certificate_path, private_key_path, fingerprint) =
+        parse_staged_bridge_tls(&stage_response.body, &data_dir, &bind_host, bind_port)?;
+    let next_environment = BridgeEnvironment::from_values(
+        &bind_host,
+        bind_port,
+        &certificate_path,
+        &private_key_path,
+    )?;
+
+    if let Err(restart_error) = restart_core_for_bridge(state, Some(next_environment)) {
+        // A failed readiness probe restores the previous supervisor configuration.
+        // Retire the unused staged generation only after the old Core is ready again.
+        if cached_owner_session_status(state).unwrap_or(false) {
+            let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+                generation: &generation,
+            })
+            .unwrap_or_default();
+            let _ = owner_core_call(
+                state,
+                owner_token.as_bytes(),
+                "POST",
+                "/bridge/tls/retire",
+                Some(&retire_body),
+            );
+        }
+        return Err(restart_error);
+    }
+
+    let activation_body = serde_json::to_vec(&BridgeTlsGenerationRequest {
+        generation: &generation,
+        bind_host: &bind_host,
+    })
+    .map_err(|_| "Unable to prepare Bridge TLS activation request".to_string())?;
+    let activation = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "POST",
+        "/bridge/tls/activate",
+        Some(&activation_body),
+    );
+    if activation.is_err() {
+        let active_now = owner_core_call(
+            state,
+            owner_token.as_bytes(),
+            "GET",
+            "/bridge/tls/status",
+            None,
+        )
+        .ok()
+        .and_then(|response| parse_bridge_tls_status(&response.body).ok())
+        .flatten();
+        if active_now.as_deref() != Some(generation.as_str()) {
+            restart_core_for_bridge(state, previous_environment.clone())?;
+            restore_bridge_manifest(
+                state,
+                owner_token.as_bytes(),
+                previous_generation.as_deref(),
+                previous_environment.as_ref(),
+            )?;
+            let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+                generation: &generation,
+            })
+            .unwrap_or_default();
+            let _ = owner_core_call(
+                state,
+                owner_token.as_bytes(),
+                "POST",
+                "/bridge/tls/retire",
+                Some(&retire_body),
+            );
+            return Err(activation.err().unwrap_or_else(|| "Bridge TLS activation failed".to_string()));
+        }
+    }
+
+    let retired_previous = if let Some(previous) = previous_generation.as_deref() {
+        let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+            generation: previous,
+        })
+        .map_err(|_| "Unable to prepare previous Bridge TLS retirement request".to_string())?;
+        owner_core_call(
+            state,
+            owner_token.as_bytes(),
+            "POST",
+            "/bridge/tls/retire",
+            Some(&retire_body),
+        )
+        .is_ok()
+    } else {
+        true
+    };
+    Ok(serde_json::json!({
+        "enabled": true,
+        "generation": generation,
+        "certificate_sha256": fingerprint,
+        "previous_generation_retired": retired_previous
+    }))
+}
+
+#[derive(serde::Serialize)]
+struct BridgeTlsRetireRequest<'a> {
+    generation: &'a str,
+}
+
+#[tauri::command]
+fn owner_bridge_tls_disable(
+    state: State<'_, Arc<CoreState>>,
+) -> Result<serde_json::Value, String> {
+    let state = state.inner();
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    ensure_bridge_lifecycle_idle(state)?;
+    let owner_token = owner_bridge_session_token(state)?;
+    if !cached_owner_session_status(state)? {
+        return Err("Owner session is invalid or expired".to_string());
+    }
+
+    let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
+    let previous_generation = parse_bridge_tls_status(&status.body)?;
+    let previous_environment = {
+        let supervisor_guard = state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        supervisor_guard
+            .as_ref()
+            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?
+            .bridge_environment()
+    };
+    if previous_environment.is_none() && previous_generation.is_none() {
+        return Ok(serde_json::json!({"enabled": false, "already_disabled": true}));
+    }
+
+    restart_core_for_bridge(state, None)?;
+    let disabled = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "POST",
+        "/bridge/tls/disable",
+        None,
+    );
+    if disabled.is_err() {
+        let active_now = owner_core_call(
+            state,
+            owner_token.as_bytes(),
+            "GET",
+            "/bridge/tls/status",
+            None,
+        )
+        .ok()
+        .and_then(|response| parse_bridge_tls_status(&response.body).ok())
+        .flatten();
+        if active_now.is_some() {
+            restart_core_for_bridge(state, previous_environment.clone())?;
+            restore_bridge_manifest(
+                state,
+                owner_token.as_bytes(),
+                previous_generation.as_deref(),
+                previous_environment.as_ref(),
+            )?;
+            return Err(disabled.err().unwrap_or_else(|| "Bridge TLS disablement failed".to_string()));
+        }
+    }
+
+    let retired_previous = if let Some(previous) = previous_generation.as_deref() {
+        let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+            generation: previous,
+        })
+        .map_err(|_| "Unable to prepare previous Bridge TLS retirement request".to_string())?;
+        owner_core_call(
+            state,
+            owner_token.as_bytes(),
+            "POST",
+            "/bridge/tls/retire",
+            Some(&retire_body),
+        )
+        .is_ok()
+    } else {
+        true
+    };
+    Ok(serde_json::json!({
+        "enabled": false,
+        "previous_generation_retired": retired_previous
+    }))
+}
+
 #[tauri::command]
 fn core_status(state: State<'_, Arc<CoreState>>) -> String {
     state.status()
@@ -3157,6 +3591,8 @@ fn main() {
             owner_recovery_status,
             owner_cancel_recovery,
             owner_recover_sessions,
+            owner_bridge_tls_rotate,
+            owner_bridge_tls_disable,
             owner_logout
         ])
         .build(tauri::generate_context!())
