@@ -659,7 +659,12 @@ impl CoreSupervisor {
     }
 
     pub fn is_ready(&mut self) -> bool {
-        self.is_running() && health_ready(self.address)
+        self.is_running()
+            && health_ready(self.address)
+            && self
+                .bridge_environment
+                .as_ref()
+                .is_none_or(bridge_listener_ready)
     }
 
     /// Stop the current child and start a fresh Core Lite process with the
@@ -1283,6 +1288,20 @@ fn parse_bound_port(line: &str) -> Result<u16, String> {
         .filter(|value| *value != 0)
         .ok_or_else(|| "Core Lite announced an invalid port".to_string())?;
     Ok(port)
+}
+
+fn bridge_listener_ready(environment: &BridgeEnvironment) -> bool {
+    let Ok(host) = environment.host.parse::<std::net::Ipv4Addr>() else {
+        return false;
+    };
+    let Ok(port) = environment.port.parse::<u16>() else {
+        return false;
+    };
+    if port == 0 {
+        return false;
+    }
+    let address = SocketAddr::from((host, port));
+    TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
 }
 
 fn health_ready(address: SocketAddr) -> bool {
