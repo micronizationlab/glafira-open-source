@@ -40,7 +40,7 @@ class OutboxStoreTest {
         correlationId: String? = "corr-001",
         causationId: String? = "cause-001",
     ): OutboxOperation {
-        val payload = ("{\"text\":\"" + text + "\"}")
+        val payload = ("{\"title\":\"" + text + "\"}")
             .toByteArray(StandardCharsets.UTF_8)
         return OutboxOperation.create(
             operationId = operationId,
@@ -48,9 +48,9 @@ class OutboxStoreTest {
             ownerId = ownerId,
             deviceId = "device-001",
             sessionId = "session-001",
-            domain = "notes",
-            aggregateId = "note-001",
-            operationType = "note.create",
+            domain = "tasks",
+            aggregateId = "task-001",
+            operationType = "task.create",
             schemaVersion = 1,
             payload = payload,
             baseVersion = baseVersion,
@@ -360,7 +360,7 @@ class OutboxStoreTest {
     }
 
     @Test
-    fun versionOneDatabaseUpgradesWithoutLosingRowsAndAddsRetryMetadata() {
+    fun versionOneDatabaseQuarantinesLegacyPrivateRowsAndAddsRetryMetadata() {
         val name = databaseName()
         val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
         database.execSQL(
@@ -418,25 +418,39 @@ class OutboxStoreTest {
         database.close()
 
         val upgraded = OutboxStore(context, databaseName = name)
-        assertEquals(1, upgraded.pendingCount())
-        val recovered = upgraded.listExpiredForReconciliation(
+        assertEquals(0, upgraded.pendingCount())
+        assertTrue(upgraded.listPending(
+            ownerId = legacyOperation.ownerId,
+            nowEpochMillis = legacyOperation.createdAtEpochMillis + 1L,
+        ).isEmpty())
+        assertTrue(upgraded.listExpiredForReconciliation(
             ownerId = legacyOperation.ownerId,
             nowEpochMillis = legacyOperation.expiresAtEpochMillis,
-        ).single().operation
-        assertArrayEquals(legacyOperation.payload, recovered.payload)
-        assertEquals(legacyOperation.operationId, recovered.operationId)
-        assertEquals(legacyOperation.payloadHashSha256, recovered.payloadHashSha256)
+        ).isEmpty())
         upgraded.close()
 
         val migrated = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
         assertEquals(OutboxStore.DATABASE_VERSION, migrated.version)
         migrated.rawQuery(
-            "SELECT attempt_count, last_attempt_at_epoch_millis FROM outbox_operations WHERE operation_id = ?",
+            "SELECT domain, operation_type, payload, payload_sha256, attempt_count, last_attempt_at_epoch_millis, quarantine_reason, quarantined_at_epoch_millis " +
+                "FROM outbox_quarantine WHERE operation_id = ?",
             arrayOf("op-legacy"),
         ).use { cursor ->
             assertTrue(cursor.moveToFirst())
-            assertEquals(0, cursor.getInt(0))
-            assertTrue(cursor.isNull(1))
+            assertEquals("notes", cursor.getString(0))
+            assertEquals("note.create", cursor.getString(1))
+            assertArrayEquals(legacyOperation.payload, cursor.getBlob(2))
+            assertEquals(legacyOperation.payloadHashSha256, cursor.getString(3))
+            assertEquals(0, cursor.getInt(4))
+            assertTrue(cursor.isNull(5))
+            assertEquals("unsupported_domain", cursor.getString(6))
+            assertTrue(cursor.getLong(7) > 0L)
+        }
+        migrated.rawQuery(
+            "SELECT operation_id FROM outbox_operations WHERE operation_id = ?",
+            arrayOf("op-legacy"),
+        ).use { cursor ->
+            assertFalse(cursor.moveToFirst())
         }
         migrated.close()
     }
