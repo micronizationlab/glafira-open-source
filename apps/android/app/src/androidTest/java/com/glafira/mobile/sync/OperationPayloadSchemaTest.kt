@@ -22,6 +22,93 @@ class OperationPayloadSchemaTest {
         OperationPayloadSchema.validate("notes", "note.delete", 1, JSONObject())
     }
 
+
+    @Test
+    fun acceptsSharedProjectAndTaskPayloadShapes() {
+        OperationPayloadSchema.validate(
+            "projects", "project.create", 1,
+            JSONObject("""{"name":"Roadmap","description":"Shared project"}""")
+        )
+        OperationPayloadSchema.validate(
+            "projects", "project.update", 1,
+            JSONObject("""{"description":""}""")
+        )
+        OperationPayloadSchema.validate("projects", "project.delete", 1, JSONObject())
+        OperationPayloadSchema.validate(
+            "tasks", "task.create", 1,
+            JSONObject(
+                """{"title":"Ship Core","description":"Milestone","project_id":"project-1","status":"in_progress","due_at":"2026-12-31T12:00:00Z","labels":["release"]}"""
+            )
+        )
+        OperationPayloadSchema.validate(
+            "tasks", "task.update", 1,
+            JSONObject("""{"status":"done"}""")
+        )
+        OperationPayloadSchema.validate("tasks", "task.delete", 1, JSONObject())
+    }
+
+    @Test
+    fun rejectsInvalidSharedFieldsAndCredentialLikeText() {
+        val invalid = listOf(
+            "projects" to ("project.create" to """{"name":"x","private":true}"""),
+            "projects" to ("project.create" to """{"name":""}"""),
+            "projects" to ("project.update" to """{}"""),
+            "tasks" to ("task.create" to """{"title":7}"""),
+            "tasks" to ("task.create" to """{"title":"x","status":"blocked"}"""),
+            "tasks" to ("task.create" to """{"title":"x","project_id":"../escape"}"""),
+            "tasks" to ("task.create" to """{"title":"x","due_at":"2026-12-31T12:00:00"}"""),
+            "tasks" to ("task.update" to """{}"""),
+            "tasks" to ("task.update" to """{"title":"Bearer abcdefghijklmnop"}""")
+        )
+        invalid.forEach { (domain, operation) ->
+            assertThrows(IllegalArgumentException::class.java) {
+                OperationPayloadSchema.validate(
+                    domain, operation.first, 1, JSONObject(operation.second)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun outboxEnvelopeAcceptsSharedTaskAndProjectOperations() {
+        val createdAt = 1_700_000_000_000L
+        val expiresAt = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS
+        val task = OutboxOperation.create(
+            operationId = "task-create-1",
+            idempotencyKey = "task-idempotency-1",
+            ownerId = "owner-001",
+            deviceId = "device-001",
+            sessionId = "session-001",
+            domain = "tasks",
+            aggregateId = "task-001",
+            operationType = "task.create",
+            schemaVersion = 1,
+            payload = """{"title":"Ship Core"}""".toByteArray(),
+            baseVersion = 0,
+            deviceSequence = 1,
+            createdAtEpochMillis = createdAt,
+            expiresAtEpochMillis = expiresAt
+        )
+        val project = OutboxOperation.create(
+            operationId = "project-create-1",
+            idempotencyKey = "project-idempotency-1",
+            ownerId = "owner-001",
+            deviceId = "device-001",
+            sessionId = "session-001",
+            domain = "projects",
+            aggregateId = "project-001",
+            operationType = "project.create",
+            schemaVersion = 1,
+            payload = """{"name":"Roadmap"}""".toByteArray(),
+            baseVersion = 0,
+            deviceSequence = 2,
+            createdAtEpochMillis = createdAt,
+            expiresAtEpochMillis = expiresAt
+        )
+        assertEquals("tasks", task.domain)
+        assertEquals("projects", project.domain)
+    }
+
     @Test
     fun rejectsUnknownDomainOperationVersionAndFields() {
         assertThrows(IllegalArgumentException::class.java) {
