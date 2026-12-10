@@ -154,6 +154,12 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertTrue(self.store.device_session_has_scope(
             granted_token, "device:operations:write"
         ))
+        unchanged = self.store.set_device_operations_write(
+            self.device_id, True, self.owner_token
+        )
+        self.assertTrue(unchanged["enabled"])
+        self.assertFalse(unchanged["sessions_invalidated"])
+        self.assertIsNotNone(self.store.get_device_session(granted_token))
 
         revoked = self.store.set_device_operations_write(
             self.device_id, False, self.owner_token
