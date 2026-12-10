@@ -1,0 +1,124 @@
+from __future__ import annotations
+
+import unittest
+from datetime import datetime, timedelta, timezone
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, rsa
+from cryptography.x509.oid import NameOID
+
+from glafira_core.bridge_certificates import validate_certificate_pair
+
+
+def make_pair(
+    *,
+    host: str = "192.0.2.10",
+    include_san: bool = True,
+    not_before: datetime | None = None,
+    not_after: datetime | None = None,
+):
+    key = ec.generate_private_key(ec.SECP256R1())
+    now = datetime.now(timezone.utc)
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Bridge test")])
+    builder = (
+        x509.CertificateBuilder()
+        .subject_name(subject)
+        .issuer_name(subject)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(not_before or now - timedelta(minutes=1))
+        .not_valid_after(not_after or now + timedelta(days=1))
+    )
+    if include_san:
+        try:
+            san_name = x509.IPAddress(__import__("ipaddress").ip_address(host))
+        except ValueError:
+            san_name = x509.DNSName(host)
+        builder = builder.add_extension(
+            x509.SubjectAlternativeName([san_name]), critical=False
+        )
+    certificate = builder.sign(key, hashes.SHA256())
+    return (
+        certificate.public_bytes(serialization.Encoding.PEM),
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+    )
+
+
+class BridgeCertificateValidationTests(unittest.TestCase):
+    def test_accepts_matching_ip_san_and_returns_non_secret_metadata(self) -> None:
+        certificate, private_key = make_pair()
+        result = validate_certificate_pair(certificate, private_key, "192.0.2.10")
+        self.assertEqual(len(result.sha256_fingerprint), 64)
+        self.assertIn("Bridge test", result.subject)
+        self.assertNotIn("PRIVATE KEY", repr(result))
+
+    def test_accepts_exact_dns_san(self) -> None:
+        certificate, private_key = make_pair(host="bridge.example.test")
+        validate_certificate_pair(certificate, private_key, "BRIDGE.example.test")
+
+    def test_rejects_missing_certificate_or_key(self) -> None:
+        certificate, private_key = make_pair()
+        for cert, key in ((b"", private_key), (certificate, b""), (None, private_key)):
+            with self.subTest(cert=cert is None, key=not bool(key)):
+                with self.assertRaises(ValueError):
+                    validate_certificate_pair(cert, key, "192.0.2.10")
+
+    def test_rejects_malformed_pem_without_echoing_material(self) -> None:
+        secret_marker = b"PRIVATE KEY SECRET MARKER"
+        with self.assertRaises(ValueError) as raised:
+            validate_certificate_pair(b"not a certificate", secret_marker, "192.0.2.10")
+        self.assertNotIn(secret_marker.decode(), str(raised.exception))
+
+    def test_rejects_mismatched_private_key(self) -> None:
+        certificate, _ = make_pair()
+        other_key = ec.generate_private_key(ec.SECP256R1())
+        private_key = other_key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+        with self.assertRaisesRegex(ValueError, "do not match"):
+            validate_certificate_pair(certificate, private_key, "192.0.2.10")
+
+    def test_rejects_expired_and_not_yet_valid_certificates(self) -> None:
+        now = datetime.now(timezone.utc)
+        for before, after in (
+            (now - timedelta(days=3), now - timedelta(days=2)),
+            (now + timedelta(days=2), now + timedelta(days=3)),
+        ):
+            certificate, private_key = make_pair(
+                not_before=before, not_after=after
+            )
+            with self.assertRaisesRegex(ValueError, "validity period"):
+                validate_certificate_pair(certificate, private_key, "192.0.2.10", now=now)
+
+    def test_rejects_san_mismatch_and_missing_san(self) -> None:
+        certificate, private_key = make_pair(host="192.0.2.11")
+        with self.assertRaisesRegex(ValueError, "SAN"):
+            validate_certificate_pair(certificate, private_key, "192.0.2.10")
+        certificate, private_key = make_pair(include_san=False)
+        with self.assertRaises(ValueError):
+            validate_certificate_pair(certificate, private_key, "192.0.2.10")
+
+    def test_rejects_invalid_host_and_oversized_inputs(self) -> None:
+        certificate, private_key = make_pair()
+        with self.assertRaisesRegex(ValueError, "bind host"):
+            validate_certificate_pair(certificate, private_key, " 192.0.2.10")
+        with self.assertRaisesRegex(ValueError, "size limit"):
+            validate_certificate_pair(certificate, b"x" * (256 * 1024 + 1), "192.0.2.10")
+
+    def test_rejects_naive_validation_clock(self) -> None:
+        certificate, private_key = make_pair()
+        with self.assertRaisesRegex(ValueError, "timezone-aware"):
+            validate_certificate_pair(
+                certificate, private_key, "192.0.2.10", now=datetime.now()
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()
