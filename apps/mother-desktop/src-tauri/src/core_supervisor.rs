@@ -205,9 +205,12 @@ impl BridgeEnvironment {
         else {
             return Ok(None);
         };
+        let Ok(port) = port.parse::<u16>() else {
+            return Ok(None);
+        };
         match Self::from_values(
             &host,
-            &port,
+            port,
             Path::new(&tls_cert_file),
             Path::new(&tls_key_file),
         ) {
@@ -1336,7 +1339,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
     let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
         return false;
     };
-    if !status_line.starts_with("HTTP/1.1 200 ") && !status_line.starts_with("HTTP/1.0 200 ") {
+    if !status_line.starts_with(b"HTTP/1.1 200 ") && !status_line.starts_with(b"HTTP/1.0 200 ") {
         return false;
     }
 
