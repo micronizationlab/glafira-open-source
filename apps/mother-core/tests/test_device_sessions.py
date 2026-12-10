@@ -250,7 +250,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v13_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v14_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
