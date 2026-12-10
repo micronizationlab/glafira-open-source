@@ -7,24 +7,6 @@ import org.junit.Test
 
 class OperationPayloadSchemaTest {
     @Test
-    fun acceptsOnlyDeclaredNotePayloadShapes() {
-        OperationPayloadSchema.validate(
-            "notes", "note.create", 1,
-            JSONObject("""{"text":"hello","labels":["work","personal"]}""")
-        )
-        OperationPayloadSchema.validate(
-            "notes", "note.update", 1,
-            JSONObject("""{"text":"updated"}""")
-        )
-        OperationPayloadSchema.validate(
-            "notes", "note.update", 1,
-            JSONObject("""{"labels":[]}""")
-        )
-        OperationPayloadSchema.validate("notes", "note.delete", 1, JSONObject())
-    }
-
-
-    @Test
     fun acceptsSharedProjectAndTaskPayloadShapes() {
         OperationPayloadSchema.validate(
             "projects", "project.create", 1,
@@ -49,6 +31,28 @@ class OperationPayloadSchemaTest {
     }
 
     @Test
+    fun rejectsPrivateNotesAndUnknownDomainOperationVersionAndFields() {
+        val rejected = listOf(
+            Triple("notes", "note.create", """{"text":"private"}"""),
+            Triple("notes", "note.update", """{"text":"private"}"""),
+            Triple("notes", "note.delete", "{}"),
+            Triple("tasks", "note.create", """{"text":"private"}"""),
+            Triple("projects", "task.create", """{"title":"wrong domain"}"""),
+            Triple("projects", "project.create", """{"name":"x","owner_id":"not allowed"}""")
+        )
+        rejected.forEach { (domain, operation, payload) ->
+            assertThrows(IllegalArgumentException::class.java) {
+                OperationPayloadSchema.validate(domain, operation, 1, JSONObject(payload))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate(
+                "tasks", "task.create", 2, JSONObject("""{"title":"x"}""")
+            )
+        }
+    }
+
+    @Test
     fun rejectsInvalidSharedFieldsAndCredentialLikeText() {
         val invalid = listOf(
             "projects" to ("project.create" to """{"name":"x","private":true}"""),
@@ -59,7 +63,8 @@ class OperationPayloadSchemaTest {
             "tasks" to ("task.create" to """{"title":"x","project_id":"../escape"}"""),
             "tasks" to ("task.create" to """{"title":"x","due_at":"2026-12-31T12:00:00"}"""),
             "tasks" to ("task.update" to """{}"""),
-            "tasks" to ("task.update" to """{"title":"Bearer abcdefghijklmnop"}""")
+            "tasks" to ("task.update" to """{"title":"Bearer abcdefghijklmnop"}"""),
+            "tasks" to ("task.delete" to """{"title":"not empty"}""")
         )
         invalid.forEach { (domain, operation) ->
             assertThrows(IllegalArgumentException::class.java) {
@@ -111,45 +116,35 @@ class OperationPayloadSchemaTest {
     }
 
     @Test
-    fun rejectsUnknownDomainOperationVersionAndFields() {
+    fun rejectsMissingFieldsInvalidTypesAndEmptyUpdates() {
         assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("tasks", "note.create", 1, JSONObject("""{"text":"x"}"""))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "task.create", 1, JSONObject("""{"text":"x"}"""))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.create", 2, JSONObject("""{"text":"x"}"""))
+            OperationPayloadSchema.validate("projects", "project.create", 1, JSONObject())
         }
         assertThrows(IllegalArgumentException::class.java) {
             OperationPayloadSchema.validate(
-                "notes", "note.create", 1,
-                JSONObject("""{"text":"x","owner_id":"not allowed"}""")
+                "projects", "project.create", 1, JSONObject("""{"name":7}""")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate("tasks", "task.create", 1, JSONObject())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate(
+                "tasks", "task.create", 1, JSONObject("""{"title":"x","labels":"release"}""")
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate("tasks", "task.update", 1, JSONObject())
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OperationPayloadSchema.validate(
+                "projects", "project.delete", 1, JSONObject("""{"name":"not allowed"}""")
             )
         }
     }
 
     @Test
-    fun rejectsMissingFieldsInvalidTypesAndEmptyUpdate() {
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.create", 1, JSONObject())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.create", 1, JSONObject("""{"text":7}"""))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.create", 1, JSONObject("""{"text":"x","labels":"work"}"""))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.update", 1, JSONObject())
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            OperationPayloadSchema.validate("notes", "note.delete", 1, JSONObject("""{"text":"not allowed"}"""))
-        }
-    }
-
-    @Test
-    fun rejectsRecognizableAuthMaterialInFreeText() {
+    fun rejectsRecognizableAuthMaterialInSharedFreeText() {
         listOf(
             "Bearer abcdefghijklmnop",
             "authorization: Bearer abcdefghijklmnop",
@@ -167,8 +162,8 @@ class OperationPayloadSchemaTest {
         ).forEach { value ->
             assertThrows(IllegalArgumentException::class.java) {
                 OperationPayloadSchema.validate(
-                    "notes", "note.create", 1,
-                    JSONObject().put("text", value)
+                    "tasks", "task.create", 1,
+                    JSONObject().put("title", value)
                 )
             }
         }
@@ -177,15 +172,15 @@ class OperationPayloadSchemaTest {
     @Test
     fun allowsOrdinaryFreeTextAndSupplementaryPlaneLabels() {
         OperationPayloadSchema.validate(
-            "notes", "note.create", 1,
-            JSONObject().put("text", "Обычная заметка: план на завтра.")
-                .put("labels", org.json.JSONArray().put("😀".repeat(65)))
+            "projects", "project.create", 1,
+            JSONObject().put("name", "Обычный проект: план на завтра.")
+                .put("description", "😀".repeat(65))
         )
         assertThrows(IllegalArgumentException::class.java) {
             OperationPayloadSchema.validate(
-                "notes", "note.create", 1,
-                JSONObject().put("text", "hello")
-                    .put("labels", org.json.JSONArray().put("😀".repeat(129)))
+                "projects", "project.create", 1,
+                JSONObject().put("name", "Roadmap")
+                    .put("description", "😀".repeat(4097))
             )
         }
     }
