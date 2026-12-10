@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 import tempfile
@@ -18,6 +19,7 @@ from cryptography.x509.oid import NameOID
 from glafira_core.app import create_app
 from glafira_core.config import Settings, load_settings
 from glafira_core.identity import IdentityStore
+from glafira_core.identity_api import RequestBodyLimitMiddleware
 
 
 def write_tls_pair(
@@ -308,6 +310,36 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
             self.assertEqual(response.status_code, 403)
         finally:
             client.close()
+
+    def test_bridge_session_read_rejects_body_without_content_length(self) -> None:
+        async def downstream(scope, receive, send):
+            raise AssertionError("A non-empty Bridge GET body must not reach the route")
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        incoming = [{"type": "http.request", "body": b"unexpected", "more_body": False}]
+        outgoing = []
+
+        async def receive():
+            return incoming.pop(0) if incoming else {"type": "http.disconnect"}
+
+        async def send(message):
+            outgoing.append(message)
+
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/bridge/v1/session",
+            "headers": [],
+        }
+        asyncio.run(middleware(scope, receive, send))
+        response_start = next(
+            message for message in outgoing if message["type"] == "http.response.start"
+        )
+        self.assertEqual(response_start["status"], 400)
+        self.assertIn(
+            (b"cache-control", b"no-store"),
+            response_start["headers"],
+        )
 
     def test_remote_bridge_session_lifecycle_requires_ed25519_proof_and_rotates_tokens(self) -> None:
         _store, device_id, private_key = self._create_trusted_device()
