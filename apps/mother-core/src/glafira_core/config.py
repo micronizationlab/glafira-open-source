@@ -95,7 +95,7 @@ def _validate_tls_file_path(path: Path) -> None:
             raise ValueError("Bridge TLS material must be a regular file")
         if getattr(metadata, "st_file_attributes", 0) & 0x400:
             raise ValueError("Bridge TLS material must not be a reparse point")
-        for parent in path.parents:
+        for parent in (path.parent, path.parent.parent):
             parent_metadata = parent.lstat()
             if not stat.S_ISDIR(parent_metadata.st_mode) or stat.S_ISLNK(parent_metadata.st_mode):
                 raise ValueError("Bridge TLS path contains an unsafe directory")
