@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "glafira-langbot-mcp-spike"
+version = "0.1.0"
+description = "Isolated, read-only MCP interoperability spike for LangBot evaluation"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "mcp==1.30.0",
+  "uvicorn==0.35.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==9.0.2"]
+
+[project.scripts]
+glafira-mcp-spike = "glafira_langbot_spike.server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/glafira_langbot_spike"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
