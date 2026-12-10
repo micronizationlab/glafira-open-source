@@ -1,7 +1,7 @@
-"""Owner authentication and loopback-only device management for Core Lite.
+"""Owner authentication, loopback-only device management and restricted Bridge sessions.
 
-Device enrollment is available to the local owner; LAN access and device-issued
-sessions remain disabled until the authenticated Bridge slice.
+Device enrollment and owner controls remain local-only. A small, bounded
+device-session proof lifecycle is exposed through the TLS Bridge.
 """
 from __future__ import annotations
 
@@ -52,6 +52,7 @@ _AUTH_RECOVERY_STATUS_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_RECOVERY_STATUS_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_SESSION_REQUEST_SLOTS = threading.BoundedSemaphore(8)
 _AUTH_BRIDGE_REQUEST_SLOTS = threading.BoundedSemaphore(4)
+_AUTH_BRIDGE_BODY_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 _AUTH_DEVICE_READ_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
@@ -355,7 +356,7 @@ class RequestBodyLimitMiddleware:
                 path.startswith("/auth/")
                 or path.startswith("/v2/auth/")
                 or path.startswith("/devices/")
-                or path == "/bridge/v1/pairing/claim"
+                or path.startswith("/bridge/v1/")
             )
         ):
             await self.app(scope, receive, send)
@@ -373,6 +374,8 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_DEVICE_CLAIM_REQUEST_SLOTS
         elif path == "/bridge/v1/pairing/claim":
             request_slots = _AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS
+        elif path.startswith("/bridge/v1/"):
+            request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
         elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
             path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
         ):
@@ -640,6 +643,21 @@ class DeviceSessionProofBody(BaseModel):
 
 def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
+
+
+def _device_session_lane(request: Request):
+    """Keep remote Bridge work separate from local device-session capacity."""
+    if request.url.path.startswith("/bridge/v1/"):
+        return (
+            _AUTH_BRIDGE_SESSION_SLOTS,
+            _AUTH_BRIDGE_SESSION_EXECUTOR,
+            "Too many concurrent Bridge requests",
+        )
+    return (
+        _AUTH_DEVICE_SESSION_SLOTS,
+        _AUTH_DEVICE_SESSION_EXECUTOR,
+        "Too many concurrent device session requests",
+    )
 
 
 def _sqlite_busy(error: sqlite3.OperationalError) -> HTTPException:
