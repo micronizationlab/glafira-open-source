@@ -58,7 +58,9 @@
     "apps/mother-core/src/glafira_core/shared_entities.py",
     "apps/mother-core/tests/test_shared_entities.py",
     "apps/android/app/src/main/java/com/glafira/mobile/sync/OperationPayloadSchema.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt"
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_tasks.py"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
