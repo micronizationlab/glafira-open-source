@@ -48,7 +48,10 @@
     "apps/mother-core/tests/test_operation_schemas.py",
     "apps/mother-core/tests/test_operations.py",
     "apps/mother-core/tests/test_operation_api.py",
-    "docs/IMPLEMENTATION_REGISTER.md"
+    "docs/IMPLEMENTATION_REGISTER.md",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/shared_entities.py",
+    "apps/mother-core/tests/test_shared_entities.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
