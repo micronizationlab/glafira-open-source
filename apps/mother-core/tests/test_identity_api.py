@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import hashlib
 import hmac
 import ipaddress
@@ -4477,6 +4478,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertTrue(Path(staged_data["private_key_path"]).is_file())
             self.assertNotIn(private_key_pem, staged.text)
 
+            original_settings = client.app.state.settings
+            client.app.state.settings = dataclasses.replace(
+                original_settings,
+                bridge_host="192.0.2.10",
+                bridge_port=8765,
+                tls_cert_file=Path(staged_data["certificate_path"]),
+                tls_key_file=Path(staged_data["private_key_path"]),
+            )
+            client.app.state.bridge_listener_ready = True
             activated = client.post(
                 "/bridge/tls/activate",
                 headers=headers,
@@ -4489,7 +4499,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 {
                     "enabled": True,
                     "active_generation": generation,
-                    "listener_ready": False,
+                    "listener_ready": True,
                     "configuration_error": None,
                 },
             )
@@ -4501,6 +4511,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(active_retire.status_code, 400)
 
+            client.app.state.settings = original_settings
+            client.app.state.bridge_listener_ready = False
             disabled = client.post("/bridge/tls/disable", headers=headers)
             self.assertEqual(disabled.status_code, 200, disabled.text)
             self.assertEqual(disabled.json(), {
