@@ -2224,7 +2224,7 @@ class IdentityStore:
 
     def set_device_operations_write(
         self, device_id: str, enabled: bool, owner_session_token: str
-    ) -> bool:
+    ) -> dict[str, bool]:
         """Grant or revoke the shared task/project write capability for one trusted device."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
@@ -2245,7 +2245,7 @@ class IdentityStore:
             ).fetchone()
             is_enabled = current is not None and current["revoked_at"] is None
             if is_enabled == enabled:
-                return is_enabled
+                return {"enabled": is_enabled, "sessions_invalidated": False}
             if enabled:
                 connection.execute(
                     """INSERT INTO device_operation_grants(device_id, granted_at, revoked_at)
@@ -2263,17 +2263,17 @@ class IdentityStore:
                 action = "revoked"
             # A capability change invalidates every active session. The device
             # must prove possession again before receiving its updated scope set.
-            connection.execute(
+            invalidated = connection.execute(
                 """UPDATE device_sessions SET revoked_at=?
                    WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
                 (occurred_at, device_id, occurred_at),
-            )
+            ).rowcount
             connection.execute(
                 """INSERT INTO device_operation_grant_events(device_id, action, actor, occurred_at)
                    VALUES (?, ?, 'owner', ?)""",
                 (device_id, action, occurred_at),
             )
-            return enabled
+            return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
     def revoke_device(self, device_id: str, owner_session_token: str) -> None:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
