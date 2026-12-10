@@ -64,6 +64,30 @@ class SharedOperationApiTests(unittest.TestCase):
             challenge["challenge_id"], signature
         )["access_token"])
 
+
+    def issue_other_device_session(self) -> str:
+        other_key = Ed25519PrivateKey.generate()
+        public_key = other_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Second device",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                other_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.store.approve_device(claim["device_id"], self.owner_token)
+        challenge = self.store.start_device_session_challenge(claim["device_id"])
+        signature = base64.b64encode(
+            other_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        return str(self.store.issue_device_session(
+            challenge["challenge_id"], signature
+        )["access_token"])
+
     def test_write_requires_explicit_owner_grant_and_returns_durable_receipts(self) -> None:
         token = self.issue_session()
         operation = {
@@ -136,6 +160,12 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(receipt.json()["status"], "applied")
         self.assertNotIn("payload", receipt.json())
 
+        other_token = self.issue_other_device_session()
+        other_device_receipt = self.client.get(
+            f"/bridge/v1/operations/{operation['operation_id']}",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        self.assertEqual(other_device_receipt.status_code, 404)
 
     def test_revoked_grant_is_rechecked_inside_atomic_apply_transaction(self) -> None:
         self.store.set_device_operations_write(self.device_id, True, self.owner_token)
