@@ -12,6 +12,8 @@ from fastapi.testclient import TestClient
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
+from glafira_core.operations import OperationJournal
+from glafira_core.shared_entities import apply_shared_entity_operation
 
 
 class SharedOperationApiTests(unittest.TestCase):
@@ -106,6 +108,41 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(receipt.status_code, 200)
         self.assertEqual(receipt.json()["status"], "applied")
         self.assertNotIn("payload", receipt.json())
+
+
+    def test_revoked_grant_is_rechecked_inside_atomic_apply_transaction(self) -> None:
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        token = self.issue_session()
+        journal = OperationJournal(self.app.state.database)
+        operation = journal.record(
+            operation_id="revocation-race-op",
+            idempotency_key="revocation-race-idem",
+            owner_id="1",
+            device_id=self.device_id,
+            session_id=self.store.get_device_session(token)["session_id"],
+            domain="projects",
+            aggregate_id="revocation-race-project",
+            operation_type="project.create",
+            schema_version=1,
+            payload={"name": "Must not commit"},
+            base_version=0,
+            device_sequence=1,
+            require_device_write_grant=True,
+        )
+        self.store.set_device_operations_write(self.device_id, False, self.owner_token)
+        result = journal.apply(
+            operation.operation_id,
+            apply_shared_entity_operation,
+            require_device_write_grant=True,
+        )
+        self.assertEqual(result.status, "quarantined")
+        self.assertEqual(result.failure_code, "permission_revoked")
+        with self.app.state.database.connection() as connection:
+            entity = connection.execute(
+                "SELECT 1 FROM shared_entities WHERE domain='projects' AND aggregate_id=?",
+                ("revocation-race-project",),
+            ).fetchone()
+        self.assertIsNone(entity)
 
     def test_stale_version_is_quarantined_and_private_notes_are_not_accepted(self) -> None:
         self.client.post(
