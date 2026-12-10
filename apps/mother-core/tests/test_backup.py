@@ -53,7 +53,7 @@ class SQLiteSnapshotTests(unittest.TestCase):
             destination = self.root / "wal-snapshot.sqlite3"
             create_sqlite_backup(self.source, destination)
 
-            with sqlite3.connect(destination) as snapshot:
+            with closing(sqlite3.connect(destination)) as snapshot:
                 rows = snapshot.execute(
                     "SELECT record_id, value FROM records ORDER BY record_id"
                 ).fetchall()
