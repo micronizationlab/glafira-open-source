@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-shared-task-project-operation-transport-001",
+  "title": "Add owner-authorized Core operation intake for shared tasks and projects",
+  "module": "mother-core",
+  "goal": "Implement the Core-side authenticated Bridge intake and durable receipt path for shared task and project operations. Only tasks and projects are synchronizable in this slice. Device sessions receive no business-write capability by default; the owner must explicitly grant or revoke the capability per trusted device. Private notes, drafts, identity, permissions, and arbitrary domains remain outside this transport.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/operation_schemas.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "docs/IMPLEMENTATION_REGISTER.md"
+  ],
+  "outputs": [
+    "Core-side owner-controlled per-device operations-write grant/revoke",
+    "Versioned allowlisted project and task operation schemas",
+    "Authenticated Bridge operation submission and durable receipt/status API",
+    "Atomic Core domain persistence for accepted project/task operations",
+    "Focused unit and API security tests",
+    "Updated implementation register"
+  ],
+  "acceptance_criteria": [
+    "Newly paired or already trusted devices have no operation-write capability unless explicitly granted by the owner.",
+    "Owner grant/revoke is authenticated, per-device, auditable, and revocation invalidates existing sessions or otherwise prevents already-issued sessions from retaining write access.",
+    "Bridge submission requires a valid, unrevoked trusted-device session and the exact server-granted device:operations:write capability; client-supplied scopes are never trusted.",
+    "Only explicitly allowlisted versioned project and task operations are accepted; notes, drafts, identity, permissions, arbitrary domains, unknown fields, and secret-bearing values are rejected.",
+    "Operation IDs and idempotency keys are stable; duplicate identical submissions return the original durable receipt; reuse with different content conflicts.",
+    "Domain mutation and durable operation receipt commit atomically; stale base versions conflict or enter explicit quarantine without overwriting newer data.",
+    "Receipt/status lookup is bound to the authenticated owner/device and does not leak another device's operation payload.",
+    "Request bodies and concurrency are bounded; errors and logs do not echo payload secrets.",
+    "Tests cover unauthenticated, untrusted, ungranted, revoked, replay, conflicting idempotency, duplicate sequence, stale version, payload validation, and commit/ack recovery cases.",
+    "No Android client transport, pairing UI, private-note synchronization, server deployment, or Stage 2 components are added in this task."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-shared-task-project-operation-transport-001.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/operation_schemas.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_operation_schemas.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_operation_api.py",
+    "docs/IMPLEMENTATION_REGISTER.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/backup/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -v",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly approved implementation of authenticated operation transport and identified shared tasks and projects as the only initial synchronizable domains."
+}
