@@ -294,6 +294,39 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 store.active_pair()
 
 
+    def test_active_manifest_persists_listener_host_and_port_for_desktop_restart(self) -> None:
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            store.activate(staged.generation, "192.0.2.10", 8765)
+
+            self.assertEqual(
+                store.active_configuration(),
+                {
+                    "generation": staged.generation,
+                    "bind_host": "192.0.2.10",
+                    "bind_port": 8765,
+                },
+            )
+
+            store.disable()
+            self.assertEqual(
+                store.active_configuration(),
+                {"generation": None, "bind_host": None, "bind_port": None},
+            )
+
+    def test_active_manifest_rejects_legacy_generation_only_schema(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store._secure_directory()
+            (store.root / "active.json").write_text(
+                '{"generation":null}',
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "schema"):
+                store.active_configuration()
+
     def test_restore_switches_back_to_previous_valid_generation(self) -> None:
         import tempfile
         from pathlib import Path
