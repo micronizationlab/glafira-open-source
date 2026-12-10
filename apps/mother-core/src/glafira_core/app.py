@@ -23,6 +23,7 @@ from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
 from .identity import IdentityStore
+from .operation_api import create_operation_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -158,6 +159,7 @@ def create_app(
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
+    app.state.operation_journal = OperationJournal(database)
 
     # Register the body guard inside CORS so trusted origins receive a proper
     # CORS response even when a request is rejected for exceeding the limit.
@@ -190,6 +192,13 @@ def create_app(
         bridge_route = (
             (request.method == "GET" and request.url.path == "/bridge/v1/session")
             or (
+                request.method == "GET"
+                and re.fullmatch(
+                    r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                    request.url.path,
+                ) is not None
+            )
+            or (
                 request.method == "POST"
                 and request.url.path in {
                     "/bridge/v1/pairing/claim",
@@ -197,6 +206,7 @@ def create_app(
                     "/bridge/v1/session/renew/challenge",
                     "/bridge/v1/session/renew",
                     "/bridge/v1/session/logout",
+                    "/bridge/v1/operations",
                 }
             )
             or bridge_session_challenge
@@ -207,7 +217,16 @@ def create_app(
             and bridge_route
         )
         bridge_no_body_request = (
-            (request.method == "GET" and request.url.path == "/bridge/v1/session")
+            (
+                request.method == "GET"
+                and (
+                    request.url.path == "/bridge/v1/session"
+                    or re.fullmatch(
+                        r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                        request.url.path,
+                    ) is not None
+                )
+            )
             or (
                 request.method == "POST"
                 and (
@@ -314,5 +333,6 @@ def create_app(
         return {"status": "ready", "tls": True}
 
     app.include_router(create_identity_router(setup_token_state))
+    app.include_router(create_operation_router())
 
     return app

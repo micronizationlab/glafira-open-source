@@ -56,9 +56,10 @@ _DEVICE_SESSION_LIFETIME = timedelta(minutes=15)
 _DEVICE_AUTH_CHALLENGE_LIFETIME = timedelta(seconds=60)
 _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE = 3
 _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE = 5
-# No business-operation permissions are granted by pairing in this slice.
-# The only initial capability is read-only access to the device's own session.
+# Pairing grants only read-only self-session access. The owner may separately
+# grant task/project writes through the audited per-device capability record.
 _DEVICE_SESSION_DEFAULT_SCOPES = ("device:session:self",)
+_DEVICE_SESSION_ALLOWED_SCOPES = frozenset((*_DEVICE_SESSION_DEFAULT_SCOPES, "device:operations:write"))
 _DEVICE_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{24,64}$")
 
 
@@ -1880,7 +1881,10 @@ class IdentityStore:
             now_stamp = _stamp(now)
             challenge = connection.execute(
                 """SELECT c.device_id, c.purpose, c.nonce, c.session_id,
-                          c.expires_at, c.consumed_at, d.public_key, d.status
+                          c.expires_at, c.consumed_at, d.public_key, d.status,
+                          EXISTS(SELECT 1 FROM device_operation_grants g
+                                 WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                              AS operations_write_enabled
                    FROM device_auth_challenges c
                    JOIN trusted_devices d ON d.device_id=c.device_id
                    WHERE c.challenge_id=?""",
@@ -1904,6 +1908,8 @@ class IdentityStore:
             self._verify_device_session_signature(
                 str(challenge["public_key"]), signature, message
             )
+            if bool(challenge["operations_write_enabled"]):
+                scopes.append("device:operations:write")
             active_count = int(connection.execute(
                 """SELECT COUNT(*) FROM device_sessions
                    WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
@@ -1965,7 +1971,10 @@ class IdentityStore:
             now_stamp = _stamp(now)
             current = connection.execute(
                 """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at,
-                          s.revoked_at, d.status, d.public_key
+                          s.revoked_at, d.status, d.public_key,
+                          EXISTS(SELECT 1 FROM device_operation_grants g
+                                 WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                              AS operations_write_enabled
                    FROM device_sessions s
                    JOIN trusted_devices d ON d.device_id=s.device_id
                    WHERE s.token_hash=?""",
@@ -2006,12 +2015,15 @@ class IdentityStore:
             if (
                 not isinstance(existing_scopes, list)
                 or not all(isinstance(scope, str) for scope in existing_scopes)
-                or any(scope not in _DEVICE_SESSION_DEFAULT_SCOPES for scope in existing_scopes)
+                or any(scope not in _DEVICE_SESSION_ALLOWED_SCOPES for scope in existing_scopes)
             ):
                 raise IdentityDeviceSessionInvalidError("Device session scopes are invalid")
             # Renewal preserves only the existing server-granted scopes; it never
             # accepts a client-supplied scope list or widens an existing grant.
-            scopes = list(existing_scopes)
+            scopes = [
+                scope for scope in existing_scopes
+                if scope != "device:operations:write" or bool(current["operations_write_enabled"])
+            ]
             expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
             # Insert the replacement first so the self-referencing
             # replaced_by_session_id foreign key is satisfied in this transaction.
@@ -2082,7 +2094,7 @@ class IdentityStore:
         if (
             not isinstance(scopes, list)
             or not all(isinstance(scope, str) for scope in scopes)
-            or any(scope not in _DEVICE_SESSION_DEFAULT_SCOPES for scope in scopes)
+            or any(scope not in _DEVICE_SESSION_ALLOWED_SCOPES for scope in scopes)
         ):
             return None
         expires_at = datetime.fromisoformat(
@@ -2099,14 +2111,21 @@ class IdentityStore:
         }
 
     def device_session_has_scope(self, token: str, required_scope: str) -> bool:
-        """Default-deny scope check; only exact server-granted scope names match."""
-        if (
-            not isinstance(required_scope, str)
-            or required_scope not in _DEVICE_SESSION_DEFAULT_SCOPES
-        ):
+        """Check the token's server-issued scope and live owner grant."""
+        if not isinstance(required_scope, str) or required_scope not in _DEVICE_SESSION_ALLOWED_SCOPES:
             return False
         session = self.get_device_session(token)
-        return bool(session and required_scope in session["scopes"])
+        if not session or required_scope not in session["scopes"]:
+            return False
+        if required_scope == "device:operations:write":
+            with self.database.connection() as connection:
+                grant = connection.execute(
+                    """SELECT 1 FROM device_operation_grants
+                       WHERE device_id=? AND revoked_at IS NULL""",
+                    (session["device_id"],),
+                ).fetchone()
+            return grant is not None
+        return True
 
     def revoke_device_session(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
@@ -2202,6 +2221,59 @@ class IdentityStore:
                    VALUES ('device_approved', 'owner', ?, ?)""",
                 (device_id, occurred_at),
             )
+
+    def set_device_operations_write(
+        self, device_id: str, enabled: bool, owner_session_token: str
+    ) -> dict[str, bool]:
+        """Grant or revoke the shared task/project write capability for one trusted device."""
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            occurred_at = _stamp()
+            self._require_active_owner_session(connection, owner_session_token, occurred_at)
+            device = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if device is None or device["status"] != "trusted":
+                raise IdentityError("Device must be trusted before granting operation access")
+            current = connection.execute(
+                "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
+                (device_id,),
+            ).fetchone()
+            is_enabled = current is not None and current["revoked_at"] is None
+            if is_enabled == enabled:
+                return {"enabled": is_enabled, "sessions_invalidated": False}
+            if enabled:
+                connection.execute(
+                    """INSERT INTO device_operation_grants(device_id, granted_at, revoked_at)
+                       VALUES (?, ?, NULL)
+                       ON CONFLICT(device_id) DO UPDATE SET granted_at=excluded.granted_at,
+                           revoked_at=NULL""",
+                    (device_id, occurred_at),
+                )
+                action = "granted"
+            else:
+                connection.execute(
+                    "UPDATE device_operation_grants SET revoked_at=? WHERE device_id=? AND revoked_at IS NULL",
+                    (occurred_at, device_id),
+                )
+                action = "revoked"
+            # A capability change invalidates every active session. The device
+            # must prove possession again before receiving its updated scope set.
+            invalidated = connection.execute(
+                """UPDATE device_sessions SET revoked_at=?
+                   WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (occurred_at, device_id, occurred_at),
+            ).rowcount
+            connection.execute(
+                """INSERT INTO device_operation_grant_events(device_id, action, actor, occurred_at)
+                   VALUES (?, ?, 'owner', ?)""",
+                (device_id, action, occurred_at),
+            )
+            return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
     def revoke_device(self, device_id: str, owner_session_token: str) -> None:
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):

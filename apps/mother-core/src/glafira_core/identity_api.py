@@ -21,7 +21,7 @@ import threading
 import time
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .bridge_certificates import BridgeCertificateMismatchError
 from .identity import (
@@ -352,7 +352,13 @@ class RequestBodyLimitMiddleware:
                 _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
             return
 
-        bridge_session_read = method == "GET" and path == "/bridge/v1/session"
+        bridge_session_read = method == "GET" and (
+            path == "/bridge/v1/session"
+            or re.fullmatch(
+                r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                path,
+            ) is not None
+        )
         if (
             (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read)
             or not (
@@ -673,6 +679,10 @@ class DeviceSessionProofBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     challenge_id: str = Field(min_length=24, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
     signature: str = Field(min_length=80, max_length=128)
+
+class DeviceOperationAccessBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
 
 
 def _store(request: Request) -> IdentityStore:
@@ -1364,6 +1374,39 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
         return {"device_id": device_id, "status": "trusted"}
+
+    @router.post("/devices/{device_id}/operations-write")
+    async def set_device_operations_write(
+        device_id: str,
+        body: DeviceOperationAccessBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Explicitly grant or revoke task/project writes for one trusted device."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            grant_result = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).set_device_operations_write,
+                device_id,
+                body.enabled,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {
+            "device_id": device_id,
+            "scope": "device:operations:write",
+            **grant_result,
+        }
 
     @router.post("/devices/{device_id}/revoke")
     async def revoke_device(

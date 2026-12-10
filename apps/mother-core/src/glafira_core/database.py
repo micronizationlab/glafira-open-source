@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 13
+SCHEMA_VERSION = 14
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -507,6 +507,58 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 13")
 
+
+    @staticmethod
+    def _migrate_v13_to_v14(connection: sqlite3.Connection) -> None:
+        """Add explicit owner-controlled per-device business-operation grants."""
+        connection.execute(
+            """CREATE TABLE device_operation_grants (
+                device_id TEXT PRIMARY KEY REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                granted_at TEXT NOT NULL,
+                revoked_at TEXT,
+                CHECK (revoked_at IS NULL OR revoked_at >= granted_at)
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE shared_entities (
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(domain, aggregate_id)
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE device_operation_grant_events (
+                event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                action TEXT NOT NULL CHECK (action IN ('granted', 'revoked')),
+                actor TEXT NOT NULL CHECK (actor = 'owner'),
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_device_operation_grants_active "
+            "ON device_operation_grants(device_id, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TRIGGER device_operation_grant_events_no_update
+               BEFORE UPDATE ON device_operation_grant_events
+               BEGIN SELECT RAISE(ABORT, 'device_operation_grant_events is append-only'); END"""
+        )
+        connection.execute(
+            """CREATE TRIGGER device_operation_grant_events_no_delete
+               BEFORE DELETE ON device_operation_grant_events
+               BEGIN SELECT RAISE(ABORT, 'device_operation_grant_events is append-only'); END"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "14"),
+        )
+        connection.execute("PRAGMA user_version = 14")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -597,6 +649,9 @@ class Database:
                         current_version = 12
                     if current_version == 12:
                         self._migrate_v12_to_v13(connection)
+                        current_version = 13
+                    if current_version == 13:
+                        self._migrate_v13_to_v14(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

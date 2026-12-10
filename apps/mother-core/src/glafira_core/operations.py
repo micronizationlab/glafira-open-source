@@ -163,11 +163,30 @@ class OperationJournal:
             connection.execute("BEGIN IMMEDIATE")
             return self._cleanup_expired(connection, _now())
 
+    @staticmethod
+    def _has_live_device_write_grant(
+        connection: sqlite3.Connection, *, owner_id: str, device_id: str,
+        session_id: str, now: datetime,
+    ) -> bool:
+        """Revalidate the exact device session and owner grant inside the write transaction."""
+        row = connection.execute(
+            """SELECT 1
+               FROM device_sessions s
+               JOIN trusted_devices d ON d.device_id=s.device_id
+               JOIN device_operation_grants g ON g.device_id=d.device_id
+               WHERE s.session_id=? AND s.device_id=? AND s.owner_id=?
+                 AND s.revoked_at IS NULL AND s.expires_at > ?
+                 AND d.status='trusted' AND g.revoked_at IS NULL""",
+            (session_id, device_id, owner_id, _stamp(now)),
+        ).fetchone()
+        return row is not None
+
     def record(
         self, *, operation_id: str, idempotency_key: str, owner_id: str, device_id: str,
         session_id: str, domain: str, aggregate_id: str, operation_type: str,
         schema_version: int, payload: Mapping[str, Any], base_version: int,
         device_sequence: int, causal_parent_id: str | None = None,
+        require_device_write_grant: bool = False,
     ) -> OperationRecord:
         fields = {
             key: _identifier(value, key)
@@ -208,6 +227,14 @@ class OperationJournal:
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             self._cleanup_expired(connection, now)
+            if require_device_write_grant and not self._has_live_device_write_grant(
+                connection,
+                owner_id=fields["owner_id"],
+                device_id=fields["device_id"],
+                session_id=fields["session_id"],
+                now=now,
+            ):
+                raise PermissionError("device operation write grant is not active")
             existing = connection.execute(
                 "SELECT * FROM operation_log WHERE idempotency_key = ?",
                 (idempotency_key,),
@@ -270,6 +297,9 @@ class OperationJournal:
         self,
         operation_id: str,
         handler: Callable[[sqlite3.Connection, OperationRecord], Mapping[str, Any]],
+        *,
+        require_device_write_grant: bool = False,
+        authorized_session_id: str | None = None,
     ) -> OperationRecord:
         """Apply domain writes and the durable receipt atomically."""
         operation_id = _identifier(operation_id, "operation_id")
@@ -285,7 +315,24 @@ class OperationJournal:
                 return operation
             if operation.status != "pending":
                 raise OperationNotReplayable(f"operation is terminal: {operation.status}")
-            if _now() >= datetime.fromisoformat(operation.expires_at.replace("Z", "+00:00")):
+            now = _now()
+            if require_device_write_grant and not self._has_live_device_write_grant(
+                connection,
+                owner_id=operation.owner_id,
+                device_id=operation.device_id,
+                session_id=authorized_session_id or operation.session_id,
+                now=now,
+            ):
+                connection.execute(
+                    "UPDATE operation_log SET status='quarantined', failure_code='permission_revoked' "
+                    "WHERE operation_id=? AND status='pending'",
+                    (operation_id,),
+                )
+                revoked = connection.execute(
+                    "SELECT * FROM operation_log WHERE operation_id=?", (operation_id,)
+                ).fetchone()
+                return _record(revoked)
+            if now >= datetime.fromisoformat(operation.expires_at.replace("Z", "+00:00")):
                 connection.execute(
                     "UPDATE operation_log SET status='expired', failure_code='idempotency_expired' WHERE operation_id=?",
                     (operation_id,),

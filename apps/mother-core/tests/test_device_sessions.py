@@ -15,6 +15,7 @@ from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import (
     IdentityDeviceSessionInvalidError,
+    IdentityError,
     IdentityStore,
 )
 
@@ -125,6 +126,83 @@ class DeviceSessionStoreTests(unittest.TestCase):
         next_challenge = self.store.start_device_session_challenge(self.device_id)
         self.assertNotEqual(next_challenge["challenge_id"], first["challenge_id"])
 
+
+    def test_operation_write_scope_requires_owner_grant_and_fresh_device_proof(self) -> None:
+        issued = self._issue()
+        original_token = str(issued["access_token"])
+        self.assertEqual(issued["scopes"], ["device:session:self"])
+        self.assertFalse(self.store.device_session_has_scope(
+            original_token, "device:operations:write"
+        ))
+
+        granted = self.store.set_device_operations_write(
+            self.device_id, True, self.owner_token
+        )
+        self.assertTrue(granted["enabled"])
+        self.assertTrue(granted["sessions_invalidated"])
+        self.assertIsNone(self.store.get_device_session(original_token))
+        self.assertFalse(self.store.device_session_has_scope(
+            original_token, "device:operations:write"
+        ))
+
+        granted_session = self._issue()
+        granted_token = str(granted_session["access_token"])
+        self.assertEqual(
+            granted_session["scopes"],
+            ["device:session:self", "device:operations:write"],
+        )
+        self.assertTrue(self.store.device_session_has_scope(
+            granted_token, "device:operations:write"
+        ))
+        unchanged = self.store.set_device_operations_write(
+            self.device_id, True, self.owner_token
+        )
+        self.assertTrue(unchanged["enabled"])
+        self.assertFalse(unchanged["sessions_invalidated"])
+        self.assertIsNotNone(self.store.get_device_session(granted_token))
+
+        revoked = self.store.set_device_operations_write(
+            self.device_id, False, self.owner_token
+        )
+        self.assertFalse(revoked["enabled"])
+        self.assertTrue(revoked["sessions_invalidated"])
+        self.assertIsNone(self.store.get_device_session(granted_token))
+        revoked_session = self._issue()
+        self.assertEqual(revoked_session["scopes"], ["device:session:self"])
+        self.assertFalse(self.store.device_session_has_scope(
+            str(revoked_session["access_token"]), "device:operations:write"
+        ))
+
+        with self.database.connection() as connection:
+            events = connection.execute(
+                "SELECT action, actor FROM device_operation_grant_events "
+                "WHERE device_id=? ORDER BY event_id",
+                (self.device_id,),
+            ).fetchall()
+        self.assertEqual([(row["action"], row["actor"]) for row in events],
+                         [("granted", "owner"), ("revoked", "owner")])
+
+    def test_operation_write_grant_rejects_untrusted_device_and_non_boolean(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        other_key = Ed25519PrivateKey.generate()
+        public_key = other_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Pending",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                other_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        with self.assertRaises(IdentityError):
+            self.store.set_device_operations_write(
+                claim["device_id"], True, self.owner_token
+            )
+        with self.assertRaises(ValueError):
+            self.store.set_device_operations_write(self.device_id, 1, self.owner_token)
+
     def test_renewal_requires_fresh_proof_and_atomically_rotates_token(self) -> None:
         issued = self._issue()
         old_token = str(issued["access_token"])
@@ -182,10 +260,15 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v13_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v14_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_update")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_delete")
+            connection.execute("DROP TABLE device_operation_grant_events")
+            connection.execute("DROP TABLE device_operation_grants")
+            connection.execute("DROP TABLE shared_entities")
             connection.execute("DROP TABLE device_session_events")
             connection.execute("DROP TABLE device_auth_challenges")
             connection.execute("DROP TABLE device_sessions")
@@ -196,11 +279,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 13)
+        self.assertEqual(SCHEMA_VERSION, 14)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 13
+                connection.execute("PRAGMA user_version").fetchone()[0], 14
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
@@ -214,7 +297,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
                 ).fetchall()
             }
         self.assertTrue(
-            {"device_sessions", "device_auth_challenges", "device_session_events"}
+            {"device_sessions", "device_auth_challenges", "device_session_events", "device_operation_grants", "device_operation_grant_events", "shared_entities"}
             .issubset(tables)
         )
 

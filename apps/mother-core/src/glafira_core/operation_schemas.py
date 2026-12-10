@@ -10,6 +10,12 @@ _SUPPORTED_FIELDS = {
     ("notes", "note.create"): ({"text"}, {"labels"}),
     ("notes", "note.update"): (set(), {"text", "labels"}),
     ("notes", "note.delete"): (set(), set()),
+    ("projects", "project.create"): ({"name"}, {"description"}),
+    ("projects", "project.update"): (set(), {"name", "description"}),
+    ("projects", "project.delete"): (set(), set()),
+    ("tasks", "task.create"): ({"title"}, {"description", "project_id", "status", "due_at", "labels"}),
+    ("tasks", "task.update"): (set(), {"title", "description", "project_id", "status", "due_at", "labels"}),
+    ("tasks", "task.delete"): (set(), set()),
 }
 _SECRET_KEY_PARTS = (
     "password", "passwd", "secret", "token", "apikey", "privatekey",
@@ -86,22 +92,40 @@ def validate_operation_payload(
     missing = required - fields
     if missing:
         raise ValueError(f"operation payload is missing required fields: {', '.join(sorted(missing))}")
-    if operation_type == "note.update" and not fields:
-        raise ValueError("note.update requires at least one mutable field")
+    if operation_type in {"note.update", "project.update", "task.update"} and not fields:
+        raise ValueError(f"{operation_type} requires at least one mutable field")
 
     for key, value in payload.items():
         if _contains_secret_key(key):
             raise ValueError("secret-bearing fields are not allowed in operation payloads")
-        if key == "text":
+        if key in {"text", "name", "title", "description", "project_id", "status", "due_at"}:
             if not isinstance(value, str):
-                raise ValueError("note text must be a string")
-            if _looks_like_credential(value):
-                raise ValueError("note text contains recognizable credential material")
+                raise ValueError(f"{key} must be a string")
+            limits = {"text": 65536, "name": 160, "title": 240, "description": 4096,
+                      "project_id": 128, "status": 32, "due_at": 40}
+            if not value.strip() and key not in {"description"}:
+                raise ValueError(f"{key} must not be empty")
+            if len(value) > limits[key]:
+                raise ValueError(f"{key} exceeds its maximum length")
+            if key in {"text", "name", "title", "description"} and _looks_like_credential(value):
+                raise ValueError(f"{key} contains recognizable credential material")
+            if key == "project_id" and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}", value):
+                raise ValueError("project_id must be a safe identifier")
+            if key == "status" and value not in {"todo", "in_progress", "done", "cancelled"}:
+                raise ValueError("task status is unsupported")
+            if key == "due_at":
+                from datetime import datetime
+                try:
+                    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+                except ValueError as error:
+                    raise ValueError("due_at must be an ISO-8601 timestamp") from error
+                if parsed.tzinfo is None:
+                    raise ValueError("due_at must include a timezone")
         elif key == "labels":
             if not isinstance(value, list) or len(value) > 64:
-                raise ValueError("note labels must be an array of at most 64 strings")
+                raise ValueError("labels must be an array of at most 64 strings")
             for label in value:
-                if not isinstance(label, str) or len(label) > 128:
-                    raise ValueError("each note label must be a string of at most 128 characters")
+                if not isinstance(label, str) or not label.strip() or len(label) > 128:
+                    raise ValueError("each label must be a non-empty string of at most 128 characters")
                 if _looks_like_credential(label):
-                    raise ValueError("note label contains recognizable credential material")
+                    raise ValueError("label contains recognizable credential material")

@@ -3335,7 +3335,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 13)
+        self.assertEqual(SCHEMA_VERSION, 14)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -3365,7 +3365,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             connection.execute("DROP TRIGGER identity_events_no_delete")
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_update")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_delete")
             for table in (
+                "device_operation_grant_events",
+                "device_operation_grants",
+                "shared_entities",
                 "device_session_events",
                 "device_auth_challenges",
                 "device_sessions",
@@ -3389,7 +3394,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 13)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)

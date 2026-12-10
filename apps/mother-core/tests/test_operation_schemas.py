@@ -66,6 +66,43 @@ class OperationPayloadSchemaTests(unittest.TestCase):
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.validate("note.create", {"text": text})
 
+
+    def test_project_and_task_schemas_accept_shared_fields(self) -> None:
+        self.validate("project.create", {"name": "Roadmap", "description": "Shared project"}, domain="projects")
+        self.validate("project.update", {"name": "Roadmap 2027"}, domain="projects")
+        self.validate("project.delete", {}, domain="projects")
+        self.validate(
+            "task.create",
+            {"title": "Ship Core", "description": "First milestone", "project_id": "project-1",
+             "status": "in_progress", "due_at": "2026-12-31T12:00:00Z", "labels": ["release"]},
+            domain="tasks",
+        )
+        self.validate("task.update", {"status": "done"}, domain="tasks")
+        self.validate("task.delete", {}, domain="tasks")
+
+    def test_shared_domain_schemas_reject_unknown_fields_and_invalid_values(self) -> None:
+        invalid = (
+            ("projects", "project.create", {"name": "x", "private": True}),
+            ("projects", "project.create", {"name": ""}),
+            ("projects", "project.update", {}),
+            ("tasks", "task.create", {}),
+            ("tasks", "task.create", {"title": "x", "status": "blocked"}),
+            ("tasks", "task.create", {"title": "x", "project_id": "../escape"}),
+            ("tasks", "task.create", {"title": "x", "due_at": "2026-12-31T12:00:00"}),
+            ("tasks", "task.update", {}),
+            ("tasks", "task.update", {"title": "x", "access_token": "secret"}),
+        )
+        for domain, operation_type, payload in invalid:
+            with self.subTest(domain=domain, operation_type=operation_type, payload=payload):
+                with self.assertRaises(ValueError):
+                    self.validate(operation_type, payload, domain=domain)
+
+    def test_private_notes_are_not_aliased_to_shared_task_or_project_domains(self) -> None:
+        with self.assertRaises(ValueError):
+            self.validate("note.create", {"text": "private"}, domain="tasks")
+        with self.assertRaises(ValueError):
+            self.validate("task.create", {"title": "private"}, domain="notes")
+
     def test_supplementary_plane_labels_use_code_point_limits(self) -> None:
         self.validate("note.create", {"text": "hello", "labels": ["😀" * 65]})
         with self.assertRaises(ValueError):
