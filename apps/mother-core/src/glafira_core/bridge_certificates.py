@@ -131,13 +131,33 @@ class BridgeCertificateStore:
             raise ValueError("Bridge TLS storage must not contain links or reparse points")
 
     def _secure_directory(self) -> None:
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # Reject reparse points in every existing component, not only the leaf.
-        # A safe-looking child below a redirected parent is still redirected storage.
-        for component in (self.root, *self.root.parents):
+        # Inspect the existing path chain before creating anything. Calling
+        # mkdir(parents=True) first would follow a redirected ancestor and
+        # create directories outside the intended Core data tree.
+        missing = []
+        cursor = self.root
+        while not cursor.exists() and not cursor.is_symlink():
+            missing.append(cursor)
+            parent = cursor.parent
+            if parent == cursor:
+                break
+            cursor = parent
+
+        for component in (cursor, *cursor.parents):
             self._reject_reparse(component)
-            if component == self.root and not component.is_dir():
+            if not component.is_dir():
+                raise ValueError("Bridge TLS storage ancestor is not a directory")
+
+        for component in reversed(missing):
+            self._reject_reparse(component.parent)
+            component.mkdir(mode=0o700, exist_ok=True)
+            self._reject_reparse(component)
+            if not component.is_dir():
                 raise ValueError("Bridge TLS storage path is not a directory")
+
+        self._reject_reparse(self.root)
+        if not self.root.is_dir():
+            raise ValueError("Bridge TLS storage path is not a directory")
         if os.name == "nt":
             self._apply_windows_acl(self.root, directory=True)
         else:

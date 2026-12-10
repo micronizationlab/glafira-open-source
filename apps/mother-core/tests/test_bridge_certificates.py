@@ -209,6 +209,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             certificate, private_key = make_pair()
             with self.assertRaises(ValueError):
                 store.provision(certificate, private_key, "192.0.2.10")
+            self.assertFalse((actual_parent / "data").exists())
 
     def test_store_rejects_symlinked_active_manifest(self) -> None:
         import os
