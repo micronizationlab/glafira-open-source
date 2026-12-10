@@ -33,7 +33,9 @@
     "Receipt/status lookup is bound to the authenticated owner/device and does not leak another device's operation payload.",
     "Request bodies and concurrency are bounded; errors and logs do not echo payload secrets.",
     "Tests cover unauthenticated, untrusted, ungranted, revoked, replay, conflicting idempotency, duplicate sequence, stale version, payload validation, and commit/ack recovery cases.",
-    "No Android client transport, pairing UI, private-note synchronization, server deployment, or Stage 2 components are added in this task."
+    "No Android client transport, pairing UI, private-note synchronization, server deployment, or Stage 2 components are added in this task.",
+    "A pending operation can be retried with the same operation/idempotency identity after device session renewal, provided the current session remains owner-authorized for writes.",
+    "A replay from another device cannot retrieve or mutate the original device's operation receipt."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/core-shared-task-project-operation-transport-001.json",
