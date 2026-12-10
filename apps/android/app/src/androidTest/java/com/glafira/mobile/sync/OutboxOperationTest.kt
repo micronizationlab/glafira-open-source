@@ -10,7 +10,7 @@ class OutboxOperationTest {
     private val createdAt = 1_700_000_000_000L
 
     private fun operation(
-        payload: ByteArray = "{\"text\":\"hello\"}".toByteArray(StandardCharsets.UTF_8),
+        payload: ByteArray = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8),
         baseVersion: Long? = null,
         deviceSequence: Long? = null,
         expiresAt: Long = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
@@ -21,9 +21,9 @@ class OutboxOperationTest {
         ownerId = "owner-001",
         deviceId = "device-001",
         sessionId = "session-001",
-        domain = "notes",
-        aggregateId = "note-001",
-        operationType = "note.create",
+        domain = "tasks",
+        aggregateId = "task-001",
+        operationType = "task.create",
         schemaVersion = 1,
         payload = payload,
         baseVersion = baseVersion,
@@ -34,12 +34,12 @@ class OutboxOperationTest {
 
     @Test
     fun computesSha256ForExactCanonicalPayloadBytes() {
-        val bytes = "{\"text\":\"hello\"}".toByteArray(StandardCharsets.UTF_8)
+        val bytes = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8)
         val first = operation(bytes)
         val second = operation(bytes.copyOf())
 
         assertEquals(
-            "cbbbdcd27692344de5dbab3abcaba413fb0f45307267de7081401576df1cb176",
+            "cf6c63ce25116b04e3b776a2957606e18d8ac798dde21e3ec30882ac2dfbe0cb",
             first.payloadHashSha256
         )
         assertEquals(first.payloadHashSha256, second.payloadHashSha256)
@@ -48,74 +48,68 @@ class OutboxOperationTest {
 
     @Test
     fun payloadIsDefensivelyCopiedOnInputAndOutput() {
-        val source = "{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8)
+        val source = """{"title":"before"}""".toByteArray(StandardCharsets.UTF_8)
         val accepted = operation(source)
         source[10] = 'X'.code.toByte()
 
         val firstRead = accepted.payload
-        assertArrayEquals("{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8), firstRead)
+        assertArrayEquals("""{"title":"before"}""".toByteArray(StandardCharsets.UTF_8), firstRead)
         firstRead[10] = 'Y'.code.toByte()
-        assertArrayEquals("{\"text\":\"before\"}".toByteArray(StandardCharsets.UTF_8), accepted.payload)
+        assertArrayEquals("""{"title":"before"}""".toByteArray(StandardCharsets.UTF_8), accepted.payload)
     }
 
     @Test
-    fun acceptsExactOneMebibytePayloadAndRejectsLargerPayload() {
-        val exact = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
-        assertEquals(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES, operation(exact).payload.size)
-
-        val oversized = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_INLINE_PAYLOAD_BYTES - 10) + "\"}").toByteArray(StandardCharsets.UTF_8)
+    fun rejectsOversizedTypedTextEvenWhenBelowTheInlineEnvelopeLimit() {
+        val oversized = """{"title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}"""
+            .toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(oversized) }
     }
 
     @Test
-    fun oneMebibyteOutboxEnvelopeReportsCoreLiteJournalSizeBoundary() {
-        val withinCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 11) + "\"}").toByteArray(StandardCharsets.UTF_8)
-        assertEquals(true, operation(withinCoreLimit).isCoreLiteJournalCompatible)
-
-        val aboveCoreLimit = ("{\"text\":\"" + "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES - 10) + "\"}").toByteArray(StandardCharsets.UTF_8)
-        val acceptedForOutbox = operation(aboveCoreLimit)
-        assertEquals(false, acceptedForOutbox.isCoreLiteJournalCompatible)
-        assertArrayEquals(aboveCoreLimit, acceptedForOutbox.payload)
+    fun validTypedOperationReportsCoreLiteJournalCompatibility() {
+        val accepted = operation()
+        assertEquals(true, accepted.isCoreLiteJournalCompatible)
+        assertEquals(false, OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES >
+            OutboxOperation.MAX_INLINE_PAYLOAD_BYTES)
     }
 
     @Test
     fun canonicalJsonPreservesUnicodeAndEscapesControlCharacters() {
-        val bytes = "{\"labels\":[\"a/b\"],\"text\":\"Ж\\na/b\"}"
+        val bytes = """{"labels":["a/b"],"title":"Ж\na/b"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(bytes, operation(bytes).payload)
     }
 
     @Test
     fun canonicalJsonUsesDeterministicAllowlistedFieldOrdering() {
-        val payload = "{\"labels\":[],\"text\":\"ordered\"}"
+        val payload = """{"labels":[],"title":"ordered"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(payload, operation(payload).payload)
     }
 
     @Test
     fun preservesLongNumericTextWithoutReserializingItsContents() {
-        val numericText = "{\"text\":\"92233720368547758081234567890\"}"
+        val numericText = """{"title":"92233720368547758081234567890"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(numericText, operation(numericText).payload)
     }
+
     @Test
     fun rejectsEmptyMalformedNonObjectAndNonCanonicalPayloads() {
         assertThrows(IllegalArgumentException::class.java) { operation(byteArrayOf()) }
         assertThrows(Exception::class.java) { operation("not-json".toByteArray()) }
         assertThrows(IllegalArgumentException::class.java) { operation("[1,2]".toByteArray()) }
-        assertThrows(IllegalArgumentException::class.java) { operation("{ \"text\":\"hello\"}".toByteArray()) }
+        assertThrows(IllegalArgumentException::class.java) { operation("""{ "title":"hello"}""".toByteArray()) }
     }
-
 
     @Test
     fun limitsNestingAndSanitizesMalformedJsonErrors() {
-        val tooDeep = "{\"value\":" + "[".repeat(65) +
-            "0" + "]".repeat(65) + "}"
+        val tooDeep = """{"value":""" + "[".repeat(65) + "0" + "]".repeat(65) + "}"
         assertThrows(IllegalArgumentException::class.java) {
             operation(tooDeep.toByteArray(StandardCharsets.UTF_8))
         }
 
-        val malformed = "{\"text\":\"sensitive-value"
+        val malformed = """{"title":"sensitive-value"""
         val error = assertThrows(IllegalArgumentException::class.java) {
             operation(malformed.toByteArray(StandardCharsets.UTF_8))
         }
@@ -123,30 +117,31 @@ class OutboxOperationTest {
     }
 
     @Test
-    fun rejectsNumericFieldsOutsideTypedNoteSchema() {
-        val payload = "{\"n\":5e-324}".toByteArray(StandardCharsets.UTF_8)
+    fun rejectsNumericFieldsOutsideTypedTaskSchema() {
+        val payload = """{"title":5e-324}""".toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(payload) }
     }
 
     @Test
     fun rejectsOversizedIntegerTokensInStringOnlySchemaFields() {
         val oversizedInteger = "92233720368547758081234567890"
-        val textPayload = ("{\"text\":" + oversizedInteger + "}").toByteArray(StandardCharsets.UTF_8)
-        val labelPayload = ("{\"labels\":[" + oversizedInteger + "]}").toByteArray(StandardCharsets.UTF_8)
+        val titlePayload = ("""{"title":""" + oversizedInteger + "}").toByteArray(StandardCharsets.UTF_8)
+        val labelPayload = ("""{"labels":[""" + oversizedInteger + "]}").toByteArray(StandardCharsets.UTF_8)
 
-        assertThrows(IllegalArgumentException::class.java) { operation(textPayload) }
+        assertThrows(IllegalArgumentException::class.java) { operation(titlePayload) }
         assertThrows(IllegalArgumentException::class.java) { operation(labelPayload) }
     }
+
     @Test
     fun rejectsUuidShapedValuesAndCredentialLikePropertyNames() {
-        val uuidPayload = "{\"text\":\"Public reference 123e4567-e89b-12d3-a456-426614174000\"}"
+        val uuidPayload = """{"title":"Public reference 123e4567-e89b-12d3-a456-426614174000"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertThrows(IllegalArgumentException::class.java) { operation(uuidPayload) }
 
         val credentialKeys = listOf(
-            "{\"Bearer abcdefghijklmnop\":\"value\"}",
-            "{\"ghp_1234567890abcdefghijk\":\"value\"}",
-            "{\"0123456789abcdef0123456789abcdef\":\"value\"}"
+            """{"Bearer abcdefghijklmnop":"value"}""",
+            """{"ghp_1234567890abcdefghijk":"value"}""",
+            """{"0123456789abcdef0123456789abcdef":"value"}"""
         )
         credentialKeys.forEach { value ->
             assertThrows(IllegalArgumentException::class.java) {
@@ -154,6 +149,7 @@ class OutboxOperationTest {
             }
         }
     }
+
     @Test
     fun rejectsCommentBasedDepthCounterEvasionBeforeParsing() {
         val malformed = "{ /* " + "]".repeat(100) + " */ \"value\":" +
@@ -171,7 +167,7 @@ class OutboxOperationTest {
 
     @Test
     fun ordinaryLongRepeatedTextIsNotClassifiedAsOpaqueCredential() {
-        val payload = ("{\"text\":\"" + "x".repeat(40) + "\"}")
+        val payload = """{"title":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(payload, operation(payload).payload)
     }
@@ -179,16 +175,16 @@ class OutboxOperationTest {
     @Test
     fun rejectsSecretFieldsAndRecognizableAuthMaterial() {
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"api_key\":\"do-not-store\"}".toByteArray())
+            operation("""{"api_key":"do-not-store"}""".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"profile\":{\"refreshToken\":\"do-not-store\"}}".toByteArray())
+            operation("""{"profile":{"refreshToken":"do-not-store"}}""".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"text\":\"Bearer abcdefghijklmnop\"}".toByteArray())
+            operation("""{"title":"Bearer abcdefghijklmnop"}""".toByteArray())
         }
         assertThrows(IllegalArgumentException::class.java) {
-            operation("{\"text\":\"-----BEGIN PRIVATE KEY-----\"}".toByteArray())
+            operation("""{"title":"-----BEGIN PRIVATE KEY-----"}""".toByteArray())
         }
         listOf(
             "authorization: Bearer abcdefghijklmnop",
@@ -202,7 +198,7 @@ class OutboxOperationTest {
             "prefix 0123456789abcdef0123456789abcdef suffix"
         ).forEach { value ->
             assertThrows(IllegalArgumentException::class.java) {
-                operation(("{\"text\":\"" + value + "\"}").toByteArray())
+                operation(("{\"title\":\"" + value + "\"}").toByteArray())
             }
         }
     }
@@ -213,9 +209,9 @@ class OutboxOperationTest {
         assertThrows(IllegalArgumentException::class.java) {
             OutboxOperation.create(
                 operationId = "op", idempotencyKey = "idem", ownerId = "owner",
-                deviceId = "device", sessionId = "session", domain = "notes",
-                aggregateId = "note", operationType = "note.create", schemaVersion = 0,
-                payload = "{\"text\":\"x\"}".toByteArray(), expiresAtEpochMillis = createdAt + 1,
+                deviceId = "device", sessionId = "session", domain = "tasks",
+                aggregateId = "task", operationType = "task.create", schemaVersion = 0,
+                payload = """{"title":"x"}""".toByteArray(), expiresAtEpochMillis = createdAt + 1,
                 createdAtEpochMillis = createdAt
             )
         }
@@ -235,9 +231,9 @@ class OutboxOperationTest {
 
         val explicit = OutboxOperation.create(
             operationId = "op", idempotencyKey = "idem", ownerId = "owner",
-            deviceId = "device", sessionId = "session", domain = "notes",
-            aggregateId = "note", operationType = "note.create", schemaVersion = 1,
-            payload = "{\"text\":\"x\"}".toByteArray(), baseVersion = 42L,
+            deviceId = "device", sessionId = "session", domain = "tasks",
+            aggregateId = "task", operationType = "task.create", schemaVersion = 1,
+            payload = """{"title":"x"}""".toByteArray(), baseVersion = 42L,
             deviceSequence = 7L, createdAtEpochMillis = createdAt,
             expiresAtEpochMillis = createdAt + 1000L,
             correlationId = "corr-001", causationId = "cause-001"
