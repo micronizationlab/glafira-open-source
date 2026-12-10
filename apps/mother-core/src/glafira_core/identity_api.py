@@ -1760,6 +1760,17 @@ def create_identity_router(
             request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
+        settings = request.app.state.settings
+        if (
+            settings.bridge_host is not None
+            or settings.tls_cert_file is not None
+            or settings.tls_key_file is not None
+            or request.app.state.bridge_listener_ready
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Bridge listener must be stopped before committing local disablement",
+            )
         store = request.app.state.bridge_certificate_store
         try:
             previous_generation = await _run_auth(
