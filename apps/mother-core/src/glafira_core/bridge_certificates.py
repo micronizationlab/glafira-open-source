@@ -364,3 +364,27 @@ class BridgeCertificateStore:
     def disable(self) -> None:
         """Atomically disable the active reference; retain generations for rollback."""
         self._atomic_manifest(None)
+
+    def active_generation(self) -> str | None:
+        """Return the active opaque generation ID without exposing key material."""
+        pair = self.active_pair()
+        return pair[0].parent.name if pair is not None else None
+
+    def restore(self, generation: str | None, bind_host: str) -> ValidatedCertificate | None:
+        """Restore a previously staged generation after a failed supervised restart.
+
+        The generation is revalidated immediately before the atomic manifest
+        switch. Passing None restores the disabled state.
+        """
+        if generation is None:
+            self._atomic_manifest(None)
+            return None
+        certificate, private_key = self._generation_paths(generation)
+        try:
+            certificate_pem = certificate.read_bytes()
+            private_key_pem = private_key.read_bytes()
+        except OSError as error:
+            raise ValueError("Bridge TLS generation cannot be read") from error
+        metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
+        self._atomic_manifest(generation)
+        return metadata
