@@ -132,9 +132,12 @@ class BridgeCertificateStore:
 
     def _secure_directory(self) -> None:
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self._reject_reparse(self.root)
-        if not self.root.is_dir():
-            raise ValueError("Bridge TLS storage path is not a directory")
+        # Reject reparse points in every existing component, not only the leaf.
+        # A safe-looking child below a redirected parent is still redirected storage.
+        for component in (self.root, *self.root.parents):
+            self._reject_reparse(component)
+            if component == self.root and not component.is_dir():
+                raise ValueError("Bridge TLS storage path is not a directory")
         if os.name == "nt":
             self._apply_windows_acl(self.root, directory=True)
         else:
@@ -263,7 +266,12 @@ class BridgeCertificateStore:
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Bridge TLS generation reference is invalid")
         directory = self.root / generation
-        self._reject_reparse(directory)
+        try:
+            self._reject_reparse(directory)
+        except OSError as error:
+            raise ValueError("Bridge TLS active generation is unavailable") from error
+        if not directory.is_dir():
+            raise ValueError("Bridge TLS active generation is unavailable")
         certificate = directory / "certificate.pem"
         private_key = directory / "private-key.pem"
         self._reject_reparse(certificate)
