@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import dataclasses
 import hashlib
 import hmac
+import ipaddress
 import json
 import sqlite3
 import tempfile
@@ -16,6 +18,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
+from cryptography import x509
+from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -4414,6 +4418,219 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     client.get("/devices/example-device/events", headers=headers).status_code,
                     429,
                 )
+
+    def test_bridge_tls_owner_api_stages_activates_disables_and_retires_generations(self) -> None:
+        secret = "w" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            private_key = Ed25519PrivateKey.generate()
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "GLAFIRA Bridge")])
+            certificate = (
+                x509.CertificateBuilder()
+                .subject_name(subject)
+                .issuer_name(subject)
+                .public_key(private_key.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(minutes=1))
+                .not_valid_after(now + timedelta(days=30))
+                .add_extension(
+                    x509.SubjectAlternativeName(
+                        [x509.IPAddress(ipaddress.ip_address("192.0.2.10"))]
+                    ),
+                    critical=False,
+                )
+                .sign(private_key, algorithm=None)
+            )
+            certificate_pem = certificate.public_bytes(serialization.Encoding.PEM).decode("ascii")
+            private_key_pem = private_key.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            ).decode("ascii")
+
+            staged = client.post(
+                "/bridge/tls/stage",
+                headers=headers,
+                json={
+                    "bind_host": "192.0.2.10",
+                    "bind_port": 8765,
+                    "certificate_pem": certificate_pem,
+                    "private_key_pem": private_key_pem,
+                },
+            )
+            self.assertEqual(staged.status_code, 201, staged.text)
+            staged_data = staged.json()
+            generation = staged_data["generation"]
+            self.assertEqual(len(generation), 32)
+            self.assertTrue(Path(staged_data["certificate_path"]).is_file())
+            self.assertTrue(Path(staged_data["private_key_path"]).is_file())
+            self.assertNotIn(private_key_pem, staged.text)
+
+            original_settings = client.app.state.settings
+            blocked_activation = client.post(
+                "/bridge/tls/activate",
+                headers=headers,
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(blocked_activation.status_code, 409)
+            client.app.state.settings = dataclasses.replace(
+                original_settings,
+                bridge_host="192.0.2.10",
+                bridge_port=8765,
+                tls_cert_file=Path(staged_data["certificate_path"]),
+                tls_key_file=Path(staged_data["private_key_path"]),
+            )
+            client.app.state.bridge_listener_ready = True
+            client.app.state.bridge_certificate_sha256 = "0" * 64
+            fingerprint_mismatch = client.post(
+                "/bridge/tls/activate",
+                headers=headers,
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(fingerprint_mismatch.status_code, 409)
+            client.app.state.bridge_certificate_sha256 = staged_data["certificate_sha256"]
+            activated = client.post(
+                "/bridge/tls/activate",
+                headers=headers,
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(activated.status_code, 200, activated.text)
+            self.assertEqual(activated.json()["generation"], generation)
+            self.assertEqual(
+                client.get("/bridge/tls/status", headers=headers).json(),
+                {
+                    "enabled": True,
+                    "active_generation": generation,
+                    "listener_ready": True,
+                    "configuration_error": None,
+                },
+            )
+
+            active_retire = client.post(
+                "/bridge/tls/retire",
+                headers=headers,
+                json={"generation": generation},
+            )
+            self.assertEqual(active_retire.status_code, 400)
+
+            blocked_disable = client.post("/bridge/tls/disable", headers=headers)
+            self.assertEqual(blocked_disable.status_code, 409)
+
+            client.app.state.settings = original_settings
+            client.app.state.bridge_listener_ready = False
+            disabled = client.post("/bridge/tls/disable", headers=headers)
+            self.assertEqual(disabled.status_code, 200, disabled.text)
+            self.assertEqual(disabled.json(), {
+                "enabled": False,
+                "previous_generation": generation,
+            })
+            retired = client.post(
+                "/bridge/tls/retire",
+                headers=headers,
+                json={"generation": generation},
+            )
+            self.assertEqual(retired.status_code, 200, retired.text)
+            self.assertEqual(retired.json(), {"retired": True, "generation": generation})
+            self.assertFalse(Path(staged_data["certificate_path"]).exists())
+            self.assertFalse(Path(staged_data["private_key_path"]).exists())
+            self.assertEqual(
+                client.get("/bridge/tls/status", headers=headers).json(),
+                {
+                    "enabled": False,
+                    "active_generation": None,
+                    "listener_ready": False,
+                    "configuration_error": None,
+                },
+            )
+
+    def test_bridge_tls_control_routes_require_owner_and_redact_pem_validation_errors(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.get("/bridge/tls/status").status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    "/bridge/tls/stage",
+                    json={
+                        "bind_host": "192.0.2.10",
+                        "bind_port": 8765,
+                        "certificate_pem": "PRIVATE_CERTIFICATE_SENTINEL",
+                        "private_key_pem": "PRIVATE_KEY_SENTINEL",
+                    },
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            status = client.get("/bridge/tls/status", headers=headers)
+            self.assertEqual(status.status_code, 200)
+            self.assertEqual(
+                status.json(),
+                {
+                    "enabled": False,
+                    "active_generation": None,
+                    "listener_ready": False,
+                    "configuration_error": None,
+                },
+            )
+            self.assertEqual(status.headers.get("cache-control"), "no-store")
+
+            invalid = client.post(
+                "/bridge/tls/stage",
+                headers=headers,
+                json={
+                    "bind_host": "192.0.2.10",
+                    "bind_port": 8765,
+                    "certificate_pem": "PRIVATE_CERTIFICATE_SENTINEL",
+                    "private_key_pem": "PRIVATE_KEY_SENTINEL",
+                },
+            )
+            self.assertEqual(invalid.status_code, 400)
+            self.assertNotIn("PRIVATE_CERTIFICATE_SENTINEL", invalid.text)
+            self.assertNotIn("PRIVATE_KEY_SENTINEL", invalid.text)
+
+            unsafe_host = client.post(
+                "/bridge/tls/stage",
+                headers=headers,
+                json={
+                    "bind_host": "127.0.0.1",
+                    "bind_port": 8765,
+                    "certificate_pem": "certificate",
+                    "private_key_pem": "private-key",
+                },
+            )
+            self.assertEqual(unsafe_host.status_code, 400)
+
+            invalid_session = client.get(
+                "/bridge/tls/status",
+                headers={"Authorization": "Bearer invalid-device-or-owner-token"},
+            )
+            self.assertEqual(invalid_session.status_code, 401)
 
 if __name__ == "__main__":
     unittest.main()

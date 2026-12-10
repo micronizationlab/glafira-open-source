@@ -146,7 +146,7 @@ const BRIDGE_ENVIRONMENT_KEYS: [&str; 4] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct BridgeEnvironment {
+pub(crate) struct BridgeEnvironment {
     host: String,
     port: String,
     tls_cert_file: String,
@@ -154,44 +154,198 @@ struct BridgeEnvironment {
 }
 
 impl BridgeEnvironment {
+    pub(crate) fn from_values(
+        host: &str,
+        port: u16,
+        certificate: &Path,
+        private_key: &Path,
+    ) -> Result<Self, String> {
+        let address = host
+            .parse::<std::net::Ipv4Addr>()
+            .map_err(|_| "Bridge host must be a specific IPv4 address".to_string())?;
+        if address.is_loopback() || address.is_unspecified() || address.is_multicast() {
+            return Err("Bridge host must be a specific non-loopback IPv4 address".to_string());
+        }
+        if port == 0 || !certificate.is_absolute() || !private_key.is_absolute() {
+            return Err("Bridge TLS port and certificate paths are invalid".to_string());
+        }
+        if certificate == private_key {
+            return Err("Bridge TLS certificate and private key paths must differ".to_string());
+        }
+        let tls_cert_file = certificate
+            .to_str()
+            .ok_or_else(|| "Bridge TLS certificate path is not valid Unicode".to_string())?
+            .to_string();
+        let tls_key_file = private_key
+            .to_str()
+            .ok_or_else(|| "Bridge TLS private-key path is not valid Unicode".to_string())?
+            .to_string();
+        Ok(Self {
+            host: address.to_string(),
+            port: port.to_string(),
+            tls_cert_file,
+            tls_key_file,
+        })
+    }
+
     fn from_lookup(
         mut lookup: impl FnMut(&str) -> Option<OsString>,
     ) -> Result<Option<Self>, String> {
-        let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| (name, lookup(name)));
-        let present = values.iter().filter(|(_, value)| value.is_some()).count();
-        if present == 0 {
+        let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| lookup(name));
+        if values.iter().any(Option::is_none) {
             return Ok(None);
         }
-        if present != BRIDGE_ENVIRONMENT_KEYS.len() {
-            return Err(
-                "Bridge TLS configuration requires host, port, certificate and private key"
-                    .to_string(),
-            );
+        let mut values = values.into_iter();
+        let host = values.next().and_then(|value| value?.into_string().ok());
+        let port = values.next().and_then(|value| value?.into_string().ok());
+        let tls_cert_file = values.next().and_then(|value| value?.into_string().ok());
+        let tls_key_file = values.next().and_then(|value| value?.into_string().ok());
+        let (Some(host), Some(port), Some(tls_cert_file), Some(tls_key_file)) =
+            (host, port, tls_cert_file, tls_key_file)
+        else {
+            return Ok(None);
+        };
+        let Ok(port) = port.parse::<u16>() else {
+            return Ok(None);
+        };
+        match Self::from_values(
+            &host,
+            port,
+            Path::new(&tls_cert_file),
+            Path::new(&tls_key_file),
+        ) {
+            Ok(environment) => Ok(Some(environment)),
+            Err(_) => Ok(None),
+        }
+    }
+
+    fn from_manifest(data_dir: &Path) -> Result<Option<Option<Self>>, String> {
+        use std::fs;
+        use std::io::Read;
+
+        let root = data_dir.join("bridge-tls");
+        let root_metadata = match fs::symlink_metadata(&root) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Bridge TLS storage directory is unavailable".to_string()),
+        };
+        if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+            return Err("Bridge TLS storage directory is not a trusted directory".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if root_metadata.file_attributes() & 0x400 != 0 {
+                return Err("Bridge TLS storage directory is a reparse point".to_string());
+            }
         }
 
-        let mut values = values.into_iter();
-        let (host_name, host) = values.next().expect("fixed Bridge environment key count");
-        let (port_name, port) = values.next().expect("fixed Bridge environment key count");
-        let (cert_name, tls_cert_file) = values.next().expect("fixed Bridge environment key count");
-        let (key_name, tls_key_file) = values.next().expect("fixed Bridge environment key count");
-
-        let into_value = |name: &str, value: Option<OsString>| -> Result<String, String> {
-            let value = value
-                .ok_or_else(|| format!("Bridge TLS configuration is missing {name}"))?
-                .into_string()
-                .map_err(|_| format!("Bridge TLS configuration {name} is not valid UTF-8"))?;
-            if value.is_empty() {
-                return Err(format!("Bridge TLS configuration {name} must not be empty"));
-            }
-            Ok(value)
+        let manifest = root.join("active.json");
+        let manifest_metadata = match fs::symlink_metadata(&manifest) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Bridge TLS active manifest is unavailable".to_string()),
         };
+        if manifest_metadata.file_type().is_symlink() || !manifest_metadata.is_file() {
+            return Err("Bridge TLS active manifest is not a regular file".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if manifest_metadata.file_attributes() & 0x400 != 0 {
+                return Err("Bridge TLS active manifest is a reparse point".to_string());
+            }
+        }
+        if manifest_metadata.len() > 1024 {
+            return Err("Bridge TLS active manifest exceeds its size limit".to_string());
+        }
+        let mut manifest_bytes = Vec::with_capacity(manifest_metadata.len() as usize);
+        let manifest_file = fs::File::open(&manifest)
+            .map_err(|_| "Bridge TLS active manifest cannot be read".to_string())?;
+        manifest_file
+            .take(1025)
+            .read_to_end(&mut manifest_bytes)
+            .map_err(|_| "Bridge TLS active manifest cannot be read".to_string())?;
+        if manifest_bytes.len() > 1024 {
+            return Err("Bridge TLS active manifest exceeds its size limit".to_string());
+        }
+        let value: serde_json::Value = serde_json::from_slice(&manifest_bytes)
+            .map_err(|_| "Bridge TLS active manifest is invalid".to_string())?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| "Bridge TLS active manifest schema is invalid".to_string())?;
+        if object.len() != 3
+            || !object.contains_key("generation")
+            || !object.contains_key("bind_host")
+            || !object.contains_key("bind_port")
+        {
+            return Err("Bridge TLS active manifest schema is invalid".to_string());
+        }
+        if value
+            .get("generation")
+            .is_some_and(serde_json::Value::is_null)
+        {
+            if !value
+                .get("bind_host")
+                .is_some_and(serde_json::Value::is_null)
+                || !value
+                    .get("bind_port")
+                    .is_some_and(serde_json::Value::is_null)
+            {
+                return Err("Disabled Bridge TLS manifest is invalid".to_string());
+            }
+            return Ok(Some(None));
+        }
+        let generation = value
+            .get("generation")
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| {
+                value.len() == 32
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+            .ok_or_else(|| "Bridge TLS generation reference is invalid".to_string())?;
+        let host = value
+            .get("bind_host")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "Bridge TLS active host is invalid".to_string())?;
+        let port = value
+            .get("bind_port")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u16::try_from(value).ok())
+            .filter(|value| *value != 0)
+            .ok_or_else(|| "Bridge TLS active port is invalid".to_string())?;
+        let generation_dir = root.join(generation);
+        let certificate = generation_dir.join("certificate.pem");
+        let private_key = generation_dir.join("private-key.pem");
+        Self::from_values(host, port, &certificate, &private_key)
+            .map(Some)
+            .map(Some)
+    }
 
-        Ok(Some(Self {
-            host: into_value(host_name, host)?,
-            port: into_value(port_name, port)?,
-            tls_cert_file: into_value(cert_name, tls_cert_file)?,
-            tls_key_file: into_value(key_name, tls_key_file)?,
-        }))
+    pub(crate) fn host(&self) -> &str {
+        &self.host
+    }
+
+    pub(crate) fn port(&self) -> &str {
+        &self.port
+    }
+
+    pub(crate) fn generation(&self) -> Option<String> {
+        let generation = Path::new(&self.tls_cert_file)
+            .parent()?
+            .file_name()?
+            .to_str()?;
+        if generation.len() == 32
+            && generation
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            Some(generation.to_string())
+        } else {
+            None
+        }
     }
 
     fn apply_to(&self, command: &mut Command) {
@@ -211,6 +365,10 @@ pub struct CoreHttpResponse {
 pub struct CoreSupervisor {
     child: Child,
     address: SocketAddr,
+    executable: PathBuf,
+    data_dir: PathBuf,
+    cancellation: Arc<AtomicBool>,
+    bridge_environment: Option<BridgeEnvironment>,
     setup_token: Option<Secret>,
     bridge_secret: Secret,
     #[cfg(test)]
@@ -228,6 +386,19 @@ impl CoreSupervisor {
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
     ) -> Result<Self, String> {
+        let bridge_environment = match BridgeEnvironment::from_manifest(data_dir)? {
+            Some(persisted) => persisted,
+            None => BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?,
+        };
+        Self::start_with_bridge_environment(executable, data_dir, cancellation, bridge_environment)
+    }
+
+    pub(crate) fn start_with_bridge_environment(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
+        bridge_environment: Option<BridgeEnvironment>,
+    ) -> Result<Self, String> {
         if cancellation.load(Ordering::Acquire) {
             return Err("Core Lite startup was cancelled".to_string());
         }
@@ -241,7 +412,6 @@ impl CoreSupervisor {
             .map_err(|error| format!("cannot create Core Lite data directory: {error}"))?;
 
         let log_path = data_dir.join("core-lite.stderr.log");
-        let bridge_environment = BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?;
         let setup_token = generate_setup_token()?;
         let bridge_secret = generate_setup_token()?;
         let mut command = Command::new(executable);
@@ -427,6 +597,10 @@ impl CoreSupervisor {
         Ok(Self {
             child,
             address: SocketAddr::from(([127, 0, 0, 1], port)),
+            executable: executable.to_path_buf(),
+            data_dir: data_dir.to_path_buf(),
+            cancellation,
+            bridge_environment,
             setup_token: Some(setup_token),
             bridge_secret,
             #[cfg(test)]
@@ -446,6 +620,14 @@ impl CoreSupervisor {
 
     pub fn address(&self) -> SocketAddr {
         self.address
+    }
+
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    pub(crate) fn bridge_environment(&self) -> Option<BridgeEnvironment> {
+        self.bridge_environment.clone()
     }
 
     pub fn take_setup_token(&mut self) -> Option<Secret> {
@@ -480,6 +662,109 @@ impl CoreSupervisor {
 
     pub fn is_ready(&mut self) -> bool {
         self.is_running() && health_ready(self.address)
+    }
+
+    fn is_bridge_ready(&mut self) -> bool {
+        self.is_running()
+            && self
+                .bridge_environment
+                .as_ref()
+                .map_or(true, |environment| {
+                    health_bridge_ready(self.address) && bridge_listener_ready(environment)
+                })
+    }
+
+    /// Stop the current child and start a fresh Core Lite process with the
+    /// supervisor's original executable, data directory and cancellation guard.
+    ///
+    /// The caller is responsible for updating the explicit Bridge environment
+    /// before invoking this method. If startup fails, the child remains stopped
+    /// and the caller may restore its previous Bridge configuration and retry.
+    pub fn restart(&mut self) -> Result<(), String> {
+        self.restart_with_bridge_environment(self.bridge_environment.clone())
+    }
+
+    fn start_ready(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
+        bridge_environment: Option<BridgeEnvironment>,
+        require_bridge_ready: bool,
+    ) -> Result<Self, String> {
+        let mut replacement = Self::start_with_bridge_environment(
+            executable,
+            data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment,
+        )?;
+        let readiness_deadline = Instant::now() + STARTUP_TIMEOUT;
+        loop {
+            if cancellation.load(Ordering::Acquire) {
+                replacement.shutdown();
+                return Err("Core Lite restart was cancelled".to_string());
+            }
+            if replacement.is_ready() && (!require_bridge_ready || replacement.is_bridge_ready()) {
+                return Ok(replacement);
+            }
+            if !replacement.is_running() {
+                let diagnostic = replacement.diagnostic();
+                replacement.shutdown();
+                return Err(diagnostic);
+            }
+            if Instant::now() >= readiness_deadline {
+                let diagnostic = replacement.diagnostic();
+                replacement.shutdown();
+                return Err(format!(
+                    "Core Lite restart readiness timed out: {diagnostic}"
+                ));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    pub(crate) fn restart_with_bridge_environment(
+        &mut self,
+        bridge_environment: Option<BridgeEnvironment>,
+    ) -> Result<(), String> {
+        let executable = self.executable.clone();
+        let data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        let previous_bridge_environment = self.bridge_environment.clone();
+        let previous_bridge_ready = self.is_bridge_ready();
+        self.shutdown();
+
+        match Self::start_ready(
+            &executable,
+            &data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment.clone(),
+            bridge_environment.is_some(),
+        ) {
+            Ok(replacement) => {
+                *self = replacement;
+                Ok(())
+            }
+            Err(restart_error) if cancellation.load(Ordering::Acquire) => Err(restart_error),
+            Err(restart_error) => {
+                match Self::start_ready(
+                    &executable,
+                    &data_dir,
+                    Arc::clone(&cancellation),
+                    previous_bridge_environment,
+                    previous_bridge_ready,
+                ) {
+                    Ok(restored) => {
+                        *self = restored;
+                        Err(format!(
+                            "Core Lite restart failed; previous Bridge configuration was restored: {restart_error}"
+                        ))
+                    }
+                    Err(rollback_error) => Err(format!(
+                        "Core Lite restart failed and previous configuration could not be restored: {restart_error}; rollback: {rollback_error}"
+                    )),
+                }
+            }
+        }
     }
 
     pub fn shutdown(&mut self) {
@@ -1016,7 +1301,29 @@ fn parse_bound_port(line: &str) -> Result<u16, String> {
     Ok(port)
 }
 
+fn bridge_listener_ready(environment: &BridgeEnvironment) -> bool {
+    let Ok(host) = environment.host.parse::<std::net::Ipv4Addr>() else {
+        return false;
+    };
+    let Ok(port) = environment.port.parse::<u16>() else {
+        return false;
+    };
+    if port == 0 {
+        return false;
+    }
+    let address = SocketAddr::from((host, port));
+    TcpStream::connect_timeout(&address, Duration::from_millis(300)).is_ok()
+}
+
 fn health_ready(address: SocketAddr) -> bool {
+    health_probe(address, "/health/ready")
+}
+
+fn health_bridge_ready(address: SocketAddr) -> bool {
+    health_probe(address, "/health/bridge-ready")
+}
+
+fn health_probe(address: SocketAddr, path: &str) -> bool {
     const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
     const MAX_HEADER_BYTES: usize = 4096;
     const MAX_LINE_BYTES: usize = 1024;
@@ -1030,7 +1337,7 @@ fn health_ready(address: SocketAddr) -> bool {
         return false;
     };
     let request = format!(
-        "GET /health/ready HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
+        "GET {path} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
         LOOPBACK_HOST,
         address.port()
     );
@@ -1042,9 +1349,11 @@ fn health_ready(address: SocketAddr) -> bool {
     let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
         return false;
     };
-    let status_text = String::from_utf8_lossy(&status_line);
+    if !status_line.starts_with(b"HTTP/1.1 200 ") && !status_line.starts_with(b"HTTP/1.0 200 ") {
+        return false;
+    }
+
     let mut header_bytes = status_line.len();
-    let mut headers = Vec::new();
     loop {
         let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
             return false;
@@ -1053,30 +1362,20 @@ fn health_ready(address: SocketAddr) -> bool {
         if header_bytes > MAX_HEADER_BYTES {
             return false;
         }
-        if line == b"\r\n" {
+        if line.as_slice() == b"\r\n" {
             break;
         }
-        let Ok(header) = std::str::from_utf8(&line) else {
-            return false;
-        };
-        let Some((name, value)) = header.trim_end().split_once(':') else {
-            return false;
-        };
-        headers.push((name.trim().to_string(), value.trim().to_string()));
     }
 
-    let Some(length) = headers
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.parse::<usize>().ok())
-        .filter(|length| *length <= MAX_BODY_BYTES)
-    else {
+    let mut body = Vec::new();
+    if reader
+        .take((MAX_BODY_BYTES + 1) as u64)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return false;
-    };
-    let Some(body) = read_http_bytes(&mut reader, deadline, length) else {
-        return false;
-    };
-    readiness_payload_is_ready(status_text.trim_end(), &headers, &body)
+    }
+    body.len() <= MAX_BODY_BYTES
 }
 
 fn readiness_payload_is_ready(
@@ -1224,6 +1523,54 @@ mod tests {
     };
 
     #[test]
+    fn explicit_bridge_environment_rejects_unsafe_restart_settings() {
+        let certificate = std::env::temp_dir().join("glafira-bridge-certificate.pem");
+        let private_key = std::env::temp_dir().join("glafira-bridge-private-key.pem");
+        assert!(
+            BridgeEnvironment::from_values("127.0.0.1", 8765, &certificate, &private_key).is_err()
+        );
+        assert!(
+            BridgeEnvironment::from_values("192.0.2.10", 0, &certificate, &private_key).is_err()
+        );
+        assert!(BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            Path::new("relative-certificate.pem"),
+            &private_key,
+        )
+        .is_err());
+        assert!(
+            BridgeEnvironment::from_values("192.0.2.10", 8765, &certificate, &certificate,)
+                .is_err()
+        );
+        let valid = BridgeEnvironment::from_values("192.0.2.10", 8765, &certificate, &private_key)
+            .expect("explicit Bridge TLS settings should be accepted");
+        assert_eq!(valid.host, "192.0.2.10");
+        assert_eq!(valid.port, "8765");
+    }
+
+    #[test]
+    fn bridge_listener_readiness_requires_the_configured_socket_to_accept_connections() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bind readiness test listener");
+        let port = listener.local_addr().expect("listener address").port();
+        let environment = BridgeEnvironment {
+            host: "127.0.0.1".to_string(),
+            port: port.to_string(),
+            tls_cert_file: env::temp_dir()
+                .join("bridge-readiness-certificate.pem")
+                .to_string_lossy()
+                .into_owned(),
+            tls_key_file: env::temp_dir()
+                .join("bridge-readiness-private-key.pem")
+                .to_string_lossy()
+                .into_owned(),
+        };
+        assert!(super::bridge_listener_ready(&environment));
+        drop(listener);
+        assert!(!super::bridge_listener_ready(&environment));
+    }
+
+    #[test]
     fn bridge_environment_is_disabled_when_no_opt_in_values_are_present() {
         let environment =
             BridgeEnvironment::from_lookup(|_| None).expect("unset Bridge environment is valid");
@@ -1231,7 +1578,87 @@ mod tests {
     }
 
     #[test]
-    fn bridge_environment_requires_all_four_values() {
+    fn persisted_bridge_manifest_restores_endpoint_and_disabled_state() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-manifest-{}", process::id()));
+        let _ = fs::remove_dir_all(&data_dir);
+        let generation = "a".repeat(32);
+        let generation_dir = data_dir.join("bridge-tls").join(&generation);
+        fs::create_dir_all(&generation_dir).expect("create Bridge generation");
+        fs::write(generation_dir.join("certificate.pem"), b"certificate")
+            .expect("write certificate");
+        fs::write(generation_dir.join("private-key.pem"), b"private-key")
+            .expect("write private key");
+        fs::write(
+            data_dir.join("bridge-tls").join("active.json"),
+            serde_json::json!({
+                "generation": generation,
+                "bind_host": "192.0.2.10",
+                "bind_port": 8765
+            })
+            .to_string(),
+        )
+        .expect("write active manifest");
+
+        let restored = BridgeEnvironment::from_manifest(&data_dir)
+            .expect("valid manifest")
+            .expect("manifest exists")
+            .expect("Bridge is enabled");
+        assert_eq!(restored.host(), "192.0.2.10");
+        assert_eq!(restored.port(), "8765");
+
+        fs::write(
+            data_dir.join("bridge-tls").join("active.json"),
+            r#"{"generation":null,"bind_host":null,"bind_port":null}"#,
+        )
+        .expect("write disabled manifest");
+        assert!(BridgeEnvironment::from_manifest(&data_dir)
+            .expect("disabled manifest")
+            .is_some_and(|environment| environment.is_none()));
+
+        fs::remove_dir_all(&data_dir).expect("remove Bridge manifest test data");
+    }
+
+    #[test]
+    fn persisted_manifest_keeps_local_core_startup_recoverable_when_material_is_missing() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-missing-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        let generation = "b".repeat(32);
+        fs::write(
+            root.join("active.json"),
+            serde_json::json!({
+                "generation": generation,
+                "bind_host": "192.0.2.10",
+                "bind_port": 8765
+            })
+            .to_string(),
+        )
+        .expect("write active manifest");
+
+        let restored = BridgeEnvironment::from_manifest(&data_dir)
+            .expect("manifest can be read")
+            .expect("manifest exists")
+            .expect("Bridge configuration remains recoverable");
+        assert_eq!(restored.generation().as_deref(), Some(generation.as_str()));
+
+        fs::remove_dir_all(&data_dir).expect("remove missing-material test data");
+    }
+
+    #[test]
+    fn persisted_bridge_manifest_rejects_legacy_or_incomplete_schema() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-legacy-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        fs::write(root.join("active.json"), r#"{"generation":null}"#)
+            .expect("write legacy manifest");
+        assert!(BridgeEnvironment::from_manifest(&data_dir).is_err());
+        fs::remove_dir_all(&data_dir).expect("remove legacy manifest test data");
+    }
+
+    #[test]
+    fn partial_bridge_environment_is_disabled_without_failing_core_startup() {
         let environment = [("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10"))];
         let result = BridgeEnvironment::from_lookup(|name| {
             environment
@@ -1239,11 +1666,13 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.clone())
         });
-        assert!(result.is_err());
+        assert!(result
+            .expect("partial Bridge configuration is non-fatal")
+            .is_none());
     }
 
     #[test]
-    fn bridge_environment_rejects_empty_values() {
+    fn empty_bridge_environment_values_disable_bridge_without_failing_core_startup() {
         let environment = [
             ("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10")),
             ("GLAFIRA_BRIDGE_PORT", OsString::from("8765")),
@@ -1259,7 +1688,7 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.clone())
         });
-        assert!(result.is_err());
+        assert!(result.expect("empty Bridge values are non-fatal").is_none());
     }
 
     #[test]
@@ -1746,12 +2175,10 @@ mod tests {
             env::temp_dir().join(format!("glafira-core-supervisor-test-{}", process::id()));
         let _ = fs::remove_dir_all(&data_dir);
 
-        let mut supervisor = CoreSupervisor::start(
-            Path::new(&executable),
-            &data_dir,
-            Arc::new(AtomicBool::new(false)),
-        )
-        .expect("packaged Core Lite should announce its loopback bind");
+        let cancellation = Arc::new(AtomicBool::new(false));
+        let mut supervisor =
+            CoreSupervisor::start(Path::new(&executable), &data_dir, Arc::clone(&cancellation))
+                .expect("packaged Core Lite should announce its loopback bind");
         let readiness_deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
         while !supervisor.is_ready() && std::time::Instant::now() < readiness_deadline {
             std::thread::sleep(std::time::Duration::from_millis(100));
@@ -1761,6 +2188,53 @@ mod tests {
             "packaged Core Lite should become ready"
         );
         assert!(supervisor.endpoint().starts_with("http://127.0.0.1:"));
+
+        supervisor
+            .restart()
+            .expect("supervisor should restart the same Core Lite executable");
+        let restart_deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while !supervisor.is_ready() && std::time::Instant::now() < restart_deadline {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        assert!(
+            supervisor.is_ready(),
+            "restarted Core Lite should pass its readiness probe"
+        );
+
+        let missing_certificate = std::env::temp_dir().join(format!(
+            "glafira-missing-bridge-certificate-{}.pem",
+            process::id()
+        ));
+        let missing_private_key = std::env::temp_dir().join(format!(
+            "glafira-missing-bridge-private-key-{}.pem",
+            process::id()
+        ));
+        let invalid_bridge = BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            &missing_certificate,
+            &missing_private_key,
+        )
+        .expect("absolute Bridge TLS paths should pass desktop input validation");
+        assert!(supervisor
+            .restart_with_bridge_environment(Some(invalid_bridge))
+            .is_err());
+        assert!(
+            supervisor.is_ready(),
+            "failed replacement must restore the previous ready Core Lite process"
+        );
+        assert!(
+            supervisor.bridge_environment.is_none(),
+            "rollback must restore the previous disabled Bridge configuration"
+        );
+
+        cancellation.store(true, std::sync::atomic::Ordering::Release);
+        assert!(supervisor.restart().is_err());
+        assert!(
+            !supervisor.is_running(),
+            "cancelled restart must leave the previous child stopped"
+        );
+
         supervisor.shutdown();
         assert!(!supervisor.is_ready());
 
