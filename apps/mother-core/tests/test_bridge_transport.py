@@ -399,6 +399,7 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
             json={"challenge_id": "c" * 24, "signature": "private-proof-material"},
         )
         self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
         self.assertNotIn("private-proof-material", response.text)
 
     def test_remote_bridge_session_challenge_rejects_request_body(self) -> None:
