@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import base64
 import os
 import tempfile
@@ -12,11 +13,13 @@ from fastapi.testclient import TestClient
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.x509.oid import NameOID
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings, load_settings
 from glafira_core.identity import IdentityStore
+from glafira_core.identity_api import RequestBodyLimitMiddleware
 
 
 def write_tls_pair(
@@ -138,6 +141,29 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.client.close()
         self.directory.cleanup()
+
+    def _create_trusted_device(self):
+        self.app.state.database.initialize()
+        store = IdentityStore(self.app.state.database)
+        password = "a sufficiently long owner password"
+        store.setup_owner(password)
+        owner_token = store.authenticate(password)
+        self.assertIsNotNone(owner_token)
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = store.start_pairing(owner_token)
+        claim = store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Bridge Test Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        store.approve_device(claim["device_id"], owner_token)
+        return store, claim["device_id"], private_key
 
     def test_remote_health_and_owner_routes_are_not_exposed(self) -> None:
         self.assertEqual(self.client.get("/health/ready").status_code, 403)
@@ -284,6 +310,168 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
             self.assertEqual(response.status_code, 403)
         finally:
             client.close()
+
+    def test_bridge_session_read_rejects_body_without_content_length(self) -> None:
+        async def downstream(scope, receive, send):
+            raise AssertionError("A non-empty Bridge GET body must not reach the route")
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        incoming = [{"type": "http.request", "body": b"unexpected", "more_body": False}]
+        outgoing = []
+
+        async def receive():
+            return incoming.pop(0) if incoming else {"type": "http.disconnect"}
+
+        async def send(message):
+            outgoing.append(message)
+
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": "/bridge/v1/session",
+            "headers": [],
+        }
+        asyncio.run(middleware(scope, receive, send))
+        response_start = next(
+            message for message in outgoing if message["type"] == "http.response.start"
+        )
+        self.assertEqual(response_start["status"], 400)
+        self.assertIn(
+            (b"cache-control", b"no-store"),
+            response_start["headers"],
+        )
+
+    def test_remote_bridge_session_lifecycle_requires_ed25519_proof_and_rotates_tokens(self) -> None:
+        _store, device_id, private_key = self._create_trusted_device()
+
+        challenge = self.client.post(
+            f"/bridge/v1/devices/{device_id}/session/challenge"
+        )
+        self.assertEqual(challenge.status_code, 201)
+        self.assertEqual(challenge.headers.get("cache-control"), "no-store")
+        challenge_payload = challenge.json()
+        signature = base64.b64encode(
+            private_key.sign(challenge_payload["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+
+        issued = self.client.post(
+            "/bridge/v1/session",
+            json={
+                "challenge_id": challenge_payload["challenge_id"],
+                "signature": signature,
+            },
+        )
+        self.assertEqual(issued.status_code, 201)
+        self.assertEqual(issued.headers.get("cache-control"), "no-store")
+        issued_payload = issued.json()
+        old_token = issued_payload["access_token"]
+        self.assertEqual(issued_payload["scopes"], ["device:session:self"])
+
+        current = self.client.get(
+            "/bridge/v1/session",
+            headers={"Authorization": f"Bearer {old_token}"},
+        )
+        self.assertEqual(current.status_code, 200)
+        self.assertEqual(current.json()["device_id"], device_id)
+        self.assertEqual(current.headers.get("cache-control"), "no-store")
+
+        renewal_challenge = self.client.post(
+            "/bridge/v1/session/renew/challenge",
+            headers={"Authorization": f"Bearer {old_token}"},
+        )
+        self.assertEqual(renewal_challenge.status_code, 201)
+        renewal_payload = renewal_challenge.json()
+        renewal_signature = base64.b64encode(
+            private_key.sign(renewal_payload["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.client.post(
+            "/bridge/v1/session/renew",
+            headers={"Authorization": f"Bearer {old_token}"},
+            json={
+                "challenge_id": renewal_payload["challenge_id"],
+                "signature": renewal_signature,
+            },
+        )
+        self.assertEqual(renewed.status_code, 200)
+        new_token = renewed.json()["access_token"]
+        self.assertNotEqual(new_token, old_token)
+        self.assertEqual(renewed.json()["scopes"], ["device:session:self"])
+
+        self.assertEqual(
+            self.client.get(
+                "/bridge/v1/session",
+                headers={"Authorization": f"Bearer {old_token}"},
+            ).status_code,
+            401,
+        )
+        self.assertEqual(
+            self.client.get(
+                "/bridge/v1/session",
+                headers={"Authorization": f"Bearer {new_token}"},
+            ).status_code,
+            200,
+        )
+
+        logout = self.client.post(
+            "/bridge/v1/session/logout",
+            headers={"Authorization": f"Bearer {new_token}"},
+        )
+        self.assertEqual(logout.status_code, 204)
+        self.assertEqual(
+            self.client.get(
+                "/bridge/v1/session",
+                headers={"Authorization": f"Bearer {new_token}"},
+            ).status_code,
+            401,
+        )
+
+    def test_remote_bridge_session_validation_does_not_echo_proof_material(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/session",
+            json={"challenge_id": "c" * 24, "signature": "private-proof-material"},
+        )
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+        self.assertNotIn("private-proof-material", response.text)
+
+    def test_remote_bridge_session_challenge_rejects_request_body(self) -> None:
+        response = self.client.post(
+            f"/bridge/v1/devices/{'d' * 24}/session/challenge",
+            content=b"unexpected",
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_remote_bridge_session_routes_reject_browser_origins(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/session",
+            headers={"Origin": "https://untrusted.example"},
+            json={"challenge_id": "c" * 24, "signature": "s" * 88},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_remote_bridge_session_routes_enforce_body_limit(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/session",
+            content=b"x" * (16 * 1024 + 1),
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 413)
+
+    def test_remote_bridge_does_not_expose_local_device_session_routes(self) -> None:
+        self.assertEqual(
+            self.client.post(
+                f"/devices/{'d' * 24}/session/challenge"
+            ).status_code,
+            403,
+        )
+        self.assertEqual(
+            self.client.post(
+                "/devices/session",
+                json={"challenge_id": "c" * 24, "signature": "s" * 88},
+            ).status_code,
+            403,
+        )
 
     def test_remote_bridge_rejects_plain_http(self) -> None:
         client = TestClient(

@@ -15,7 +15,6 @@ from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import (
     IdentityDeviceSessionInvalidError,
-    IdentityDeviceSessionLimitError,
     IdentityStore,
 )
 
@@ -103,11 +102,28 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_challenge_capacity_is_bounded_per_device(self) -> None:
-        for _ in range(3):
-            self.store.start_device_session_challenge(self.device_id)
-        with self.assertRaises(IdentityDeviceSessionLimitError):
-            self.store.start_device_session_challenge(self.device_id)
+    def test_public_issue_challenge_requests_reuse_one_active_challenge(self) -> None:
+        first = self.store.start_device_session_challenge(self.device_id)
+        for _ in range(20):
+            repeated = self.store.start_device_session_challenge(self.device_id)
+            self.assertEqual(repeated["challenge_id"], first["challenge_id"])
+            self.assertEqual(repeated["signing_message"], first["signing_message"])
+
+        with self.database.connection() as connection:
+            active = connection.execute(
+                """SELECT COUNT(*) FROM device_auth_challenges
+                   WHERE device_id=? AND purpose='issue'
+                     AND consumed_at IS NULL""",
+                (self.device_id,),
+            ).fetchone()[0]
+        self.assertEqual(active, 1)
+
+        signature = base64.b64encode(
+            self.private_key.sign(first["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        self.store.issue_device_session(first["challenge_id"], signature)
+        next_challenge = self.store.start_device_session_challenge(self.device_id)
+        self.assertNotEqual(next_challenge["challenge_id"], first["challenge_id"])
 
     def test_renewal_requires_fresh_proof_and_atomically_rotates_token(self) -> None:
         issued = self._issue()
