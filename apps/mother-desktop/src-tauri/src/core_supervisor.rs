@@ -1528,6 +1528,54 @@ mod tests {
     }
 
     #[test]
+    fn persisted_bridge_manifest_restores_endpoint_and_disabled_state() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-manifest-{}", process::id()));
+        let _ = fs::remove_dir_all(&data_dir);
+        let generation = "a".repeat(32);
+        let generation_dir = data_dir.join("bridge-tls").join(&generation);
+        fs::create_dir_all(&generation_dir).expect("create Bridge generation");
+        fs::write(generation_dir.join("certificate.pem"), b"certificate").expect("write certificate");
+        fs::write(generation_dir.join("private-key.pem"), b"private-key").expect("write private key");
+        fs::write(
+            data_dir.join("bridge-tls").join("active.json"),
+            serde_json::json!({
+                "generation": generation,
+                "bind_host": "192.0.2.10",
+                "bind_port": 8765
+            }).to_string(),
+        ).expect("write active manifest");
+
+        let restored = BridgeEnvironment::from_manifest(&data_dir)
+            .expect("valid manifest")
+            .expect("manifest exists")
+            .expect("Bridge is enabled");
+        assert_eq!(restored.host(), "192.0.2.10");
+        assert_eq!(restored.port(), "8765");
+
+        fs::write(
+            data_dir.join("bridge-tls").join("active.json"),
+            r#"{"generation":null,"bind_host":null,"bind_port":null}"#,
+        ).expect("write disabled manifest");
+        assert!(BridgeEnvironment::from_manifest(&data_dir)
+            .expect("disabled manifest")
+            .is_some_and(|environment| environment.is_none()));
+
+        fs::remove_dir_all(&data_dir).expect("remove Bridge manifest test data");
+    }
+
+    #[test]
+    fn persisted_bridge_manifest_rejects_legacy_or_incomplete_schema() {
+        let data_dir = env::temp_dir().join(format!("glafira-bridge-legacy-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        fs::write(root.join("active.json"), r#"{"generation":null}"#)
+            .expect("write legacy manifest");
+        assert!(BridgeEnvironment::from_manifest(&data_dir).is_err());
+        fs::remove_dir_all(&data_dir).expect("remove legacy manifest test data");
+    }
+
+    #[test]
     fn bridge_environment_requires_all_four_values() {
         let environment = [("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10"))];
         let result = BridgeEnvironment::from_lookup(|name| {
