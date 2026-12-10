@@ -1791,10 +1791,11 @@ mod tests {
             env::temp_dir().join(format!("glafira-core-supervisor-test-{}", process::id()));
         let _ = fs::remove_dir_all(&data_dir);
 
+        let cancellation = Arc::new(AtomicBool::new(false));
         let mut supervisor = CoreSupervisor::start(
             Path::new(&executable),
             &data_dir,
-            Arc::new(AtomicBool::new(false)),
+            Arc::clone(&cancellation),
         )
         .expect("packaged Core Lite should announce its loopback bind");
         let readiness_deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
@@ -1817,6 +1818,13 @@ mod tests {
         assert!(
             supervisor.is_ready(),
             "restarted Core Lite should pass its readiness probe"
+        );
+
+        cancellation.store(true, std::sync::atomic::Ordering::Release);
+        assert!(supervisor.restart().is_err());
+        assert!(
+            !supervisor.is_running(),
+            "cancelled restart must leave the previous child stopped"
         );
 
         supervisor.shutdown();
