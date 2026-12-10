@@ -1,6 +1,7 @@
 package com.glafira.mobile.bridge
 
 import android.content.Context
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -9,6 +10,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +35,7 @@ class DeviceIdentityStoreTest {
     }
 
     @Test fun createsStableInstallationIdentityAndRawEd25519PublicKey() {
+        assumeTrue("Android Keystore Ed25519 requires API 33+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val first = store.getOrCreateIdentity()
         val recreatedStore = DeviceIdentityStore(context)
         val second = recreatedStore.getOrCreateIdentity()
@@ -42,6 +45,7 @@ class DeviceIdentityStoreTest {
     }
 
     @Test fun keystorePrivateKeySignsChallengeAndIsNotExportable() {
+        assumeTrue("Android Keystore Ed25519 requires API 33+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val identity = store.getOrCreateIdentity()
         val signatureBytes = store.sign("glafira-device-proof-test".toByteArray(Charsets.UTF_8))
         assertEquals(64, signatureBytes.size)
@@ -63,6 +67,7 @@ class DeviceIdentityStoreTest {
     }
 
     @Test fun explicitDeletionCreatesANewIdentityOnlyOnNextExplicitRequest() {
+        assumeTrue("Android Keystore Ed25519 requires API 33+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val first = store.getOrCreateIdentity()
         store.deleteForReEnrollment()
         val second = store.getOrCreateIdentity()
@@ -71,6 +76,7 @@ class DeviceIdentityStoreTest {
     }
 
     @Test fun missingKeyWithPersistedInstallationIdRequiresReEnrollment() {
+        assumeTrue("Android Keystore Ed25519 requires API 33+", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         val first = store.getOrCreateIdentity()
         val prefs = context.getSharedPreferences("glafira_device_identity", Context.MODE_PRIVATE)
         val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
