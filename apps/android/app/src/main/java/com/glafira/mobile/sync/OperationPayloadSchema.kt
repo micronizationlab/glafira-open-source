@@ -45,9 +45,6 @@ object OperationPayloadSchema {
         require(schemaVersion == CURRENT_VERSION) { "unsupported operation payload schema version" }
 
         val (required, allowed) = when (domain to operationType) {
-            "notes" to "note.create" -> setOf("text") to setOf("text", "labels")
-            "notes" to "note.update" -> emptySet<String>() to setOf("text", "labels")
-            "notes" to "note.delete" -> emptySet<String>() to emptySet()
             "projects" to "project.create" -> setOf("name") to setOf("name", "description")
             "projects" to "project.update" -> emptySet<String>() to setOf("name", "description")
             "projects" to "project.delete" -> emptySet<String>() to emptySet()
