@@ -4,6 +4,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.View;
@@ -19,6 +20,8 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.UiDevice;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.Until;
+
+import com.glafira.mobile.sync.OutboxStore;
 
 import org.junit.After;
 import org.junit.Before;
@@ -132,6 +135,25 @@ public class AndroidSmokeInstrumentationTest {
         device.findObject(By.text("Delete")).click();
         activityScenario.onActivity(activity -> assertNotNull(
             "Empty state should return after deleting the last note", activity.findViewById(R.id.notesEmptyState)));
+    }
+
+    @Test public void privateNotesRemainOutsideOutboxAndNetworkPermissions() {
+        resetState();
+        appContext().deleteDatabase(OutboxStore.DEFAULT_DATABASE_NAME);
+        launchAndAssertReady();
+        createNote("Local only", "This note is not a shared operation.");
+        assertTrue("Private note must not create or write an outbox database",
+            !java.util.Arrays.asList(appContext().databaseList()).contains(OutboxStore.DEFAULT_DATABASE_NAME));
+        try {
+            android.content.pm.PackageInfo packageInfo = appContext().getPackageManager()
+                .getPackageInfo(appContext().getPackageName(), PackageManager.GET_PERMISSIONS);
+            String[] permissions = packageInfo.requestedPermissions == null
+                ? new String[0] : packageInfo.requestedPermissions;
+            assertTrue("Private notes MVP must not request Internet permission",
+                !java.util.Arrays.asList(permissions).contains("android.permission.INTERNET"));
+        } catch (PackageManager.NameNotFoundException error) {
+            throw new AssertionError("Target application package could not be inspected", error);
+        }
     }
 
     @Test public void notesSurviveActivityRecreation() {
