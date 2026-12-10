@@ -377,12 +377,17 @@ class BridgeCertificateStore:
             manifest.lstat()
         except FileNotFoundError:
             return None
-        self._reject_reparse(manifest)
+        metadata = self._reject_reparse(manifest)
+        if metadata.st_size > 1024:
+            raise ValueError("Bridge TLS active manifest exceeds its size limit")
         try:
             flags = os.O_RDONLY
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
             descriptor = os.open(manifest, flags)
+            if os.fstat(descriptor).st_size > 1024:
+                os.close(descriptor)
+                raise ValueError("Bridge TLS active manifest exceeds its size limit")
             with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
                 data = json.load(stream)
         except (OSError, ValueError, AttributeError) as error:
