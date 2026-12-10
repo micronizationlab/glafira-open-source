@@ -543,18 +543,15 @@ impl CoreSupervisor {
         self.restart_with_bridge_environment(self.bridge_environment.clone())
     }
 
-    pub(crate) fn restart_with_bridge_environment(
-        &mut self,
+    fn start_ready(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
         bridge_environment: Option<BridgeEnvironment>,
-    ) -> Result<(), String> {
-        let executable = self.executable.clone();
-        let data_dir = self.data_dir.clone();
-        let cancellation = Arc::clone(&self.cancellation);
-        self.shutdown();
-
+    ) -> Result<Self, String> {
         let mut replacement = Self::start_with_bridge_environment(
-            &executable,
-            &data_dir,
+            executable,
+            data_dir,
             Arc::clone(&cancellation),
             bridge_environment,
         )?;
@@ -565,7 +562,7 @@ impl CoreSupervisor {
                 return Err("Core Lite restart was cancelled".to_string());
             }
             if replacement.is_ready() {
-                break;
+                return Ok(replacement);
             }
             if !replacement.is_running() {
                 let diagnostic = replacement.diagnostic();
@@ -579,9 +576,50 @@ impl CoreSupervisor {
             }
             thread::sleep(Duration::from_millis(100));
         }
+    }
 
-        *self = replacement;
-        Ok(())
+    pub(crate) fn restart_with_bridge_environment(
+        &mut self,
+        bridge_environment: Option<BridgeEnvironment>,
+    ) -> Result<(), String> {
+        let executable = self.executable.clone();
+        let data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        let previous_bridge_environment = self.bridge_environment.clone();
+        self.shutdown();
+
+        match Self::start_ready(
+            &executable,
+            &data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment,
+        ) {
+            Ok(replacement) => {
+                *self = replacement;
+                Ok(())
+            }
+            Err(restart_error) if cancellation.load(Ordering::Acquire) => {
+                Err(restart_error)
+            }
+            Err(restart_error) => {
+                match Self::start_ready(
+                    &executable,
+                    &data_dir,
+                    Arc::clone(&cancellation),
+                    previous_bridge_environment,
+                ) {
+                    Ok(restored) => {
+                        *self = restored;
+                        Err(format!(
+                            "Core Lite restart failed; previous Bridge configuration was restored: {restart_error}"
+                        ))
+                    }
+                    Err(rollback_error) => Err(format!(
+                        "Core Lite restart failed and previous configuration could not be restored: {restart_error}; rollback: {rollback_error}"
+                    )),
+                }
+            }
+        }
     }
 
     pub fn shutdown(&mut self) {
