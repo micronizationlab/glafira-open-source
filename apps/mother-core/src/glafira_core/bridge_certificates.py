@@ -377,7 +377,8 @@ class BridgeCertificateStore:
             manifest.lstat()
         except FileNotFoundError:
             return None
-        metadata = self._reject_reparse(manifest)
+        metadata = manifest.lstat()
+        self._reject_reparse(manifest)
         if metadata.st_size > 1024:
             raise ValueError("Bridge TLS active manifest exceeds its size limit")
         try:
