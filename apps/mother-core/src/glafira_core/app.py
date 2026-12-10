@@ -279,7 +279,9 @@ def create_app(
             if not bridge_request_slots.acquire(blocking=False):
                 return JSONResponse(status_code=503, content={"detail": "Bridge is busy"})
             try:
-                return await call_next(request)
+                bridge_response = await call_next(request)
+                bridge_response.headers["Cache-Control"] = "no-store"
+                return bridge_response
             finally:
                 bridge_request_slots.release()
 
