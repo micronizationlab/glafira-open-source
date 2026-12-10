@@ -220,11 +220,44 @@ class BridgeCertificateStore:
         except (OSError, subprocess.SubprocessError) as error:
             raise ValueError("Cannot apply restrictive Windows Bridge TLS ACLs") from error
 
-    def _atomic_manifest(self, generation: str | None) -> None:
+    def _atomic_manifest(
+        self,
+        generation: str | None,
+        bind_host: str | None = None,
+        bind_port: int | None = None,
+    ) -> None:
+        if generation is None:
+            if bind_host is not None or bind_port is not None:
+                raise ValueError("Disabled Bridge TLS manifest cannot contain an endpoint")
+        else:
+            if (
+                not isinstance(generation, str)
+                or not re.fullmatch(r"[0-9a-f]{32}", generation)
+                or not isinstance(bind_host, str)
+                or not isinstance(bind_port, int)
+                or isinstance(bind_port, bool)
+                or not 1 <= bind_port <= 65535
+            ):
+                raise ValueError("Bridge TLS manifest configuration is invalid")
+            try:
+                address = ipaddress.ip_address(bind_host)
+            except ValueError as error:
+                raise ValueError("Bridge TLS manifest bind host is invalid") from error
+            if (
+                not isinstance(address, ipaddress.IPv4Address)
+                or address.is_loopback
+                or address.is_unspecified
+                or address.is_multicast
+                or str(address) != bind_host
+            ):
+                raise ValueError("Bridge TLS manifest bind host is invalid")
         self._secure_directory()
         manifest = self.root / "active.json"
         temporary = self.root / f".active-{secrets.token_hex(12)}.tmp"
-        payload = json.dumps({"generation": generation}, separators=(",", ":")).encode()
+        payload = json.dumps(
+            {"generation": generation, "bind_host": bind_host, "bind_port": bind_port},
+            separators=(",", ":"),
+        ).encode()
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
         if hasattr(os, "O_NOFOLLOW"):
             flags |= os.O_NOFOLLOW
@@ -311,7 +344,7 @@ class BridgeCertificateStore:
         return certificate, private_key
 
     @_serialized
-    def activate(self, generation: str, bind_host: str) -> ValidatedCertificate:
+    def activate(self, generation: str, bind_host: str, bind_port: int) -> ValidatedCertificate:
         """Atomically switch the active pointer to a previously staged generation."""
         self._secure_directory()
         certificate, private_key = self._generation_paths(generation)
@@ -321,15 +354,15 @@ class BridgeCertificateStore:
         except OSError as error:
             raise ValueError("Bridge TLS generation cannot be read") from error
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
-        self._atomic_manifest(generation)
+        self._atomic_manifest(generation, bind_host, bind_port)
         return metadata
 
     @_serialized
-    def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str):
+    def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str, bind_port: int):
         """Compatibility helper: stage and immediately activate a complete pair."""
         staged = self.stage(certificate_pem, private_key_pem, bind_host)
         try:
-            self.activate(staged.generation, bind_host)
+            self.activate(staged.generation, bind_host, bind_port)
         except Exception:
             import shutil
             shutil.rmtree(self.root / staged.generation, ignore_errors=True)
@@ -337,11 +370,7 @@ class BridgeCertificateStore:
         return staged.metadata
 
     @_serialized
-    def active_pair(self):
-        """Return active paths only after validating the manifest and generation."""
-        import json
-        from pathlib import Path
-
+    def _read_manifest(self):
         self._secure_directory()
         manifest = self.root / "active.json"
         try:
@@ -356,13 +385,49 @@ class BridgeCertificateStore:
             descriptor = os.open(manifest, flags)
             with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
                 data = json.load(stream)
-            generation = data.get("generation")
         except (OSError, ValueError, AttributeError) as error:
             raise ValueError("Bridge TLS active manifest is invalid") from error
+        if not isinstance(data, dict) or set(data) != {"generation", "bind_host", "bind_port"}:
+            raise ValueError("Bridge TLS active manifest schema is invalid")
+        generation = data["generation"]
+        bind_host = data["bind_host"]
+        bind_port = data["bind_port"]
         if generation is None:
-            return None
+            if bind_host is not None or bind_port is not None:
+                raise ValueError("Disabled Bridge TLS manifest is invalid")
+            return {"generation": None, "bind_host": None, "bind_port": None}
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Bridge TLS generation reference is invalid")
+        if not isinstance(bind_host, str) or not isinstance(bind_port, int) or isinstance(bind_port, bool):
+            raise ValueError("Bridge TLS active endpoint is invalid")
+        if not 1 <= bind_port <= 65535:
+            raise ValueError("Bridge TLS active endpoint is invalid")
+        try:
+            address = ipaddress.ip_address(bind_host)
+        except ValueError as error:
+            raise ValueError("Bridge TLS active endpoint is invalid") from error
+        if (
+            not isinstance(address, ipaddress.IPv4Address)
+            or address.is_loopback
+            or address.is_unspecified
+            or address.is_multicast
+            or str(address) != bind_host
+        ):
+            raise ValueError("Bridge TLS active endpoint is invalid")
+        return {"generation": generation, "bind_host": bind_host, "bind_port": bind_port}
+
+    @_serialized
+    def active_configuration(self):
+        """Return the persisted generation and listener endpoint, if configured."""
+        return self._read_manifest()
+
+    @_serialized
+    def active_pair(self):
+        """Return active paths only after validating the manifest and generation."""
+        data = self._read_manifest()
+        if data is None or data["generation"] is None:
+            return None
+        generation = data["generation"]
         directory = self.root / generation
         try:
             self._reject_reparse(directory)
@@ -390,7 +455,9 @@ class BridgeCertificateStore:
         return pair[0].parent.name if pair is not None else None
 
     @_serialized
-    def restore(self, generation: str | None, bind_host: str) -> ValidatedCertificate | None:
+    def restore(
+        self, generation: str | None, bind_host: str | None, bind_port: int | None
+    ) -> ValidatedCertificate | None:
         """Restore a previously staged generation after a failed supervised restart.
 
         The generation is revalidated immediately before the atomic manifest
@@ -406,7 +473,7 @@ class BridgeCertificateStore:
         except OSError as error:
             raise ValueError("Bridge TLS generation cannot be read") from error
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
-        self._atomic_manifest(generation)
+        self._atomic_manifest(generation, bind_host, bind_port)
         return metadata
 
     @_serialized
