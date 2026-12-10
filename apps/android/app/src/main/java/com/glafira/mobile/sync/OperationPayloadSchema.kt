@@ -8,8 +8,8 @@ import java.util.Locale
 
 /**
  * Versioned allowlist for operation payloads understood by Core Lite.
- * Shared projects and tasks are transportable; device-private notes/drafts
- * are not part of the Bridge operation API.
+ * Shared projects and tasks are transportable. Note payload validation is
+ * retained for local compatibility; the Core Bridge API does not accept notes.
  */
 object OperationPayloadSchema {
     const val CURRENT_VERSION: Int = 1
