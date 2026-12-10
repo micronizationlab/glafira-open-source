@@ -62,6 +62,17 @@ Both endpoints reject non-loopback clients, non-loopback Host headers and unappr
 
 The migration chain currently creates schema version 13. The SQLite schema stores durable task records, task-state events, checkpoints, lease metadata, an effect journal, operation records and tombstones. `TaskRepository` provides persistence and guarded state-transition operations for these records; it is not a task execution engine. There is no worker/dispatcher loop, remote Mother API, chat-history store or general-memory store in this slice. Operation handlers must apply domain writes and persist the terminal receipt in one transaction; stale writes must consult tombstones. Task/effect and operation records are local Core Lite foundations, not proof that the Android Bridge or full synchronization flow is implemented.
 
+## SQLite snapshot primitive
+
+Core Lite now provides a local SQLite snapshot primitive in `glafira_core.backup`:
+
+- `create_sqlite_backup(source_path, backup_path)` creates a consistent snapshot using SQLite's backup API, including committed WAL content.
+- `restore_sqlite_backup(backup_path, destination_path)` copies a snapshot into a new database path; it never replaces an existing database.
+- Both operations verify `PRAGMA integrity_check` and return the destination path, SQLite schema version, file size and SHA-256 digest. A completed temporary file is published atomically, and an existing destination is never overwritten.
+- The destination directory must already exist. Restore is deliberately limited to a new path; any later live-database replacement must be a separate supervised operation performed while Core is stopped.
+
+This is a library primitive, not an automated backup/recovery service. It does not encrypt snapshots, manage recovery keys, retention or scheduling, upload to cloud storage, coordinate Core shutdown, or establish production RPO/RTO. No successful owner-PC restore drill is implied.
+
 ## Migration rollback boundary
 
 SQLite migrations are forward-only. Reverting the executable does not remove owner credentials, session hashes or device-trust records, and an older Core version that does not understand schema v13 must not be started against the upgraded database. Before upgrading a real owner data directory, stop Core and preserve a consistent database backup. If a binary rollback is required, restore the pre-upgrade database snapshot while Core is stopped; never attempt to downgrade by dropping identity tables or editing `user_version` manually. Automated backup/restore packaging is a separate Stage 1/Stage 2 task and is not claimed by this PR.
