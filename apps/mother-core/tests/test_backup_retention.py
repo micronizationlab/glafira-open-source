@@ -33,7 +33,17 @@ class SnapshotRetentionTests(unittest.TestCase):
         self.assertEqual(plan.manual_review_candidate_ids, ())
         self.assertEqual(plan.protected_recovery_point_id, "a20")
 
-    def test_manual_snapshots_require_confirmation_and_are_not_auto_deleted(self) -> None:
+    def test_equal_timestamps_use_consistent_tie_breaking_at_retention_cutoff(self) -> None:
+        records = [
+            snapshot(f"a{index:02}", 100, verified=True)
+            for index in range(15)
+        ]
+        plan = plan_snapshot_retention(records)
+        self.assertEqual(plan.protected_recovery_point_id, "a00")
+        self.assertEqual(plan.automatic_delete_candidate_ids, ("a14",))
+        self.assertNotIn("retention_limit_exceeded_to_preserve_recovery_point", plan.warnings)
+
+    def test_manual_snapshots_require_confirmation_and_are_not_auto_deleted(self) -> None
         records = [snapshot(f"m{index}", index, kind="manual", verified=index == 7) for index in range(1, 8)]
         plan = plan_snapshot_retention(records)
         self.assertEqual(plan.automatic_delete_candidate_ids, ())
