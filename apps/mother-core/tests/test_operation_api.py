@@ -112,6 +112,13 @@ class SharedOperationApiTests(unittest.TestCase):
         denied = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
         self.assertEqual(denied.status_code, 403)
 
+        malformed_grant = self.client.post(
+            f"/devices/{self.device_id}/operations-write",
+            json={"enabled": 1},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(malformed_grant.status_code, 422)
+
         grant = self.client.post(
             f"/devices/{self.device_id}/operations-write",
             json={"enabled": True},
