@@ -37,21 +37,27 @@ class BridgePairingClient(
         }
 
         val device = identity.getOrCreateIdentity()
+        val endpoint = URL(payload.bridgeUrl.trimEnd('/') + CLAIM_PATH)
         val signature = identity.sign(payload.challenge.toByteArray(StandardCharsets.UTF_8))
-        require(signature.size == ED25519_SIGNATURE_BYTES) {
-            "Device identity returned an invalid Ed25519 signature"
+        val requestBody = try {
+            require(signature.size == ED25519_SIGNATURE_BYTES) {
+                "Device identity returned an invalid Ed25519 signature"
+            }
+            JSONObject()
+                .put("pairing_code", payload.pairingCode)
+                .put("device_name", normalizedName)
+                .put("public_key", device.publicKeyBase64)
+                .put("signature", Base64.getEncoder().encodeToString(signature))
+                .toString()
+                .toByteArray(StandardCharsets.UTF_8)
+        } finally {
+            signature.fill(0)
+        }
+        if (requestBody.size > MAX_REQUEST_BYTES) {
+            requestBody.fill(0)
+            throw IllegalArgumentException("Pairing claim request is too large")
         }
 
-        val requestBody = JSONObject()
-            .put("pairing_code", payload.pairingCode)
-            .put("device_name", normalizedName)
-            .put("public_key", device.publicKeyBase64)
-            .put("signature", Base64.getEncoder().encodeToString(signature))
-            .toString()
-            .toByteArray(StandardCharsets.UTF_8)
-        require(requestBody.size <= MAX_REQUEST_BYTES) { "Pairing claim request is too large" }
-
-        val endpoint = URL(payload.bridgeUrl.trimEnd('/') + CLAIM_PATH)
         var connection: HttpsURLConnection? = null
         try {
             val activeConnection = connectionFactory(endpoint)
