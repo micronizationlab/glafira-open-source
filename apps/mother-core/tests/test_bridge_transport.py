@@ -87,7 +87,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             self.assertEqual(settings.tls_cert_file, cert)
             self.assertEqual(settings.tls_key_file, key)
 
-    def test_non_loopback_bind_rejects_certificate_with_wrong_san(self) -> None:
+    def test_wrong_san_disables_bridge_without_stopping_local_core(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cert = root / "bridge.crt"
@@ -126,7 +126,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             self.assertIsNone(settings.tls_cert_file)
             self.assertIn("Bridge is disabled", settings.bridge_tls_error)
 
-    def test_non_loopback_bind_rejects_expired_tls_certificate(self) -> None:
+    def test_expired_tls_disables_bridge_without_stopping_local_core(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cert = root / "bridge.crt"
@@ -149,7 +149,7 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             self.assertIsNone(settings.tls_cert_file)
             self.assertIn("Bridge is disabled", settings.bridge_tls_error)
 
-    def test_tls_files_must_be_configured_as_a_pair(self) -> None:
+    def test_partial_tls_files_disable_bridge_without_stopping_local_core(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             cert = root / "bridge.crt"
