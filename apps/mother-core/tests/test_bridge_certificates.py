@@ -347,5 +347,32 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertTrue(previous[1].is_file())
 
 
+    def test_retire_generation_removes_only_inactive_generation_material(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            first = store.stage(first_certificate, first_key, "192.0.2.10")
+            store.activate(first.generation, "192.0.2.10")
+            second = store.stage(second_certificate, second_key, "192.0.2.10")
+            store.activate(second.generation, "192.0.2.10")
+
+            first_paths = store._generation_paths(first.generation)
+            second_paths = store._generation_paths(second.generation)
+            store.retire_generation(first.generation)
+
+            self.assertFalse(first_paths[0].exists())
+            self.assertFalse(first_paths[1].exists())
+            self.assertTrue(second_paths[0].is_file())
+            self.assertTrue(second_paths[1].is_file())
+            self.assertEqual(store.active_generation(), second.generation)
+
+            with self.assertRaisesRegex(ValueError, "active"):
+                store.retire_generation(second.generation)
+
+
 if __name__ == "__main__":
     unittest.main()
