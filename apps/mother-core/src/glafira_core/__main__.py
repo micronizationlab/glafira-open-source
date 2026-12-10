@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from dataclasses import replace
 import os
 import socket
 import sys
@@ -97,12 +98,25 @@ def main() -> None:
 
         if settings.bridge_host is not None:
             bridge_listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-            if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
-                bridge_listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-            bridge_listener.bind((settings.bridge_host, settings.bridge_port))
-            bridge_listener.listen(64)
-            bridge_listener.setblocking(False)
-            bridge_bound_host, bridge_bound_port = bridge_listener.getsockname()
+            try:
+                if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    bridge_listener.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                bridge_listener.bind((settings.bridge_host, settings.bridge_port))
+                bridge_listener.listen(64)
+                bridge_listener.setblocking(False)
+                bridge_bound_host, bridge_bound_port = bridge_listener.getsockname()
+            except OSError:
+                bridge_listener.close()
+                bridge_listener = None
+                settings = replace(
+                    settings,
+                    bridge_host=None,
+                    tls_cert_file=None,
+                    tls_key_file=None,
+                    bridge_tls_error="Bridge listener could not bind; local Core remains available",
+                )
+                bridge_bound_host = None
+                bridge_bound_port = None
         else:
             bridge_bound_host = None
             bridge_bound_port = None
@@ -182,14 +196,41 @@ def main() -> None:
                 bridge_server.serve(sockets=[bridge_listener])
             )
             try:
-                await asyncio.wait(
+                while not bridge_server.started:
+                    if local_task.done():
+                        await local_task
+                        return
+                    if bridge_task.done():
+                        app.state.bridge_tls_error = (
+                            "Bridge listener failed to start; local Core remains available"
+                        )
+                        try:
+                            await bridge_task
+                        except Exception:
+                            pass
+                        await local_task
+                        return
+                    await asyncio.sleep(0.01)
+                app.state.bridge_listener_ready = True
+                done, _ = await asyncio.wait(
                     {local_task, bridge_task},
                     return_when=asyncio.FIRST_COMPLETED,
                 )
+                if bridge_task in done and not local_task.done():
+                    app.state.bridge_listener_ready = False
+                    app.state.bridge_tls_error = (
+                        "Bridge listener stopped; local Core remains available"
+                    )
+                    try:
+                        await bridge_task
+                    except Exception:
+                        pass
+                    await local_task
             finally:
+                app.state.bridge_listener_ready = False
                 local_server.should_exit = True
                 bridge_server.should_exit = True
-                await asyncio.gather(local_task, bridge_task)
+                await asyncio.gather(local_task, bridge_task, return_exceptions=True)
 
         asyncio.run(serve())
     finally:
