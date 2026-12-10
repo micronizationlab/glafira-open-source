@@ -180,6 +180,19 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 store.activate(staged.generation, "192.0.2.10")
             self.assertEqual(store.active_pair(), previous)
 
+    def test_activate_rejects_missing_generation_with_safe_error(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+            with self.assertRaisesRegex(ValueError, "unavailable"):
+                store.activate("0" * 32, "192.0.2.10")
+            self.assertEqual(store.active_pair(), previous)
+
     def test_activate_rejects_invalid_generation_without_changing_active_pair(self) -> None:
         import tempfile
         from pathlib import Path

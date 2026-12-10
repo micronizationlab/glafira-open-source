@@ -133,7 +133,10 @@ class BridgeCertificateStore:
 
     @staticmethod
     def _reject_reparse(path) -> None:
-        metadata = path.lstat()
+        try:
+            metadata = path.lstat()
+        except OSError as error:
+            raise ValueError("Bridge TLS storage path is unavailable") from error
         attributes = getattr(metadata, "st_file_attributes", 0)
         if stat.S_ISLNK(metadata.st_mode) or attributes & 0x400:
             raise ValueError("Bridge TLS storage must not contain links or reparse points")
@@ -270,6 +273,9 @@ class BridgeCertificateStore:
         except Exception:
             import shutil
             shutil.rmtree(staging, ignore_errors=True)
+            # If the directory rename succeeded but the final path validation
+            # failed, remove the still-inactive generation as well.
+            shutil.rmtree(final, ignore_errors=True)
             raise
 
     def _generation_paths(self, generation: str):
