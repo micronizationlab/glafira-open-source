@@ -1769,6 +1769,11 @@ class IdentityStore:
             if existing is not None:
                 challenge_id = str(existing["challenge_id"])
                 nonce = str(existing["nonce"])
+                expires_at = _parse_utc_timestamp(existing["expires_at"])
+                if expires_at is None:
+                    raise IdentityDeviceSessionInvalidError(
+                        "Device session challenge is invalid or expired"
+                    )
                 return {
                     "challenge_id": challenge_id,
                     "device_id": device_id,
@@ -1776,14 +1781,7 @@ class IdentityStore:
                     "signing_message": self._device_session_message(
                         "issue", challenge_id, device_id, nonce, None
                     ),
-                    "expires_in": max(
-                        1,
-                        int(
-                            (
-                                _parse_utc_timestamp(existing["expires_at"]) - now
-                            ).total_seconds()
-                        ),
-                    ),
+                    "expires_in": max(1, int((expires_at - now).total_seconds())),
                 }
             active = int(connection.execute(
                 """SELECT COUNT(*) FROM device_auth_challenges
