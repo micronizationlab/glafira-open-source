@@ -14,6 +14,8 @@ import re
 import secrets
 import stat
 import subprocess
+import threading
+from functools import wraps
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -24,6 +26,15 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
 _MAX_CERTIFICATE_BYTES = 256 * 1024
 _MAX_PRIVATE_KEY_BYTES = 256 * 1024
+
+
+def _serialized(method):
+    """Serialize lifecycle operations on one store instance, including nested calls."""
+    @wraps(method)
+    def guarded(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+    return guarded
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +141,7 @@ class BridgeCertificateStore:
         from pathlib import Path
 
         self.root = Path(data_dir) / "bridge-tls"
+        self._lock = threading.RLock()
 
     @staticmethod
     def _reject_reparse(path) -> None:
@@ -233,6 +245,7 @@ class BridgeCertificateStore:
             finally:
                 raise
 
+    @_serialized
     def stage(
         self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str
     ) -> StagedCertificate:
@@ -278,6 +291,7 @@ class BridgeCertificateStore:
             shutil.rmtree(final, ignore_errors=True)
             raise
 
+    @_serialized
     def _generation_paths(self, generation: str):
         if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
             raise ValueError("Bridge TLS generation reference is invalid")
@@ -296,6 +310,7 @@ class BridgeCertificateStore:
             raise ValueError("Bridge TLS generation is incomplete")
         return certificate, private_key
 
+    @_serialized
     def activate(self, generation: str, bind_host: str) -> ValidatedCertificate:
         """Atomically switch the active pointer to a previously staged generation."""
         self._secure_directory()
@@ -309,6 +324,7 @@ class BridgeCertificateStore:
         self._atomic_manifest(generation)
         return metadata
 
+    @_serialized
     def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str):
         """Compatibility helper: stage and immediately activate a complete pair."""
         staged = self.stage(certificate_pem, private_key_pem, bind_host)
@@ -320,6 +336,7 @@ class BridgeCertificateStore:
             raise
         return staged.metadata
 
+    @_serialized
     def active_pair(self):
         """Return active paths only after validating the manifest and generation."""
         import json
@@ -361,15 +378,18 @@ class BridgeCertificateStore:
             raise ValueError("Bridge TLS active generation is incomplete")
         return certificate, private_key
 
+    @_serialized
     def disable(self) -> None:
         """Atomically disable the active reference; retain generations for rollback."""
         self._atomic_manifest(None)
 
+    @_serialized
     def active_generation(self) -> str | None:
         """Return the active opaque generation ID without exposing key material."""
         pair = self.active_pair()
         return pair[0].parent.name if pair is not None else None
 
+    @_serialized
     def restore(self, generation: str | None, bind_host: str) -> ValidatedCertificate | None:
         """Restore a previously staged generation after a failed supervised restart.
 
@@ -389,6 +409,7 @@ class BridgeCertificateStore:
         self._atomic_manifest(generation)
         return metadata
 
+    @_serialized
     def retire_generation(self, generation: str) -> None:
         """Remove an inactive generation after the replacement listener is ready.
 
