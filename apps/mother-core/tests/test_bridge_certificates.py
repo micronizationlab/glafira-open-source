@@ -398,6 +398,26 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             store.retire_generation(staged.generation)
             self.assertIsNone(store.active_generation())
 
+    def test_retire_generation_rejects_symlinked_generation_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            store = BridgeCertificateStore(root / "store")
+            store._secure_directory()
+            generation = "c" * 32
+            target = root / "outside-generation"
+            target.mkdir()
+            sentinel = target / "do-not-delete.pem"
+            sentinel.write_text("outside material", encoding="utf-8")
+            generation_link = store.root / generation
+            try:
+                generation_link.symlink_to(target, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlink creation may require elevated Windows privileges")
+
+            with self.assertRaises(ValueError):
+                store.retire_generation(generation)
+            self.assertTrue(sentinel.is_file())
+
     def test_retire_generation_removes_only_inactive_generation_material(self) -> None:
         import tempfile
         from pathlib import Path
