@@ -52,7 +52,7 @@ def _bearer(authorization: str | None) -> str:
     return token
 
 
-async def _run_bounded(operation, *args):
+async def _run_bounded(operation, *args, **kwargs):
     if not _OPERATION_SLOTS.acquire(blocking=False):
         raise HTTPException(
             status_code=429,
@@ -61,7 +61,7 @@ async def _run_bounded(operation, *args):
         )
     loop = asyncio.get_running_loop()
     try:
-        future = loop.run_in_executor(_OPERATION_EXECUTOR, partial(operation, *args))
+        future = loop.run_in_executor(_OPERATION_EXECUTOR, partial(operation, *args, **kwargs))
     except BaseException:
         _OPERATION_SLOTS.release()
         raise
