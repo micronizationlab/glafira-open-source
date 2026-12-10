@@ -169,6 +169,24 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertTrue(previous[0].is_file())
             self.assertTrue(previous[1].is_file())
 
+    def test_store_rejects_symlinked_storage_ancestor(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if os.name == "nt":
+            self.skipTest("symlink creation may require elevated Windows privileges")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            actual_parent = root / "actual"
+            actual_parent.mkdir()
+            redirected_parent = root / "redirected"
+            redirected_parent.symlink_to(actual_parent, target_is_directory=True)
+            store = BridgeCertificateStore(redirected_parent / "data")
+            certificate, private_key = make_pair()
+            with self.assertRaises(ValueError):
+                store.provision(certificate, private_key, "192.0.2.10")
+
     def test_store_rejects_symlinked_active_manifest(self) -> None:
         import os
         import tempfile
