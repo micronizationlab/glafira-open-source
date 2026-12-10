@@ -32,6 +32,27 @@ class OutboxOperationTest {
         expiresAtEpochMillis = expiresAt
     )
 
+
+    @Test
+    fun outboxEnvelopeRejectsPrivateNotesBeforePersistence() {
+        assertThrows(IllegalArgumentException::class.java) {
+            OutboxOperation.create(
+                operationId = "private-note-op",
+                idempotencyKey = "private-note-idem",
+                ownerId = "owner-001",
+                deviceId = "device-001",
+                sessionId = "session-001",
+                domain = "notes",
+                aggregateId = "note-001",
+                operationType = "note.create",
+                schemaVersion = 1,
+                payload = """{"text":"private draft"}""".toByteArray(StandardCharsets.UTF_8),
+                createdAtEpochMillis = createdAt,
+                expiresAtEpochMillis = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS
+            )
+        }
+    }
+
     @Test
     fun computesSha256ForExactCanonicalPayloadBytes() {
         val bytes = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8)
