@@ -146,6 +146,8 @@ def create_operation_router() -> APIRouter:
             )
             if applied.failure_code == "permission_revoked":
                 raise HTTPException(status_code=403, detail="Device operation write access was revoked")
+            if applied.status == "quarantined":
+                raise HTTPException(status_code=409, detail="Operation was quarantined by Core")
         except OperationConflict as error:
             if operation is not None and operation.status == "pending":
                 try:
