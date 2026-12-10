@@ -182,11 +182,21 @@ def main() -> None:
                 bridge_server.serve(sockets=[bridge_listener])
             )
             try:
+                while not bridge_server.started:
+                    if local_task.done():
+                        await local_task
+                        return
+                    if bridge_task.done():
+                        await bridge_task
+                        return
+                    await asyncio.sleep(0.01)
+                app.state.bridge_listener_ready = True
                 await asyncio.wait(
                     {local_task, bridge_task},
                     return_when=asyncio.FIRST_COMPLETED,
                 )
             finally:
+                app.state.bridge_listener_ready = False
                 local_server.should_exit = True
                 bridge_server.should_exit = True
                 await asyncio.gather(local_task, bridge_task)
