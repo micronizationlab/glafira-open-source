@@ -21,8 +21,7 @@
     "Versioned allowlisted project and task operation schemas",
     "Authenticated Bridge operation submission and durable receipt/status API",
     "Atomic Core domain persistence for accepted project/task operations",
-    "Focused unit and API security tests",
-    "Updated implementation register"
+    "Focused unit and API security tests"
   ],
   "acceptance_criteria": [
     "Newly paired or already trusted devices have no operation-write capability unless explicitly granted by the owner.",
@@ -48,7 +47,6 @@
     "apps/mother-core/tests/test_operation_schemas.py",
     "apps/mother-core/tests/test_operations.py",
     "apps/mother-core/tests/test_operation_api.py",
-    "docs/IMPLEMENTATION_REGISTER.md",
     "apps/mother-core/src/glafira_core/operation_api.py",
     "apps/mother-core/src/glafira_core/shared_entities.py",
     "apps/mother-core/tests/test_shared_entities.py"
