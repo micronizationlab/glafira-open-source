@@ -78,6 +78,13 @@ class SharedOperationApiTests(unittest.TestCase):
             "device_sequence": 1,
         }
         headers = {"Authorization": f"Bearer {token}"}
+        unauthenticated = self.client.post("/bridge/v1/operations", json=operation)
+        self.assertEqual(unauthenticated.status_code, 401)
+        invalid_token = self.client.post(
+            "/bridge/v1/operations", json=operation,
+            headers={"Authorization": "Bearer invalid-session-token"},
+        )
+        self.assertEqual(invalid_token.status_code, 401)
         denied = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
         self.assertEqual(denied.status_code, 403)
 
@@ -101,6 +108,26 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(replay.status_code, 200, replay.text)
         self.assertEqual(replay.json()["operation_id"], accepted.json()["operation_id"])
         self.assertEqual(replay.json()["committed_at"], accepted.json()["committed_at"])
+
+        changed_replay = {
+            **operation,
+            "payload": {"name": "Changed payload"},
+        }
+        conflict = self.client.post(
+            "/bridge/v1/operations", json=changed_replay, headers=headers
+        )
+        self.assertEqual(conflict.status_code, 409)
+
+        duplicate_sequence = {
+            **operation,
+            "operation_id": "project-create-duplicate-sequence",
+            "idempotency_key": "project-idempotency-duplicate-sequence",
+            "aggregate_id": "project-duplicate-sequence",
+        }
+        sequence_conflict = self.client.post(
+            "/bridge/v1/operations", json=duplicate_sequence, headers=headers
+        )
+        self.assertEqual(sequence_conflict.status_code, 409)
 
         receipt = self.client.get(
             f"/bridge/v1/operations/{operation['operation_id']}", headers=headers
