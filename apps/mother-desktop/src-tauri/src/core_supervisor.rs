@@ -1,6 +1,7 @@
 use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use std::{
+    ffi::OsString,
     fs::{self, File, OpenOptions},
     io::{self, BufRead, BufReader, Read, Write},
     net::{SocketAddr, TcpStream},
@@ -137,6 +138,71 @@ impl Drop for Secret {
     }
 }
 
+const BRIDGE_ENVIRONMENT_KEYS: [&str; 4] = [
+    "GLAFIRA_BRIDGE_HOST",
+    "GLAFIRA_BRIDGE_PORT",
+    "GLAFIRA_BRIDGE_TLS_CERT_FILE",
+    "GLAFIRA_BRIDGE_TLS_KEY_FILE",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BridgeEnvironment {
+    host: String,
+    port: String,
+    tls_cert_file: String,
+    tls_key_file: String,
+}
+
+impl BridgeEnvironment {
+    fn from_lookup(
+        mut lookup: impl FnMut(&str) -> Option<OsString>,
+    ) -> Result<Option<Self>, String> {
+        let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| (name, lookup(name)));
+        let present = values.iter().filter(|(_, value)| value.is_some()).count();
+        if present == 0 {
+            return Ok(None);
+        }
+        if present != BRIDGE_ENVIRONMENT_KEYS.len() {
+            return Err(
+                "Bridge TLS configuration requires host, port, certificate and private key"
+                    .to_string(),
+            );
+        }
+
+        let mut values = values.into_iter();
+        let (host_name, host) = values.next().expect("fixed Bridge environment key count");
+        let (port_name, port) = values.next().expect("fixed Bridge environment key count");
+        let (cert_name, tls_cert_file) = values.next().expect("fixed Bridge environment key count");
+        let (key_name, tls_key_file) = values.next().expect("fixed Bridge environment key count");
+
+        let into_value = |name: &str, value: Option<OsString>| -> Result<String, String> {
+            let value = value
+                .ok_or_else(|| format!("Bridge TLS configuration is missing {name}"))?
+                .into_string()
+                .map_err(|_| format!("Bridge TLS configuration {name} is not valid UTF-8"))?;
+            if value.is_empty() {
+                return Err(format!("Bridge TLS configuration {name} must not be empty"));
+            }
+            Ok(value)
+        };
+
+        Ok(Some(Self {
+            host: into_value(host_name, host)?,
+            port: into_value(port_name, port)?,
+            tls_cert_file: into_value(cert_name, tls_cert_file)?,
+            tls_key_file: into_value(key_name, tls_key_file)?,
+        }))
+    }
+
+    fn apply_to(&self, command: &mut Command) {
+        command
+            .env("GLAFIRA_BRIDGE_HOST", &self.host)
+            .env("GLAFIRA_BRIDGE_PORT", &self.port)
+            .env("GLAFIRA_BRIDGE_TLS_CERT_FILE", &self.tls_cert_file)
+            .env("GLAFIRA_BRIDGE_TLS_KEY_FILE", &self.tls_key_file);
+    }
+}
+
 pub struct CoreHttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
@@ -175,6 +241,7 @@ impl CoreSupervisor {
             .map_err(|error| format!("cannot create Core Lite data directory: {error}"))?;
 
         let log_path = data_dir.join("core-lite.stderr.log");
+        let bridge_environment = BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?;
         let setup_token = generate_setup_token()?;
         let bridge_secret = generate_setup_token()?;
         let mut command = Command::new(executable);
@@ -189,6 +256,10 @@ impl CoreSupervisor {
             .env("GLAFIRA_CORE_PORT", "0")
             .env("GLAFIRA_DATA_DIR", data_dir)
             .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
+
+        if let Some(bridge_environment) = bridge_environment.as_ref() {
+            bridge_environment.apply_to(&mut command);
+        }
 
         // Do not pass the desktop process's arbitrary environment or credentials
         // into the Core process. Only Windows system and temporary-directory values
@@ -1135,12 +1206,14 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
-        CoreSupervisor, Secret, LOOPBACK_HOST,
+        BridgeEnvironment, CoreSupervisor, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
     use std::{
-        env, fs,
+        env,
+        ffi::OsString,
+        fs,
         io::{BufRead, BufReader, Cursor, Read, Write},
         net::{SocketAddr, TcpListener, TcpStream},
         path::Path,
@@ -1149,6 +1222,104 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn bridge_environment_is_disabled_when_no_opt_in_values_are_present() {
+        let environment =
+            BridgeEnvironment::from_lookup(|_| None).expect("unset Bridge environment is valid");
+        assert_eq!(environment, None);
+    }
+
+    #[test]
+    fn bridge_environment_requires_all_four_values() {
+        let environment = [("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10"))];
+        let result = BridgeEnvironment::from_lookup(|name| {
+            environment
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn bridge_environment_rejects_empty_values() {
+        let environment = [
+            ("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10")),
+            ("GLAFIRA_BRIDGE_PORT", OsString::from("8765")),
+            ("GLAFIRA_BRIDGE_TLS_CERT_FILE", OsString::from("")),
+            (
+                "GLAFIRA_BRIDGE_TLS_KEY_FILE",
+                OsString::from("C:\\keys\\bridge.key"),
+            ),
+        ];
+        let result = BridgeEnvironment::from_lookup(|name| {
+            environment
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.clone())
+        });
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn bridge_environment_forwards_only_the_explicit_allowlist() {
+        use std::collections::HashMap;
+
+        let environment = [
+            ("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10")),
+            ("GLAFIRA_BRIDGE_PORT", OsString::from("8765")),
+            (
+                "GLAFIRA_BRIDGE_TLS_CERT_FILE",
+                OsString::from("C:\\keys\\bridge.crt"),
+            ),
+            (
+                "GLAFIRA_BRIDGE_TLS_KEY_FILE",
+                OsString::from("C:\\keys\\bridge.key"),
+            ),
+            (
+                "UNRELATED_PARENT_SECRET",
+                OsString::from("must-not-be-forwarded"),
+            ),
+        ]
+        .into_iter()
+        .collect::<HashMap<_, _>>();
+        let bridge = BridgeEnvironment::from_lookup(|name| environment.get(name).cloned())
+            .expect("complete Bridge configuration")
+            .expect("Bridge opt-in should be enabled");
+
+        let mut command = Command::new("core-lite-test");
+        command.env_clear();
+        bridge.apply_to(&mut command);
+
+        let forwarded = command
+            .get_envs()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(forwarded.len(), 4);
+        assert_eq!(
+            forwarded.get("GLAFIRA_BRIDGE_HOST"),
+            Some(&Some("192.0.2.10".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_BRIDGE_PORT"),
+            Some(&Some("8765".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_BRIDGE_TLS_CERT_FILE"),
+            Some(&Some("C:\\keys\\bridge.crt".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_BRIDGE_TLS_KEY_FILE"),
+            Some(&Some("C:\\keys\\bridge.key".to_string()))
+        );
+        assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
+    }
 
     #[test]
     fn password_authenticated_session_recovery_uses_extended_response_timeout() {
