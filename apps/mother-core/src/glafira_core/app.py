@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import re
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -175,20 +176,46 @@ def create_app(
         host_values = request.headers.getlist("host")
         origin_values = request.headers.getlist("origin")
 
-        bridge_route = (
-            request.method == "GET" and request.url.path == "/bridge/v1/session"
-        ) or (
+        bridge_session_challenge = (
             request.method == "POST"
-            and request.url.path == "/bridge/v1/pairing/claim"
+            and re.fullmatch(
+                r"/bridge/v1/devices/[A-Za-z0-9_-]{16,80}/session/challenge",
+                request.url.path,
+            ) is not None
+        )
+        bridge_route = (
+            (request.method == "GET" and request.url.path == "/bridge/v1/session")
+            or (
+                request.method == "POST"
+                and request.url.path in {
+                    "/bridge/v1/pairing/claim",
+                    "/bridge/v1/session",
+                    "/bridge/v1/session/renew/challenge",
+                    "/bridge/v1/session/renew",
+                    "/bridge/v1/session/logout",
+                }
+            )
+            or bridge_session_challenge
         )
         remote_bridge_request = (
             client_host is not None
             and not _is_loopback_client(client_host)
             and bridge_route
         )
-        bridge_session_request = request.url.path == "/bridge/v1/session"
-        invalid_bridge_framing = False
-        if bridge_session_request:
+        bridge_no_body_request = (
+            (request.method == "GET" and request.url.path == "/bridge/v1/session")
+            or (
+                request.method == "POST"
+                and (
+                    request.url.path in {
+                        "/bridge/v1/session/renew/challenge",
+                        "/bridge/v1/session/logout",
+                    }
+                    or bridge_session_challenge
+                )
+            )
+        )
+        if bridge_no_body_request:
             content_lengths = request.headers.getlist("content-length")
             invalid_bridge_framing = (
                 request.headers.get("transfer-encoding") is not None
