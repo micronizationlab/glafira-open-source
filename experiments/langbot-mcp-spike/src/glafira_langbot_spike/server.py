@@ -61,7 +61,10 @@ def build_server() -> FastMCP:
             "static public sample records. It is not connected to GLAFIRA Core "
             "and must not be used for real user data or production operations."
         ),
+        host="127.0.0.1",
+        port=8765,
         stateless_http=True,
+        json_response=True,
     )
     server.tool()(demo_status)
     server.tool()(demo_catalog)
@@ -71,13 +74,7 @@ def build_server() -> FastMCP:
 
 def main() -> None:
     """Serve Streamable HTTP on loopback only."""
-    build_server().run(
-        transport="streamable-http",
-        host="127.0.0.1",
-        port=8765,
-        stateless_http=True,
-        json_response=True,
-    )
+    build_server().run(transport="streamable-http")
 
 
 if __name__ == "__main__":
