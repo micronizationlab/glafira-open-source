@@ -15,7 +15,7 @@ import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
 import com.glafira.mobile.bridge.PairingQrPayload
-import com.journeyapps.barcodescanner.IntentIntegrator
+import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : Activity() {
     private lateinit var notesStore: PrivateNotesStore
