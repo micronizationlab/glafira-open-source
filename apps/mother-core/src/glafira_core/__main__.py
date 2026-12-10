@@ -187,19 +187,36 @@ def main() -> None:
                         await local_task
                         return
                     if bridge_task.done():
-                        await bridge_task
+                        app.state.bridge_tls_error = (
+                            "Bridge listener failed to start; local Core remains available"
+                        )
+                        try:
+                            await bridge_task
+                        except Exception:
+                            pass
+                        await local_task
                         return
                     await asyncio.sleep(0.01)
                 app.state.bridge_listener_ready = True
-                await asyncio.wait(
+                done, _ = await asyncio.wait(
                     {local_task, bridge_task},
                     return_when=asyncio.FIRST_COMPLETED,
                 )
+                if bridge_task in done and not local_task.done():
+                    app.state.bridge_listener_ready = False
+                    app.state.bridge_tls_error = (
+                        "Bridge listener stopped; local Core remains available"
+                    )
+                    try:
+                        await bridge_task
+                    except Exception:
+                        pass
+                    await local_task
             finally:
                 app.state.bridge_listener_ready = False
                 local_server.should_exit = True
                 bridge_server.should_exit = True
-                await asyncio.gather(local_task, bridge_task)
+                await asyncio.gather(local_task, bridge_task, return_exceptions=True)
 
         asyncio.run(serve())
     finally:
