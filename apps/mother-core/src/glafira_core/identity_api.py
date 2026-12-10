@@ -1382,19 +1382,21 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
+    @router.post("/bridge/v1/devices/{device_id}/session/challenge", status_code=201)
     @router.post("/devices/{device_id}/session/challenge", status_code=201)
     async def start_device_session_challenge(
         device_id: str, request: Request, response: Response
     ):
         """Issue a short-lived proof challenge to an owner-approved device."""
         response.headers["Cache-Control"] = "no-store"
+        slots, executor, saturation_detail = _device_session_lane(request)
         try:
             return await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                slots,
+                executor,
                 _store(request).start_device_session_challenge,
                 device_id,
-                saturation_detail="Too many concurrent device session requests",
+                saturation_detail=saturation_detail,
             )
         except IdentityDeviceSessionLimitError as error:
             raise HTTPException(
@@ -1407,20 +1409,22 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
+    @router.post("/bridge/v1/session", status_code=201)
     @router.post("/devices/session", status_code=201)
     async def issue_device_session(
         body: DeviceSessionProofBody, request: Request, response: Response
     ):
         """Exchange a one-use Ed25519 proof for a short-lived device token."""
         response.headers["Cache-Control"] = "no-store"
+        slots, executor, saturation_detail = _device_session_lane(request)
         try:
             return await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                slots,
+                executor,
                 _store(request).issue_device_session,
                 body.challenge_id,
                 body.signature,
-                saturation_detail="Too many concurrent device session requests",
+                saturation_detail=saturation_detail,
             )
         except IdentityDeviceSessionLimitError as error:
             raise HTTPException(
@@ -1433,6 +1437,7 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
+    @router.post("/bridge/v1/session/renew/challenge", status_code=201)
     @router.post("/devices/session/renew/challenge", status_code=201)
     async def start_device_session_renewal_challenge(
         request: Request,
@@ -1442,13 +1447,14 @@ def create_identity_router(
         """Create a renewal challenge bound to the presented active device token."""
         response.headers["Cache-Control"] = "no-store"
         token = _bearer(authorization)
+        slots, executor, saturation_detail = _device_session_lane(request)
         try:
             return await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                slots,
+                executor,
                 _store(request).start_device_session_renewal_challenge,
                 token,
-                saturation_detail="Too many concurrent device session requests",
+                saturation_detail=saturation_detail,
             )
         except IdentityDeviceSessionLimitError as error:
             raise HTTPException(
@@ -1461,6 +1467,7 @@ def create_identity_router(
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
 
+    @router.post("/bridge/v1/session/renew")
     @router.post("/devices/session/renew")
     async def renew_device_session(
         body: DeviceSessionProofBody,
@@ -1471,15 +1478,16 @@ def create_identity_router(
         """Atomically rotate a device token after fresh key proof."""
         response.headers["Cache-Control"] = "no-store"
         token = _bearer(authorization)
+        slots, executor, saturation_detail = _device_session_lane(request)
         try:
             return await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                slots,
+                executor,
                 _store(request).renew_device_session,
                 token,
                 body.challenge_id,
                 body.signature,
-                saturation_detail="Too many concurrent device session requests",
+                saturation_detail=saturation_detail,
             )
         except IdentityDeviceSessionLimitError as error:
             raise HTTPException(
@@ -1523,6 +1531,7 @@ def create_identity_router(
             raise HTTPException(status_code=401, detail="Device session is invalid or expired")
         return {"authenticated": True, **session}
 
+    @router.post("/bridge/v1/session/logout", status_code=204)
     @router.post("/devices/session/logout", status_code=204)
     async def logout_device_session(
         request: Request,
@@ -1532,13 +1541,14 @@ def create_identity_router(
         """Revoke only the presented device session."""
         response.headers["Cache-Control"] = "no-store"
         token = _bearer(authorization)
+        slots, executor, saturation_detail = _device_session_lane(request)
         try:
             revoked = await _run_auth_with_slot(
-                _AUTH_DEVICE_SESSION_SLOTS,
-                _AUTH_DEVICE_SESSION_EXECUTOR,
+                slots,
+                executor,
                 _store(request).revoke_device_session,
                 token,
-                saturation_detail="Too many concurrent device session requests",
+                saturation_detail=saturation_detail,
             )
         except sqlite3.OperationalError as error:
             raise _sqlite_busy(error) from error
