@@ -120,9 +120,16 @@ public class AndroidSmokeInstrumentationTest {
             EditText title = activity.findViewById(R.id.noteTitleInput);
             title.setText("   ");
             activity.findViewById(R.id.saveNoteButton).performClick();
-            assertNotNull("Invalid title must keep editor open", activity.findViewById(R.id.noteTitleInput));
+            assertNotNull("Blank title must keep editor open", activity.findViewById(R.id.noteTitleInput));
+            title.setText(new String(new char[201]).replace('\0', 'x'));
+            activity.findViewById(R.id.saveNoteButton).performClick();
+            assertNotNull("Overlong title must keep editor open", activity.findViewById(R.id.noteTitleInput));
             title.setText("First note");
-            ((EditText) activity.findViewById(R.id.noteBodyInput)).setText("Original body");
+            EditText body = activity.findViewById(R.id.noteBodyInput);
+            body.setText(new String(new char[10001]).replace('\0', 'x'));
+            activity.findViewById(R.id.saveNoteButton).performClick();
+            assertNotNull("Overlong body must keep editor open", activity.findViewById(R.id.noteBodyInput));
+            body.setText("Original body");
             activity.findViewById(R.id.saveNoteButton).performClick();
             activity.findViewById(R.id.noteItem).performClick();
             ((EditText) activity.findViewById(R.id.noteTitleInput)).setText("Edited note");
