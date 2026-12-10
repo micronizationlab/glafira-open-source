@@ -56,7 +56,7 @@ class BridgePairingClientTest {
         assertEquals("Realme 8i", body.getString("device_name"))
         assertEquals(identity.identity.publicKeyBase64, body.getString("public_key"))
         assertEquals(Base64.getEncoder().encodeToString(ByteArray(64) { 7 }), body.getString("signature"))
-        assertFalse(connection.disconnected.not())
+        assertTrue(connection.disconnected)
     }
 
     @Test
