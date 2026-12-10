@@ -190,16 +190,7 @@ def create_app(
             ) is not None
         )
         bridge_route = (
-            (
-                request.method == "GET"
-                and (
-                    request.url.path == "/bridge/v1/session"
-                    or re.fullmatch(
-                        r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
-                        request.url.path,
-                    ) is not None
-                )
-            )
+            (request.method == "GET" and request.url.path == "/bridge/v1/session")
             or (
                 request.method == "GET"
                 and re.fullmatch(
@@ -226,7 +217,16 @@ def create_app(
             and bridge_route
         )
         bridge_no_body_request = (
-            (request.method == "GET" and request.url.path == "/bridge/v1/session")
+            (
+                request.method == "GET"
+                and (
+                    request.url.path == "/bridge/v1/session"
+                    or re.fullmatch(
+                        r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                        request.url.path,
+                    ) is not None
+                )
+            )
             or (
                 request.method == "POST"
                 and (
