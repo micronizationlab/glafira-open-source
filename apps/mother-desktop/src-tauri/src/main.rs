@@ -287,7 +287,7 @@ impl CoreState {
     }
 
     fn refresh_after_supervisor_restart(&self) -> Result<(), String> {
-        let (address, setup_token, setup_status_checked) = {
+        let refreshed = (|| {
             let mut supervisor_guard = self
                 .supervisor
                 .lock()
@@ -306,24 +306,40 @@ impl CoreState {
                 (setup_token, setup_status_checked) =
                     retain_setup_token_unless_needed(setup_token, setup_status);
             }
-            (supervisor.address(), setup_token, setup_status_checked)
-        };
+            Ok((supervisor.address(), setup_token, setup_status_checked))
+        })();
 
-        *self
-            .setup_token
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = setup_token;
-        self.setup_token_status_checked
-            .store(setup_status_checked, Ordering::Release);
-        *self
-            .api_address
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = Some(address);
-        *self
-            .status_snapshot
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = "ready".to_string();
-        Ok(())
+        match refreshed {
+            Ok((address, setup_token, setup_status_checked)) => {
+                *self
+                    .setup_token
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = setup_token;
+                self.setup_token_status_checked
+                    .store(setup_status_checked, Ordering::Release);
+                *self
+                    .api_address
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(address);
+                *self
+                    .status_snapshot
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = "ready".to_string();
+                Ok(())
+            }
+            Err(diagnostic) => {
+                *self
+                    .api_address
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = None;
+                *self
+                    .status_snapshot
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) =
+                    format!("unavailable: {}", bounded_diagnostic(&diagnostic));
+                Err(diagnostic)
+            }
+        }
     }
 
     fn set_unavailable(&self, diagnostic: String) {
