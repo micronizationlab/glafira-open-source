@@ -1,0 +1,252 @@
+name: Trusted PR Policy Audit
+
+# Trusted base code only; PR-head content is fetched as Git data, never executed.
+on:
+  workflow_run:
+    workflows: ["PR Gate", "Review Event Relay"]
+    types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to re-audit
+        required: true
+        type: number
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+# Event intake is run-scoped and never cancels another event before eligibility is known.
+# Status writers serialize inside the audit job on the resolved PR number.
+# Failure publication is handled by guarded steps in the audit job.
+concurrency:
+  group: trusted-pr-event-${{ github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: resolve-trusted-pr-context
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.issue.pull_request != null && (github.event.comment.user.login == github.repository_owner || github.event.comment.author_association == 'OWNER')) ||
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.name == 'PR Gate' || (github.event.workflow_run.name == 'Review Event Relay' && github.event.workflow_run.conclusion == 'success')))
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    runs-on: ubuntu-latest
+    outputs:
+      pr_number: ${{ steps.resolve.outputs.pr_number }}
+      base_ref: ${{ steps.resolve.outputs.base_ref }}
+      base_sha: ${{ steps.resolve.outputs.base_sha }}
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      merge_sha: ${{ steps.resolve.outputs.merge_sha }}
+      trusted_sha: ${{ steps.resolve.outputs.trusted_sha }}
+    steps:
+      - name: Resolve and verify latest PR context before checkout
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_PR_NUMBER: ${{ github.event.issue.number || github.event.workflow_run.pull_requests[0].number || inputs.pr_number }}
+          WORKFLOW_NAME: ${{ github.event.workflow_run.name }}
+          WORKFLOW_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          WORKFLOW_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          WORKFLOW_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+          WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_run" && "$WORKFLOW_NAME" == "Review Event Relay" ]]; then
+            jobs="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs/${WORKFLOW_RUN_ID}/jobs?per_page=100")"
+            relay_state="$(jq -r '[.jobs[] | select(.name == "relay")] | if length == 1 then .[0].conclusion // "not-completed" else "missing-or-ambiguous" end' <<<"$jobs")"
+            if [[ "$relay_state" != "success" ]]; then
+              echo "Review relay job did not run successfully; external or skipped events cannot trigger a trusted audit."
+              exit 0
+            fi
+          fi
+          pr_number="${EVENT_PR_NUMBER:-}"
+          if [[ "$EVENT_NAME" == "workflow_run" && ( "$WORKFLOW_NAME" == "Review Event Relay" || ( "$WORKFLOW_NAME" == "PR Gate" && -z "$pr_number" ) ) ]]; then
+            if [[ -z "${WORKFLOW_HEAD_SHA:-}" || -z "${WORKFLOW_HEAD_BRANCH:-}" || -z "${WORKFLOW_HEAD_REPO:-}" ]]; then
+              echo "Review relay run has no resolvable PR metadata; skipping safely."
+              exit 0
+            fi
+            head_owner="${WORKFLOW_HEAD_REPO%%/*}"
+            candidates="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/pulls?state=open&base=main&head=${head_owner}:${WORKFLOW_HEAD_BRANCH}&per_page=100")"
+            pr_number="$(jq -r --arg sha "$WORKFLOW_HEAD_SHA" '[.[] | select(.head.sha == $sha)] | if length == 1 then .[0].number else empty end' <<<"$candidates")"
+            if [[ -z "$pr_number" ]]; then
+              echo "No unique open PR matches the exact review relay head; skipping safely."
+              exit 0
+            fi
+          fi
+          if [[ -z "$pr_number" ]]; then
+            echo "No PR number supplied; skipping."
+            exit 0
+          fi
+          pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${pr_number}")"
+          base_ref="$(jq -r '.base.ref' <<<"$pr")"
+          head_sha="$(jq -r '.head.sha' <<<"$pr")"
+          merge_sha="$(jq -r '.merge_commit_sha // empty' <<<"$pr")"
+          [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]]
+          # Export the verified PR identity before live-base resolution so the
+          # audit job can publish a failure if trusted context resolution later fails.
+          {
+            echo "pr_number=$pr_number"
+            echo "base_ref=$base_ref"
+            echo "head_sha=$head_sha"
+            echo "merge_sha=$merge_sha"
+          } >> "$GITHUB_OUTPUT"
+          if [[ "$base_ref" != "main" ]]; then
+            echo "Unsupported PR target '$base_ref'; trusted policy audit is skipped."
+            exit 0
+          fi
+          # Resolve main once and use the same immutable SHA for both checkout
+          # and policy comparison. Never interpolate an untrusted branch name.
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq '.object.sha')"
+          [[ "$main_sha" =~ ^[0-9a-f]{40}$ ]]
+          {
+            echo "base_sha=$main_sha"
+            echo "trusted_sha=$main_sha"
+          } >> "$GITHUB_OUTPUT"
+
+  audit:
+    name: trusted-pr-policy-audit
+    needs: resolve
+    # Resolve first, then serialize every status writer by the actual PR number.
+    # This also covers review-relay runs whose payload has no PR number.
+    concurrency:
+      group: trusted-pr-policy-${{ needs.resolve.outputs.pr_number || github.run_id }}
+      cancel-in-progress: false
+    if: >-
+      !cancelled() &&
+      needs.resolve.outputs.base_ref == 'main' &&
+      needs.resolve.outputs.pr_number != '' &&
+      needs.resolve.outputs.head_sha != '' &&
+      needs.resolve.outputs.merge_sha != ''
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      statuses: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Publish failure when trusted context resolution fails
+        if: needs.resolve.result == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${PR_NUMBER:-}" || -z "${MERGE_SHA:-}" ]]; then
+            echo "No verified PR identity is available; skipping stale-status publication."
+            exit 0
+          fi
+          current_pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current_base="$(jq -r '.base.ref' <<<"$current_pr")"
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<<"$current_pr")"
+          if [[ "$current_base" != "main" || "$current_merge" != "$MERGE_SHA" ]]; then
+            echo "PR target or merge SHA changed; skipping stale failure status."
+            exit 0
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${MERGE_SHA}" \
+            -f state=failure \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy context resolution failed; inspect the workflow run"
+          exit 1
+
+      - name: Publish pending trusted policy status before preparation
+        if: needs.resolve.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${MERGE_SHA}" \
+            -f state=pending \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy audit is running"
+
+      - name: Checkout trusted base revision only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ needs.resolve.outputs.trusted_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch PR head as Git data with token authentication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          EXPECTED_MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin "refs/pull/${PR_NUMBER}/head:refs/remotes/pull/${PR_NUMBER}/head"
+          actual_head="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/head")"
+          test "$actual_head" = "$EXPECTED_HEAD_SHA"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth" fetch --no-tags origin "refs/pull/${PR_NUMBER}/merge:refs/remotes/pull/${PR_NUMBER}/merge"
+          actual_merge="$(git rev-parse "refs/remotes/pull/${PR_NUMBER}/merge")"
+          test "$actual_merge" = "$EXPECTED_MERGE_SHA"
+
+      - name: Set up Python from trusted base
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+
+      - name: Run trusted policy audit and publish verified merge-SHA status
+        id: policy_audit
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+          EXPECTED_BASE_SHA: ${{ needs.resolve.outputs.base_sha }}
+          EXPECTED_HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+          POLICY_FILE: .github/ai-policy.json
+        run: python scripts/bots/pr_audit.py
+
+      - name: Report trusted audit result (GLAFIRA uses standing owner delegation)
+        if: success()
+        shell: bash
+        run: |
+          echo "Trusted policy audit passed. This workflow does not merge PRs."
+          echo "GLAFIRA Mother may perform ordinary manual merges under the standing owner delegation, only after verifying the owner integration identity and every required merge gate."
+          echo "This workflow does not perform human owner approval or merge PRs. Mandatory human-approval categories remain excluded; GitHub Auto-merge remains disabled."
+      - name: Upload trusted audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: trusted-pr-policy-audit
+          path: ai-policy-report.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish failure if trusted audit preparation or execution fails
+        if: failure() && steps.policy_audit.outcome != 'success' && needs.resolve.result == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_SHA: ${{ needs.resolve.outputs.merge_sha }}
+          PR_NUMBER: ${{ needs.resolve.outputs.pr_number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current_pr="$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")"
+          current_base="$(jq -r '.base.ref' <<<"$current_pr")"
+          current_merge="$(jq -r '.merge_commit_sha // empty' <<<"$current_pr")"
+          if [[ "$current_base" != "main" || "$current_merge" != "$MERGE_SHA" ]]; then
+            echo "PR target or merge SHA changed; skipping stale failure status."
+            exit 0
+          fi
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/statuses/${MERGE_SHA}" \
+            -f state=failure \
+            -f context=trusted-pr-policy-audit \
+            -f description="Trusted policy audit failed; inspect the workflow run"

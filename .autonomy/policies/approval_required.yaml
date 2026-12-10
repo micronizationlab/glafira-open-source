@@ -1,0 +1,14 @@
+schema_version: "1.0"
+status: proposed_policy_contract
+approval_binding:
+  required_fields: [actor, action, exact_arguments_hash, target, candidate_commit, policy_version, expires_at]
+  reusable_for_other_commit_or_target: false
+gates:
+  - {change: tokenomics_or_token_classification, approval: [human_owner, legal_accounting_review]}
+  - {change: token_ledger_or_settlement_logic, approval: [human_owner, independent_economic_review, security_review]}
+  - {change: vpn_entitlement_or_vpn_keys, approval: [human_owner, security_review]}
+  - {change: security_policy_or_agent_permissions, approval: [human_owner, security_review]}
+  - {change: breaking_contract_change, approval: [human_owner, contract_owner, migration_review]}
+  - {change: backup_cryptography_or_restore_authority, approval: [human_owner, security_review]}
+  - {change: osint_personal_data_retention_or_external_source_access, approval: [human_owner, privacy_legal_review]}
+  - {change: production_deployment_or_release_signing, approval: [human_owner, release_authority]}

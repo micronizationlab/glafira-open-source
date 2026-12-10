@@ -1,0 +1,82 @@
+import unittest
+from pathlib import Path
+
+from scripts.run_unit_tests import TEST_GROUPS
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = ROOT / ".github" / "workflows" / "pr-gate.yml"
+
+
+class PrGateWorkflowRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.source = WORKFLOW.read_text(encoding="utf-8")
+
+    def test_candidate_validation_uses_unprivileged_pull_request_event(self):
+        self.assertIn("pull_request:", self.source)
+        self.assertNotIn("pull_request_target:", self.source)
+        self.assertIn("permissions:\n  contents: read", self.source)
+        self.assertNotIn("secrets.", self.source)
+
+    def test_checkout_does_not_persist_credentials(self):
+        self.assertIn("uses: actions/checkout@", self.source)
+        self.assertIn("persist-credentials: false", self.source)
+
+    def test_checkout_is_pinned_to_the_triggering_commit_sha(self):
+        self.assertIn("ref: ${{ github.sha }}", self.source)
+        self.assertNotIn("github.ref }}", self.source.split("with:", 1)[1].split("persist-credentials:", 1)[0])
+
+    def test_concurrency_group_separates_pull_requests_from_manual_runs(self):
+        self.assertIn("group: pr-gate-${{ github.event.pull_request.number || format('manual-{0}', github.run_id) }}", self.source)
+        self.assertIn("format('manual-{0}', github.run_id)", self.source)
+        self.assertIn("cancel-in-progress: true", self.source)
+        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.source)
+
+    def test_required_check_paginates_runs_and_uses_event_run_id_fallback(self):
+        self.assertIn("gh api --paginate --slurp", self.source)
+        self.assertIn("CURRENT_RUN_ID", self.source)
+        self.assertIn('gh api "repos/${GH_REPO}/actions/runs/${CURRENT_RUN_ID}"', self.source)
+        self.assertIn("--slurpfile current", self.source)
+        self.assertIn("unique_by(.id)", self.source)
+        self.assertIn("any(.pull_requests[]?; .number == $pr and .head.sha == $head)", self.source)
+        self.assertIn(".head.repo.full_name // empty", self.source)
+        self.assertIn(".head_repository.full_name == $head_repo", self.source)
+        self.assertIn("RUN_ANDROID", self.source)
+        self.assertIn("RUN_CORE_LITE", self.source)
+        self.assertIn("RUN_DESKTOP", self.source)
+        self.assertIn("--run-android \"$RUN_ANDROID\"", self.source)
+
+    def test_python_runner_is_required_and_cannot_tolerate_failure(self):
+        marker = "      - name: Run Python unit and regression tests"
+        self.assertIn(marker, self.source)
+        step = self.source.split(marker, 1)[1].split("      - name:", 1)[0]
+        self.assertIn("run: python scripts/run_unit_tests.py --exclude-core-lite", step)
+        self.assertNotIn("continue-on-error", step)
+
+    def test_design_token_suite_and_all_required_groups_are_explicit(self):
+        self.assertIn(("tests", "test_design_token_validation.py"), TEST_GROUPS)
+        self.assertIn(("scripts/tests", "test_*.py"), TEST_GROUPS)
+        self.assertIn(("scripts/bots/tests", "test_*.py"), TEST_GROUPS)
+
+    def test_static_validators_run_before_python_tests(self):
+        commands = (
+            "python scripts/validate_architecture_contracts.py",
+            "python scripts/check_licenses.py --strict",
+            "python scripts/validate_design_tokens.py docs/design/tokens.json",
+            "python scripts/verify_wcag_contrast.py docs/design/tokens.json",
+        )
+        test_step = self.source.index("run: python scripts/run_unit_tests.py")
+        for command in commands:
+            self.assertIn(command, self.source)
+            self.assertLess(self.source.index(command), test_step)
+
+    def test_android_build_and_emulator_tests_remain_out_of_this_gate(self):
+        self.assertNotIn("assembleDebug", self.source)
+        self.assertNotIn("connectedAndroidTest", self.source)
+        self.assertNotIn("emulator", self.source)
+        self.assertNotIn("android-smoke:", self.source)
+        self.assertNotIn("android-persistence:", self.source)
+
+
+if __name__ == "__main__":
+    unittest.main()

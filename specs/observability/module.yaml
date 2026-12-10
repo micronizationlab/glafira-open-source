@@ -1,0 +1,12 @@
+schema_version: "1.0"
+module: observability
+status: proposed_machine_readable_spec
+goals: [auditable_task_execution, privacy_safe_metrics, incident_detection, model_cost_attribution]
+entities: [trace_event, metric_sample, alert, incident, benchmark_result]
+invariants: [no_prompt_or_response_logging_by_default, no_secret_logging, event_schema_is_allowlisted, telemetry_is_data_minimized]
+api: {source_of_truth: .autonomy/observability/logs_schema.json, rules: [schema_validated_events, bounded_labels, versioned_metric_definitions]}
+events: [task_started, task_finished, policy_decision, check_result, incident_opened, rollback_requested]
+constraints: [retention_tbd_until_approved, remote_export_opt_in, no_raw_personal_data_in_labels]
+acceptance_criteria: [logs_validate, secrets_are_absent, skipped_checks_are_not_passed, metrics_are_versioned]
+tests: [schema, privacy, security, integration, alert_routing]
+risks: [sensitive_data_leakage, false_alerts, missing_audit_evidence, metric_cardinality]

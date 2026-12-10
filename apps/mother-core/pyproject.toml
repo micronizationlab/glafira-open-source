@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools==80.9.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glafira-mother-core"
+version = "0.1.0"
+description = "Local-first Python Core for GLAFIRA Mother"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "argon2-cffi==25.1.0",
+  "cryptography==46.0.3",
+  "fastapi==0.165.1",
+  "uvicorn==0.55.0",
+]
+
+[project.optional-dependencies]
+test = [
+  "httpx==0.29.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

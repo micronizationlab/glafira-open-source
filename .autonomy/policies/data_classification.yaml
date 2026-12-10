@@ -1,0 +1,16 @@
+schema_version: "1.0"
+status: proposed_policy_contract
+classes:
+  public: {examples: [public_documentation, published_contracts], default_model_egress: public_source_only}
+  internal: {examples: [non_public_architecture, internal_task_metadata], default_model_egress: denied}
+  confidential: {examples: [commercial_plans, non_public_business_records], default_model_egress: denied}
+  personal_data: {examples: [identifiable_user_or_candidate_data], default_model_egress: denied}
+  secret: {examples: [api_keys, passwords, private_keys, signing_material], default_model_egress: prohibited, logging: prohibited}
+  regulated: {examples: [data_subject_to_regulatory_controls], default_model_egress: prohibited_without_legal_and_owner_approval}
+retention:
+  duration: TBD
+  storage_location: TBD
+  access_roles: TBD
+  deletion_method: TBD
+  encryption_requirements: TBD
+  note: "No retention period or legal basis is inferred by this scaffold."

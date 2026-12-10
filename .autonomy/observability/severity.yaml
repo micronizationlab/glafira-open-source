@@ -1,0 +1,15 @@
+schema_version: "1.0"
+status: proposed_incident_severity_contract
+levels:
+  SEV1:
+    definition: "Production unavailable, financial loss or security breach."
+    autonomy: "Human-led response; no autonomous financial/security remediation or production changes."
+  SEV2:
+    definition: "Major feature broken or data inconsistency."
+    autonomy: "Human approval required for consequential remediation and resume."
+  SEV3:
+    definition: "Degraded performance or non-critical bug."
+    autonomy: "Bounded diagnostics and low-risk remediation may be proposed; release controls remain enforced."
+  SEV4:
+    definition: "Cosmetic issue or documentation defect."
+    autonomy: "Low-risk workflow subject to normal task scope, tests and repository protections."

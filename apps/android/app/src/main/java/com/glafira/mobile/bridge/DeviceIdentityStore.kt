@@ -1,0 +1,173 @@
+package com.glafira.mobile.bridge
+
+import android.content.Context
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import java.security.GeneralSecurityException
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.PrivateKey
+import java.security.Signature
+import java.security.spec.ECGenParameterSpec
+import java.util.Base64
+import java.util.UUID
+
+data class DeviceIdentity(
+    val installationId: String,
+    /** Standard Base64 encoding of the 32-byte raw Ed25519 public key expected by Core Lite. */
+    val publicKeyBase64: String,
+)
+
+sealed class DeviceIdentityException(message: String, cause: Throwable? = null) :
+    Exception(message, cause) {
+    class Unsupported(message: String, cause: Throwable? = null) : DeviceIdentityException(message, cause)
+    class ReEnrollmentRequired(message: String, cause: Throwable? = null) : DeviceIdentityException(message, cause)
+    class StorageFailure(message: String, cause: Throwable? = null) : DeviceIdentityException(message, cause)
+}
+
+/**
+ * Per-installation Ed25519 identity backed by Android Keystore.
+ *
+ * The private key is never serialized or returned to callers. Call this API from
+ * a worker thread: Keystore operations can block and must not run on the UI thread.
+ */
+class DeviceIdentityStore(
+    context: Context,
+    private val keyStoreProvider: String = KEYSTORE_PROVIDER,
+) {
+    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+
+    @Throws(DeviceIdentityException::class)
+    fun getOrCreateIdentity(): DeviceIdentity = synchronized(processLock) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            throw DeviceIdentityException.Unsupported("Ed25519 Android Keystore identity requires Android 13 or later")
+        }
+        try {
+            val keyStore = loadKeyStore()
+            val hasKey = keyStore.containsAlias(KEY_ALIAS)
+            val installationId = preferences.getString(INSTALLATION_ID_KEY, null)
+            if (hasKey && installationId != null) {
+                return@synchronized readIdentity(keyStore, installationId)
+            }
+            if (hasKey || installationId != null) {
+                throw DeviceIdentityException.ReEnrollmentRequired(
+                    "The device identity is incomplete; owner-authorized re-enrollment is required"
+                )
+            }
+
+            val generator = KeyPairGenerator.getInstance(EC_ALGORITHM, keyStoreProvider)
+            val parameters = KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
+            ).setAlgorithmParameterSpec(ECGenParameterSpec(ED25519_CURVE))
+                .setDigests(KeyProperties.DIGEST_NONE).build()
+            generator.initialize(parameters)
+            val pair = generator.generateKeyPair()
+            if (pair.private.encoded != null) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                throw DeviceIdentityException.Unsupported("Android Keystore returned an exportable Ed25519 private key")
+            }
+            val id = UUID.randomUUID().toString()
+            val identity = try {
+                // Verify that this platform can retrieve the newly generated key by alias
+                // before committing the installation ID. Some Android 13 builds have
+                // reported Ed25519 Keystore alias-retrieval failures.
+                readIdentity(keyStore, id)
+            } catch (error: Exception) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                throw error
+            }
+            if (!preferences.edit().putString(INSTALLATION_ID_KEY, id).commit()) {
+                keyStore.deleteEntry(KEY_ALIAS)
+                throw DeviceIdentityException.StorageFailure("Unable to persist the device installation identifier")
+            }
+            identity
+        } catch (error: DeviceIdentityException) {
+            throw error
+        } catch (error: Exception) {
+            throw DeviceIdentityException.Unsupported(
+                "This device or Keystore provider cannot create the required non-exportable Ed25519 identity",
+                error,
+            )
+        }
+    }
+
+    @Throws(DeviceIdentityException::class)
+    fun sign(challenge: ByteArray): ByteArray = synchronized(processLock) {
+        require(challenge.isNotEmpty()) { "Signing challenge must not be empty" }
+        val identity = getOrCreateIdentity()
+        try {
+            val keyStore = loadKeyStore()
+            val privateKey = keyStore.getKey(KEY_ALIAS, null) as? PrivateKey
+                ?: throw DeviceIdentityException.ReEnrollmentRequired("Device signing key is unavailable")
+            if (privateKey.encoded != null) {
+                throw DeviceIdentityException.Unsupported("Device signing key is unexpectedly exportable")
+            }
+            val signer = Signature.getInstance(ED25519)
+            signer.initSign(privateKey)
+            signer.update(challenge)
+            signer.sign()
+        } catch (error: DeviceIdentityException) {
+            throw error
+        } catch (error: Exception) {
+            throw DeviceIdentityException.ReEnrollmentRequired(
+                "The device signing key is unavailable or invalid; owner-authorized re-enrollment is required",
+                error,
+            )
+        }
+    }
+
+    /** Explicit local identity removal. The next creation is a new enrollment identity. */
+    @Throws(DeviceIdentityException::class)
+    fun deleteForReEnrollment() = synchronized(processLock) {
+        try {
+            val keyStore = loadKeyStore()
+            keyStore.deleteEntry(KEY_ALIAS)
+            if (!preferences.edit().remove(INSTALLATION_ID_KEY).commit()) {
+                throw DeviceIdentityException.StorageFailure("Unable to clear the local installation identifier")
+            }
+        } catch (error: DeviceIdentityException) {
+            throw error
+        } catch (error: Exception) {
+            throw DeviceIdentityException.StorageFailure("Unable to remove the local device identity", error)
+        }
+    }
+
+    private fun loadKeyStore(): KeyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
+
+    private fun readIdentity(keyStore: KeyStore, installationId: String): DeviceIdentity {
+        val certificate = keyStore.getCertificate(KEY_ALIAS)
+            ?: throw DeviceIdentityException.ReEnrollmentRequired("Device identity certificate is missing")
+        val publicKey = certificate.publicKey
+        val encoded = publicKey.encoded
+            ?: throw DeviceIdentityException.Unsupported("Keystore did not expose the public key encoding")
+        if (encoded.size != ED25519_SPKI_PREFIX.size + RAW_PUBLIC_KEY_BYTES ||
+            !encoded.copyOfRange(0, ED25519_SPKI_PREFIX.size).contentEquals(ED25519_SPKI_PREFIX)
+        ) {
+            throw DeviceIdentityException.Unsupported("Keystore returned an unexpected Ed25519 public-key encoding")
+        }
+        val privateKey = keyStore.getKey(KEY_ALIAS, null) as? PrivateKey
+            ?: throw DeviceIdentityException.ReEnrollmentRequired("Device private key is missing")
+        if (privateKey.encoded != null) {
+            throw DeviceIdentityException.Unsupported("Device private key is exportable")
+        }
+        val rawPublicKey = encoded.copyOfRange(ED25519_SPKI_PREFIX.size, encoded.size)
+        return DeviceIdentity(installationId, Base64.getEncoder().encodeToString(rawPublicKey))
+    }
+
+    companion object {
+        private val processLock = Any()
+        private const val PREFERENCES = "glafira_device_identity"
+        private const val INSTALLATION_ID_KEY = "installation_id"
+        private const val KEY_ALIAS = "glafira.device.identity.ed25519.v1"
+        private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
+        private const val ED25519 = "Ed25519"
+        private const val EC_ALGORITHM = "EC"
+        private const val ED25519_CURVE = "ed25519"
+        private const val RAW_PUBLIC_KEY_BYTES = 32
+        private val ED25519_SPKI_PREFIX = byteArrayOf(
+            0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
+        )
+    }
+}

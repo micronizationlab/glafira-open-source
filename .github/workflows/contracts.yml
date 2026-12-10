@@ -1,0 +1,144 @@
+name: Contract Compatibility
+
+on:
+  pull_request:
+    paths:
+      - 'contracts/**'
+      - 'apps/**'
+      - 'core/**'
+      - 'server/**'
+      - 'pyproject*.toml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/validate_contract_refs.py'
+      - 'scripts/validate_json_schemas.py'
+      - 'scripts/test_validate_contract_refs.py'
+      - '.github/workflows/contracts.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'contracts/**'
+      - 'apps/**'
+      - 'core/**'
+      - 'server/**'
+      - 'pyproject*.toml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'scripts/validate_contract_refs.py'
+      - 'scripts/validate_json_schemas.py'
+      - 'scripts/test_validate_contract_refs.py'
+      - '.github/workflows/contracts.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  contract-static-and-compatibility:
+    name: contract-static-and-compatibility
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned contract validators
+        run: python -m pip install --disable-pip-version-check "PyYAML==6.0.2" "jsonschema==4.23.0"
+      - name: Reject remote, missing or escaping contract references
+        run: python scripts/validate_contract_refs.py
+      - name: Test contract reference validator
+        run: python -m unittest discover -s scripts -p 'test_*.py'
+      - name: Validate standalone JSON Schemas (Draft 2020-12)
+        run: python scripts/validate_json_schemas.py
+      - name: Lint OpenAPI v1 and v2
+        run: |
+          npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v1/openapi.yaml --ruleset contracts/.spectral.yaml
+          npx --yes @stoplight/spectral-cli@6.15.0 lint contracts/v2/openapi.yaml --ruleset contracts/.spectral.yaml
+      # External file refs are enabled only because the parsed-reference preflight
+      # above rejects remote, absolute, missing and out-of-contract-tree targets.
+      - name: Validate OpenAPI v1 references
+        uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          spec: contracts/v1/openapi.yaml
+          fail-on: ERR
+          allow-external-refs: true
+      - name: Validate OpenAPI v2 references
+        uses: oasdiff/oasdiff-action/validate@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          spec: contracts/v2/openapi.yaml
+          fail-on: ERR
+          allow-external-refs: true
+      - name: Detect breaking OpenAPI changes
+        if: github.event_name == 'pull_request'
+        uses: oasdiff/oasdiff-action/breaking@533dbf3adf9462a3f4fe58bd61231c977d837342
+        with:
+          base: 'origin/${{ github.base_ref }}:contracts/v1/openapi.yaml'
+          revision: 'HEAD:contracts/v1/openapi.yaml'
+          fail-on: WARN
+          review: false
+          allow-external-refs: true
+      - name: Generate TypeScript types from canonical contract
+        run: |
+          npx --yes openapi-typescript@7.8.0 contracts/v1/openapi.yaml --output "${{ runner.temp }}/glafira-openapi-v1.d.ts"
+          npx --yes openapi-typescript@7.8.0 contracts/v2/openapi.yaml --output "${{ runner.temp }}/glafira-openapi-v2.d.ts"
+          test -s "${{ runner.temp }}/glafira-openapi-v1.d.ts"
+          test -s "${{ runner.temp }}/glafira-openapi-v2.d.ts"
+
+  # This job is deliberately skipped until the real FastAPI entrypoint exists.
+  # When enabled, it launches the checked-out app locally; it never fuzzes a
+  # shared/production URL. Its database is unique to this workflow run.
+  schemathesis-runtime:
+    name: schemathesis-runtime
+    if: ${{ vars.GLAFIRA_ASGI_APP != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install runtime test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check "schemathesis==4.4.2" "uvicorn==0.34.0"
+          if [[ -f server/requirements.txt ]]; then
+            python -m pip install --disable-pip-version-check -r server/requirements.txt
+          fi
+      - name: Launch checkout ASGI app on loopback
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${GLAFIRA_ASGI_APP}"
+          test -n "${GLAFIRA_TEST_BEARER_TOKEN}" || {
+            echo "::error::GLAFIRA_TEST_BEARER_TOKEN is required for authenticated contract tests."
+            exit 1
+          }
+          uvicorn "${GLAFIRA_ASGI_APP}" --host 127.0.0.1 --port 8765 > "${RUNNER_TEMP}/glafira-asgi.log" 2>&1 &
+          echo "$!" > "${RUNNER_TEMP}/glafira-asgi.pid"
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8765/openapi.json >/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "${RUNNER_TEMP}/glafira-asgi.log"
+          echo "::error::The checked-out ASGI app did not become ready on loopback."
+          exit 1
+        env:
+          GLAFIRA_ASGI_APP: ${{ vars.GLAFIRA_ASGI_APP }}
+          GLAFIRA_TEST_BEARER_TOKEN: ${{ secrets.GLAFIRA_TEST_BEARER_TOKEN }}
+          GLAFIRA_DATABASE_URL: sqlite:///${{ runner.temp }}/glafira-contract-${{ github.run_id }}.db
+          PYTHONPATH: ${{ github.workspace }}
+      - name: Run Schemathesis against the isolated local app
+        run: |
+          timeout 120s schemathesis run contracts/v1/openapi.yaml \
+            --url http://127.0.0.1:8765 \
+            --header "Authorization: Bearer ${GLAFIRA_TEST_BEARER_TOKEN}" \
+            --max-failures 10
+        env:
+          GLAFIRA_TEST_BEARER_TOKEN: ${{ secrets.GLAFIRA_TEST_BEARER_TOKEN }}
+      - name: Stop local ASGI app
+        if: always()
+        run: |
+          if [[ -f "${RUNNER_TEMP}/glafira-asgi.pid" ]]; then
+            kill "$(cat "${RUNNER_TEMP}/glafira-asgi.pid")" 2>/dev/null || true
+          fi

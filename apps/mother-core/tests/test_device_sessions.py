@@ -1,0 +1,365 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+
+from glafira_core.app import create_app
+from glafira_core.config import Settings
+from glafira_core.database import Database, SCHEMA_VERSION
+from glafira_core.identity import (
+    IdentityDeviceSessionInvalidError,
+    IdentityStore,
+)
+
+
+class DeviceSessionStoreTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.database = Database(Path(self.directory.name) / "mother-core.sqlite3")
+        self.database.initialize()
+        self.store = IdentityStore(self.database)
+        self.store.setup_owner("a sufficiently long owner password")
+        self.owner_token = self.store.authenticate("a sufficiently long owner password")
+        self.assertIsNotNone(self.owner_token)
+        self.private_key = Ed25519PrivateKey.generate()
+        public_key = self.private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Test Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                self.private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.device_id = claim["device_id"]
+        self.store.approve_device(self.device_id, self.owner_token)
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def _issue(self) -> dict[str, object]:
+        challenge = self.store.start_device_session_challenge(self.device_id)
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        return self.store.issue_device_session(challenge["challenge_id"], signature)
+
+    def test_only_owner_approved_devices_can_request_session_challenges(self) -> None:
+        pairing = self.store.start_pairing(self.owner_token)
+        another_key = Ed25519PrivateKey.generate()
+        public_key = another_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Pending Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                another_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.start_device_session_challenge(claim["device_id"])
+
+    def test_issue_requires_valid_one_time_proof_and_persists_only_token_hash(self) -> None:
+        challenge = self.store.start_device_session_challenge(self.device_id)
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.issue_device_session(
+                challenge["challenge_id"], base64.b64encode(b"x" * 64).decode("ascii")
+            )
+
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        issued = self.store.issue_device_session(challenge["challenge_id"], signature)
+        token = str(issued["access_token"])
+        self.assertEqual(issued["device_id"], self.device_id)
+        self.assertEqual(issued["expires_in"], 900)
+        self.assertEqual(issued["scopes"], ["device:session:self"])
+        self.assertTrue(self.store.get_device_session(token))
+        self.assertTrue(self.store.device_session_has_scope(token, "device:session:self"))
+        self.assertFalse(self.store.device_session_has_scope(token, "device:operations:write"))
+
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT token_hash, scopes_json FROM device_sessions WHERE device_id=?",
+                (self.device_id,),
+            ).fetchone()
+        self.assertEqual(row["token_hash"], hashlib.sha256(token.encode("utf-8")).hexdigest())
+        self.assertNotEqual(row["token_hash"], token)
+        self.assertNotIn(token, row["scopes_json"])
+
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.issue_device_session(challenge["challenge_id"], signature)
+
+    def test_public_issue_challenge_requests_reuse_one_active_challenge(self) -> None:
+        first = self.store.start_device_session_challenge(self.device_id)
+        for _ in range(20):
+            repeated = self.store.start_device_session_challenge(self.device_id)
+            self.assertEqual(repeated["challenge_id"], first["challenge_id"])
+            self.assertEqual(repeated["signing_message"], first["signing_message"])
+
+        with self.database.connection() as connection:
+            active = connection.execute(
+                """SELECT COUNT(*) FROM device_auth_challenges
+                   WHERE device_id=? AND purpose='issue'
+                     AND consumed_at IS NULL""",
+                (self.device_id,),
+            ).fetchone()[0]
+        self.assertEqual(active, 1)
+
+        signature = base64.b64encode(
+            self.private_key.sign(first["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        self.store.issue_device_session(first["challenge_id"], signature)
+        next_challenge = self.store.start_device_session_challenge(self.device_id)
+        self.assertNotEqual(next_challenge["challenge_id"], first["challenge_id"])
+
+    def test_renewal_requires_fresh_proof_and_atomically_rotates_token(self) -> None:
+        issued = self._issue()
+        old_token = str(issued["access_token"])
+        challenge = self.store.start_device_session_renewal_challenge(old_token)
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.store.renew_device_session(
+            old_token, challenge["challenge_id"], signature
+        )
+        new_token = str(renewed["access_token"])
+        self.assertNotEqual(new_token, old_token)
+        self.assertIsNone(self.store.get_device_session(old_token))
+        self.assertIsNotNone(self.store.get_device_session(new_token))
+        self.assertEqual(renewed["scopes"], issued["scopes"])
+
+        with self.database.connection() as connection:
+            previous = connection.execute(
+                "SELECT revoked_at, replaced_by_session_id FROM device_sessions WHERE token_hash=?",
+                (hashlib.sha256(old_token.encode("utf-8")).hexdigest(),),
+            ).fetchone()
+        self.assertIsNotNone(previous["revoked_at"])
+        self.assertEqual(previous["replaced_by_session_id"], self.store.get_device_session(new_token)["session_id"])
+
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.renew_device_session(
+                old_token, challenge["challenge_id"], signature
+            )
+
+    def test_device_revocation_invalidates_every_active_session(self) -> None:
+        first = self._issue()
+        second = self._issue()
+        first_token = str(first["access_token"])
+        second_token = str(second["access_token"])
+        self.assertIsNotNone(self.store.get_device_session(first_token))
+        self.assertIsNotNone(self.store.get_device_session(second_token))
+
+        self.store.revoke_device(self.device_id, self.owner_token)
+
+        self.assertIsNone(self.store.get_device_session(first_token))
+        self.assertIsNone(self.store.get_device_session(second_token))
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.start_device_session_renewal_challenge(first_token)
+
+    def test_expired_challenge_cannot_issue_a_session(self) -> None:
+        challenge = self.store.start_device_session_challenge(self.device_id)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_auth_challenges SET expires_at='2000-01-01T00:00:00Z' WHERE challenge_id=?",
+                (challenge["challenge_id"],),
+            )
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        with self.assertRaises(IdentityDeviceSessionInvalidError):
+            self.store.issue_device_session(challenge["challenge_id"], signature)
+
+    def test_v12_to_v13_migration_preserves_existing_owner_and_devices(self) -> None:
+        with self.database.connection() as connection:
+            connection.execute("DROP TRIGGER device_session_events_no_update")
+            connection.execute("DROP TRIGGER device_session_events_no_delete")
+            connection.execute("DROP TABLE device_session_events")
+            connection.execute("DROP TABLE device_auth_challenges")
+            connection.execute("DROP TABLE device_sessions")
+            connection.execute(
+                "UPDATE core_metadata SET value='12' WHERE key='schema_version'"
+            )
+            connection.execute("PRAGMA user_version = 12")
+
+        self.database.initialize()
+
+        self.assertEqual(SCHEMA_VERSION, 13)
+        self.assertTrue(self.store.owner_exists())
+        with self.database.connection() as connection:
+            self.assertEqual(
+                connection.execute("PRAGMA user_version").fetchone()[0], 13
+            )
+            device = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?",
+                (self.device_id,),
+            ).fetchone()
+            self.assertEqual(device["status"], "trusted")
+            tables = {
+                row["name"]
+                for row in connection.execute(
+                    "SELECT name FROM sqlite_master WHERE type='table'"
+                ).fetchall()
+            }
+        self.assertTrue(
+            {"device_sessions", "device_auth_challenges", "device_session_events"}
+            .issubset(tables)
+        )
+
+
+class DeviceSessionApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(self.directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        self.client = TestClient(
+            create_app(settings=settings, setup_token=b"s" * 48),
+            base_url="http://127.0.0.1",
+            client=("127.0.0.1", 12345),
+        )
+        self.client.__enter__()
+        setup = self.client.post(
+            "/auth/setup",
+            json={"password": "a sufficiently long owner password"},
+            headers={"X-GLAFIRA-Setup-Token": "s" * 48},
+        )
+        self.assertEqual(setup.status_code, 201)
+        login = self.client.post(
+            "/auth/login", json={"password": "a sufficiently long owner password"}
+        )
+        self.assertEqual(login.status_code, 200)
+        self.owner_headers = {
+            "Authorization": f"Bearer {login.json()['access_token']}"
+        }
+        self.private_key = Ed25519PrivateKey.generate()
+        public_key = self.private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.client.post("/devices/pairing", headers=self.owner_headers)
+        self.assertEqual(pairing.status_code, 201)
+        self.device_id = "pending"
+        claim = self.client.post(
+            "/devices/claim",
+            json={
+                "pairing_code": pairing.json()["pairing_code"],
+                "device_name": "API Test Android",
+                "public_key": base64.b64encode(public_key).decode("ascii"),
+                "signature": base64.b64encode(
+                    self.private_key.sign(pairing.json()["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            },
+        )
+        self.assertEqual(claim.status_code, 202)
+        self.device_id = claim.json()["device_id"]
+        approved = self.client.post(
+            f"/devices/{self.device_id}/approve", headers=self.owner_headers
+        )
+        self.assertEqual(approved.status_code, 200)
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        self.directory.cleanup()
+
+    def test_api_issues_session_and_forbids_client_supplied_scopes(self) -> None:
+        challenge = self.client.post(
+            f"/devices/{self.device_id}/session/challenge"
+        )
+        self.assertEqual(challenge.status_code, 201)
+        self.assertEqual(challenge.headers.get("cache-control"), "no-store")
+        signature = base64.b64encode(
+            self.private_key.sign(challenge.json()["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        rejected = self.client.post(
+            "/devices/session",
+            json={
+                "challenge_id": challenge.json()["challenge_id"],
+                "signature": signature,
+                "scopes": ["device:operations:write"],
+            },
+        )
+        self.assertEqual(rejected.status_code, 422)
+
+        issued = self.client.post(
+            "/devices/session",
+            json={
+                "challenge_id": challenge.json()["challenge_id"],
+                "signature": signature,
+            },
+        )
+        self.assertEqual(issued.status_code, 201)
+        self.assertEqual(issued.headers.get("cache-control"), "no-store")
+        token = issued.json()["access_token"]
+        session = self.client.get(
+            "/devices/session", headers={"Authorization": f"Bearer {token}"}
+        )
+        self.assertEqual(session.status_code, 200)
+        self.assertEqual(session.json()["scopes"], ["device:session:self"])
+        self.assertEqual(session.headers.get("cache-control"), "no-store")
+
+    def test_api_renewal_rotates_token_and_logout_revokes_it(self) -> None:
+        challenge = self.client.post(
+            f"/devices/{self.device_id}/session/challenge"
+        ).json()
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        issued = self.client.post(
+            "/devices/session",
+            json={"challenge_id": challenge["challenge_id"], "signature": signature},
+        )
+        old_token = issued.json()["access_token"]
+        old_headers = {"Authorization": f"Bearer {old_token}"}
+
+        renewal = self.client.post(
+            "/devices/session/renew/challenge", headers=old_headers
+        )
+        self.assertEqual(renewal.status_code, 201)
+        renewal_signature = base64.b64encode(
+            self.private_key.sign(renewal.json()["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.client.post(
+            "/devices/session/renew",
+            headers=old_headers,
+            json={
+                "challenge_id": renewal.json()["challenge_id"],
+                "signature": renewal_signature,
+            },
+        )
+        self.assertEqual(renewed.status_code, 200)
+        new_token = renewed.json()["access_token"]
+        self.assertNotEqual(old_token, new_token)
+        self.assertEqual(
+            self.client.get("/devices/session", headers=old_headers).status_code, 401
+        )
+        new_headers = {"Authorization": f"Bearer {new_token}"}
+        self.assertEqual(
+            self.client.get("/devices/session", headers=new_headers).status_code, 200
+        )
+        self.assertEqual(
+            self.client.post("/devices/session/logout", headers=new_headers).status_code,
+            204,
+        )
+        self.assertEqual(
+            self.client.get("/devices/session", headers=new_headers).status_code, 401
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

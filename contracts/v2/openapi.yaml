@@ -1,0 +1,342 @@
+openapi: 3.1.0
+info:
+  title: GLAFIRA Core API v2
+  version: 2.0.0
+  description: >
+    Stage 1 server-facing contract for authenticated clients of the owner-operated
+    Mother server. The owner's computer hosts Mother Core, PostgreSQL and the
+    self-hosted model runtime. Local device capabilities remain separate from
+    server-authoritative state. Model output is untrusted; side effects require
+    Core policy and exact user approval.
+servers:
+  - url: https://mother.example.invalid
+    description: Placeholder only; not a production endpoint.
+security:
+  - bearerAuth: []
+paths:
+  /v2/intents:
+    post:
+      operationId: submitIntent
+      summary: Submit a typed user intent for policy evaluation
+      description: >
+        Classification is not authorization. A buy_tokens intent creates a
+        request/quote workflow only; it cannot directly debit or credit a ledger.
+        Every mutating request requires an Idempotency-Key header; the header
+        and body idempotency_key must identify the same logical operation.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '../v1/jsonschema/intent-envelope.schema.json'
+                - type: object
+                  required: [idempotency_key]
+            examples:
+              buyTokens:
+                value:
+                  schema_version: '1.0'
+                  request_id: req-example-001
+                  idempotency_key: idem-example-00000001
+                  intent: buy_tokens
+                  parameters:
+                    amount: 1000
+                    unit: GLAFIRA_TOKEN
+                  amount: 1000
+                  amount_unit: GLAFIRA_TOKEN
+                  confidence: 0.93
+                  requires_server: true
+                  origin: android_local
+                  requires_confirmation: true
+                  routing_hint: server_quantized
+      responses:
+        '202':
+          description: Durably accepted for policy evaluation; not proof of task completion.
+          headers:
+            Location:
+              description: Stable URL for querying this operation receipt.
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationReceipt'
+        '400':
+          description: Invalid schema or unsupported intent.
+        '401':
+          description: Authentication required.
+        '403':
+          description: Policy denied the requested operation.
+        '409':
+          description: Idempotency conflict or incompatible duplicate request.
+  /v2/operations:
+    get:
+      operationId: lookupOperationByIdempotencyKey
+      summary: Recover a durable operation receipt after an uncertain response
+      parameters:
+        - name: idempotency_key
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 16
+            maxLength: 128
+      responses:
+        '200':
+          description: Durable operation receipt and current reconciliation status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationReceipt'
+        '404':
+          description: No operation with this idempotency key is recorded for the caller.
+  /v2/operations/{operationId}:
+    get:
+      operationId: getOperationReceipt
+      summary: Read the durable receipt and status for a previously accepted operation
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Durable operation receipt and current reconciliation status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OperationReceipt'
+        '404':
+          description: Operation not found or not visible to caller.
+
+  /v2/tasks/{taskId}:
+    get:
+      operationId: getTask
+      summary: Read authoritative task status
+      parameters:
+        - name: taskId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current task state and freshness metadata.
+        '404':
+          description: Task not found or not visible to caller.
+  /v2/ledger/balance:
+    get:
+      operationId: getLedgerBalance
+      summary: Read an authorized ledger balance projection
+      description: Balance is derived from immutable ledger postings; this endpoint does not mutate balances.
+      responses:
+        '200':
+          description: Balance projection with currency/unit and as-of timestamp.
+        '403':
+          description: Account access denied.
+  /v2/vpn/entitlement:
+    get:
+      operationId: getVpnEntitlement
+      summary: Read current VPN entitlement
+      description: Entitlement is separate from token balance and does not authorize spending.
+      responses:
+        '200':
+          description: Entitlement status, limits, expiry and device binding.
+        '403':
+          description: Entitlement access denied.
+  /v2/agents/{agentId}/capabilities:
+    get:
+      operationId: getAgentCapabilities
+      summary: Read the caller-visible capability manifest for an enrolled agent
+      parameters:
+        - name: agentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Scoped capability manifest.
+        '403':
+          description: Agent capability access denied.
+  /health/live:
+    get:
+      operationId: motherCoreLiveness
+      summary: Read server Mother Core process liveness
+      description: Server-process liveness only; keep this health endpoint on the server host and do not expose it through public ingress.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: server
+        '403':
+          description: Request rejected by the server health-check access boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read server Mother Core database readiness
+      description: Server readiness requires the authoritative PostgreSQL store to be initialized and readable.
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: postgresql
+        '503':
+          description: PostgreSQL storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+x-glafira-idempotency-policy:
+  retry_window_days: 90
+  server_result_retention_days: 90
+  acknowledgement: after-durable-operation-commit
+  expired_retry: never-replay-automatically
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Stable key reused unchanged for retries of the same mutating operation.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+  schemas:
+    OperationReceipt:
+      type: object
+      required: [operation_id, idempotency_key, status, acknowledged_at]
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        idempotency_key:
+          type: string
+          minLength: 16
+          maxLength: 128
+        task_id:
+          type: [string, "null"]
+          description: Present once a durable task has been created from the accepted operation.
+        status:
+          type: string
+          enum: [accepted, queued, running, completed, rejected, conflict, expired]
+        acknowledged_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SessionRecoveryRequest:
+      type: object
+      additionalProperties: false
+      required: [password, recovery_id, attempt_id]
+      properties:
+        password:
+          type: string
+          minLength: 12
+          maxLength: 1024
+          writeOnly: true
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Stable random 128-bit operation identifier reused unchanged for retries.
+        attempt_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit identifier reused only for retransmission of the same password submission; a new submission uses a new identifier.
+    SessionRecoveryStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [recovery_id]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+          description: Random 128-bit capability used only to retrieve the recovery receipt.
+    SessionRecoveryReceipt:
+      type: object
+      additionalProperties: false
+      required: [recovery_id, status, revoked_sessions, completed_at]
+      properties:
+        recovery_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        status:
+          type: string
+          const: committed
+        revoked_sessions:
+          type: integer
+          minimum: 0
+        completed_at:
+          type: string
+          format: date-time
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
