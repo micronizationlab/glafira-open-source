@@ -1353,16 +1353,16 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
         return false;
     }
 
-    let mut header_bytes = status_line.len() + 2;
+    let mut header_bytes = status_line.len();
     loop {
         let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
             return false;
         };
-        header_bytes = header_bytes.saturating_add(line.len() + 2);
+        header_bytes = header_bytes.saturating_add(line.len());
         if header_bytes > MAX_HEADER_BYTES {
             return false;
         }
-        if line.is_empty() {
+        if line.as_slice() == b"\r\n" {
             break;
         }
     }
