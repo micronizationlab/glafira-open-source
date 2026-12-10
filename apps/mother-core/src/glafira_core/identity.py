@@ -1760,7 +1760,7 @@ class IdentityStore:
             # current unconsumed issue challenge so callers who know a device
             # ID cannot fill all per-device slots and starve the real device.
             existing = connection.execute(
-                """SELECT challenge_id, nonce FROM device_auth_challenges
+                """SELECT challenge_id, nonce, expires_at FROM device_auth_challenges
                    WHERE device_id=? AND purpose='issue'
                      AND consumed_at IS NULL AND expires_at > ?
                    ORDER BY created_at DESC, rowid DESC LIMIT 1""",
@@ -1780,12 +1780,7 @@ class IdentityStore:
                         1,
                         int(
                             (
-                                _parse_utc_timestamp(
-                                    connection.execute(
-                                        "SELECT expires_at FROM device_auth_challenges WHERE challenge_id=?",
-                                        (challenge_id,),
-                                    ).fetchone()["expires_at"],
-                                ) - now
+                                _parse_utc_timestamp(existing["expires_at"]) - now
                             ).total_seconds()
                         ),
                     ),
