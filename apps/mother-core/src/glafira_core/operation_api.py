@@ -119,6 +119,7 @@ def create_operation_router() -> APIRouter:
             raise HTTPException(status_code=422, detail="Operation type does not match domain")
 
         journal: OperationJournal = request.app.state.operation_journal
+        operation = None
         try:
             operation = await _run_bounded(
                 journal.record,
@@ -140,6 +141,11 @@ def create_operation_router() -> APIRouter:
                 journal.apply, operation.operation_id, apply_shared_entity_operation
             )
         except OperationConflict as error:
+            if operation is not None and operation.status == "pending":
+                try:
+                    await _run_bounded(journal.quarantine, operation.operation_id, "domain_conflict")
+                except (OperationNotReplayable, OperationNotFound):
+                    pass
             raise HTTPException(status_code=409, detail="Operation conflicts with current Core state") from error
         except OperationNotReplayable as error:
             raise HTTPException(status_code=409, detail="Operation is no longer replayable") from error
