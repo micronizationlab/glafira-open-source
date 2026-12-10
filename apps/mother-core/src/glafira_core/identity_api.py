@@ -23,6 +23,7 @@ import time
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
+from .bridge_certificates import BridgeCertificateMismatchError
 from .identity import (
     IdentityBusyError,
     IdentityError,
@@ -1718,12 +1719,15 @@ def create_identity_router(
         store = request.app.state.bridge_certificate_store
         certificate_path, private_key_path = store._generation_paths(body.generation)
         settings = request.app.state.settings
+        expected_fingerprint = request.app.state.bridge_certificate_sha256
         if (
             settings.bridge_host != body.bind_host
             or settings.bridge_port != body.bind_port
             or settings.tls_cert_file != certificate_path
             or settings.tls_key_file != private_key_path
             or not request.app.state.bridge_listener_ready
+            or not isinstance(expected_fingerprint, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_fingerprint)
         ):
             raise HTTPException(
                 status_code=409,
@@ -1736,7 +1740,13 @@ def create_identity_router(
                 body.generation,
                 body.bind_host,
                 body.bind_port,
+                expected_fingerprint,
             )
+        except BridgeCertificateMismatchError as error:
+            raise HTTPException(
+                status_code=409,
+                detail="Bridge TLS generation differs from the active listener certificate",
+            ) from error
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be activated") from error
         except OSError as error:
