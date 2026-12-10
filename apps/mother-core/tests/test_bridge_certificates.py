@@ -380,6 +380,24 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertTrue(previous[1].is_file())
 
 
+    def test_owner_can_retire_active_reference_when_generation_material_is_missing(self) -> None:
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            store.activate(staged.generation, "192.0.2.10", 8765)
+            certificate_path, private_key_path = store._generation_paths(staged.generation)
+            certificate_path.unlink()
+            private_key_path.unlink()
+
+            self.assertEqual(store.active_generation(), staged.generation)
+            with self.assertRaisesRegex(ValueError, "incomplete"):
+                store.active_pair()
+
+            store.disable()
+            store.retire_generation(staged.generation)
+            self.assertIsNone(store.active_generation())
+
     def test_retire_generation_removes_only_inactive_generation_material(self) -> None:
         import tempfile
         from pathlib import Path
