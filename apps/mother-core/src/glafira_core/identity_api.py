@@ -21,7 +21,7 @@ import threading
 import time
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .bridge_certificates import BridgeCertificateMismatchError
 from .identity import (
@@ -682,7 +682,7 @@ class DeviceSessionProofBody(BaseModel):
 
 class DeviceOperationAccessBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    enabled: bool
+    enabled: StrictBool
 
 
 def _store(request: Request) -> IdentityStore:
