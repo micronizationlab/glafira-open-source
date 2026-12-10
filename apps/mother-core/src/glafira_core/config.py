@@ -5,6 +5,7 @@ from __future__ import annotations
 import ipaddress
 import os
 import ssl
+import stat
 from datetime import datetime, timezone
 
 from dataclasses import dataclass
@@ -86,11 +87,31 @@ def _parse_origins(raw: str | None) -> tuple[str, ...]:
 
 
 
+def _validate_tls_file_path(path: Path) -> None:
+    """Reject symlink/reparse components before reading owner-supplied key material."""
+    try:
+        metadata = path.lstat()
+        if not stat.S_ISREG(metadata.st_mode) or stat.S_ISLNK(metadata.st_mode):
+            raise ValueError("Bridge TLS material must be a regular file")
+        if getattr(metadata, "st_file_attributes", 0) & 0x400:
+            raise ValueError("Bridge TLS material must not be a reparse point")
+        for parent in path.parents:
+            parent_metadata = parent.lstat()
+            if not stat.S_ISDIR(parent_metadata.st_mode) or stat.S_ISLNK(parent_metadata.st_mode):
+                raise ValueError("Bridge TLS path contains an unsafe directory")
+            if getattr(parent_metadata, "st_file_attributes", 0) & 0x400:
+                raise ValueError("Bridge TLS path contains a reparse point")
+    except OSError as error:
+        raise ValueError("Bridge TLS material is unavailable") from error
+
+
 def _validate_tls_pair(certificate: Path, private_key: Path, bind_host: str) -> None:
-    """Fail startup before binding if the TLS chain, key or SAN is invalid."""
+    """Fail closed on unsafe paths before validating the TLS chain, key and SAN."""
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2
     try:
+        _validate_tls_file_path(certificate)
+        _validate_tls_file_path(private_key)
         certificate_pem = certificate.read_bytes()
         private_key_pem = private_key.read_bytes()
         validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
@@ -139,8 +160,6 @@ def load_settings() -> Settings:
                 raise ValueError("Bridge listener requires TLS certificate and private key")
             if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
                 raise ValueError("Bridge TLS certificate and private key paths must be absolute")
-            if not tls_cert_file.is_file() or not tls_key_file.is_file():
-                raise ValueError("Bridge TLS certificate and private key files must exist")
             _validate_tls_pair(tls_cert_file, tls_key_file, bridge_host)
         except ValueError:
             # Keep the loopback Core control plane available so the owner can
