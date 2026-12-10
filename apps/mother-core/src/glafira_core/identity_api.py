@@ -1,7 +1,7 @@
 """Owner authentication, loopback-only device management and restricted Bridge sessions.
 
-Device enrollment and owner controls remain local-only. A small, bounded
-device-session proof lifecycle is exposed through the TLS Bridge.
+Owner device administration remains local-only. Signed device claims and the
+proof-bound device-session lifecycle are exposed through restricted TLS routes.
 """
 from __future__ import annotations
 
