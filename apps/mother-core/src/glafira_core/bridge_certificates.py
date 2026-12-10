@@ -386,11 +386,11 @@ class BridgeCertificateStore:
             if hasattr(os, "O_NOFOLLOW"):
                 flags |= os.O_NOFOLLOW
             descriptor = os.open(manifest, flags)
-            if os.fstat(descriptor).st_size > 1024:
-                os.close(descriptor)
+            with os.fdopen(descriptor, "rb") as stream:
+                payload = stream.read(1025)
+            if len(payload) > 1024:
                 raise ValueError("Bridge TLS active manifest exceeds its size limit")
-            with os.fdopen(descriptor, "r", encoding="utf-8") as stream:
-                data = json.load(stream)
+            data = json.loads(payload.decode("utf-8"))
         except (OSError, ValueError, AttributeError) as error:
             raise ValueError("Bridge TLS active manifest is invalid") from error
         if not isinstance(data, dict) or set(data) != {"generation", "bind_host", "bind_port"}:
