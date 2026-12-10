@@ -108,7 +108,7 @@ class OutboxOperationTest {
 
     @Test
     fun preservesLongNumericTextWithoutReserializingItsContents() {
-        val numericText = """{"title":"92233720368547758081234567890"}"""
+        val numericText = """{"title":"99999999999999999999999999999"}"""
             .toByteArray(StandardCharsets.UTF_8)
         assertArrayEquals(numericText, operation(numericText).payload)
     }
