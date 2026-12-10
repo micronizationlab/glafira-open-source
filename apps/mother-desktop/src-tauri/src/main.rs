@@ -3114,31 +3114,85 @@ fn ensure_bridge_lifecycle_idle(state: &CoreState) -> Result<(), String> {
     Ok(())
 }
 
+fn restart_and_refresh_with_rollback<T: Clone>(
+    previous_environment: T,
+    next_environment: T,
+    mut restart: impl FnMut(T) -> Result<(), String>,
+    mut refresh: impl FnMut() -> Result<(), String>,
+) -> Result<(), String> {
+    let restart_result = restart(next_environment);
+    let refresh_result = refresh();
+    match (restart_result, refresh_result) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(restart_error), Ok(())) => Err(restart_error),
+        (Err(restart_error), Err(refresh_error)) => Err(format!(
+            "{restart_error}; Desktop state refresh also failed: {refresh_error}"
+        )),
+        (Ok(()), Err(refresh_error)) => {
+            let rollback_result = restart(previous_environment);
+            let rollback_refresh_result = refresh();
+            match (rollback_result, rollback_refresh_result) {
+                (Ok(()), Ok(())) => Err(format!(
+                    "Core restart completed but Desktop state refresh failed; previous Bridge configuration was restored: {refresh_error}"
+                )),
+                (Err(rollback_error), Ok(())) => Err(format!(
+                    "Core restart completed but Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}. Current state must be treated as uncertain and both certificate generations retained."
+                )),
+                (Ok(()), Err(rollback_refresh_error)) => Err(format!(
+                    "Core restart completed but Desktop state refresh failed; previous Bridge configuration restarted, but its Desktop state refresh also failed: {refresh_error}; {rollback_refresh_error}"
+                )),
+                (Err(rollback_error), Err(rollback_refresh_error)) => Err(format!(
+                    "Core restart and Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}; rollback state refresh: {rollback_refresh_error}. Current state must be treated as uncertain and both certificate generations retained."
+                )),
+            }
+        }
+    }
+}
+
 fn restart_core_for_bridge(
     state: &CoreState,
     bridge_environment: Option<BridgeEnvironment>,
 ) -> Result<(), String> {
-    let restart_result = {
-        let mut supervisor_guard = state
+    let previous_environment = {
+        let supervisor_guard = state
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        let supervisor = supervisor_guard
-            .as_mut()
-            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
-        supervisor.restart_with_bridge_environment(bridge_environment)
+        supervisor_guard
+            .as_ref()
+            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?
+            .bridge_environment()
     };
-    let refresh_result = state.refresh_after_supervisor_restart();
-    match (restart_result, refresh_result) {
-        (Ok(()), Ok(())) => Ok(()),
-        (Err(restart_error), Ok(())) => Err(restart_error),
-        (Ok(()), Err(refresh_error)) => Err(format!(
-            "Core restarted but Desktop state could not be refreshed: {refresh_error}"
-        )),
-        (Err(restart_error), Err(refresh_error)) => Err(format!(
-            "{restart_error}; Desktop state refresh also failed: {refresh_error}"
-        )),
-    }
+    restart_and_refresh_with_rollback(
+        previous_environment,
+        bridge_environment,
+        |environment| {
+            let mut supervisor_guard = state
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let supervisor = supervisor_guard
+                .as_mut()
+                .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
+            supervisor.restart_with_bridge_environment(environment)
+        },
+        || state.refresh_after_supervisor_restart(),
+    )
+}
+
+fn bridge_environment_is_restored(
+    state: &CoreState,
+    expected_environment: &Option<BridgeEnvironment>,
+) -> bool {
+    let mut supervisor_guard = state
+        .supervisor
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let Some(supervisor) = supervisor_guard.as_mut() else {
+        return false;
+    };
+    supervisor.bridge_environment().as_ref() == expected_environment.as_ref()
+        && supervisor.is_ready()
 }
 
 #[tauri::command]
@@ -3247,7 +3301,9 @@ fn owner_bridge_tls_rotate(
     if let Err(restart_error) = restart_core_for_bridge(state, Some(next_environment)) {
         // A failed readiness probe restores the previous supervisor configuration.
         // Retire the unused staged generation only after the old Core is ready again.
-        if cached_owner_session_status(state).unwrap_or(false) {
+        if bridge_environment_is_restored(state, &previous_environment)
+            && cached_owner_session_status(state).unwrap_or(false)
+        {
             let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
                 generation: &generation,
             })
@@ -5283,6 +5339,83 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
+    }
+
+    #[test]
+    fn bridge_restart_refresh_failure_restores_previous_environment() {
+        use std::cell::{Cell, RefCell};
+
+        let active_environment = RefCell::new(None::<&str>);
+        let restart_calls = RefCell::new(Vec::<Option<&str>>::new());
+        let refresh_count = Cell::new(0);
+
+        let result = super::restart_and_refresh_with_rollback(
+            Some("previous"),
+            Some("staged"),
+            |environment| {
+                restart_calls.borrow_mut().push(environment);
+                *active_environment.borrow_mut() = environment;
+                Ok(())
+            },
+            || {
+                let count = refresh_count.get() + 1;
+                refresh_count.set(count);
+                if count == 1 {
+                    Err("injected post-restart refresh failure".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+
+        let error = result.expect_err("refresh failure must be reported");
+        assert!(error.contains("previous Bridge configuration was restored"));
+        assert_eq!(*active_environment.borrow(), Some("previous"));
+        assert_eq!(
+            *restart_calls.borrow(),
+            vec![Some("staged"), Some("previous")]
+        );
+        assert_eq!(refresh_count.get(), 2);
+    }
+
+    #[test]
+    fn bridge_restart_retains_uncertain_state_when_rollback_fails() {
+        use std::cell::{Cell, RefCell};
+
+        let active_environment = RefCell::new(None::<&str>);
+        let restart_calls = RefCell::new(Vec::<Option<&str>>::new());
+        let refresh_count = Cell::new(0);
+
+        let result = super::restart_and_refresh_with_rollback(
+            Some("previous"),
+            Some("staged"),
+            |environment| {
+                restart_calls.borrow_mut().push(environment);
+                if environment == Some("previous") {
+                    return Err("injected rollback failure".to_string());
+                }
+                *active_environment.borrow_mut() = environment;
+                Ok(())
+            },
+            || {
+                let count = refresh_count.get() + 1;
+                refresh_count.set(count);
+                if count == 1 {
+                    Err("injected post-restart refresh failure".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+
+        let error = result.expect_err("failed rollback must be reported");
+        assert!(error.contains("both certificate generations retained"));
+        assert_eq!(*active_environment.borrow(), Some("staged"));
+        assert_eq!(
+            *restart_calls.borrow(),
+            vec![Some("staged"), Some("previous")]
+        );
+        assert_eq!(refresh_count.get(), 2);
     }
 
     #[test]
