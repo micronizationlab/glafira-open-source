@@ -1389,7 +1389,7 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         try:
-            enabled = await _run_auth(
+            grant_result = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
                 _store(request).set_device_operations_write,
                 device_id,
@@ -1405,8 +1405,7 @@ def create_identity_router(
         return {
             "device_id": device_id,
             "scope": "device:operations:write",
-            "enabled": enabled,
-            "sessions_invalidated": True,
+            **grant_result,
         }
 
     @router.post("/devices/{device_id}/revoke")
