@@ -7,9 +7,9 @@ import java.time.format.DateTimeParseException
 import java.util.Locale
 
 /**
- * Versioned allowlist for operation payloads understood by Core Lite.
- * Shared projects and tasks are transportable. Note payload validation is
- * retained for local compatibility; the Core Bridge API does not accept notes.
+ * Versioned allowlist for operations accepted by the Android sync outbox.
+ * Only shared projects and tasks are transportable; private notes and drafts
+ * remain local and are rejected before they can enter the outbox.
  */
 object OperationPayloadSchema {
     const val CURRENT_VERSION: Int = 1
@@ -45,9 +45,6 @@ object OperationPayloadSchema {
         require(schemaVersion == CURRENT_VERSION) { "unsupported operation payload schema version" }
 
         val (required, allowed) = when (domain to operationType) {
-            "notes" to "note.create" -> setOf("text") to setOf("text", "labels")
-            "notes" to "note.update" -> emptySet<String>() to setOf("text", "labels")
-            "notes" to "note.delete" -> emptySet<String>() to emptySet()
             "projects" to "project.create" -> setOf("name") to setOf("name", "description")
             "projects" to "project.update" -> emptySet<String>() to setOf("name", "description")
             "projects" to "project.delete" -> emptySet<String>() to emptySet()

@@ -360,6 +360,7 @@ class OutboxStore(
 
         override fun onCreate(database: SQLiteDatabase) {
             createCurrentSchema(database)
+            createQuarantineTable(database)
         }
 
         override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -396,6 +397,15 @@ class OutboxStore(
                     arrayOf(retentionDeadline.toString()),
                 )
             }
+            if (oldVersion < 5 && newVersion >= 5) {
+                createQuarantineTable(database)
+                val quarantinedAt = System.currentTimeMillis()
+                database.execSQL(
+                    "INSERT INTO $QUARANTINE_TABLE SELECT *, 'unsupported_domain', $quarantinedAt " +
+                        "FROM $TABLE WHERE domain NOT IN ('projects', 'tasks')",
+                )
+                database.delete(TABLE, "domain NOT IN ('projects', 'tasks')", null)
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
@@ -408,11 +418,12 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 5
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
         private const val TABLE = "outbox_operations"
+        private const val QUARANTINE_TABLE = "outbox_quarantine"
         private const val IDENTITY_HISTORY_TABLE = "outbox_identity_history"
         private const val MAX_IDENTIFIER_LENGTH = 128
 
@@ -446,6 +457,16 @@ class OutboxStore(
                 "CREATE INDEX idx_outbox_fifo ON $TABLE(created_at_epoch_millis, operation_id)",
             )
             createIdentityHistory(database)
+        }
+
+        private fun createQuarantineTable(database: SQLiteDatabase) {
+            database.execSQL("CREATE TABLE $QUARANTINE_TABLE AS SELECT * FROM $TABLE WHERE 0")
+            database.execSQL(
+                "ALTER TABLE $QUARANTINE_TABLE ADD COLUMN quarantine_reason TEXT NOT NULL DEFAULT 'unsupported_domain'",
+            )
+            database.execSQL(
+                "ALTER TABLE $QUARANTINE_TABLE ADD COLUMN quarantined_at_epoch_millis INTEGER NOT NULL DEFAULT 0",
+            )
         }
 
         private fun createIdentityHistory(database: SQLiteDatabase) {
