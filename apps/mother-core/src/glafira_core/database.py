@@ -520,6 +520,17 @@ class Database:
             )"""
         )
         connection.execute(
+            """CREATE TABLE shared_entities (
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(domain, aggregate_id)
+            )"""
+        )
+        connection.execute(
             """CREATE TABLE device_operation_grant_events (
                 event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                 device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
