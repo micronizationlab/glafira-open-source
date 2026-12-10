@@ -3163,7 +3163,7 @@ fn owner_bridge_tls_rotate(
         return Err("Stored Bridge TLS generation and Desktop listener configuration disagree".to_string());
     }
     if let Some(previous) = previous_environment.as_ref() {
-        if previous.host() != bind_host || previous.port() != bind_port.to_string() {
+        if previous.host() != bind_host || previous.port().parse::<u16>().ok() != Some(bind_port) {
             return Err("Bridge certificate rotation must retain the existing bind host and port".to_string());
         }
     }
