@@ -153,6 +153,7 @@ def create_app(
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
     app.state.bridge_certificate_sha256 = bridge_certificate_sha256
+    app.state.bridge_listener_ready = False
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
     app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
@@ -300,6 +301,16 @@ def create_app(
         if not ready or not database.check_ready():
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
+
+    @app.get("/health/bridge-ready")
+    def bridge_readiness():
+        if (
+            active_settings.bridge_host is None
+            or not app.state.bridge_listener_ready
+            or not ready
+        ):
+            return JSONResponse(status_code=503, content={"status": "bridge_not_ready"})
+        return {"status": "ready", "tls": True}
 
     app.include_router(create_identity_router(setup_token_state))
 
