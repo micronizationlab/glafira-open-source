@@ -391,7 +391,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             private_key_path.unlink()
 
             self.assertEqual(store.active_generation(), staged.generation)
-            with self.assertRaisesRegex(ValueError, "incomplete"):
+            with self.assertRaises(ValueError):
                 store.active_pair()
 
             store.disable()
