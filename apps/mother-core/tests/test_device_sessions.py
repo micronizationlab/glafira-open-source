@@ -15,6 +15,7 @@ from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import (
     IdentityDeviceSessionInvalidError,
+    IdentityError,
     IdentityStore,
 )
 
@@ -185,7 +186,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
                 other_key.sign(pairing["challenge"].encode("utf-8"))
             ).decode("ascii"),
         )
-        with self.assertRaises(Exception):
+        with self.assertRaises(IdentityError):
             self.store.set_device_operations_write(
                 claim["device_id"], True, self.owner_token
             )
