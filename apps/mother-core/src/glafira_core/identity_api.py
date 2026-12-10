@@ -1715,10 +1715,24 @@ def create_identity_router(
             request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
         )
         response.headers["Cache-Control"] = "no-store"
+        store = request.app.state.bridge_certificate_store
+        certificate_path, private_key_path = store._generation_paths(body.generation)
+        settings = request.app.state.settings
+        if (
+            settings.bridge_host != body.bind_host
+            or settings.bridge_port != body.bind_port
+            or settings.tls_cert_file != certificate_path
+            or settings.tls_key_file != private_key_path
+            or not request.app.state.bridge_listener_ready
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Bridge TLS listener is not ready for the staged generation",
+            )
         try:
             metadata = await _run_auth(
                 _AUTH_DEVICE_OWNER_EXECUTOR,
-                request.app.state.bridge_certificate_store.activate,
+                store.activate,
                 body.generation,
                 body.bind_host,
                 body.bind_port,
