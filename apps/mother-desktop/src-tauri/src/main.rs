@@ -3167,12 +3167,11 @@ fn owner_bridge_tls_rotate(
             .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
         (supervisor.bridge_environment(), supervisor.data_dir().to_path_buf())
     };
-    if previous_environment.is_some() != previous_generation.is_some()
-        || previous_environment
-            .as_ref()
-            .and_then(BridgeEnvironment::generation)
-            .as_deref()
-            != previous_generation.as_deref()
+    if previous_environment
+        .as_ref()
+        .and_then(BridgeEnvironment::generation)
+        .as_deref()
+        != previous_generation.as_deref()
     {
         return Err("Stored Bridge TLS generation and Desktop listener configuration disagree".to_string());
     }
