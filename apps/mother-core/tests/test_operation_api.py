@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+import base64
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+
+from glafira_core.app import create_app
+from glafira_core.config import Settings
+from glafira_core.identity import IdentityStore
+
+
+class SharedOperationApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(self.directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        self.app = create_app(settings=settings)
+        self.client = TestClient(
+            self.app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        )
+        self.client.__enter__()
+        self.store = IdentityStore(self.app.state.database)
+        password = "a sufficiently long owner password"
+        self.store.setup_owner(password)
+        self.owner_token = self.store.authenticate(password)
+        self.private_key = Ed25519PrivateKey.generate()
+        public_key = self.private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Shared data test",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                self.private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.device_id = claim["device_id"]
+        self.store.approve_device(self.device_id, self.owner_token)
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        self.directory.cleanup()
+
+    def issue_session(self) -> str:
+        challenge = self.store.start_device_session_challenge(self.device_id)
+        signature = base64.b64encode(
+            self.private_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        return str(self.store.issue_device_session(
+            challenge["challenge_id"], signature
+        )["access_token"])
+
+    def test_write_requires_explicit_owner_grant_and_returns_durable_receipts(self) -> None:
+        token = self.issue_session()
+        operation = {
+            "operation_id": "project-create-1",
+            "idempotency_key": "project-idempotency-1",
+            "domain": "projects",
+            "aggregate_id": "project-1",
+            "operation_type": "project.create",
+            "schema_version": 1,
+            "payload": {"name": "Roadmap", "description": "Shared work"},
+            "base_version": 0,
+            "device_sequence": 1,
+        }
+        headers = {"Authorization": f"Bearer {token}"}
+        denied = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
+        self.assertEqual(denied.status_code, 403)
+
+        grant = self.client.post(
+            f"/devices/{self.device_id}/operations-write",
+            json={"enabled": True},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(grant.status_code, 200)
+        self.assertTrue(grant.json()["enabled"])
+        self.assertTrue(grant.json()["sessions_invalidated"])
+
+        token = self.issue_session()
+        headers = {"Authorization": f"Bearer {token}"}
+        accepted = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        self.assertEqual(accepted.json()["status"], "applied")
+        self.assertEqual(accepted.json()["result"]["version"], 1)
+
+        replay = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertEqual(replay.json()["operation_id"], accepted.json()["operation_id"])
+        self.assertEqual(replay.json()["committed_at"], accepted.json()["committed_at"])
+
+        receipt = self.client.get(
+            f"/bridge/v1/operations/{operation['operation_id']}", headers=headers
+        )
+        self.assertEqual(receipt.status_code, 200)
+        self.assertEqual(receipt.json()["status"], "applied")
+        self.assertNotIn("payload", receipt.json())
+
+    def test_stale_version_is_quarantined_and_private_notes_are_not_accepted(self) -> None:
+        self.client.post(
+            f"/devices/{self.device_id}/operations-write",
+            json={"enabled": True},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        token = self.issue_session()
+        headers = {"Authorization": f"Bearer {token}"}
+        create = {
+            "operation_id": "project-create-2",
+            "idempotency_key": "project-idempotency-2",
+            "domain": "projects",
+            "aggregate_id": "project-2",
+            "operation_type": "project.create",
+            "schema_version": 1,
+            "payload": {"name": "Roadmap"},
+            "base_version": 0,
+            "device_sequence": 1,
+        }
+        self.assertEqual(self.client.post("/bridge/v1/operations", json=create, headers=headers).status_code, 200)
+        stale = {
+            **create,
+            "operation_id": "project-update-stale",
+            "idempotency_key": "project-idempotency-stale",
+            "operation_type": "project.update",
+            "payload": {"name": "Stale edit"},
+            "base_version": 0,
+            "device_sequence": 2,
+        }
+        response = self.client.post("/bridge/v1/operations", json=stale, headers=headers)
+        self.assertEqual(response.status_code, 409)
+        receipt = self.client.get(
+            "/bridge/v1/operations/project-update-stale", headers=headers
+        )
+        self.assertEqual(receipt.status_code, 200)
+        self.assertEqual(receipt.json()["status"], "quarantined")
+
+        private_note = {
+            **create,
+            "operation_id": "private-note",
+            "idempotency_key": "private-note-idem",
+            "domain": "notes",
+            "aggregate_id": "private-note",
+            "operation_type": "note.create",
+            "payload": {"text": "must remain local"},
+            "device_sequence": 3,
+        }
+        rejected = self.client.post(
+            "/bridge/v1/operations", json=private_note, headers=headers
+        )
+        self.assertEqual(rejected.status_code, 422)
+
+
+if __name__ == "__main__":
+    unittest.main()
