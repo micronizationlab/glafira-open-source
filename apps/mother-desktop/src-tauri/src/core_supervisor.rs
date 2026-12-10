@@ -719,6 +719,7 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let previous_bridge_environment = self.bridge_environment.clone();
+        let previous_bridge_ready = self.is_bridge_ready();
         self.shutdown();
 
         match Self::start_ready(
@@ -741,7 +742,7 @@ impl CoreSupervisor {
                     &data_dir,
                     Arc::clone(&cancellation),
                     previous_bridge_environment,
-                    false,
+                    previous_bridge_ready,
                 ) {
                     Ok(restored) => {
                         *self = restored;
