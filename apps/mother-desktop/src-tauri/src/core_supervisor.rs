@@ -228,6 +228,116 @@ impl BridgeEnvironment {
         }))
     }
 
+    fn from_manifest(data_dir: &Path) -> Result<Option<Option<Self>>, String> {
+        use std::fs;
+        use std::io::Read;
+
+        let root = data_dir.join("bridge-tls");
+        let root_metadata = match fs::symlink_metadata(&root) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Bridge TLS storage directory is unavailable".to_string()),
+        };
+        if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+            return Err("Bridge TLS storage directory is not a trusted directory".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if root_metadata.file_attributes() & 0x400 != 0 {
+                return Err("Bridge TLS storage directory is a reparse point".to_string());
+            }
+        }
+
+        let manifest = root.join("active.json");
+        let manifest_metadata = match fs::symlink_metadata(&manifest) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            Err(_) => return Err("Bridge TLS active manifest is unavailable".to_string()),
+        };
+        if manifest_metadata.file_type().is_symlink() || !manifest_metadata.is_file() {
+            return Err("Bridge TLS active manifest is not a regular file".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if manifest_metadata.file_attributes() & 0x400 != 0 {
+                return Err("Bridge TLS active manifest is a reparse point".to_string());
+            }
+        }
+        if manifest_metadata.len() > 1024 {
+            return Err("Bridge TLS active manifest exceeds its size limit".to_string());
+        }
+        let mut manifest_bytes = Vec::with_capacity(manifest_metadata.len() as usize);
+        fs::File::open(&manifest)
+            .and_then(|mut file| file.read_to_end(&mut manifest_bytes))
+            .map_err(|_| "Bridge TLS active manifest cannot be read".to_string())?;
+        if manifest_bytes.len() > 1024 {
+            return Err("Bridge TLS active manifest exceeds its size limit".to_string());
+        }
+        let value: serde_json::Value = serde_json::from_slice(&manifest_bytes)
+            .map_err(|_| "Bridge TLS active manifest is invalid".to_string())?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| "Bridge TLS active manifest schema is invalid".to_string())?;
+        if object.len() != 3
+            || !object.contains_key("generation")
+            || !object.contains_key("bind_host")
+            || !object.contains_key("bind_port")
+        {
+            return Err("Bridge TLS active manifest schema is invalid".to_string());
+        }
+        if value.get("generation").is_some_and(serde_json::Value::is_null) {
+            if !value.get("bind_host").is_some_and(serde_json::Value::is_null)
+                || !value.get("bind_port").is_some_and(serde_json::Value::is_null)
+            {
+                return Err("Disabled Bridge TLS manifest is invalid".to_string());
+            }
+            return Ok(Some(None));
+        }
+        let generation = value
+            .get("generation")
+            .and_then(serde_json::Value::as_str)
+            .filter(|value| {
+                value.len() == 32
+                    && value
+                        .bytes()
+                        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            })
+            .ok_or_else(|| "Bridge TLS generation reference is invalid".to_string())?;
+        let host = value
+            .get("bind_host")
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| "Bridge TLS active host is invalid".to_string())?;
+        let port = value
+            .get("bind_port")
+            .and_then(serde_json::Value::as_u64)
+            .and_then(|value| u16::try_from(value).ok())
+            .filter(|value| *value != 0)
+            .ok_or_else(|| "Bridge TLS active port is invalid".to_string())?;
+        let generation_dir = root.join(generation);
+        let certificate = generation_dir.join("certificate.pem");
+        let private_key = generation_dir.join("private-key.pem");
+        for path in [&generation_dir, &certificate, &private_key] {
+            let metadata = fs::symlink_metadata(path)
+                .map_err(|_| "Bridge TLS active generation is incomplete".to_string())?;
+            if metadata.file_type().is_symlink()
+                || (path == &generation_dir && !metadata.is_dir())
+                || (path != &generation_dir && !metadata.is_file())
+            {
+                return Err("Bridge TLS active generation contains an unsafe path".to_string());
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err("Bridge TLS active generation contains a reparse point".to_string());
+                }
+            }
+        }
+        Self::from_values(host, port, &certificate, &private_key).map(Some).map(Some)
+    }
+
     pub(crate) fn host(&self) -> &str {
         &self.host
     }
@@ -274,7 +384,10 @@ impl CoreSupervisor {
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
     ) -> Result<Self, String> {
-        let bridge_environment = BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?;
+        let bridge_environment = match BridgeEnvironment::from_manifest(data_dir)? {
+            Some(persisted) => persisted,
+            None => BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?,
+        };
         Self::start_with_bridge_environment(executable, data_dir, cancellation, bridge_environment)
     }
 
