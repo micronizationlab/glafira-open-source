@@ -1943,6 +1943,31 @@ mod tests {
             "restarted Core Lite should pass its readiness probe"
         );
 
+        let missing_certificate = std::env::temp_dir().join(format!(
+            "glafira-missing-bridge-certificate-{}.pem",
+            process::id()
+        ));
+        let missing_private_key = std::env::temp_dir().join(format!(
+            "glafira-missing-bridge-private-key-{}.pem",
+            process::id()
+        ));
+        let invalid_bridge = BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            &missing_certificate,
+            &missing_private_key,
+        )
+        .expect("absolute Bridge TLS paths should pass desktop input validation");
+        assert!(supervisor.restart_with_bridge_environment(Some(invalid_bridge)).is_err());
+        assert!(
+            supervisor.is_ready(),
+            "failed replacement must restore the previous ready Core Lite process"
+        );
+        assert!(
+            supervisor.bridge_environment.is_none(),
+            "rollback must restore the previous disabled Bridge configuration"
+        );
+
         cancellation.store(true, std::sync::atomic::Ordering::Release);
         assert!(supervisor.restart().is_err());
         assert!(
