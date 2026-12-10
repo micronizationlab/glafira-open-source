@@ -664,13 +664,9 @@ impl CoreSupervisor {
     pub fn is_ready(&mut self) -> bool {
         self.is_running()
             && health_ready(self.address)
-            && self
-                .bridge_environment
-                .as_ref()
-                .map_or(true, |_| health_bridge_ready(self.address) && self
-                    .bridge_environment
-                    .as_ref()
-                    .map_or(true, bridge_listener_ready))
+            && self.bridge_environment.as_ref().map_or(true, |environment| {
+                health_bridge_ready(self.address) && bridge_listener_ready(environment)
+            })
     }
 
     /// Stop the current child and start a fresh Core Lite process with the
@@ -1332,7 +1328,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
         return false;
     };
     let request = format!(
-        "GET {path} HTTP/1.1\\r\\nHost: {}:{}\\r\\nConnection: close\\r\\n\\r\\n",
+        "GET {path} HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
         LOOPBACK_HOST,
         address.port()
     );
