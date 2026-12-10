@@ -47,6 +47,7 @@
     "apps/android/app/gradle.lockfile",
     "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
     "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt",
     "apps/android/app/src/main/AndroidManifest.xml",
     "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
     "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
