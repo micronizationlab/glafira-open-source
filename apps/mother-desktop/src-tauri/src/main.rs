@@ -3052,6 +3052,21 @@ fn ensure_bridge_lifecycle_idle(state: &CoreState) -> Result<(), String> {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_some()
+        || state
+            .pending_owner_recovery_session_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        || state
+            .pending_owner_recovery_login_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
+        || state
+            .pending_owner_recovery_logout_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some()
         || !state
             .pending_owner_logout_tokens
             .lock()
@@ -3079,12 +3094,7 @@ fn restart_core_for_bridge(
     };
     let refresh_result = state.refresh_after_supervisor_restart();
     match (restart_result, refresh_result) {
-        (Ok(()), Ok(())) => {
-            if !cached_owner_session_status(state)? {
-                return Err("Core restarted, but the owner session is no longer active; sign in again".to_string());
-            }
-            Ok(())
-        }
+        (Ok(()), Ok(())) => Ok(())
         (Err(restart_error), Ok(())) => Err(restart_error),
         (Ok(()), Err(refresh_error)) => Err(format!(
             "Core restarted but Desktop state could not be refreshed: {refresh_error}"
@@ -3149,6 +3159,9 @@ fn owner_bridge_tls_rotate(
             .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
         (supervisor.bridge_environment(), supervisor.data_dir().to_path_buf())
     };
+    if previous_environment.is_some() != previous_generation.is_some() {
+        return Err("Stored Bridge TLS generation and Desktop listener configuration disagree".to_string());
+    }
     if let Some(previous) = previous_environment.as_ref() {
         if previous.host() != bind_host || previous.port() != bind_port.to_string() {
             return Err("Bridge certificate rotation must retain the existing bind host and port".to_string());
@@ -3157,17 +3170,27 @@ fn owner_bridge_tls_rotate(
 
     let mut certificate_bytes = certificate_pem.into_bytes();
     let mut private_key_bytes = private_key_pem.into_bytes();
-    let certificate_text = std::str::from_utf8(&certificate_bytes)
-        .map_err(|_| "Bridge certificate PEM must be UTF-8".to_string())?;
-    let private_key_text = std::str::from_utf8(&private_key_bytes)
-        .map_err(|_| "Bridge private-key PEM must be UTF-8".to_string())?;
-    let mut stage_body = serde_json::to_vec(&BridgeTlsStageRequest {
-        bind_host: &bind_host,
-        bind_port,
-        certificate_pem: certificate_text,
-        private_key_pem: private_key_text,
-    })
-    .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())?;
+    let stage_body_result = (|| {
+        let certificate_text = std::str::from_utf8(&certificate_bytes)
+            .map_err(|_| "Bridge certificate PEM must be UTF-8".to_string())?;
+        let private_key_text = std::str::from_utf8(&private_key_bytes)
+            .map_err(|_| "Bridge private-key PEM must be UTF-8".to_string())?;
+        serde_json::to_vec(&BridgeTlsStageRequest {
+            bind_host: &bind_host,
+            bind_port,
+            certificate_pem: certificate_text,
+            private_key_pem: private_key_text,
+        })
+        .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())
+    })();
+    let mut stage_body = match stage_body_result {
+        Ok(body) => body,
+        Err(error) => {
+            certificate_bytes.fill(0);
+            private_key_bytes.fill(0);
+            return Err(error);
+        }
+    };
     let stage_response = owner_core_call(
         state,
         owner_token.as_bytes(),
@@ -3321,7 +3344,7 @@ fn owner_bridge_tls_disable(
         "/bridge/tls/disable",
         None,
     );
-    if disabled.is_err() {
+    if let Err(disable_error) = disabled {
         let active_now = owner_core_call(
             state,
             owner_token.as_bytes(),
@@ -3329,18 +3352,19 @@ fn owner_bridge_tls_disable(
             "/bridge/tls/status",
             None,
         )
-        .ok()
-        .and_then(|response| parse_bridge_tls_status(&response.body).ok())
-        .flatten();
-        if active_now.is_some() {
-            restart_core_for_bridge(state, previous_environment.clone())?;
-            restore_bridge_manifest(
-                state,
-                owner_token.as_bytes(),
-                previous_generation.as_deref(),
-                previous_environment.as_ref(),
-            )?;
-            return Err(disabled.err().unwrap_or_else(|| "Bridge TLS disablement failed".to_string()));
+        .and_then(|response| parse_bridge_tls_status(&response.body));
+        match active_now {
+            Ok(None) => {}
+            Ok(Some(_)) | Err(_) => {
+                restart_core_for_bridge(state, previous_environment.clone())?;
+                restore_bridge_manifest(
+                    state,
+                    owner_token.as_bytes(),
+                    previous_generation.as_deref(),
+                    previous_environment.as_ref(),
+                )?;
+                return Err(disable_error);
+            }
         }
     }
 
