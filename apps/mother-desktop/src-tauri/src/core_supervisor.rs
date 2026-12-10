@@ -499,6 +499,14 @@ impl CoreSupervisor {
         self.address
     }
 
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir
+    }
+
+    pub(crate) fn bridge_environment(&self) -> Option<BridgeEnvironment> {
+        self.bridge_environment.clone()
+    }
+
     pub fn take_setup_token(&mut self) -> Option<Secret> {
         self.setup_token.take()
     }
