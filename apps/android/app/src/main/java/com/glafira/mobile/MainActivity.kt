@@ -102,7 +102,11 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
         if (scan != null) {
-            val rawPayload = scan.contents ?: return
+            val rawPayload = scan.contents
+            if (rawPayload == null) {
+                pairingStatus.text = "QR scanning was cancelled or camera permission was not granted"
+                return
+            }
             val payload = try {
                 PairingQrPayload.parse(rawPayload)
             } catch (error: IllegalArgumentException) {
