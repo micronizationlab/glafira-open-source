@@ -667,7 +667,10 @@ impl CoreSupervisor {
             && self
                 .bridge_environment
                 .as_ref()
-                .map_or(true, bridge_listener_ready)
+                .map_or(true, |_| health_bridge_ready(self.address) && self
+                    .bridge_environment
+                    .as_ref()
+                    .map_or(true, bridge_listener_ready))
     }
 
     /// Stop the current child and start a fresh Core Lite process with the
@@ -1308,6 +1311,14 @@ fn bridge_listener_ready(environment: &BridgeEnvironment) -> bool {
 }
 
 fn health_ready(address: SocketAddr) -> bool {
+    health_probe(address, "/health/ready")
+}
+
+fn health_bridge_ready(address: SocketAddr) -> bool {
+    health_probe(address, "/health/bridge-ready")
+}
+
+fn health_probe(address: SocketAddr, path: &str) -> bool {
     const PROBE_TIMEOUT: Duration = Duration::from_millis(1500);
     const MAX_HEADER_BYTES: usize = 4096;
     const MAX_LINE_BYTES: usize = 1024;
@@ -1321,7 +1332,7 @@ fn health_ready(address: SocketAddr) -> bool {
         return false;
     };
     let request = format!(
-        "GET /health/ready HTTP/1.1\r\nHost: {}:{}\r\nConnection: close\r\n\r\n",
+        "GET {path} HTTP/1.1\\r\\nHost: {}:{}\\r\\nConnection: close\\r\\n\\r\\n",
         LOOPBACK_HOST,
         address.port()
     );
@@ -1333,41 +1344,33 @@ fn health_ready(address: SocketAddr) -> bool {
     let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
         return false;
     };
-    let status_text = String::from_utf8_lossy(&status_line);
-    let mut header_bytes = status_line.len();
-    let mut headers = Vec::new();
+    if !status_line.starts_with("HTTP/1.1 200 ") && !status_line.starts_with("HTTP/1.0 200 ") {
+        return false;
+    }
+
+    let mut header_bytes = status_line.len() + 2;
     loop {
         let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
             return false;
         };
-        header_bytes = header_bytes.saturating_add(line.len());
+        header_bytes = header_bytes.saturating_add(line.len() + 2);
         if header_bytes > MAX_HEADER_BYTES {
             return false;
         }
-        if line == b"\r\n" {
+        if line.is_empty() {
             break;
         }
-        let Ok(header) = std::str::from_utf8(&line) else {
-            return false;
-        };
-        let Some((name, value)) = header.trim_end().split_once(':') else {
-            return false;
-        };
-        headers.push((name.trim().to_string(), value.trim().to_string()));
     }
 
-    let Some(length) = headers
-        .iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
-        .and_then(|(_, value)| value.parse::<usize>().ok())
-        .filter(|length| *length <= MAX_BODY_BYTES)
-    else {
+    let mut body = Vec::new();
+    if reader
+        .take((MAX_BODY_BYTES + 1) as u64)
+        .read_to_end(&mut body)
+        .is_err()
+    {
         return false;
-    };
-    let Some(body) = read_http_bytes(&mut reader, deadline, length) else {
-        return false;
-    };
-    readiness_payload_is_ready(status_text.trim_end(), &headers, &body)
+    }
+    body.len() <= MAX_BODY_BYTES
 }
 
 fn readiness_payload_is_ready(
