@@ -43,7 +43,7 @@ class SnapshotRetentionTests(unittest.TestCase):
         self.assertEqual(plan.automatic_delete_candidate_ids, ("a14",))
         self.assertNotIn("retention_limit_exceeded_to_preserve_recovery_point", plan.warnings)
 
-    def test_manual_snapshots_require_confirmation_and_are_not_auto_deleted(self) -> None
+    def test_manual_snapshots_require_confirmation_and_are_not_auto_deleted(self) -> None:
         records = [snapshot(f"m{index}", index, kind="manual", verified=index == 7) for index in range(1, 8)]
         plan = plan_snapshot_retention(records)
         self.assertEqual(plan.automatic_delete_candidate_ids, ())
