@@ -44,15 +44,17 @@
   "allowed_paths": [
     ".autonomy/tasks/active/android-bridge-pairing-client-001.json",
     "apps/android/app/build.gradle",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
     "apps/android/app/src/main/AndroidManifest.xml",
     "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
     "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
     "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
-    "apps/android/gradle/verification-metadata.xml",
-    "apps/android/gradle/dependency-metadata.sha256",
     "apps/android/gradle.lockfile",
-    "apps/android/app/gradle.lockfile"
+    "apps/android/gradle/dependency-metadata.sha256",
+    "apps/android/gradle/verification-metadata.xml"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",
