@@ -17,7 +17,9 @@
     "docs/IMPLEMENTATION_REGISTER.md",
     "apps/android/app/src/main/java/com/glafira/mobile/sync/OperationPayloadSchema.kt",
     "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt"
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxStoreTest.kt"
   ],
   "outputs": [
     "Core-side owner-controlled per-device operations-write grant/revoke",
@@ -25,7 +27,8 @@
     "Authenticated Bridge operation submission and durable receipt/status API",
     "Atomic Core domain persistence for accepted project/task operations",
     "Focused unit and API security tests",
-    "Android Outbox schema validation for the same project/task operation shapes"
+    "Android Outbox schema validation for the same project/task operation shapes",
+    "Versioned local quarantine migration for legacy unsupported-domain outbox rows, with regression tests."
   ],
   "acceptance_criteria": [
     "Newly paired or already trusted devices have no operation-write capability unless explicitly granted by the owner.",
@@ -40,7 +43,8 @@
     "No Android client transport, pairing UI, private-note synchronization, server deployment, or Stage 2 components are added in this task.",
     "A pending operation can be retried with the same operation/idempotency identity after device session renewal, provided the current session remains owner-authorized for writes.",
     "A replay from another device cannot retrieve or mutate the original device's operation receipt.",
-    "Android Outbox accepts only the same version-1 project/task operation types and payload fields as Core; invalid fields, types, statuses, identifiers, timestamps, and credential-like content fail closed."
+    "Android Outbox accepts only the same version-1 project/task operation types and payload fields as Core; invalid fields, types, statuses, identifiers, timestamps, and credential-like content fail closed.",
+    "On database upgrade, previously persisted operations outside the shared projects/tasks allowlist are atomically moved to a local-only quarantine table; they are never returned for transport or reconciliation, and their stored payload bytes and integrity metadata are preserved."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/core-shared-task-project-operation-transport-001.json",
@@ -61,7 +65,9 @@
     "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OperationPayloadSchemaTest.kt",
     "apps/mother-core/tests/test_identity_api.py",
     "apps/mother-core/tests/test_tasks.py",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt"
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxOperationTest.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxStoreTest.kt"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/**",
