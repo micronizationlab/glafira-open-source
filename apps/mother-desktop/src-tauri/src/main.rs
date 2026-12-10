@@ -3173,6 +3173,13 @@ fn restart_core_for_bridge(
     )
 }
 
+fn should_retire_staged_generation(
+    previous_environment_restored: bool,
+    owner_session_valid: bool,
+) -> bool {
+    previous_environment_restored && owner_session_valid
+}
+
 fn bridge_environment_is_restored(
     state: &CoreState,
     expected_environment: &Option<BridgeEnvironment>,
@@ -3294,9 +3301,10 @@ fn owner_bridge_tls_rotate(
     if let Err(restart_error) = restart_core_for_bridge(state, Some(next_environment)) {
         // A failed readiness probe restores the previous supervisor configuration.
         // Retire the unused staged generation only after the old Core is ready again.
-        if bridge_environment_is_restored(state, &previous_environment)
-            && cached_owner_session_status(state).unwrap_or(false)
-        {
+        if should_retire_staged_generation(
+            bridge_environment_is_restored(state, &previous_environment),
+            cached_owner_session_status(state).unwrap_or(false),
+        ) {
             let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
                 generation: &generation,
             })
@@ -5369,6 +5377,48 @@ mod tests {
             vec![Some("staged"), Some("previous")]
         );
         assert_eq!(refresh_count.get(), 2);
+    }
+
+    #[test]
+    fn bridge_disable_refresh_failure_restores_previous_environment() {
+        use std::cell::{Cell, RefCell};
+
+        let active_environment = RefCell::new(Some("previous"));
+        let restart_calls = RefCell::new(Vec::<Option<&str>>::new());
+        let refresh_count = Cell::new(0);
+
+        let result = super::restart_and_refresh_with_rollback(
+            Some("previous"),
+            None,
+            |environment| {
+                restart_calls.borrow_mut().push(environment);
+                *active_environment.borrow_mut() = environment;
+                Ok(())
+            },
+            || {
+                let count = refresh_count.get() + 1;
+                refresh_count.set(count);
+                if count == 1 {
+                    Err("injected disable refresh failure".to_string())
+                } else {
+                    Ok(())
+                }
+            },
+        );
+
+        let error = result.expect_err("disable refresh failure must be reported");
+        assert!(error.contains("previous Bridge configuration was restored"));
+        assert_eq!(*active_environment.borrow(), Some("previous"));
+        assert_eq!(*restart_calls.borrow(), vec![None, Some("previous")]);
+        assert_eq!(refresh_count.get(), 2);
+    }
+
+    #[test]
+    fn staged_generation_is_retired_only_after_restoration_and_owner_validation() {
+        assert!(super::should_retire_staged_generation(true, true));
+        assert!(!super::should_retire_staged_generation(false, true));
+        assert!(!super::should_retire_staged_generation(true, false));
+        assert!(!super::should_retire_staged_generation(false, false));
     }
 
     #[test]
