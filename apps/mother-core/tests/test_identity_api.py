@@ -4486,7 +4486,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(activated.json()["generation"], generation)
             self.assertEqual(
                 client.get("/bridge/tls/status", headers=headers).json(),
-                {"enabled": True, "active_generation": generation},
+                {
+                    "enabled": True,
+                    "active_generation": generation,
+                    "listener_ready": False,
+                    "configuration_error": None,
+                },
             )
 
             active_retire = client.post(
@@ -4513,7 +4518,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertFalse(Path(staged_data["private_key_path"]).exists())
             self.assertEqual(
                 client.get("/bridge/tls/status", headers=headers).json(),
-                {"enabled": False, "active_generation": None},
+                {
+                    "enabled": False,
+                    "active_generation": None,
+                    "listener_ready": False,
+                    "configuration_error": None,
+                },
             )
 
     def test_bridge_tls_control_routes_require_owner_and_redact_pem_validation_errors(self) -> None:
@@ -4550,7 +4560,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             status = client.get("/bridge/tls/status", headers=headers)
             self.assertEqual(status.status_code, 200)
-            self.assertEqual(status.json(), {"enabled": False, "active_generation": None})
+            self.assertEqual(
+                status.json(),
+                {
+                    "enabled": False,
+                    "active_generation": None,
+                    "listener_ready": False,
+                    "configuration_error": None,
+                },
+            )
             self.assertEqual(status.headers.get("cache-control"), "no-store")
 
             invalid = client.post(
