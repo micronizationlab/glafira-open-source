@@ -321,40 +321,6 @@ impl BridgeEnvironment {
         let generation_dir = root.join(generation);
         let certificate = generation_dir.join("certificate.pem");
         let private_key = generation_dir.join("private-key.pem");
-        match fs::symlink_metadata(&generation_dir) {
-            Ok(metadata) => {
-                if metadata.file_type().is_symlink() || !metadata.is_dir() {
-                    return Err("Bridge TLS active generation contains an unsafe directory".to_string());
-                }
-                #[cfg(windows)]
-                {
-                    use std::os::windows::fs::MetadataExt;
-                    if metadata.file_attributes() & 0x400 != 0 {
-                        return Err("Bridge TLS active generation contains a reparse point".to_string());
-                    }
-                }
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => return Err("Bridge TLS active generation directory is unavailable".to_string()),
-        }
-        for path in [&certificate, &private_key] {
-            match fs::symlink_metadata(path) {
-                Ok(metadata) => {
-                    if metadata.file_type().is_symlink() || !metadata.is_file() {
-                        return Err("Bridge TLS active generation contains an unsafe file".to_string());
-                    }
-                    #[cfg(windows)]
-                    {
-                        use std::os::windows::fs::MetadataExt;
-                        if metadata.file_attributes() & 0x400 != 0 {
-                            return Err("Bridge TLS active generation contains a reparse point".to_string());
-                        }
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return Err("Bridge TLS active generation file is unavailable".to_string()),
-            }
-        }
         Self::from_values(host, port, &certificate, &private_key).map(Some).map(Some)
     }
 
