@@ -14,6 +14,7 @@ import json
 import math
 from functools import partial
 import hmac
+import ipaddress
 import re
 import sqlite3
 import threading
@@ -659,6 +660,11 @@ class BridgeTlsGenerationBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     generation: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
     bind_host: str = Field(min_length=7, max_length=15)
+
+
+class BridgeTlsRetireBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generation: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
 
 
 class DeviceSessionProofBody(BaseModel):
@@ -1652,6 +1658,18 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         try:
+            bind_address = ipaddress.ip_address(body.bind_host)
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Bridge bind host must be a specific IPv4 address") from error
+        if (
+            not isinstance(bind_address, ipaddress.IPv4Address)
+            or bind_address.is_loopback
+            or bind_address.is_unspecified
+            or bind_address.is_multicast
+            or str(bind_address) != body.bind_host
+        ):
+            raise HTTPException(status_code=400, detail="Bridge bind host must be a specific IPv4 address")
+        try:
             certificate_pem = body.certificate_pem.encode("ascii")
             private_key_pem = body.private_key_pem.encode("ascii")
             store = request.app.state.bridge_certificate_store
@@ -1727,7 +1745,7 @@ def create_identity_router(
 
     @router.post("/bridge/tls/retire")
     async def retire_bridge_tls_generation(
-        body: BridgeTlsGenerationBody,
+        body: BridgeTlsRetireBody,
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None),
