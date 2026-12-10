@@ -263,11 +263,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 13)
+        self.assertEqual(SCHEMA_VERSION, 14)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 13
+                connection.execute("PRAGMA user_version").fetchone()[0], 14
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
@@ -281,7 +281,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
                 ).fetchall()
             }
         self.assertTrue(
-            {"device_sessions", "device_auth_challenges", "device_session_events"}
+            {"device_sessions", "device_auth_challenges", "device_session_events", "device_operation_grants", "device_operation_grant_events", "shared_entities"}
             .issubset(tables)
         )
 
