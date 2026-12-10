@@ -24,7 +24,7 @@
     "Android pairing client for POST /bridge/v1/pairing/claim",
     "User-visible pending-owner-approval result state",
     "Focused Android tests for QR, signature input, TLS pinning, request and failure handling",
-    "Reviewed dependency lock and checksum metadata only if a scanner dependency is required"
+    "Reviewed Android Gradle verification metadata, app/root lockfiles and dependency fingerprint manifest only if a scanner dependency is required"
   ],
   "acceptance_criteria": [
     "Scan the exact Desktop-generated glafira.device-pairing.v1 QR payload offline without Google Play Services or a network scanner service.",
@@ -42,22 +42,10 @@
     "Only the task's allowed paths change; no changes to AGENTS.md or unrelated documentation."
   ],
   "allowed_paths": [
-    ".autonomy/tasks/active/android-bridge-pairing-client-001.json",
-    "apps/android/app/build.gradle",
-    "apps/android/app/src/main/AndroidManifest.xml",
-    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
-    "apps/android/app/src/main/java/com/glafira/mobile/bridge/AndroidQrScannerActivity.kt",
-    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
-    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt",
-    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
-    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/DeviceIdentityStoreTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/AndroidQrScannerTest.kt",
-    "gradle/dependency-locks/**",
-    "gradle/dependency-metadata.sha256",
-    "apps/android/gradle/dependency-locks/**"
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256",
+    "apps/android/gradle.lockfile",
+    "apps/android/app/gradle.lockfile"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",
