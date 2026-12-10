@@ -193,14 +193,8 @@ impl BridgeEnvironment {
     ) -> Result<Option<Self>, String> {
         let values = BRIDGE_ENVIRONMENT_KEYS.map(|name| (name, lookup(name)));
         let present = values.iter().filter(|(_, value)| value.is_some()).count();
-        if present == 0 {
-            return Ok(None);
-        }
         if present != BRIDGE_ENVIRONMENT_KEYS.len() {
-            return Err(
-                "Bridge TLS configuration requires host, port, certificate and private key"
-                    .to_string(),
-            );
+            return Ok(None);
         }
 
         let mut values = values.into_iter();
