@@ -499,13 +499,15 @@ class BridgeCertificateStore:
         # a link introduced after the generation was originally staged.
         for material in (certificate, private_key):
             try:
-                self._reject_reparse(material)
+                material.lstat()
             except FileNotFoundError:
                 continue
+            self._reject_reparse(material)
             material.unlink()
         directory = certificate.parent
         try:
-            self._reject_reparse(directory)
+            directory.lstat()
         except FileNotFoundError:
             return
+        self._reject_reparse(directory)
         directory.rmdir()
