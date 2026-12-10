@@ -9,8 +9,7 @@ import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
-import java.security.spec.AlgorithmParameterSpec
-import java.security.spec.NamedParameterSpec
+import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.UUID
 
@@ -57,11 +56,12 @@ class DeviceIdentityStore(
                 )
             }
 
-            val generator = KeyPairGenerator.getInstance(ED25519, keyStoreProvider)
-            val parameters: AlgorithmParameterSpec = KeyGenParameterSpec.Builder(
+            val generator = KeyPairGenerator.getInstance(EC_ALGORITHM, keyStoreProvider)
+            val parameters = KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
-                KeyProperties.PURPOSE_SIGN,
-            ).setDigests(KeyProperties.DIGEST_NONE).build()
+                KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
+            ).setAlgorithmParameterSpec(ECGenParameterSpec(ED25519_CURVE))
+                .setDigests(KeyProperties.DIGEST_NONE).build()
             generator.initialize(parameters)
             val pair = generator.generateKeyPair()
             if (pair.private.encoded != null) {
@@ -154,6 +154,8 @@ class DeviceIdentityStore(
         private const val KEY_ALIAS = "glafira.device.identity.ed25519.v1"
         private const val KEYSTORE_PROVIDER = "AndroidKeyStore"
         private const val ED25519 = "Ed25519"
+        private const val EC_ALGORITHM = "EC"
+        private const val ED25519_CURVE = "ed25519"
         private const val RAW_PUBLIC_KEY_BYTES = 32
         private val ED25519_SPKI_PREFIX = byteArrayOf(
             0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
