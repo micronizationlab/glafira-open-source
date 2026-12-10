@@ -4479,6 +4479,12 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertNotIn(private_key_pem, staged.text)
 
             original_settings = client.app.state.settings
+            blocked_activation = client.post(
+                "/bridge/tls/activate",
+                headers=headers,
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(blocked_activation.status_code, 409)
             client.app.state.settings = dataclasses.replace(
                 original_settings,
                 bridge_host="192.0.2.10",
