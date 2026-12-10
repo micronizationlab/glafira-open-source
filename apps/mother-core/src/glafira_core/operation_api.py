@@ -143,6 +143,7 @@ def create_operation_router() -> APIRouter:
                 operation.operation_id,
                 apply_shared_entity_operation,
                 require_device_write_grant=True,
+                authorized_session_id=session["session_id"],
             )
             if applied.failure_code == "permission_revoked":
                 raise HTTPException(status_code=403, detail="Device operation write access was revoked")
