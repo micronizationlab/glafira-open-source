@@ -101,7 +101,7 @@ def validate_operation_payload(
         if key in {"text", "name", "title", "description", "project_id", "status", "due_at"}:
             if not isinstance(value, str):
                 raise ValueError(f"{key} must be a string")
-            limits = {"text": 8192, "name": 160, "title": 240, "description": 4096,
+            limits = {"text": 65536, "name": 160, "title": 240, "description": 4096,
                       "project_id": 128, "status": 32, "due_at": 40}
             if not value.strip() and key not in {"description"}:
                 raise ValueError(f"{key} must not be empty")
