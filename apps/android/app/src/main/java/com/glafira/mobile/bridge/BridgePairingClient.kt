@@ -66,8 +66,8 @@ class BridgePairingClient(
             activeConnection.useCaches = false
             activeConnection.instanceFollowRedirects = false
             activeConnection.setRequestProperty("Accept", "application/json")
-            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            connection.setRequestProperty("Cache-Control", "no-store")
+            activeConnection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            activeConnection.setRequestProperty("Cache-Control", "no-store")
             activeConnection.setFixedLengthStreamingMode(requestBody.size)
 
             activeConnection.outputStream.use { output ->
