@@ -1079,7 +1079,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v13_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v14_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -1099,7 +1099,7 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 13
+                connection.execute("PRAGMA user_version").fetchone()[0], 14
             )
             self.assertEqual(
                 connection.execute(
