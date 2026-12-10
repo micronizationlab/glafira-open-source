@@ -3120,33 +3120,26 @@ fn restart_and_refresh_with_rollback<T: Clone>(
     mut restart: impl FnMut(T) -> Result<(), String>,
     mut refresh: impl FnMut() -> Result<(), String>,
 ) -> Result<(), String> {
-    let restart_result = restart(next_environment);
-    let refresh_result = refresh();
-    match (restart_result, refresh_result) {
-        (Ok(()), Ok(())) => Ok(()),
-        (Err(restart_error), Ok(())) => Err(restart_error),
-        (Err(restart_error), Err(refresh_error)) => Err(format!(
-            "{restart_error}; Desktop state refresh also failed: {refresh_error}"
-        )),
-        (Ok(()), Err(refresh_error)) => {
-            let rollback_result = restart(previous_environment);
-            let rollback_refresh_result = refresh();
-            match (rollback_result, rollback_refresh_result) {
-                (Ok(()), Ok(())) => Err(format!(
-                    "Core restart completed but Desktop state refresh failed; previous Bridge configuration was restored: {refresh_error}"
-                )),
-                (Err(rollback_error), Ok(())) => Err(format!(
-                    "Core restart completed but Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}. Current state must be treated as uncertain and both certificate generations retained."
-                )),
-                (Ok(()), Err(rollback_refresh_error)) => Err(format!(
-                    "Core restart completed but Desktop state refresh failed; previous Bridge configuration restarted, but its Desktop state refresh also failed: {refresh_error}; {rollback_refresh_error}"
-                )),
-                (Err(rollback_error), Err(rollback_refresh_error)) => Err(format!(
-                    "Core restart and Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}; rollback state refresh: {rollback_refresh_error}. Current state must be treated as uncertain and both certificate generations retained."
-                )),
-            }
-        }
+    restart(next_environment)?;
+    if let Err(refresh_error) = refresh() {
+        let rollback_result = restart(previous_environment);
+        let rollback_refresh_result = refresh();
+        return match (rollback_result, rollback_refresh_result) {
+            (Ok(()), Ok(())) => Err(format!(
+                "Core restart completed but Desktop state refresh failed; previous Bridge configuration was restored: {refresh_error}"
+            )),
+            (Err(rollback_error), Ok(())) => Err(format!(
+                "Core restart completed but Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}. Current state must be treated as uncertain and both certificate generations retained."
+            )),
+            (Ok(()), Err(rollback_refresh_error)) => Err(format!(
+                "Core restart completed but Desktop state refresh failed; previous Bridge configuration restarted, but its Desktop state refresh also failed: {refresh_error}; {rollback_refresh_error}"
+            )),
+            (Err(rollback_error), Err(rollback_refresh_error)) => Err(format!(
+                "Core restart and Desktop state refresh failed; restoring the previous Bridge configuration also failed: {rollback_error}; rollback state refresh: {rollback_refresh_error}. Current state must be treated as uncertain and both certificate generations retained."
+            )),
+        };
     }
+    Ok(())
 }
 
 fn restart_core_for_bridge(
@@ -5416,6 +5409,28 @@ mod tests {
             vec![Some("staged"), Some("previous")]
         );
         assert_eq!(refresh_count.get(), 2);
+    }
+ 
+    #[test]
+    fn bridge_restart_failure_does_not_refresh_desktop_state() {
+        use std::cell::Cell;
+
+        let refresh_count = Cell::new(0);
+        let result = super::restart_and_refresh_with_rollback(
+            Some("previous"),
+            Some("staged"),
+            |_| Err("injected restart failure".to_string()),
+            || {
+                refresh_count.set(refresh_count.get() + 1);
+                Ok(())
+            },
+        );
+
+        assert_eq!(
+            result.expect_err("restart failure must be reported"),
+            "injected restart failure"
+        );
+        assert_eq!(refresh_count.get(), 0);
     }
 
     #[test]
