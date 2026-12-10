@@ -146,7 +146,7 @@ const BRIDGE_ENVIRONMENT_KEYS: [&str; 4] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct BridgeEnvironment {
+pub(crate) struct BridgeEnvironment {
     host: String,
     port: String,
     tls_cert_file: String,
@@ -154,6 +154,32 @@ struct BridgeEnvironment {
 }
 
 impl BridgeEnvironment {
+    pub(crate) fn from_values(
+        host: &str,
+        port: u16,
+        certificate: &Path,
+        private_key: &Path,
+    ) -> Result<Self, String> {
+        let address = host
+            .parse::<std::net::Ipv4Addr>()
+            .map_err(|_| "Bridge host must be a specific IPv4 address".to_string())?;
+        if address.is_loopback() || address.is_unspecified() || address.is_multicast() {
+            return Err("Bridge host must be a specific non-loopback IPv4 address".to_string());
+        }
+        if port == 0 || !certificate.is_absolute() || !private_key.is_absolute() {
+            return Err("Bridge TLS port and certificate paths are invalid".to_string());
+        }
+        if certificate == private_key {
+            return Err("Bridge TLS certificate and private key paths must differ".to_string());
+        }
+        Ok(Self {
+            host: address.to_string(),
+            port: port.to_string(),
+            tls_cert_file: certificate.to_string_lossy().into_owned(),
+            tls_key_file: private_key.to_string_lossy().into_owned(),
+        })
+    }
+
     fn from_lookup(
         mut lookup: impl FnMut(&str) -> Option<OsString>,
     ) -> Result<Option<Self>, String> {
