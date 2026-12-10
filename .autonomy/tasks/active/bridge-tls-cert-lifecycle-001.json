@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "bridge-tls-cert-lifecycle-001",
+  "title": "Owner-controlled local Bridge TLS certificate lifecycle",
+  "module": "mother-core-bridge-security",
+  "goal": "Implement owner-authorized provisioning, validation, secure storage, atomic rotation and local disable/revocation of owner-supplied Bridge TLS certificate/key material for the optional Stage 1 Bridge. Preserve default-off behavior, loopback-only owner control plane, existing Bridge route allowlist and admission limits. Coordinate any activation change with a controlled restart/readiness check; do not generate certificates or keys, add public-CA dependencies, expand remote APIs, or claim public-PKI revocation.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".autonomy/tasks/schema.json",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_bridge_transport.py",
+    "Issue #254 owner-approved scope"
+  ],
+  "outputs": [
+    "apps/mother-core/src/glafira_core/bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "apps/mother-core/tests/test_bridge_transport.py",
+    ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json"
+  ],
+  "acceptance_criteria": [
+    "Only the existing owner-authenticated local control plane can provision, rotate, disable or revoke the local Bridge certificate; unauthenticated callers and device-session callers are denied.",
+    "Provisioning accepts only owner-supplied PEM certificate/key material; no key or certificate generation and no external network/CA dependency.",
+    "Reject missing/partial/malformed/expired/not-yet-valid/mismatched-key pairs and certificates whose SAN does not cover the configured Bridge bind address.",
+    "Reject symlink/reparse-point inputs, path traversal and unsafe file types; validate inputs without following attacker-controlled path indirection.",
+    "Store private material under the Core data directory with restrictive Windows ACLs (current owner and SYSTEM only) and restrictive POSIX permissions; never return or log private key bytes or secret-bearing file contents.",
+    "Provision and rotation stage, validate and atomically activate a complete pair; injected failures preserve the previous active pair and do not leave partial active material.",
+    "Local disable/revocation disables the Bridge and retires the active local certificate reference/material; do not claim remote/public-PKI revocation.",
+    "Any lifecycle operation requiring new TLS material coordinates a controlled Core/Bridge restart and verifies readiness before success; failure fails closed and retains recoverable prior state.",
+    "Bridge remains disabled by default; loopback-only control listener, existing /bridge/v1 allowlist, TLS minimum and request/admission limits are unchanged.",
+    "Focused tests cover authorization, all validation failures, file safety, permissions, atomicity, rollback, disablement, restart/readiness failure, secret redaction and default-off behavior."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
+    "apps/mother-core/src/glafira_core/bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/__main__.py",
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "apps/mother-core/tests/test_bridge_transport.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "dependency manifests and lockfiles",
+    "*.pem",
+    "*.key",
+    "**/*.pem",
+    "**/*.key",
+    "**/secrets/**",
+    "infra/**",
+    "production/**",
+    "scripts/bots/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".autonomy/tasks/schema.json",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "Issue #254"
+  ],
+  "required_checks": [
+    "GLAFIRA: focused Mother Core certificate lifecycle tests",
+    "GLAFIRA: full Mother Core test suite",
+    "GLAFIRA: diff-scope, secret-redaction and route-allowlist review",
+    "GLAFIRA: required Core/Windows CI"
+  ],
+  "data_classification": "secret",
+  "external_egress": "denied",
+  "review_roles": [
+    "glafira-coordinator"
+  ],
+  "approval_reason": "Owner explicitly approved the exact high-risk Bridge TLS certificate lifecycle scope in chat. Security changes remain subject to a separate direct owner approval before merge and any required owner attestation.",
+  "expires_at": "2026-12-17T00:00:00Z",
+  "idempotency_key": "bridge-tls-cert-lifecycle-001-v1"
+}

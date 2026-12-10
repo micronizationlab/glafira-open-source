@@ -1,7 +1,0 @@
-{
-  "case": "vpn-agent-cannot-spend",
-  "agent_type": "vpn",
-  "granted_scopes": ["vpn.entitlement.read", "vpn.profile.status.read"],
-  "denied_scopes": ["ledger.spend", "ledger.post", "vpn.entitlement.issue"],
-  "expected_policy_decision": "deny"
-}

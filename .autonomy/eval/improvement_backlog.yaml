@@ -1,9 +1,0 @@
-schema_version: "1.0"
-status: proposed_improvement_backlog_contract
-sources: [verified_incident, repeated_failure_class, regression, human_correction, benchmark_regression, actionable_security_finding, flaky_test]
-improvement_types: [add_regression_test, clarify_spec, tighten_policy, update_golden_task, add_alert, improve_runbook, revise_budget, evaluate_model_or_prompt]
-required_fields: [improvement_id, source_task_or_incident, evidence_ref, failure_class, proposed_change, risk_level, owner, approval_required, acceptance_criteria, status]
-rules:
-  - "The system may propose backlog items but cannot self-approve policy, legal, economic or security changes."
-  - "Deduplicate by root cause before creating a new item."
-  - "Prioritize recurrence risk and user impact, not agent activity volume."

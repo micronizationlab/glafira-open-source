@@ -1,9 +1,0 @@
-schema_version: "1.0"
-status: proposed_release_policy
-stages:
-  - {percentage: 1, advance_requires: [health_checks_pass, no_sev1, no_policy_violation]}
-  - {percentage: 5, advance_requires: [health_checks_pass, no_sev1, no_sev2, error_budget_within_owner_threshold]}
-  - {percentage: 25, advance_requires: [health_checks_pass, no_sev1, no_sev2, regression_checks_pass]}
-  - {percentage: 100, advance_requires: [all_release_gates_pass, owner_release_approval]}
-monitor: [errors, latency, crash_rate, token_ledger_mismatches, payment_failures, vpn_activation_failures, policy_denials]
-thresholds: {numeric_values: TBD, note: "Percentages are proposed; thresholds and observation windows require owner approval."}

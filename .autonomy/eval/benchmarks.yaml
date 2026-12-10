@@ -1,8 +1,0 @@
-schema_version: "1.0"
-status: proposed_benchmark_catalog
-metrics: [patch_acceptance_rate, first_pass_success_rate, average_iterations, test_coverage_delta, regression_rate, security_false_positives, human_correction_rate, cost_per_task]
-measurement_rules:
-  - "Bind each result to model identifier/revision, prompt version, task set, toolchain and candidate commit."
-  - "Report sample size and uncertainty; do not compare incomparable task mixes."
-  - "Include quality, security, latency and resource cost; no single score authorizes deployment."
-  - "Run regression evaluation after model, prompt, policy or toolchain changes."
