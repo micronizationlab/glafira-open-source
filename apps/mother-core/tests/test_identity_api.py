@@ -4511,6 +4511,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(active_retire.status_code, 400)
 
+            blocked_disable = client.post("/bridge/tls/disable", headers=headers)
+            self.assertEqual(blocked_disable.status_code, 409)
+
             client.app.state.settings = original_settings
             client.app.state.bridge_listener_ready = False
             disabled = client.post("/bridge/tls/disable", headers=headers)
