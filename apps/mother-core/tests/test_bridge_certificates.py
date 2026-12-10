@@ -141,6 +141,43 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 self.assertEqual(key_path.stat().st_mode & 0o777, 0o600)
                 self.assertEqual(store.root.stat().st_mode & 0o777, 0o700)
 
+    def test_stage_does_not_change_active_generation_until_activation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(first_certificate, first_key, "192.0.2.10")
+            previous = store.active_pair()
+            staged = store.stage(second_certificate, second_key, "192.0.2.10")
+            self.assertEqual(store.active_pair(), previous)
+            staged_certificate = store.root / staged.generation / "certificate.pem"
+            self.assertTrue(staged_certificate.is_file())
+            activated = store.activate(staged.generation, "192.0.2.10")
+            current = store.active_pair()
+            self.assertNotEqual(current, previous)
+            self.assertEqual(
+                activated.sha256_fingerprint,
+                validate_certificate_pair(
+                    second_certificate, second_key, "192.0.2.10"
+                ).sha256_fingerprint,
+            )
+
+    def test_activate_rejects_invalid_generation_without_changing_active_pair(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            store.provision(certificate, private_key, "192.0.2.10")
+            previous = store.active_pair()
+            with self.assertRaises(ValueError):
+                store.activate("../outside", "192.0.2.10")
+            self.assertEqual(store.active_pair(), previous)
+
     def test_failed_provisioning_preserves_previous_active_generation(self) -> None:
         import tempfile
         from pathlib import Path

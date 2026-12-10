@@ -36,6 +36,14 @@ class ValidatedCertificate:
     subject: str
 
 
+@dataclass(frozen=True, slots=True)
+class StagedCertificate:
+    """Opaque generation identifier and non-secret validation metadata."""
+
+    generation: str
+    metadata: ValidatedCertificate
+
+
 def validate_certificate_pair(
     certificate_pem: bytes,
     private_key_pem: bytes,
@@ -222,10 +230,8 @@ class BridgeCertificateStore:
             finally:
                 raise
 
-    def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str):
-        """Validate and atomically activate a new immutable generation."""
-        from pathlib import Path
-
+    def stage(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str) -> StagedCertificate:
+        """Write and validate an immutable generation without changing the active pair."""
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
         self._secure_directory()
         generation = secrets.token_hex(16)
@@ -257,12 +263,56 @@ class BridgeCertificateStore:
                 else:
                     os.chmod(path, mode)
             os.replace(staging, final)
-            self._atomic_manifest(generation)
+            self._reject_reparse(final)
+            return StagedCertificate(generation=generation, metadata=metadata)
         except Exception:
             import shutil
             shutil.rmtree(staging, ignore_errors=True)
             raise
+
+    def _generation_paths(self, generation: str):
+        from pathlib import Path
+
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        directory = self.root / generation
+        try:
+            self._reject_reparse(directory)
+        except OSError as error:
+            raise ValueError("Bridge TLS generation is unavailable") from error
+        if not directory.is_dir():
+            raise ValueError("Bridge TLS generation is unavailable")
+        certificate = directory / "certificate.pem"
+        private_key = directory / "private-key.pem"
+        self._reject_reparse(certificate)
+        self._reject_reparse(private_key)
+        if not certificate.is_file() or not private_key.is_file():
+            raise ValueError("Bridge TLS generation is incomplete")
+        return certificate, private_key
+
+    def activate(self, generation: str, bind_host: str) -> ValidatedCertificate:
+        """Atomically switch the active pointer to a previously staged generation."""
+        self._secure_directory()
+        certificate, private_key = self._generation_paths(generation)
+        try:
+            certificate_pem = certificate.read_bytes()
+            private_key_pem = private_key.read_bytes()
+        except OSError as error:
+            raise ValueError("Bridge TLS generation cannot be read") from error
+        metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
+        self._atomic_manifest(generation)
         return metadata
+
+    def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str):
+        """Compatibility helper: stage and immediately activate a complete pair."""
+        staged = self.stage(certificate_pem, private_key_pem, bind_host)
+        try:
+            self.activate(staged.generation, bind_host)
+        except Exception:
+            import shutil
+            shutil.rmtree(self.root / staged.generation, ignore_errors=True)
+            raise
+        return staged.metadata
 
     def active_pair(self):
         """Return active paths only after validating the manifest and generation."""
