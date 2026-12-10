@@ -5410,7 +5410,7 @@ mod tests {
         );
         assert_eq!(refresh_count.get(), 2);
     }
- 
+
     #[test]
     fn bridge_restart_failure_does_not_refresh_desktop_state() {
         use std::cell::Cell;
