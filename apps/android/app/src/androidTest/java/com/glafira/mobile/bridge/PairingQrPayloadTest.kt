@@ -72,6 +72,23 @@ class PairingQrPayloadTest {
     }
 
     @Test
+    fun rejectsLoopbackUnspecifiedMulticastAndNonCanonicalIpv6Endpoints() {
+        val unsafe = listOf(
+            "https://[::1]:9443",
+            "https://[::]:9443",
+            "https://[ff02::1]:9443",
+            "https://[fe80::1%25eth0]:9443",
+            "https://mother.local:65536",
+            "https://mother.local:0",
+        )
+        unsafe.forEach { endpoint ->
+            assertThrows(endpoint, IllegalArgumentException::class.java) {
+                PairingQrPayload.parse(payload(bridgeUrl = endpoint), now)
+            }
+        }
+    }
+
+    @Test
     fun rejectsExpiredOrMalformedExpiry() {
         assertThrows(IllegalArgumentException::class.java) {
             PairingQrPayload.parse(payload(expiresAt = "2026-12-10T11:59:59Z"), now)
