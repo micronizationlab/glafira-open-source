@@ -3123,7 +3123,7 @@ fn restart_core_for_bridge(
     };
     let refresh_result = state.refresh_after_supervisor_restart();
     match (restart_result, refresh_result) {
-        (Ok(()), Ok(())) => Ok(())
+        (Ok(()), Ok(())) => Ok(()),
         (Err(restart_error), Ok(())) => Err(restart_error),
         (Ok(()), Err(refresh_error)) => Err(format!(
             "Core restarted but Desktop state could not be refreshed: {refresh_error}"
@@ -3342,7 +3342,7 @@ fn owner_bridge_tls_disable(
     }
 
     let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
-    let previous_generation = parse_bridge_tls_status(&status.body)?;
+    let previous_generation = parse_bridge_tls_status(&status.body)?.active_generation;
     let previous_environment = {
         let supervisor_guard = state
             .supervisor
