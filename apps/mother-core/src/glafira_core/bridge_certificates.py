@@ -1,7 +1,7 @@
-"""Validation primitives for owner-supplied local Bridge TLS material.
+"""Validation and secure-storage primitives for owner-supplied local Bridge TLS.
 
-This module deliberately performs no key generation, network access, logging,
-or filesystem writes. Lifecycle orchestration owns secure staging and activation.
+This module performs no key generation, network access, or logging. It owns
+bounded secure storage; the caller orchestrates lifecycle transitions.
 """
 from __future__ import annotations
 
