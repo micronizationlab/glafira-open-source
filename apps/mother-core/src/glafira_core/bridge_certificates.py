@@ -165,7 +165,7 @@ class BridgeCertificateStore:
             raise ValueError("Cannot determine the current Windows owner SID") from error
         if not re.fullmatch(r"S-1-(?:[0-9]+-){1,14}[0-9]+", sid):
             raise ValueError("Current Windows owner SID is invalid")
-        rights = "(F)(OI)(CI)" if directory else "F"
+        rights = "(OI)(CI)F" if directory else "F"
         try:
             subprocess.run(
                 [
