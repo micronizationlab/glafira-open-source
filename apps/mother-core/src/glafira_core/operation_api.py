@@ -159,6 +159,8 @@ def create_operation_router() -> APIRouter:
             raise HTTPException(status_code=403, detail="Device operation write access is not granted") from error
         except ValueError as error:
             raise HTTPException(status_code=422, detail="Operation payload is invalid") from error
+        except sqlite3.IntegrityError as error:
+            raise HTTPException(status_code=409, detail="Operation sequence or identity conflicts") from error
         except sqlite3.OperationalError as error:
             message = str(error).lower()
             if "locked" in message or "busy" in message:
