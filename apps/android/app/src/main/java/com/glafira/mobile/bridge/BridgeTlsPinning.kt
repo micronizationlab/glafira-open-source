@@ -41,9 +41,9 @@ object BridgeTlsPinning {
      * Certificate validity dates are still checked; hostname verification remains
      * the responsibility of HttpsURLConnection's unchanged default verifier.
      */
-    fun socketFactory(fingerprint: String): SSLSocketFactory {
+    internal fun pinnedTrustManager(fingerprint: String): X509TrustManager {
         val expected = parseSha256Fingerprint(fingerprint)
-        val trustManager = object : X509TrustManager {
+        return object : X509TrustManager {
             override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {
                 throw CertificateException("Client certificates are not accepted by the Bridge client")
             }
@@ -70,10 +70,12 @@ object BridgeTlsPinning {
 
             override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
         }
-        return SSLContext.getInstance("TLS").apply {
-            init(null, arrayOf(trustManager), SecureRandom())
-        }.socketFactory
     }
+
+    fun socketFactory(fingerprint: String): SSLSocketFactory =
+        SSLContext.getInstance("TLS").apply {
+            init(null, arrayOf(pinnedTrustManager(fingerprint)), SecureRandom())
+        }.socketFactory
 
     /** Apply pinning without weakening or replacing HTTPS hostname verification. */
     fun configure(connection: HttpsURLConnection, fingerprint: String) {
