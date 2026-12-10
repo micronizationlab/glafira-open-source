@@ -4493,6 +4493,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 tls_key_file=Path(staged_data["private_key_path"]),
             )
             client.app.state.bridge_listener_ready = True
+            client.app.state.bridge_certificate_sha256 = "0" * 64
+            fingerprint_mismatch = client.post(
+                "/bridge/tls/activate",
+                headers=headers,
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
+            )
+            self.assertEqual(fingerprint_mismatch.status_code, 409)
+            client.app.state.bridge_certificate_sha256 = staged_data["certificate_sha256"]
             activated = client.post(
                 "/bridge/tls/activate",
                 headers=headers,
