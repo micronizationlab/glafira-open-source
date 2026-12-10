@@ -140,6 +140,24 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(replay.json()["operation_id"], accepted.json()["operation_id"])
         self.assertEqual(replay.json()["committed_at"], accepted.json()["committed_at"])
 
+        task_operation = {
+            "operation_id": "task-create-api-1",
+            "idempotency_key": "task-create-api-idem-1",
+            "domain": "tasks",
+            "aggregate_id": "task-api-1",
+            "operation_type": "task.create",
+            "schema_version": 1,
+            "payload": {"title": "Deliver the Bridge"},
+            "base_version": 0,
+            "device_sequence": 2,
+        }
+        task_accepted = self.client.post(
+            "/bridge/v1/operations", json=task_operation, headers=headers
+        )
+        self.assertEqual(task_accepted.status_code, 200, task_accepted.text)
+        self.assertEqual(task_accepted.json()["status"], "applied")
+        self.assertEqual(task_accepted.json()["domain"], "tasks")
+
         changed_replay = {
             **operation,
             "payload": {"name": "Changed payload"},
