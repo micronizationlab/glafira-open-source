@@ -32,6 +32,7 @@ class Settings:
     bridge_port: int = 8765
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
+    bridge_tls_error: str | None = None
 
     @property
     def database_path(self) -> Path:
@@ -127,20 +128,32 @@ def load_settings() -> Settings:
 
     raw_cert = os.getenv("GLAFIRA_BRIDGE_TLS_CERT_FILE")
     raw_key = os.getenv("GLAFIRA_BRIDGE_TLS_KEY_FILE")
-    if bool(raw_cert) != bool(raw_key):
-        raise ValueError("Bridge TLS certificate and private key must be configured together")
     tls_cert_file = Path(raw_cert).expanduser() if raw_cert else None
     tls_key_file = Path(raw_key).expanduser() if raw_key else None
+    bridge_tls_error: str | None = None
     if bridge_host is not None:
-        if tls_cert_file is None or tls_key_file is None:
-            raise ValueError("Bridge listener requires TLS certificate and private key")
-        if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
-            raise ValueError("Bridge TLS certificate and private key paths must be absolute")
-        if not tls_cert_file.is_file() or not tls_key_file.is_file():
-            raise ValueError("Bridge TLS certificate and private key files must exist")
-        _validate_tls_pair(tls_cert_file, tls_key_file, bridge_host)
-    elif tls_cert_file is not None:
-        raise ValueError("Bridge TLS files require GLAFIRA_BRIDGE_HOST")
+        try:
+            if bool(raw_cert) != bool(raw_key):
+                raise ValueError("Bridge TLS certificate and private key must be configured together")
+            if tls_cert_file is None or tls_key_file is None:
+                raise ValueError("Bridge listener requires TLS certificate and private key")
+            if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
+                raise ValueError("Bridge TLS certificate and private key paths must be absolute")
+            if not tls_cert_file.is_file() or not tls_key_file.is_file():
+                raise ValueError("Bridge TLS certificate and private key files must exist")
+            _validate_tls_pair(tls_cert_file, tls_key_file, bridge_host)
+        except ValueError:
+            # Keep the loopback Core control plane available so the owner can
+            # replace an expired or damaged Bridge generation. Never start the
+            # Bridge with an invalid or partial TLS configuration.
+            bridge_tls_error = "Bridge TLS material is invalid or unavailable; Bridge is disabled"
+            bridge_host = None
+            tls_cert_file = None
+            tls_key_file = None
+    elif tls_cert_file is not None or tls_key_file is not None:
+        bridge_tls_error = "Bridge TLS files require an active Bridge endpoint; Bridge is disabled"
+        tls_cert_file = None
+        tls_key_file = None
 
     default_bridge_port = "8765" if bridge_host is not None else "0"
     try:
@@ -184,4 +197,5 @@ def load_settings() -> Settings:
         bridge_port=bridge_port,
         tls_cert_file=tls_cert_file,
         tls_key_file=tls_key_file,
+        bridge_tls_error=bridge_tls_error,
     )
