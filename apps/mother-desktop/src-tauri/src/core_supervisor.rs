@@ -1643,7 +1643,7 @@ mod tests {
     }
 
     #[test]
-    fn bridge_environment_rejects_empty_values() {
+    fn empty_bridge_environment_values_disable_bridge_without_failing_core_startup() {
         let environment = [
             ("GLAFIRA_BRIDGE_HOST", OsString::from("192.0.2.10")),
             ("GLAFIRA_BRIDGE_PORT", OsString::from("8765")),
@@ -1659,7 +1659,7 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| value.clone())
         });
-        assert!(result.is_err());
+        assert!(result.expect("empty Bridge values are non-fatal").is_none());
     }
 
     #[test]
