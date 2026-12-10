@@ -502,4 +502,3 @@ class BridgeCertificateStore:
         directory = certificate.parent
         self._reject_reparse(directory)
         directory.rmdir()
-
