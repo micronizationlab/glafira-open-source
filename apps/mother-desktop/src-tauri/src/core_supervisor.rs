@@ -321,11 +321,19 @@ impl BridgeEnvironment {
     }
 
     pub(crate) fn generation(&self) -> Option<String> {
-        Path::new(&self.tls_cert_file)
+        let generation = Path::new(&self.tls_cert_file)
             .parent()?
             .file_name()?
-            .to_str()
-            .map(str::to_string)
+            .to_str()?;
+        if generation.len() == 32
+            && generation
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            Some(generation.to_string())
+        } else {
+            None
+        }
     }
 
     fn apply_to(&self, command: &mut Command) {
