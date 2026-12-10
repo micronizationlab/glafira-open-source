@@ -495,19 +495,23 @@ class BridgeCertificateStore:
         if self.active_generation() == generation:
             raise ValueError("Cannot retire the active Bridge TLS generation")
         certificate, private_key = self._generation_paths(generation)
-        # Re-check every component immediately before unlinking; never follow
-        # a link introduced after the generation was originally staged.
-        for material in (certificate, private_key):
-            try:
-                material.lstat()
-            except FileNotFoundError:
-                continue
-            self._reject_reparse(material)
-            material.unlink()
         directory = certificate.parent
         try:
             directory.lstat()
         except FileNotFoundError:
             return
         self._reject_reparse(directory)
+        if not directory.is_dir():
+            raise ValueError("Bridge TLS generation path is not a directory")
+        # Validate the parent directory before inspecting or unlinking children;
+        # never traverse a generation-directory symlink during retirement.
+        for material in (certificate, private_key):
+            try:
+                material.lstat()
+            except FileNotFoundError:
+                continue
+            self._reject_reparse(material)
+            if not material.is_file():
+                raise ValueError("Bridge TLS generation material is not a regular file")
+            material.unlink()
         directory.rmdir()
