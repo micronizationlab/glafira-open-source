@@ -506,10 +506,11 @@ class BridgeCertificateStore:
         retain the previous generation until restart/readiness succeeds so a
         failed activation can still be rolled back.
         """
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
         if self.active_generation() == generation:
             raise ValueError("Cannot retire the active Bridge TLS generation")
-        certificate, private_key = self._generation_paths(generation)
-        directory = certificate.parent
+        directory = self.root / generation
         try:
             directory.lstat()
         except FileNotFoundError:
@@ -517,9 +518,10 @@ class BridgeCertificateStore:
         self._reject_reparse(directory)
         if not directory.is_dir():
             raise ValueError("Bridge TLS generation path is not a directory")
-        # Validate the parent directory before inspecting or unlinking children;
-        # never traverse a generation-directory symlink during retirement.
-        for material in (certificate, private_key):
+        # Retirement must also clean up a disabled generation whose certificate
+        # material is already missing or incomplete. Validate the parent before
+        # inspecting children; never traverse a generation-directory symlink.
+        for material in (directory / "certificate.pem", directory / "private-key.pem"):
             try:
                 material.lstat()
             except FileNotFoundError:
