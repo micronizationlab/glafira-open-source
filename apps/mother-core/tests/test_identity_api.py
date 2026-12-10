@@ -4415,5 +4415,74 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     429,
                 )
 
+    def test_bridge_tls_control_routes_require_owner_and_redact_pem_validation_errors(self) -> None:
+        secret = "v" * 48
+        password = "a sufficiently long owner password"
+        with self.client(secret) as client:
+            self.assertEqual(
+                client.get("/bridge/tls/status").status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    "/bridge/tls/stage",
+                    json={
+                        "bind_host": "192.0.2.10",
+                        "bind_port": 8765,
+                        "certificate_pem": "PRIVATE_CERTIFICATE_SENTINEL",
+                        "private_key_pem": "PRIVATE_KEY_SENTINEL",
+                    },
+                ).status_code,
+                401,
+            )
+            self.assertEqual(
+                client.post(
+                    "/auth/setup",
+                    json={"password": password},
+                    headers={"X-GLAFIRA-Setup-Token": secret},
+                ).status_code,
+                201,
+            )
+            login = client.post("/auth/login", json={"password": password})
+            self.assertEqual(login.status_code, 200)
+            headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+            status = client.get("/bridge/tls/status", headers=headers)
+            self.assertEqual(status.status_code, 200)
+            self.assertEqual(status.json(), {"enabled": False, "active_generation": None})
+            self.assertEqual(status.headers.get("cache-control"), "no-store")
+
+            invalid = client.post(
+                "/bridge/tls/stage",
+                headers=headers,
+                json={
+                    "bind_host": "192.0.2.10",
+                    "bind_port": 8765,
+                    "certificate_pem": "PRIVATE_CERTIFICATE_SENTINEL",
+                    "private_key_pem": "PRIVATE_KEY_SENTINEL",
+                },
+            )
+            self.assertEqual(invalid.status_code, 400)
+            self.assertNotIn("PRIVATE_CERTIFICATE_SENTINEL", invalid.text)
+            self.assertNotIn("PRIVATE_KEY_SENTINEL", invalid.text)
+
+            unsafe_host = client.post(
+                "/bridge/tls/stage",
+                headers=headers,
+                json={
+                    "bind_host": "127.0.0.1",
+                    "bind_port": 8765,
+                    "certificate_pem": "certificate",
+                    "private_key_pem": "private-key",
+                },
+            )
+            self.assertEqual(unsafe_host.status_code, 400)
+
+            invalid_session = client.get(
+                "/bridge/tls/status",
+                headers={"Authorization": "Bearer invalid-device-or-owner-token"},
+            )
+            self.assertEqual(invalid_session.status_code, 401)
+
 if __name__ == "__main__":
     unittest.main()
