@@ -4480,7 +4480,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             activated = client.post(
                 "/bridge/tls/activate",
                 headers=headers,
-                json={"generation": generation, "bind_host": "192.0.2.10"},
+                json={"generation": generation, "bind_host": "192.0.2.10", "bind_port": 8765},
             )
             self.assertEqual(activated.status_code, 200, activated.text)
             self.assertEqual(activated.json()["generation"], generation)
