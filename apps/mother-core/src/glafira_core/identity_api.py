@@ -1747,10 +1747,10 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         store = request.app.state.bridge_certificate_store
-        previous_generation = await _run_auth(
-            _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
-        )
         try:
+            previous_generation = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+            )
             await _run_auth(_AUTH_DEVICE_OWNER_EXECUTOR, store.disable)
         except (OSError, ValueError) as error:
             raise HTTPException(status_code=503, detail="Bridge TLS disablement is unavailable") from error
