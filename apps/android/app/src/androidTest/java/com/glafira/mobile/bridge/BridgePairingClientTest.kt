@@ -3,6 +3,7 @@ package com.glafira.mobile.bridge
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -36,6 +37,7 @@ class BridgePairingClientTest {
         val identity = RecordingIdentity()
         val response = """{"device_id":"DDDDDDDDDDDDDDDDDDDDDDDD","status":"pending","key_fingerprint":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}"""
         val connection = FakeHttpsConnection(URL("https://192.168.1.20:9443/bridge/v1/pairing/claim"), response)
+        val defaultHostnameVerifier = connection.hostnameVerifier
         val client = BridgePairingClient(identity, { connection }, { now })
 
         val result = client.claim(payload(), "  Realme 8i  ")
@@ -46,6 +48,8 @@ class BridgePairingClientTest {
         assertEquals("/bridge/v1/pairing/claim", connection.url.path)
         assertEquals("application/json; charset=utf-8", connection.getRequestProperty("Content-Type"))
         assertEquals("no-store", connection.getRequestProperty("Cache-Control"))
+        assertEquals(defaultHostnameVerifier, connection.hostnameVerifier)
+        assertNotSame(HttpsURLConnection.getDefaultSSLSocketFactory(), connection.sslSocketFactory)
 
         val body = JSONObject(connection.requestBytes())
         assertEquals(
