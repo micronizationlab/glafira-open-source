@@ -264,6 +264,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_update")
+            connection.execute("DROP TRIGGER device_operation_grant_events_no_delete")
+            connection.execute("DROP TABLE device_operation_grant_events")
+            connection.execute("DROP TABLE device_operation_grants")
+            connection.execute("DROP TABLE shared_entities")
             connection.execute("DROP TABLE device_session_events")
             connection.execute("DROP TABLE device_auth_challenges")
             connection.execute("DROP TABLE device_sessions")
