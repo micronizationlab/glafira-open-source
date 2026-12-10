@@ -214,6 +214,7 @@ pub struct CoreSupervisor {
     executable: PathBuf,
     data_dir: PathBuf,
     cancellation: Arc<AtomicBool>,
+    bridge_environment: Option<BridgeEnvironment>,
     setup_token: Option<Secret>,
     bridge_secret: Secret,
     #[cfg(test)]
@@ -231,6 +232,16 @@ impl CoreSupervisor {
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
     ) -> Result<Self, String> {
+        let bridge_environment = BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?;
+        Self::start_with_bridge_environment(executable, data_dir, cancellation, bridge_environment)
+    }
+
+    pub(crate) fn start_with_bridge_environment(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
+        bridge_environment: Option<BridgeEnvironment>,
+    ) -> Result<Self, String> {
         if cancellation.load(Ordering::Acquire) {
             return Err("Core Lite startup was cancelled".to_string());
         }
@@ -244,7 +255,6 @@ impl CoreSupervisor {
             .map_err(|error| format!("cannot create Core Lite data directory: {error}"))?;
 
         let log_path = data_dir.join("core-lite.stderr.log");
-        let bridge_environment = BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?;
         let setup_token = generate_setup_token()?;
         let bridge_secret = generate_setup_token()?;
         let mut command = Command::new(executable);
@@ -433,6 +443,7 @@ impl CoreSupervisor {
             executable: executable.to_path_buf(),
             data_dir: data_dir.to_path_buf(),
             cancellation,
+            bridge_environment,
             setup_token: Some(setup_token),
             bridge_secret,
             #[cfg(test)]
@@ -495,12 +506,24 @@ impl CoreSupervisor {
     /// before invoking this method. If startup fails, the child remains stopped
     /// and the caller may restore its previous Bridge configuration and retry.
     pub fn restart(&mut self) -> Result<(), String> {
+        self.restart_with_bridge_environment(self.bridge_environment.clone())
+    }
+
+    pub(crate) fn restart_with_bridge_environment(
+        &mut self,
+        bridge_environment: Option<BridgeEnvironment>,
+    ) -> Result<(), String> {
         let executable = self.executable.clone();
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         self.shutdown();
 
-        let mut replacement = Self::start(&executable, &data_dir, Arc::clone(&cancellation))?;
+        let mut replacement = Self::start_with_bridge_environment(
+            &executable,
+            &data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment,
+        )?;
         let readiness_deadline = Instant::now() + STARTUP_TIMEOUT;
         loop {
             if cancellation.load(Ordering::Acquire) {
