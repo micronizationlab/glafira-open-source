@@ -14,7 +14,9 @@
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
     "apps/mother-core/tests/test_bridge_transport.py",
-    "Issue #254 owner-approved scope"
+    "Issue #254 owner-approved scope",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
   ],
   "outputs": [
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
@@ -23,7 +25,9 @@
     "apps/mother-core/src/glafira_core/__main__.py",
     "apps/mother-core/tests/test_bridge_certificates.py",
     "apps/mother-core/tests/test_bridge_transport.py",
-    ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json"
+    ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
   ],
   "acceptance_criteria": [
     "Only the existing owner-authenticated local control plane can provision, rotate, disable or revoke the local Bridge certificate; unauthenticated callers and device-session callers are denied.",
@@ -35,10 +39,13 @@
     "Local disable/revocation disables the Bridge and retires the active local certificate reference/material; do not claim remote/public-PKI revocation.",
     "Any lifecycle operation requiring new TLS material coordinates a controlled Core/Bridge restart and verifies readiness before success; failure fails closed and retains recoverable prior state.",
     "Bridge remains disabled by default; loopback-only control listener, existing /bridge/v1 allowlist, TLS minimum and request/admission limits are unchanged.",
-    "Focused tests cover authorization, all validation failures, file safety, permissions, atomicity, rollback, disablement, restart/readiness failure, secret redaction and default-off behavior."
+    "Focused tests cover authorization, all validation failures, file safety, permissions, atomicity, rollback, disablement, restart/readiness failure, secret redaction and default-off behavior.",
+    "Desktop Supervisor can perform a bounded, controlled Core Lite restart requested by the authenticated local owner control flow, preserve required owner/session state safely, and confirm the restarted Core readiness before reporting lifecycle success; no generic remote process-control endpoint is introduced."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
     "apps/mother-core/src/glafira_core/config.py",
     "apps/mother-core/src/glafira_core/app.py",
@@ -48,7 +55,6 @@
   ],
   "forbidden_paths": [
     "apps/android/**",
-    "apps/mother-desktop/**",
     "contracts/**",
     "schemas/**",
     ".github/workflows/**",
@@ -88,7 +94,7 @@
   "review_roles": [
     "glafira-coordinator"
   ],
-  "approval_reason": "Owner explicitly approved the exact high-risk Bridge TLS certificate lifecycle scope in chat. Security changes remain subject to a separate direct owner approval before merge and any required owner attestation.",
+  "approval_reason": "Owner explicitly approved the exact high-risk Bridge TLS certificate lifecycle scope in chat. Security changes remain subject to a separate direct owner approval before merge and any required owner attestation. Owner additionally approved the narrowly scoped Desktop Supervisor changes for controlled Core Lite restart and readiness verification in chat.",
   "expires_at": "2026-12-17T00:00:00Z",
   "idempotency_key": "bridge-tls-cert-lifecycle-001-v1"
 }
