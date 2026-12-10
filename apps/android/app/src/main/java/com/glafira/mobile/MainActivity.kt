@@ -74,7 +74,7 @@ class MainActivity : Activity() {
             textSize = 22f; setTextColor(Color.rgb(24, 75, 49))
         }, matchWrap())
         val titleInput = EditText(this).apply {
-            id = R.id.noteTitleInput; hint = "Title"; singleLine = true; setText(initialTitle)
+            id = R.id.noteTitleInput; hint = "Title"; setSingleLine(true); setText(initialTitle)
         }
         val bodyInput = EditText(this).apply {
             id = R.id.noteBodyInput; hint = "Note"; minLines = 5
