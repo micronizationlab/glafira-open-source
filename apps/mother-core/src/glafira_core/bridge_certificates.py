@@ -37,6 +37,10 @@ def _serialized(method):
     return guarded
 
 
+class BridgeCertificateMismatchError(ValueError):
+    """The staged generation differs from the certificate loaded by the listener."""
+
+
 @dataclass(frozen=True, slots=True)
 class ValidatedCertificate:
     """Non-secret metadata for a validated certificate/key pair."""
@@ -344,7 +348,13 @@ class BridgeCertificateStore:
         return certificate, private_key
 
     @_serialized
-    def activate(self, generation: str, bind_host: str, bind_port: int) -> ValidatedCertificate:
+    def activate(
+        self,
+        generation: str,
+        bind_host: str,
+        bind_port: int,
+        expected_sha256: str | None = None,
+    ) -> ValidatedCertificate:
         """Atomically switch the active pointer to a previously staged generation."""
         self._secure_directory()
         certificate, private_key = self._generation_paths(generation)
@@ -354,6 +364,10 @@ class BridgeCertificateStore:
         except OSError as error:
             raise ValueError("Bridge TLS generation cannot be read") from error
         metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
+        if expected_sha256 is not None and metadata.sha256_fingerprint != expected_sha256:
+            raise BridgeCertificateMismatchError(
+                "Staged Bridge TLS generation differs from the listener certificate"
+            )
         self._atomic_manifest(generation, bind_host, bind_port)
         return metadata
 
