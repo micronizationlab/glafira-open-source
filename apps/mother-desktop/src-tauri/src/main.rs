@@ -20,7 +20,9 @@ use tauri::{
     Manager, RunEvent, State,
 };
 
-use core_supervisor::{generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreSupervisor, Secret};
+use core_supervisor::{
+    generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreSupervisor, Secret,
+};
 
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -3049,7 +3051,9 @@ fn parse_staged_bridge_tls(
     if certificate_path != generation_dir.join("certificate.pem")
         || private_key_path != generation_dir.join("private-key.pem")
     {
-        return Err("Core Lite returned Bridge TLS paths outside its managed generation".to_string());
+        return Err(
+            "Core Lite returned Bridge TLS paths outside its managed generation".to_string(),
+        );
     }
     Ok((generation, certificate_path, private_key_path, fingerprint))
 }
@@ -3102,7 +3106,10 @@ fn ensure_bridge_lifecycle_idle(state: &CoreState) -> Result<(), String> {
             .unwrap_or_else(|error| error.into_inner())
             .is_empty()
     {
-        return Err("Resolve pending owner authentication or recovery work before changing Bridge TLS".to_string());
+        return Err(
+            "Resolve pending owner authentication or recovery work before changing Bridge TLS"
+                .to_string(),
+        );
     }
     Ok(())
 }
@@ -3134,7 +3141,6 @@ fn restart_core_for_bridge(
     }
 }
 
-
 #[tauri::command]
 fn owner_bridge_tls_rotate(
     state: State<'_, Arc<CoreState>>,
@@ -3154,7 +3160,13 @@ fn owner_bridge_tls_rotate(
         return Err("Owner session is invalid or expired".to_string());
     }
 
-    let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
+    let status = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "GET",
+        "/bridge/tls/status",
+        None,
+    )?;
     let previous_status = parse_bridge_tls_status(&status.body)?;
     let previous_generation = previous_status.active_generation;
     let (previous_environment, data_dir) = {
@@ -3165,7 +3177,10 @@ fn owner_bridge_tls_rotate(
         let supervisor = supervisor_guard
             .as_ref()
             .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
-        (supervisor.bridge_environment(), supervisor.data_dir().to_path_buf())
+        (
+            supervisor.bridge_environment(),
+            supervisor.data_dir().to_path_buf(),
+        )
     };
     if previous_environment
         .as_ref()
@@ -3173,11 +3188,16 @@ fn owner_bridge_tls_rotate(
         .as_deref()
         != previous_generation.as_deref()
     {
-        return Err("Stored Bridge TLS generation and Desktop listener configuration disagree".to_string());
+        return Err(
+            "Stored Bridge TLS generation and Desktop listener configuration disagree".to_string(),
+        );
     }
     if let Some(previous) = previous_environment.as_ref() {
         if previous.host() != bind_host || previous.port().parse::<u16>().ok() != Some(bind_port) {
-            return Err("Bridge certificate rotation must retain the existing bind host and port".to_string());
+            return Err(
+                "Bridge certificate rotation must retain the existing bind host and port"
+                    .to_string(),
+            );
         }
     }
 
@@ -3327,9 +3347,7 @@ struct BridgeTlsRetireRequest<'a> {
 }
 
 #[tauri::command]
-fn owner_bridge_tls_disable(
-    state: State<'_, Arc<CoreState>>,
-) -> Result<serde_json::Value, String> {
+fn owner_bridge_tls_disable(state: State<'_, Arc<CoreState>>) -> Result<serde_json::Value, String> {
     let state = state.inner();
     let _auth_operation = state
         .auth_operation
@@ -3341,7 +3359,13 @@ fn owner_bridge_tls_disable(
         return Err("Owner session is invalid or expired".to_string());
     }
 
-    let status = owner_core_call(state, owner_token.as_bytes(), "GET", "/bridge/tls/status", None)?;
+    let status = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "GET",
+        "/bridge/tls/status",
+        None,
+    )?;
     let previous_generation = parse_bridge_tls_status(&status.body)?.active_generation;
     let previous_environment = {
         let supervisor_guard = state
@@ -3359,7 +3383,9 @@ fn owner_bridge_tls_disable(
         .as_deref()
         != previous_generation.as_deref()
     {
-        return Err("Stored Bridge TLS generation and Desktop listener configuration disagree".to_string());
+        return Err(
+            "Stored Bridge TLS generation and Desktop listener configuration disagree".to_string(),
+        );
     }
     if previous_environment.is_none() && previous_generation.is_none() {
         return Ok(serde_json::json!({"enabled": false, "already_disabled": true}));
