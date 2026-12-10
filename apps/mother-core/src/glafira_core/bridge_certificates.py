@@ -6,7 +6,14 @@ or filesystem writes. Lifecycle orchestration owns secure staging and activation
 from __future__ import annotations
 
 import hashlib
+import csv
 import ipaddress
+import json
+import os
+import re
+import secrets
+import stat
+import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
@@ -102,3 +109,167 @@ def validate_certificate_pair(
         not_valid_after=not_after,
         subject=certificate.subject.rfc4514_string(),
     )
+
+
+class BridgeCertificateStore:
+    """Generation-based certificate store with an atomic active-manifest switch.
+
+    Previous generations are retained so the caller can roll back if the
+    supervised Core restart or listener readiness check fails.
+    """
+
+    def __init__(self, data_dir):
+        from pathlib import Path
+
+        self.root = Path(data_dir) / "bridge-tls"
+
+    @staticmethod
+    def _reject_reparse(path) -> None:
+        metadata = path.lstat()
+        attributes = getattr(metadata, "st_file_attributes", 0)
+        if stat.S_ISLNK(metadata.st_mode) or attributes & 0x400:
+            raise ValueError("Bridge TLS storage must not contain links or reparse points")
+
+    def _secure_directory(self) -> None:
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._reject_reparse(self.root)
+        if not self.root.is_dir():
+            raise ValueError("Bridge TLS storage path is not a directory")
+        if os.name == "nt":
+            self._apply_windows_acl(self.root, directory=True)
+        else:
+            os.chmod(self.root, 0o700)
+
+    @staticmethod
+    def _apply_windows_acl(path, *, directory: bool) -> None:
+        import os
+        from pathlib import Path
+
+        system_root = os.environ.get("SystemRoot", r"C:\\Windows")
+        system32 = Path(system_root) / "System32"
+        whoami = system32 / "whoami.exe"
+        icacls = system32 / "icacls.exe"
+        if not whoami.is_file() or not icacls.is_file():
+            raise ValueError("Windows ACL tools are unavailable; refusing Bridge TLS storage")
+        try:
+            identity = subprocess.run(
+                [str(whoami), "/user", "/fo", "csv", "/nh"],
+                check=True, capture_output=True, text=True, timeout=5,
+            )
+            row = next(csv.reader(identity.stdout.splitlines()))
+            sid = row[-1].strip()
+        except (OSError, subprocess.SubprocessError, StopIteration, csv.Error) as error:
+            raise ValueError("Cannot determine the current Windows owner SID") from error
+        if not re.fullmatch(r"S-1-(?:[0-9]+-){1,14}[0-9]+", sid):
+            raise ValueError("Current Windows owner SID is invalid")
+        rights = "(OI)(CI)F" if directory else "F"
+        try:
+            subprocess.run(
+                [
+                    str(icacls), str(path), "/inheritance:r", "/grant:r",
+                    f"*{sid}:{rights}", f"*S-1-5-18:{rights}",
+                ],
+                check=True, capture_output=True, text=True, timeout=10,
+            )
+        except (OSError, subprocess.SubprocessError) as error:
+            raise ValueError("Cannot apply restrictive Windows Bridge TLS ACLs") from error
+
+    def _atomic_manifest(self, generation: str | None) -> None:
+        self._secure_directory()
+        manifest = self.root / "active.json"
+        temporary = self.root / f".active-{secrets.token_hex(12)}.tmp"
+        payload = json.dumps({"generation": generation}, separators=(",", ":")).encode()
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        descriptor = os.open(temporary, flags, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb", closefd=True) as stream:
+                stream.write(payload)
+                stream.flush()
+                os.fsync(stream.fileno())
+            if os.name == "nt":
+                self._apply_windows_acl(temporary, directory=False)
+            else:
+                os.chmod(temporary, 0o600)
+            os.replace(temporary, manifest)
+        except Exception:
+            try:
+                temporary.unlink(missing_ok=True)
+            finally:
+                raise
+
+    def provision(self, certificate_pem: bytes, private_key_pem: bytes, bind_host: str):
+        """Validate and atomically activate a new immutable generation."""
+        from pathlib import Path
+
+        metadata = validate_certificate_pair(certificate_pem, private_key_pem, bind_host)
+        self._secure_directory()
+        generation = secrets.token_hex(16)
+        staging = self.root / f".staging-{generation}"
+        final = self.root / generation
+        staging.mkdir(mode=0o700)
+        try:
+            self._reject_reparse(staging)
+            if os.name == "nt":
+                self._apply_windows_acl(staging, directory=True)
+            else:
+                os.chmod(staging, 0o700)
+            certificate_path = staging / "certificate.pem"
+            key_path = staging / "private-key.pem"
+            for path, content, mode in (
+                (certificate_path, certificate_pem, 0o600),
+                (key_path, private_key_pem, 0o600),
+            ):
+                flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+                if hasattr(os, "O_NOFOLLOW"):
+                    flags |= os.O_NOFOLLOW
+                descriptor = os.open(path, flags, mode)
+                with os.fdopen(descriptor, "wb", closefd=True) as stream:
+                    stream.write(content)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                if os.name == "nt":
+                    self._apply_windows_acl(path, directory=False)
+                else:
+                    os.chmod(path, mode)
+            os.replace(staging, final)
+            self._atomic_manifest(generation)
+        except Exception:
+            import shutil
+            shutil.rmtree(staging, ignore_errors=True)
+            raise
+        return metadata
+
+    def active_pair(self):
+        """Return active paths only after validating the manifest and generation."""
+        import json
+        from pathlib import Path
+
+        self._secure_directory()
+        manifest = self.root / "active.json"
+        if not manifest.exists():
+            return None
+        self._reject_reparse(manifest)
+        try:
+            data = json.loads(manifest.read_text(encoding="utf-8"))
+            generation = data.get("generation")
+        except (OSError, ValueError, AttributeError) as error:
+            raise ValueError("Bridge TLS active manifest is invalid") from error
+        if generation is None:
+            return None
+        if not isinstance(generation, str) or not re.fullmatch(r"[0-9a-f]{32}", generation):
+            raise ValueError("Bridge TLS generation reference is invalid")
+        directory = self.root / generation
+        self._reject_reparse(directory)
+        certificate = directory / "certificate.pem"
+        private_key = directory / "private-key.pem"
+        self._reject_reparse(certificate)
+        self._reject_reparse(private_key)
+        if not certificate.is_file() or not private_key.is_file():
+            raise ValueError("Bridge TLS active generation is incomplete")
+        return certificate, private_key
+
+    def disable(self) -> None:
+        """Atomically disable the active reference; retain generations for rollback."""
+        self._atomic_manifest(None)
