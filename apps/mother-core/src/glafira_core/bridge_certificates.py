@@ -456,9 +456,11 @@ class BridgeCertificateStore:
 
     @_serialized
     def active_generation(self) -> str | None:
-        """Return the active opaque generation ID without exposing key material."""
-        pair = self.active_pair()
-        return pair[0].parent.name if pair is not None else None
+        """Return the manifest generation even if its material is damaged or missing."""
+        data = self._read_manifest()
+        if data is None:
+            return None
+        return data["generation"]
 
     @_serialized
     def restore(
@@ -495,10 +497,15 @@ class BridgeCertificateStore:
         certificate, private_key = self._generation_paths(generation)
         # Re-check every component immediately before unlinking; never follow
         # a link introduced after the generation was originally staged.
-        self._reject_reparse(certificate)
-        self._reject_reparse(private_key)
-        certificate.unlink()
-        private_key.unlink()
+        for material in (certificate, private_key):
+            try:
+                self._reject_reparse(material)
+            except FileNotFoundError:
+                continue
+            material.unlink()
         directory = certificate.parent
-        self._reject_reparse(directory)
+        try:
+            self._reject_reparse(directory)
+        except FileNotFoundError:
+            return
         directory.rmdir()
