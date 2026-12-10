@@ -1,4 +1,10 @@
 <resources>
-    <item name="counterValue" type="id" />
-    <item name="incrementButton" type="id" />
+    <item name="newNoteButton" type="id" />
+    <item name="notesEmptyState" type="id" />
+    <item name="noteItem" type="id" />
+    <item name="noteTitleInput" type="id" />
+    <item name="noteBodyInput" type="id" />
+    <item name="saveNoteButton" type="id" />
+    <item name="cancelNoteButton" type="id" />
+    <item name="deleteNoteButton" type="id" />
 </resources>
