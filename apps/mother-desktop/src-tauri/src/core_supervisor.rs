@@ -269,8 +269,11 @@ impl BridgeEnvironment {
             return Err("Bridge TLS active manifest exceeds its size limit".to_string());
         }
         let mut manifest_bytes = Vec::with_capacity(manifest_metadata.len() as usize);
-        fs::File::open(&manifest)
-            .and_then(|mut file| file.read_to_end(&mut manifest_bytes))
+        let manifest_file = fs::File::open(&manifest)
+            .map_err(|_| "Bridge TLS active manifest cannot be read".to_string())?;
+        manifest_file
+            .take(1025)
+            .read_to_end(&mut manifest_bytes)
             .map_err(|_| "Bridge TLS active manifest cannot be read".to_string())?;
         if manifest_bytes.len() > 1024 {
             return Err("Bridge TLS active manifest exceeds its size limit".to_string());
