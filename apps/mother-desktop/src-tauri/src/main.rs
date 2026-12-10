@@ -286,6 +286,46 @@ impl CoreState {
         }
     }
 
+    fn refresh_after_supervisor_restart(&self) -> Result<(), String> {
+        let (address, setup_token, setup_status_checked) = {
+            let mut supervisor_guard = self
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let supervisor = supervisor_guard
+                .as_mut()
+                .ok_or_else(|| "Core Lite supervisor is unavailable after restart".to_string())?;
+            if !supervisor.is_running() || !supervisor.is_ready() {
+                return Err(supervisor.diagnostic());
+            }
+            let mut setup_token = supervisor.take_setup_token();
+            let mut setup_status_checked = setup_token.is_none();
+            if setup_token.is_some() {
+                let setup_status =
+                    supervisor.request("GET", "/auth/setup/status", None, None, None, None);
+                (setup_token, setup_status_checked) =
+                    retain_setup_token_unless_needed(setup_token, setup_status);
+            }
+            (supervisor.address(), setup_token, setup_status_checked)
+        };
+
+        *self
+            .setup_token
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = setup_token;
+        self.setup_token_status_checked
+            .store(setup_status_checked, Ordering::Release);
+        *self
+            .api_address
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(address);
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = "ready".to_string();
+        Ok(())
+    }
+
     fn set_unavailable(&self, diagnostic: String) {
         let status = if self.cancellation.load(Ordering::Acquire) {
             "stopped".to_string()
