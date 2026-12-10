@@ -352,7 +352,13 @@ class RequestBodyLimitMiddleware:
                 _AUTH_DEVICE_READ_REQUEST_SLOTS.release()
             return
 
-        bridge_session_read = method == "GET" and path == "/bridge/v1/session"
+        bridge_session_read = method == "GET" and (
+            path == "/bridge/v1/session"
+            or re.fullmatch(
+                r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
+                path,
+            ) is not None
+        )
         if (
             (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read)
             or not (
