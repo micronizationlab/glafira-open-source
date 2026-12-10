@@ -379,8 +379,10 @@ class RequestBodyLimitMiddleware:
             request_slots = _AUTH_BRIDGE_DEVICE_CLAIM_REQUEST_SLOTS
         elif path.startswith("/bridge/v1/"):
             request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
-        elif path in {"/devices/pairing", "/devices/pairing/cancel"} or (
-            path.startswith("/devices/") and path.endswith(("/approve", "/revoke"))
+        elif (
+            path in {"/devices/pairing", "/devices/pairing/cancel"}
+            or path.startswith("/bridge/tls/")
+            or (path.startswith("/devices/") and path.endswith(("/approve", "/revoke")))
         ):
             # Authenticate before reserving owner-only slots or buffering a
             # request body. The lookup is offloaded and separately bounded, so
@@ -643,6 +645,20 @@ class DeviceClaimBody(BaseModel):
     device_name: str = Field(min_length=1, max_length=80)
     public_key: str = Field(min_length=40, max_length=128)
     signature: str = Field(min_length=80, max_length=256)
+
+
+class BridgeTlsStageBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    bind_host: str = Field(min_length=7, max_length=15)
+    bind_port: int = Field(ge=1, le=65535)
+    certificate_pem: str = Field(min_length=1, max_length=8192)
+    private_key_pem: str = Field(min_length=1, max_length=4096)
+
+
+class BridgeTlsGenerationBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    generation: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
+    bind_host: str = Field(min_length=7, max_length=15)
 
 
 class DeviceSessionProofBody(BaseModel):
@@ -1602,5 +1618,133 @@ def create_identity_router(
             busy = _sqlite_busy(error)
             busy.headers = {**(busy.headers or {}), "Cache-Control": "no-store"}
             raise busy from error
+
+    @router.get("/bridge/tls/status")
+    async def get_bridge_tls_status(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Return non-secret local Bridge TLS lifecycle metadata to the owner."""
+        await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        store = request.app.state.bridge_certificate_store
+        active_generation = await _run_auth(
+            _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+        )
+        return {
+            "enabled": active_generation is not None,
+            "active_generation": active_generation,
+        }
+
+    @router.post("/bridge/tls/stage", status_code=201)
+    async def stage_bridge_tls_generation(
+        body: BridgeTlsStageBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Validate and securely stage owner-supplied PEM without activating it."""
+        await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            certificate_pem = body.certificate_pem.encode("ascii")
+            private_key_pem = body.private_key_pem.encode("ascii")
+            store = request.app.state.bridge_certificate_store
+            staged = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                store.stage,
+                certificate_pem,
+                private_key_pem,
+                body.bind_host,
+            )
+            certificate_path, private_key_path = store._generation_paths(staged.generation)
+        except (UnicodeEncodeError, ValueError) as error:
+            raise HTTPException(status_code=400, detail="Bridge TLS certificate material is invalid") from error
+        return {
+            "generation": staged.generation,
+            "bind_host": body.bind_host,
+            "bind_port": body.bind_port,
+            "certificate_path": str(certificate_path),
+            "private_key_path": str(private_key_path),
+            "certificate_sha256": staged.metadata.sha256_fingerprint,
+            "not_valid_before": staged.metadata.not_valid_before,
+            "not_valid_after": staged.metadata.not_valid_after,
+            "subject": staged.metadata.subject,
+        }
+
+    @router.post("/bridge/tls/activate")
+    async def activate_bridge_tls_generation(
+        body: BridgeTlsGenerationBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Commit the active generation only after Desktop confirms listener readiness."""
+        await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            metadata = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                request.app.state.bridge_certificate_store.activate,
+                body.generation,
+                body.bind_host,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be activated") from error
+        request.app.state.bridge_certificate_sha256 = metadata.sha256_fingerprint
+        return {
+            "enabled": True,
+            "generation": body.generation,
+            "certificate_sha256": metadata.sha256_fingerprint,
+            "not_valid_after": metadata.not_valid_after,
+        }
+
+    @router.post("/bridge/tls/disable", status_code=200)
+    async def disable_bridge_tls(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Commit local Bridge disablement after Desktop confirms a no-Bridge restart."""
+        await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        store = request.app.state.bridge_certificate_store
+        previous_generation = await _run_auth(
+            _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+        )
+        await _run_auth(_AUTH_DEVICE_OWNER_EXECUTOR, store.disable)
+        request.app.state.bridge_certificate_sha256 = None
+        return {"enabled": False, "previous_generation": previous_generation}
+
+    @router.post("/bridge/tls/retire")
+    async def retire_bridge_tls_generation(
+        body: BridgeTlsGenerationBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Retire only an inactive generation after the replacement is healthy."""
+        await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                request.app.state.bridge_certificate_store.retire_generation,
+                body.generation,
+            )
+        except ValueError as error:
+            raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be retired") from error
+        return {"retired": True, "generation": body.generation}
 
     return router
