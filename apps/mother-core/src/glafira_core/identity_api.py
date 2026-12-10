@@ -1637,9 +1637,12 @@ def create_identity_router(
         )
         response.headers["Cache-Control"] = "no-store"
         store = request.app.state.bridge_certificate_store
-        active_generation = await _run_auth(
-            _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
-        )
+        try:
+            active_generation = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+            )
+        except (OSError, ValueError) as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS status is unavailable") from error
         return {
             "enabled": active_generation is not None,
             "active_generation": active_generation,
@@ -1683,6 +1686,8 @@ def create_identity_router(
             certificate_path, private_key_path = store._generation_paths(staged.generation)
         except (UnicodeEncodeError, ValueError) as error:
             raise HTTPException(status_code=400, detail="Bridge TLS certificate material is invalid") from error
+        except OSError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS storage is unavailable") from error
         return {
             "generation": staged.generation,
             "bind_host": body.bind_host,
@@ -1716,6 +1721,8 @@ def create_identity_router(
             )
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be activated") from error
+        except OSError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS activation is unavailable") from error
         request.app.state.bridge_certificate_sha256 = metadata.sha256_fingerprint
         return {
             "enabled": True,
@@ -1739,7 +1746,10 @@ def create_identity_router(
         previous_generation = await _run_auth(
             _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
         )
-        await _run_auth(_AUTH_DEVICE_OWNER_EXECUTOR, store.disable)
+        try:
+            await _run_auth(_AUTH_DEVICE_OWNER_EXECUTOR, store.disable)
+        except (OSError, ValueError) as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS disablement is unavailable") from error
         request.app.state.bridge_certificate_sha256 = None
         return {"enabled": False, "previous_generation": previous_generation}
 
@@ -1763,6 +1773,8 @@ def create_identity_router(
             )
         except ValueError as error:
             raise HTTPException(status_code=400, detail="Bridge TLS generation cannot be retired") from error
+        except OSError as error:
+            raise HTTPException(status_code=503, detail="Bridge TLS generation retirement is unavailable") from error
         return {"retired": True, "generation": body.generation}
 
     return router
