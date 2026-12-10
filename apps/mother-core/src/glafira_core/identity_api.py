@@ -1647,6 +1647,8 @@ def create_identity_router(
         return {
             "enabled": active_generation is not None,
             "active_generation": active_generation,
+            "listener_ready": bool(request.app.state.bridge_listener_ready),
+            "configuration_error": request.app.state.bridge_tls_error,
         }
 
     @router.post("/bridge/tls/stage", status_code=201)
