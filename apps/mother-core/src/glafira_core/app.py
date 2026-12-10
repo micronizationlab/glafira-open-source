@@ -153,6 +153,7 @@ def create_app(
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
     app.state.bridge_certificate_sha256 = bridge_certificate_sha256
+    app.state.bridge_tls_error = active_settings.bridge_tls_error
     app.state.bridge_listener_ready = False
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
