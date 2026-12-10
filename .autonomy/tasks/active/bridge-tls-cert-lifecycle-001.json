@@ -16,7 +16,8 @@
     "apps/mother-core/tests/test_bridge_transport.py",
     "Issue #254 owner-approved scope",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
-    "apps/mother-desktop/src-tauri/src/main.rs"
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-core/tests/test_identity_api.py"
   ],
   "outputs": [
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
@@ -27,7 +28,9 @@
     "apps/mother-core/tests/test_bridge_transport.py",
     ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
-    "apps/mother-desktop/src-tauri/src/main.rs"
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py"
   ],
   "acceptance_criteria": [
     "Only the existing owner-authenticated local control plane can provision, rotate, disable or revoke the local Bridge certificate; unauthenticated callers and device-session callers are denied.",
@@ -40,7 +43,8 @@
     "Any lifecycle operation requiring new TLS material coordinates a controlled Core/Bridge restart and verifies readiness before success; failure fails closed and retains recoverable prior state.",
     "Bridge remains disabled by default; loopback-only control listener, existing /bridge/v1 allowlist, TLS minimum and request/admission limits are unchanged.",
     "Focused tests cover authorization, all validation failures, file safety, permissions, atomicity, rollback, disablement, restart/readiness failure, secret redaction and default-off behavior.",
-    "Desktop Supervisor can perform a bounded, controlled Core Lite restart requested by the authenticated local owner control flow, preserve required owner/session state safely, and confirm the restarted Core readiness before reporting lifecycle success; no generic remote process-control endpoint is introduced."
+    "Desktop Supervisor can perform a bounded, controlled Core Lite restart requested by the authenticated local owner control flow, preserve required owner/session state safely, and confirm the restarted Core readiness before reporting lifecycle success; no generic remote process-control endpoint is introduced.",
+    "Lifecycle endpoints are registered only on the loopback local Core control plane, require a valid owner session, reject device-session tokens, enforce bounded request bodies, and never expose certificate or private-key contents."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
@@ -51,7 +55,9 @@
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/__main__.py",
     "apps/mother-core/tests/test_bridge_certificates.py",
-    "apps/mother-core/tests/test_bridge_transport.py"
+    "apps/mother-core/tests/test_bridge_transport.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_identity_api.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
