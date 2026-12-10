@@ -499,7 +499,30 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         self.shutdown();
-        let replacement = Self::start(&executable, &data_dir, cancellation)?;
+
+        let mut replacement = Self::start(&executable, &data_dir, Arc::clone(&cancellation))?;
+        let readiness_deadline = Instant::now() + STARTUP_TIMEOUT;
+        loop {
+            if cancellation.load(Ordering::Acquire) {
+                replacement.shutdown();
+                return Err("Core Lite restart was cancelled".to_string());
+            }
+            if replacement.is_ready() {
+                break;
+            }
+            if !replacement.is_running() {
+                let diagnostic = replacement.diagnostic();
+                replacement.shutdown();
+                return Err(diagnostic);
+            }
+            if Instant::now() >= readiness_deadline {
+                let diagnostic = replacement.diagnostic();
+                replacement.shutdown();
+                return Err(format!("Core Lite restart readiness timed out: {diagnostic}"));
+            }
+            thread::sleep(Duration::from_millis(100));
+        }
+
         *self = replacement;
         Ok(())
     }
