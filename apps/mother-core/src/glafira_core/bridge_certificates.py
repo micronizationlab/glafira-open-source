@@ -162,7 +162,7 @@ class BridgeCertificateStore:
             raise ValueError("Cannot determine the current Windows owner SID") from error
         if not re.fullmatch(r"S-1-(?:[0-9]+-){1,14}[0-9]+", sid):
             raise ValueError("Current Windows owner SID is invalid")
-        rights = "(OI)(CI)F" if directory else "F"
+        rights = "(F)(OI)(CI)" if directory else "F"
         try:
             subprocess.run(
                 [
@@ -248,7 +248,9 @@ class BridgeCertificateStore:
 
         self._secure_directory()
         manifest = self.root / "active.json"
-        if not manifest.exists():
+        try:
+            manifest.lstat()
+        except FileNotFoundError:
             return None
         self._reject_reparse(manifest)
         try:
