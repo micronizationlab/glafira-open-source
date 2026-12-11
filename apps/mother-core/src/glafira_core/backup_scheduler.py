@@ -149,8 +149,15 @@ class BackupScheduler:
     def create_manual(self)->BackupOutcome: return self._run_explicit("manual")
     def create_pre_update(self)->BackupOutcome: return self._run_explicit("pre_update")
 
-    def restore_drill(self, backup_id: str) -> BackupRestoreDrillOutcome:
+    def restore_drill(
+        self,
+        backup_id: str,
+        *,
+        readiness_check: Callable[[Path], bool] | None = None,
+    ) -> BackupRestoreDrillOutcome:
         """Restore one verified archive into a fresh isolated directory and record metrics."""
+        if readiness_check is not None and not callable(readiness_check):
+            raise TypeError("readiness_check must be callable")
         if not isinstance(backup_id, str) or not re.fullmatch(r"[0-9a-f]{32}", backup_id):
             raise ValueError("backup identifier is invalid")
         if not self._run_lock.acquire(False):
@@ -185,6 +192,8 @@ class BackupScheduler:
                     ).fetchone()
                     if metadata is None or str(metadata[0]) != str(user_version):
                         raise sqlite3.DatabaseError("restore drill Core schema version is inconsistent")
+                if readiness_check is not None and readiness_check(restored_path) is not True:
+                    raise sqlite3.DatabaseError("restored Core database did not pass readiness checks")
                 restored_size = restored_path.stat().st_size
             verified_at_dt = self._now().astimezone(timezone.utc)
             created_at = datetime.fromisoformat(
