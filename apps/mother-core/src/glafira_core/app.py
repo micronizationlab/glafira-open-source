@@ -24,6 +24,7 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
 from .identity import IdentityStore
 from .operation_api import create_operation_router
+from .read_api import create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -334,5 +335,6 @@ def create_app(
 
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
+    app.include_router(create_shared_read_router())
 
     return app
