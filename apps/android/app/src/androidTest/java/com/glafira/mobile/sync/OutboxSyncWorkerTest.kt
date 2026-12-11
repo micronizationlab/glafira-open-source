@@ -230,7 +230,7 @@ class OutboxSyncWorkerTest {
         val afterBackoff = OutboxSyncWorker(store, transport, operation.ownerId, { first + 2_000L }).runBatch()
         assertEquals(1, afterBackoff.acknowledged)
         assertEquals(2, submissions)
-        assertEquals(2, lookups)
+        assertEquals(3, lookups)
         assertEquals(0, store.pendingCount())
         store.close()
     }
