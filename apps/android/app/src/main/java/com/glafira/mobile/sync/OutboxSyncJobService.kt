@@ -34,6 +34,10 @@ class OutboxSyncJobService : JobService() {
                     // restores the local context; do not keep a persisted job retrying it.
                     OutboxSyncScheduler.cancel(applicationContext)
                     null
+                } catch (error: IllegalArgumentException) {
+                    // A changed or malformed owner/device context must fail closed.
+                    OutboxSyncScheduler.cancel(applicationContext)
+                    null
                 } catch (_: Exception) {
                     // Runtime construction can fail transiently (for example, while the
                     // local database is temporarily unavailable). Keep the durable job.
@@ -42,10 +46,16 @@ class OutboxSyncJobService : JobService() {
                 }
                 if (runtime != null) {
                     reschedule = runtime.runBatch().deferred > 0
+                } else if (!reschedule) {
+                    // A factory that explicitly declines to create a runtime represents
+                    // unavailable owner/device state, not a transient batch failure.
+                    OutboxSyncScheduler.cancel(applicationContext)
                 }
             } catch (error: SecurityException) {
                 OutboxSyncScheduler.cancel(applicationContext)
             } catch (error: IllegalStateException) {
+                OutboxSyncScheduler.cancel(applicationContext)
+            } catch (error: IllegalArgumentException) {
                 OutboxSyncScheduler.cancel(applicationContext)
             } catch (_: Exception) {
                 // A failed batch cannot prove that all durable rows were acknowledged.
