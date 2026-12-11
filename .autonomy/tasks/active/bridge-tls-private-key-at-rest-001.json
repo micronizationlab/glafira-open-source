@@ -10,13 +10,16 @@
     ".autonomy/tasks/schema.json",
     ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
-    "apps/mother-core/tests/test_bridge_certificates.py"
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/tests/test_core.py"
   ],
   "outputs": [
     "Windows EFS-backed protection for newly staged Bridge private-key files",
     "Idempotent in-place migration of legacy plaintext private-key.pem generation files before activation, restoration or active path exposure",
     "Focused tests for encryption-before-write, migration, idempotence and fail-closed behavior",
-    "Updated task contract with exact scope and verification requirements"
+    "Updated task contract with exact scope and verification requirements",
+    "Startup configuration hook that protects a managed generation key before TLS validation reads it."
   ],
   "acceptance_criteria": [
     "On Windows, newly created private-key.pem files are created empty, encrypted with EFS, and only then populated with private-key bytes; plaintext key bytes are never written to an unencrypted persistent file.",
@@ -28,12 +31,15 @@
     "The existing active_pair path contract remains compatible with Python SSL/Windows TLS because EFS transparently decrypts for the authorized owner process.",
     "Non-Windows production use fails closed unless a test-only injected protection callback is supplied; tests use an explicit fake callback and do not weaken production defaults.",
     "Focused tests cover EFS API success, already-encrypted detection, EFS failure, encryption-before-write ordering, legacy migration, repeated migration and preservation of the active generation.",
-    "Only the task JSON, bridge_certificates.py and test_bridge_certificates.py change; no dependency, contract, API, UI, workflow or documentation changes."
+    "Only the task JSON, bridge_certificates.py and test_bridge_certificates.py change; no dependency, contract, API, UI, workflow or documentation changes.",
+    "Core configuration migrates a managed legacy key before the existing TLS pair validator reads the key file during startup; unmanaged key paths are rejected rather than silently left in plaintext."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/bridge-tls-private-key-at-rest-001.json",
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
-    "apps/mother-core/tests/test_bridge_certificates.py"
+    "apps/mother-core/tests/test_bridge_certificates.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/tests/test_core.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
