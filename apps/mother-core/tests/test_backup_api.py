@@ -158,6 +158,21 @@ class BackupMigrationGuardTests(unittest.TestCase):
         with sqlite3.connect(self.database.path) as connection:
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
 
+    def test_empty_uninitialized_database_does_not_require_recovery_key(self) -> None:
+        empty_path = self.data_dir / "empty.sqlite3"
+        with sqlite3.connect(empty_path) as connection:
+            connection.execute("PRAGMA user_version = 0")
+        empty_database = Database(empty_path)
+        store_factory = Mock(side_effect=AssertionError("empty database has no data to protect"))
+        result = _prepare_database_migration_backup(
+            self.data_dir,
+            empty_database,
+            platform_name="win32",
+            key_store_factory=store_factory,
+        )
+        self.assertIsNone(result)
+        store_factory.assert_not_called()
+
     def test_non_windows_development_skips_windows_dpapi_migration_gate(self) -> None:
         store_factory = Mock(side_effect=AssertionError("DPAPI must not be called"))
         result = _prepare_database_migration_backup(
