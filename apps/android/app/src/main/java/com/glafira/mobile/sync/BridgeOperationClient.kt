@@ -130,7 +130,11 @@ class BridgeOperationClient(
             }
         } catch (error: OperationTransportException) {
             if (error.httpStatus == 401 || error.httpStatus == 403) {
-                accessTokenProvider.invalidate()
+                try {
+                    accessTokenProvider.invalidate()
+                } catch (_: Exception) {
+                    // Preserve the authoritative HTTP failure if local cache clearing fails.
+                }
             }
             throw error
         } catch (error: SSLException) {
