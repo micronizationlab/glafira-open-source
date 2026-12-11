@@ -140,7 +140,7 @@ public class AndroidSmokeInstrumentationTest {
         });
         device.waitForIdle();
         assertTrue("Delete confirmation dialog was not shown", device.wait(Until.hasObject(By.text("Delete note?")), 3000));
-        UiObject2 deleteConfirmation = device.wait(Until.findObject(By.text("Delete")), 3000);
+        UiObject2 deleteConfirmation = device.wait(Until.findObject(By.text(java.util.regex.Pattern.compile("(?i)^Delete$"))), 3000);
         assertNotNull("Delete confirmation action was not rendered with its expected label", deleteConfirmation);
         deleteConfirmation.click();
         device.waitForIdle();
