@@ -1,4 +1,5 @@
 use hmac::{Hmac, Mac};
+use sha2::{Digest, Sha256};
 use sha2::Sha256;
 use std::{
     ffi::OsString,
@@ -357,6 +358,45 @@ impl BridgeEnvironment {
     }
 }
 
+fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<(), String> {
+    let absolute = path.canonicalize()
+        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+    for component in absolute.ancestors().rev() {
+        let metadata = fs::symlink_metadata(component)
+            .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("Core Lite candidate path contains a symbolic link".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err("Core Lite candidate path contains a reparse point".to_string());
+            }
+        }
+    }
+    let metadata = fs::symlink_metadata(&absolute)
+        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+    if (directory && !metadata.is_dir()) || (!directory && !metadata.is_file()) {
+        return Err("Core Lite candidate path has the wrong file type".to_string());
+    }
+    Ok(())
+}
+
+fn hash_update_candidate(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path)
+        .map_err(|_| "Core Lite candidate executable cannot be opened".to_string())?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer)
+            .map_err(|_| "Core Lite candidate executable cannot be read".to_string())?;
+        if count == 0 { break; }
+        digest.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
 pub struct CoreHttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
@@ -712,12 +752,23 @@ impl CoreSupervisor {
         &mut self,
         candidate_executable: &Path,
         candidate_data_dir: &Path,
+        expected_sha256: &str,
     ) -> Result<(), String> {
         if !candidate_executable.is_absolute() || !candidate_data_dir.is_absolute() {
             return Err("Core Lite candidate paths must be absolute".to_string());
         }
-        if !candidate_executable.is_file() || !candidate_data_dir.is_dir() {
-            return Err("Core Lite candidate generation is unavailable".to_string());
+        if expected_sha256.len() != 64
+            || !expected_sha256.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err("Core Lite candidate digest is invalid".to_string());
+        }
+        validate_update_candidate_path(candidate_executable, false)?;
+        validate_update_candidate_path(candidate_data_dir, true)?;
+        if candidate_executable == self.executable || candidate_data_dir == self.data_dir {
+            return Err("Core Lite candidate must use a separate generation".to_string());
+        }
+        if hash_update_candidate(candidate_executable)? != expected_sha256 {
+            return Err("Core Lite candidate digest verification failed".to_string());
         }
         let previous_executable = self.executable.clone();
         let previous_data_dir = self.data_dir.clone();
