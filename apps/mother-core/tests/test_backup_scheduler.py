@@ -24,6 +24,8 @@ class BackupSchedulerTests(unittest.TestCase):
         connection = sqlite3.connect(self.database)
         connection.execute("PRAGMA user_version = 1")
         connection.execute("CREATE TABLE records(id TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        connection.execute("CREATE TABLE core_metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '1')")
         connection.execute("INSERT INTO records VALUES ('one', 'preserve me')")
         connection.commit()
         connection.close()
@@ -74,6 +76,76 @@ class BackupSchedulerTests(unittest.TestCase):
         self.assertIsNotNone(first)
         self.assertEqual(first.kind, "automatic")
         self.assertIsNone(self.scheduler.run_due_once())
+
+    def test_restore_drill_restores_isolated_copy_and_persists_authenticated_metrics(self) -> None:
+        import hashlib
+        import hmac
+
+        outcome = self.scheduler.create_pre_update()
+        report = self.scheduler.restore_drill(outcome.backup_id)
+        self.assertEqual(report.backup_id, outcome.backup_id)
+        self.assertEqual(report.schema_version, 1)
+        self.assertGreater(report.archive_size_bytes, 0)
+        self.assertGreater(report.restored_size_bytes, 0)
+        self.assertGreaterEqual(report.restore_duration_ms, 0)
+        self.assertGreaterEqual(report.rpo_seconds, 0)
+        reports = list((self.scheduler.primary_destination / "restore-drills").glob("*.restore.json"))
+        self.assertEqual(len(reports), 1)
+        raw = json.loads(reports[0].read_text("utf-8"))
+        authentication = raw.pop("authentication")
+        expected = hmac.new(
+            self.scheduler._manifest_key(self.key),
+            self.scheduler._canonical_json(raw),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertTrue(hmac.compare_digest(authentication, expected))
+        serialized = reports[0].read_text("utf-8")
+        self.assertNotIn(self.key, serialized)
+        self.assertNotIn(str(self.data_dir), serialized)
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM records WHERE id='one'").fetchone()[0],
+                "preserve me",
+            )
+        self.assertTrue(outcome.primary_archive.is_file())
+
+    def test_restore_drill_wrong_key_fails_without_touching_live_database_or_archive(self) -> None:
+        outcome = self.scheduler.create_manual()
+        self.key = generate_recovery_key()
+        with self.assertRaisesRegex(ValueError, "authentication"):
+            self.scheduler.restore_drill(outcome.backup_id)
+        self.assertTrue(outcome.primary_archive.is_file())
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM records WHERE id='one'").fetchone()[0],
+                "preserve me",
+            )
+
+    def test_restore_drill_tampered_archive_fails_and_preserves_source(self) -> None:
+        outcome = self.scheduler.create_manual()
+        with outcome.primary_archive.open("ab") as stream:
+            stream.write(b"tampered")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            self.scheduler.restore_drill(outcome.backup_id)
+        self.assertTrue(outcome.primary_archive.is_file())
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM records WHERE id='one'").fetchone()[0],
+                "preserve me",
+            )
+
+    def test_restore_drill_rejects_invalid_identifier_before_file_access(self) -> None:
+        with self.assertRaisesRegex(ValueError, "identifier"):
+            self.scheduler.restore_drill("../outside")
+
+    def test_restore_drill_refuses_to_run_concurrently_with_backup(self) -> None:
+        outcome = self.scheduler.create_manual()
+        self.scheduler._run_lock.acquire()
+        try:
+            with self.assertRaisesRegex(RuntimeError, "already running"):
+                self.scheduler.restore_drill(outcome.backup_id)
+        finally:
+            self.scheduler._run_lock.release()
 
     def test_manual_and_pre_update_triggers_are_distinct(self) -> None:
         manual = self.scheduler.create_manual()
