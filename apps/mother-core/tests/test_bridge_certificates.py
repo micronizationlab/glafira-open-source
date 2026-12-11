@@ -483,6 +483,33 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "schema"):
                 store.active_configuration()
 
+    def test_restore_migrates_legacy_plaintext_key_before_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair()
+        protected: list[Path] = []
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            first = store.stage(first_certificate, first_key, "192.0.2.10")
+            store.activate(first.generation, "192.0.2.10", 8765)
+            second = store.stage(second_certificate, second_key, "192.0.2.10")
+            store.activate(second.generation, "192.0.2.10", 8765)
+            key_path = store.root / first.generation / "private-key.pem"
+            key_path.write_bytes(first_key)
+            store._key_protector = lambda path: protected.append(path)
+
+            restored = store.restore(first.generation, "192.0.2.10", 8765)
+
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(key_path.read_bytes(), first_key)
+            self.assertEqual(store.active_generation(), first.generation)
+            self.assertEqual(
+                restored.sha256_fingerprint,
+                validate_certificate_pair(first_certificate, first_key, "192.0.2.10").sha256_fingerprint,
+            )
+
     def test_restore_switches_back_to_previous_valid_generation(self) -> None:
         import tempfile
         from pathlib import Path
