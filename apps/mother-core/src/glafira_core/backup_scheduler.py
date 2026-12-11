@@ -154,10 +154,13 @@ class BackupScheduler:
         backup_id: str,
         *,
         readiness_check: Callable[[Path], bool] | None = None,
+        update_gate: bool = False,
     ) -> BackupRestoreDrillOutcome:
         """Restore one verified archive into a fresh isolated directory and record metrics."""
         if readiness_check is not None and not callable(readiness_check):
             raise TypeError("readiness_check must be callable")
+        if type(update_gate) is not bool:
+            raise TypeError("update_gate must be a boolean")
         if not isinstance(backup_id, str) or not re.fullmatch(r"[0-9a-f]{32}", backup_id):
             raise ValueError("backup identifier is invalid")
         if not self._run_lock.acquire(False):
@@ -170,6 +173,8 @@ class BackupScheduler:
             manifest = self._verify_manifest(manifest_path, key)
             if manifest.get("backup_id") != backup_id or manifest.get("verified") is not True:
                 raise ValueError("backup manifest is not a verified recovery point")
+            if update_gate and manifest.get("kind") != "pre_update":
+                raise ValueError("only a pre-update recovery point can authorize an update")
             archive = self.primary_destination / manifest["archive_name"]
             with tempfile.TemporaryDirectory(prefix="glafira-restore-drill-") as temporary:
                 restored_path = Path(temporary) / "restored.sqlite3"
@@ -210,15 +215,22 @@ class BackupScheduler:
             rpo_seconds = max(0, int((verified_at_dt - created_at).total_seconds()))
             duration_ms = max(0, int((time.monotonic() - started) * 1000))
             verified_at = verified_at_dt.isoformat(timespec="seconds").replace("+00:00", "Z")
+            gate_expires_at = (
+                (verified_at_dt + timedelta(minutes=15)).isoformat(timespec="seconds").replace("+00:00", "Z")
+                if update_gate
+                else None
+            )
             report_id = uuid.uuid4().hex
             report = {
                 "report_version": 1,
                 "report_id": report_id,
                 "backup_id": backup_id,
+                "backup_kind": manifest["kind"],
                 "source_instance_id": self.source_instance_id,
                 "verified": True,
                 "integrity_check": "ok",
                 "schema_version": restored.schema_version,
+                "update_gate_expires_at": gate_expires_at,
                 "archive_size_bytes": archive.stat().st_size,
                 "restored_size_bytes": restored_size,
                 "created_at": manifest["created_at"],
@@ -230,11 +242,14 @@ class BackupScheduler:
             report["authentication"] = hmac.new(
                 self._manifest_key(key), self._canonical_json(report), hashlib.sha256
             ).hexdigest()
-            report_directory = self.primary_destination
+            report_directory = self.data_dir / "security" / "restore-reports"
+            self._reject_reparse_components(report_directory)
+            report_directory.mkdir(parents=True, exist_ok=True)
             self._reject_reparse_components(report_directory)
             self._write_manifest_atomic(
                 report_directory / (report_id + ".restore.json"), report
             )
+            self._prune_restore_drill_reports(report_directory)
             self._emit("backup_restore_drill_verified", "verified", backup_id)
             return BackupRestoreDrillOutcome(
                 report_id=report_id,
@@ -245,6 +260,7 @@ class BackupScheduler:
                 archive_size_bytes=archive.stat().st_size,
                 restored_size_bytes=restored_size,
                 schema_version=restored.schema_version,
+                update_gate_expires_at=gate_expires_at,
             )
         except Exception:
             self._emit("backup_restore_drill_failed", "restore_verification_failed", backup_id)
@@ -266,6 +282,74 @@ class BackupScheduler:
             self._emit("manual_retention_applied","owner_confirmed")
             return snapshot_ids
         finally: self._run_lock.release()
+
+    def latest_verified_backup(self) -> dict | None:
+        """Return the newest authenticated backup manifest without exposing its path."""
+        manifests = self._verified_manifests(self.primary_destination)
+        if not manifests:
+            return None
+        latest = max(manifests, key=lambda item: (item["created_at"], item["backup_id"]))
+        return {
+            "backup_id": latest["backup_id"],
+            "kind": latest["kind"],
+            "created_at": latest["created_at"],
+            "archive_size_bytes": latest["archive_size_bytes"],
+            "schema_version": latest["schema_version"],
+            "verified": True,
+        }
+
+    def latest_restore_report(self) -> dict | None:
+        """Return the newest authenticated, non-secret restore report."""
+        directory = self.data_dir / "security" / "restore-reports"
+        if not directory.is_dir():
+            return None
+        reports = sorted(
+            directory.glob("*.restore.json"),
+            key=lambda path: path.stat().st_mtime_ns,
+            reverse=True,
+        )
+        if not reports:
+            return None
+        path = reports[0]
+        self._reject_reparse_components(path)
+        raw = path.read_bytes()
+        if len(raw) > _MAX_MANIFEST_BYTES:
+            return None
+        report = json.loads(raw.decode("utf-8"))
+        if not isinstance(report, dict) or report.get("report_version") != 1:
+            return None
+        authentication = report.pop("authentication", None)
+        if not isinstance(authentication, str) or len(authentication) != 64:
+            return None
+        expected = hmac.new(
+            self._manifest_key(self.key_provider()),
+            self._canonical_json(report),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(authentication, expected):
+            return None
+        if (
+            report.get("source_instance_id") != self.source_instance_id
+            or report.get("verified") is not True
+            or not isinstance(report.get("backup_id"), str)
+            or not re.fullmatch(r"[0-9a-f]{32}", report["backup_id"])
+        ):
+            return None
+        return report
+
+    @staticmethod
+    def _prune_restore_drill_reports(directory: Path) -> None:
+        reports = sorted(
+            directory.glob("*.restore.json"),
+            key=lambda path: path.stat().st_mtime_ns,
+            reverse=True,
+        )
+        for old_report in reports[_MAX_RESTORE_DRILL_REPORTS:]:
+            try:
+                BackupScheduler._reject_reparse_components(old_report)
+                old_report.unlink(missing_ok=True)
+            except OSError:
+                continue
 
     def storage_status(self)->StorageStatus:
         used=self._storage_used(self.primary_destination)
