@@ -44,7 +44,9 @@
     "apps/mother-core/tests/test_identity_api.py",
     "apps/mother-core/tests/test_shared_entities.py",
     "apps/mother-core/tests/test_read_api.py",
-    "apps/mother-core/tests/test_device_sessions.py"
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_operations.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
