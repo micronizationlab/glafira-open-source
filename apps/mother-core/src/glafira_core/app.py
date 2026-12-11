@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives import hashes
 
 from .config import Settings, load_settings
 from .backup_key_store import BackupRecoveryKeyStore
+from .backup_api import router as backup_api_router
 from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
@@ -353,6 +354,7 @@ def create_app(
     app.state.backup_scheduler = None
     app.state.backup_readiness = {"status": "not_started", "key_configured": False, "scheduler_running": False}
     app.state.database = database
+    app.state.data_dir = core_data_dir
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
     app.state.bridge_certificate_sha256 = bridge_certificate_sha256
@@ -548,5 +550,6 @@ def create_app(
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
     app.include_router(create_shared_read_router())
+    app.include_router(backup_api_router)
 
     return app
