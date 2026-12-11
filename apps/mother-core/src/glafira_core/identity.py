@@ -56,8 +56,8 @@ _DEVICE_SESSION_LIFETIME = timedelta(minutes=15)
 _DEVICE_AUTH_CHALLENGE_LIFETIME = timedelta(seconds=60)
 _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE = 3
 _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE = 5
-# Pairing grants only read-only self-session access. The owner may separately
-# grant task/project writes through the audited per-device capability record.
+# Pairing grants only read-only self-session access. The owner separately grants
+# shared project/task reads and writes through audited per-device capability records.
 _DEVICE_SESSION_DEFAULT_SCOPES = ("device:session:self",)
 _DEVICE_SESSION_ALLOWED_SCOPES = frozenset((
     *_DEVICE_SESSION_DEFAULT_SCOPES,
