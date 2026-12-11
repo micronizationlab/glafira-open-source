@@ -358,10 +358,8 @@ impl BridgeEnvironment {
     }
 }
 
-fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<(), String> {
-    let absolute = path.canonicalize()
-        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
-    for component in absolute.ancestors().rev() {
+fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<PathBuf, String> {
+    for component in path.ancestors().rev() {
         let metadata = fs::symlink_metadata(component)
             .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
         if metadata.file_type().is_symlink() {
@@ -375,12 +373,14 @@ fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<(), St
             }
         }
     }
+    let absolute = path.canonicalize()
+        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
     let metadata = fs::symlink_metadata(&absolute)
         .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
     if (directory && !metadata.is_dir()) || (!directory && !metadata.is_file()) {
         return Err("Core Lite candidate path has the wrong file type".to_string());
     }
-    Ok(())
+    Ok(absolute)
 }
 
 fn hash_update_candidate(path: &Path) -> Result<String, String> {
@@ -762,24 +762,45 @@ impl CoreSupervisor {
         {
             return Err("Core Lite candidate digest is invalid".to_string());
         }
-        validate_update_candidate_path(candidate_executable, false)?;
-        validate_update_candidate_path(candidate_data_dir, true)?;
-        if candidate_executable == self.executable || candidate_data_dir == self.data_dir {
+        let candidate_executable = validate_update_candidate_path(candidate_executable, false)?;
+        let candidate_data_dir = validate_update_candidate_path(candidate_data_dir, true)?;
+        let previous_executable = self.executable.canonicalize()
+            .map_err(|_| "Previous Core Lite executable is unavailable".to_string())?;
+        let previous_data_dir = self.data_dir.canonicalize()
+            .map_err(|_| "Previous Core Lite data generation is unavailable".to_string())?;
+        if candidate_executable == previous_executable || candidate_data_dir == previous_data_dir {
             return Err("Core Lite candidate must use a separate generation".to_string());
         }
-        if hash_update_candidate(candidate_executable)? != expected_sha256 {
+        if hash_update_candidate(&candidate_executable)? != expected_sha256 {
             return Err("Core Lite candidate digest verification failed".to_string());
         }
-        let previous_executable = self.executable.clone();
         let previous_data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
         self.shutdown();
 
+        if hash_update_candidate(&candidate_executable)? != expected_sha256 {
+            return match Self::start_ready(
+                &previous_executable,
+                &previous_data_dir,
+                Arc::clone(&cancellation),
+                bridge_environment.clone(),
+                require_bridge_ready,
+            ) {
+                Ok(restored) => {
+                    *self = restored;
+                    Err("Core Lite candidate digest changed before startup; previous generation restored".to_string())
+                }
+                Err(rollback_error) => Err(format!(
+                    "Core Lite candidate digest changed before startup and previous generation could not be restored: {rollback_error}"
+                )),
+            };
+        }
+
         match Self::start_ready(
-            candidate_executable,
-            candidate_data_dir,
+            &candidate_executable,
+            &candidate_data_dir,
             Arc::clone(&cancellation),
             bridge_environment.clone(),
             bridge_environment.is_some(),
