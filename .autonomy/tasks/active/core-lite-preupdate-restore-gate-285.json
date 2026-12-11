@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-preupdate-restore-gate-285",
+  "title": "Add Core Lite pre-update recovery gate and isolated restore drill",
+  "module": "mother-core",
+  "goal": "Provide a local owner-authenticated gate that creates a verified pre-update archive, performs an isolated restore drill, measures recovery evidence and blocks update when verification fails. Supervisor process/binary swap and rollback are handled separately by Issue #294; signed Tauri update distribution is handled by Issue #293.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/identity.py"
+  ],
+  "outputs": [
+    "Local-only owner-authenticated backup pre-update/status API",
+    "Verified on-demand encrypted recovery point and isolated restore drill",
+    "Measured and persisted RPO/RTO evidence without sensitive data",
+    "Failure-injection tests for restore and gate boundaries"
+  ],
+  "acceptance_criteria": [
+    "Update is blocked if a protected recovery key or verified recovery point is unavailable or cannot be produced.",
+    "Restore drill always targets a new isolated directory; no in-place overwrite of the live database is allowed.",
+    "Verify AEAD authentication, SQLite integrity, schema/version metadata and required Core invariants before declaring recovery point usable.",
+    "Original data remains untouched until the replacement Core process passes readiness and post-update health checks.",
+    "On update/readiness failure, preserve old executable/data and use the supervisor's rollback path; never delete the only verified recovery point.",
+    "Recovery keys never appear in logs, process arguments, environment variables, update manifests or API responses.",
+    "RPO/RTO values are measured and recorded as observations, not assumed targets.",
+    "Tests inject failures before/after snapshot, during restore, at process stop/start, readiness and rollback; prove no-overwrite and source preservation."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-preupdate-restore-gate-285.json",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_backup_update.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #280",
+    "PR #282",
+    "PR #283",
+    "PR #284"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "Core Lite unit tests",
+    "DCO Check",
+    "Contract Compatibility",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized high-risk Stage 1 backup and supervisor recovery implementation and merge in the current conversation; no additional approval prompt is required."
+}
