@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "scheduled-encrypted-backup-283",
+  "title": "Add scheduled encrypted backup and storage governor",
+  "module": "mother-core",
+  "goal": "Implement a standalone, testable Core Lite encrypted-backup scheduler and storage governor using an injected recovery-key provider. Integrate the existing encrypted archive API and non-destructive retention planner without depending on the DPAPI store or wiring application startup.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py"
+  ],
+  "outputs": [
+    "Standalone start/stop safe scheduled backup component",
+    "Primary and optional local destination validation",
+    "Authenticated non-secret backup manifest",
+    "Verified archive inventory and retention/storage governor",
+    "Bounded structured backup success/failure events",
+    "Focused scheduler, manifest, destination and retention tests"
+  ],
+  "acceptance_criteria": [
+    "Use injected Callable[[], str] recovery-key provider; do not import or modify backup_key_store.py.",
+    "Run one automatic encrypted snapshot per local calendar day at the configured default local time; support manual and pre-update triggers.",
+    "Primary destination is data_dir/backups; optional owner-selected local destinations are best effort and failures are visible without suppressing the primary copy.",
+    "Reject symlink/reparse path components and the live database directory; validate write access and free-space reserve before writing.",
+    "Verify every completed archive by decrypting to an isolated temporary target and checking SQLite integrity/schema before marking it verified.",
+    "Write a versioned non-secret manifest with source/instance, archive ID/kind, timestamps, schema/format, sizes and hashes; authenticate it with a domain-separated HMAC derived from the recovery key.",
+    "Use the existing retention planner: 14 automatic daily snapshots and 3-5 manual snapshots; delete oldest automatic snapshots first, require explicit confirmation for manual deletion, and preserve at least one verified recovery point.",
+    "Implement configurable total-storage limit, free-space reserve and 85-90 percent warning threshold; never delete the only verified recovery point.",
+    "Scheduler is bounded, single-flight, start/stop safe and emits structured error codes without paths, recovery keys, tokens or private payloads.",
+    "No cloud egress, no new runtime dependencies, no plaintext recovery-key persistence."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/scheduled-encrypted-backup-283.json",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/tests/test_backup_scheduler.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/src/glafira_core/app.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #280"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_scheduler.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_retention.py' -v",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of the parent Issue #275 backup/recovery work in the current conversation; no additional approval prompt is required."
+}
