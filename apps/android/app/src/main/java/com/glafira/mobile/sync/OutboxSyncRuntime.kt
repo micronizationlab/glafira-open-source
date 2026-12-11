@@ -70,6 +70,7 @@ class AndroidOutboxSyncRuntime(
         store = outbox,
         transport = lazyTransport(),
         ownerId = ownerId,
+        shouldStop = { rejected },
     )
 
     private fun lazyTransport(): OperationTransport {
