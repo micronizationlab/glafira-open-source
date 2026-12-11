@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ctypes
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -115,6 +117,33 @@ class BridgeCertificateValidationTests(unittest.TestCase):
                 with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
                     with self.assertRaisesRegex(ValueError, "could not protect"):
                         BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+
+    def test_open_key_descriptor_accepts_efs_encrypted_file_on_windows(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with (
+            patch("glafira_core.bridge_certificates.os.name", "nt"),
+            patch(
+                "glafira_core.bridge_certificates.os.fstat",
+                return_value=SimpleNamespace(st_file_attributes=0x4000),
+            ),
+        ):
+            BridgeCertificateStore._verify_open_key_file_is_encrypted(123)
+
+    def test_open_key_descriptor_rejects_unencrypted_file_on_windows(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with (
+            patch("glafira_core.bridge_certificates.os.name", "nt"),
+            patch(
+                "glafira_core.bridge_certificates.os.fstat",
+                return_value=SimpleNamespace(st_file_attributes=0x20),
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "not encrypted"):
+                BridgeCertificateStore._verify_open_key_file_is_encrypted(123)
 
     def test_stage_protects_empty_key_file_before_writing_private_bytes(self) -> None:
         import tempfile

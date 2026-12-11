@@ -184,6 +184,20 @@ class BridgeCertificateStore:
             raise ValueError("Windows EFS protection of the Bridge TLS private key could not be verified")
         BridgeCertificateStore._reject_reparse(path)
 
+    @staticmethod
+    def _verify_open_key_file_is_encrypted(descriptor) -> None:
+        """Fail closed unless the opened file handle is EFS-encrypted and not a reparse point."""
+        if os.name != "nt":
+            return
+        try:
+            attributes = os.fstat(descriptor).st_file_attributes
+        except (AttributeError, OSError) as error:
+            raise ValueError("Bridge TLS private-key encryption state could not be verified") from error
+        if attributes & 0x400:
+            raise ValueError("Bridge TLS private-key file must not be a reparse point")
+        if not attributes & 0x4000:
+            raise ValueError("Bridge TLS private-key file is not encrypted with Windows EFS")
+
     def _ensure_private_key_protected(self, path) -> None:
         """Idempotently protect legacy material before any caller reads it."""
         self._reject_reparse(path)
@@ -381,12 +395,11 @@ class BridgeCertificateStore:
                     os.chmod(path, mode)
 
                 if path == key_path:
-                    # Encrypt the empty file before any private-key bytes are written.
+                    # Protect the empty file before opening the write handle.
                     self._key_protector(path)
-                    write_flags = os.O_WRONLY | os.O_TRUNC
-                    if hasattr(os, "O_NOFOLLOW"):
-                        write_flags |= os.O_NOFOLLOW
-                    descriptor = os.open(path, write_flags)
+                    descriptor = os.open(path, os.O_WRONLY)
+                    self._reject_reparse(path)
+                    self._verify_open_key_file_is_encrypted(descriptor)
                 else:
                     descriptor = os.open(path, os.O_WRONLY)
                 with os.fdopen(descriptor, "wb", closefd=True) as stream:
