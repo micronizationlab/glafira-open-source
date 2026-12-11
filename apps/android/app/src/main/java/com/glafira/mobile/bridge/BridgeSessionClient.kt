@@ -114,6 +114,7 @@ class BridgeSessionClient(
     },
     private val parser: BridgeSessionJsonParser = AndroidBridgeSessionJsonParser(),
     private val now: () -> Instant = { Instant.now() },
+    private val onSessionIssued: (DeviceSession) -> Unit = {},
 ) : BridgeReadTransport {
     override fun issueSession(): DeviceSession {
         val bridge = connectionStore.load()
@@ -155,24 +156,25 @@ class BridgeSessionClient(
         require(parsedSession.deviceId == bridge.deviceId && parsedSession.tokenType == "Bearer") {
             "Bridge issued a session for a different device or token type"
         }
-        return DeviceSession(
+        val session = DeviceSession(
             accessToken = parsedSession.accessToken,
             expiresAt = issuedAt.plusSeconds(parsedSession.expiresInSeconds.toLong()),
             scopes = parsedSession.scopes,
             bridgeConnection = bridge,
         )
+        return connectionStore.withCurrentConnection(bridge) {
+            onSessionIssued(session)
+            session
+        }
     }
 
     override fun getJson(path: String, session: DeviceSession): String {
         require(READ_PATH_PATTERN.matches(path)) { "Bridge read path is not allowlisted" }
         val issuedFor = session.bridgeConnection
             ?: throw BridgeHttpException(401, "Device session is not bound to a saved Bridge pairing")
-        val current = connectionStore.load()
-            ?: throw IllegalStateException("Android is not paired with a GLAFIRA Bridge")
-        if (current != issuedFor) {
-            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session")
+        return connectionStore.withCurrentConnection(issuedFor) {
+            requestJson(issuedFor, "GET", path, null, session.accessToken, 200)
         }
-        return requestJson(issuedFor, "GET", path, null, session.accessToken, 200)
     }
 
     private fun requestJson(
