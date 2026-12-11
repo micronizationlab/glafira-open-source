@@ -169,10 +169,10 @@ No option below is accepted by this proposal. Record explicit owner decisions be
 
 ## 12. References
 
-- [ADR-0010 — Stage 1 authority model](adr/adr-0010-stage1-authority-model.md)
-- [ADR-0011 — Core Lite profile](adr/adr-0011-core-lite-profile.md)
-- [ADR-0012 — Offline synchronization protocol](adr/adr-0012-offline-sync-protocol.md)
-- [ADR-0013 — Device pairing and session model](adr/adr-0013-device-pairing-and-session-model.md)
+- [ADR-0010 — Stage 1 authority model](adr/0010-stage1-authority-model.md)
+- [ADR-0011 — Core Lite profile](adr/0011-core-lite-profile.md)
+- [ADR-0012 — Offline synchronization protocol](adr/0012-offline-sync-protocol.md)
+- [ADR-0013 — Device pairing and session model](adr/0013-device-pairing-and-session-model.md)
 - [Stage 1 synchronization semantics](LOCAL_FIRST_SYNC_SEMANTICS.md)
 - [Issue #274 — Android delivery and durable ACK lifecycle](https://github.com/micronizationlab/glafira-open-source/issues/274)
 - [Issue #277 — synchronization topology reconciliation](https://github.com/micronizationlab/glafira-open-source/issues/277)
