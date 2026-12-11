@@ -16,9 +16,10 @@ from glafira_core.config import Settings
 
 
 class FakeBackupScheduler:
-    def __init__(self, database_path: Path, *, fail: bool = False) -> None:
+    def __init__(self, database_path: Path, *, fail: bool = False, over_limit: bool = False) -> None:
         self.database_path = database_path
         self.fail = fail
+        self.over_limit = over_limit
         self.create_calls = 0
         self.restore_calls = 0
 
@@ -33,7 +34,7 @@ class FakeBackupScheduler:
         )
 
     def storage_status(self):
-        return SimpleNamespace(over_limit=False)
+        return SimpleNamespace(over_limit=self.over_limit)
 
     def restore_drill(self, backup_id: str, *, readiness_check):
         self.restore_calls += 1
@@ -275,6 +276,28 @@ class BackupApiTests(unittest.TestCase):
         self.assertTrue(scheduler.readiness_result)
         self.assertNotIn(str(self.data_dir), response.text)
         self.assertNotIn("owner-session", response.text)
+
+    def test_pre_update_gate_blocks_when_storage_governor_reports_over_limit(self) -> None:
+        scheduler = FakeBackupScheduler(self.app.state.database.path, over_limit=True)
+        with patch(
+            "glafira_core.backup_api._require_owner_async",
+            new=AsyncMock(return_value="owner-session"),
+        ):
+            with self.client() as client:
+                self.app.state.backup_scheduler = scheduler
+                self.app.state.backup_readiness = {
+                    "status": "ready",
+                    "key_configured": True,
+                    "scheduler_running": True,
+                }
+                response = client.post(
+                    "/internal/backup/prepare-update",
+                    headers={"Authorization": "Bearer owner-session"},
+                )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(scheduler.create_calls, 1)
+        self.assertEqual(scheduler.restore_calls, 0)
+        self.assertIn("update is blocked", response.json()["detail"])
 
     def test_pre_update_gate_hides_snapshot_failure_and_blocks_update(self) -> None:
         scheduler = FakeBackupScheduler(self.app.state.database.path, fail=True)
