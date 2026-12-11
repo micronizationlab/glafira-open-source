@@ -75,7 +75,9 @@ class OutboxSyncJobService : JobService() {
                 val hasRemaining = store.pendingCount(ownerId) > 0
                 if (!stopRequested.get()) finish(params, reschedule = hasRemaining || summary.deferred > 0)
             } catch (error: OperationTransportException) {
-                if (error.httpStatus == 401 || error.httpStatus == 403 || error.httpStatus == 409) {
+                val pairingChanged = error.pairingChanged ||
+                    (error.httpStatus == 409 && runCatching { connectionStore.load() != connection }.getOrDefault(true))
+                if (error.httpStatus == 401 || error.httpStatus == 403 || pairingChanged) {
                     DeviceApprovalStore(this).clearForDevice(connection.deviceId)
                     OutboxSyncScheduler.cancel(this)
                     if (!stopRequested.get()) finish(params, reschedule = false)
@@ -83,7 +85,9 @@ class OutboxSyncJobService : JobService() {
                     finish(params, reschedule = true)
                 }
             } catch (error: BridgeHttpException) {
-                if (error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 409) {
+                val pairingChanged = error.statusCode == 409 &&
+                    runCatching { connectionStore.load() != connection }.getOrDefault(true)
+                if (error.statusCode == 401 || error.statusCode == 403 || pairingChanged) {
                     DeviceApprovalStore(this).clearForDevice(connection.deviceId)
                     OutboxSyncScheduler.cancel(this)
                     if (!stopRequested.get()) finish(params, reschedule = false)
