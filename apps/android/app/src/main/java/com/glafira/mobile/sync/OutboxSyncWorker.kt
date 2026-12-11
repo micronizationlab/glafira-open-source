@@ -32,7 +32,7 @@ class OutboxSyncWorker(
 
         for ((index, entry) in pending.withIndex()) {
             if (isStopped()) {
-                deferred += pending.size - index + expired.size
+                deferred += pending.size - index
                 break
             }
             val outcome = try {
