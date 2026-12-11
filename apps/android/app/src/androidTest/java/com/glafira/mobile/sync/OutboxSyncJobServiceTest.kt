@@ -86,6 +86,74 @@ class OutboxSyncJobServiceTest {
         )
     }
 
+
+    @Test
+    fun stoppedExecutionPermanentFailureCannotCancelReplacementJob() {
+        val firstStarted = CountDownLatch(1)
+        val firstInterrupted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val firstClosed = CountDownLatch(1)
+        val secondStarted = CountDownLatch(1)
+        val secondClosed = CountDownLatch(1)
+        val runs = AtomicInteger()
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            val runNumber = runs.incrementAndGet()
+            object : OutboxSyncRuntime {
+                override fun validateReady() = Unit
+
+                override fun runBatch(): OutboxSyncSummary {
+                    if (runNumber == 1) {
+                        firstStarted.countDown()
+                        try {
+                            releaseFirst.await()
+                        } catch (_: InterruptedException) {
+                            firstInterrupted.countDown()
+                            Thread.interrupted()
+                            releaseFirst.await()
+                        }
+                        throw IllegalStateException("stale execution observed changed owner context")
+                    }
+                    secondStarted.countDown()
+                    return OutboxSyncSummary(1, 0, 0, 0, 1)
+                }
+
+                override fun close() {
+                    if (runNumber == 1) firstClosed.countDown() else secondClosed.countDown()
+                }
+            }
+        }
+
+        scheduleImmediateJob()
+        assertTrue("first execution did not start", firstStarted.await(15, TimeUnit.SECONDS))
+        scheduler.cancel(OutboxSyncScheduler.JOB_ID)
+        assertTrue("first execution was not interrupted by stop", firstInterrupted.await(15, TimeUnit.SECONDS))
+
+        // onStopJob has removed the old execution. Schedule the replacement while
+        // the old worker is still blocked and can still report a permanent failure.
+        scheduleDelayedJob()
+        assertTrue(
+            "replacement was not registered before the stale worker resumed",
+            scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID },
+        )
+        releaseFirst.countDown()
+
+        assertTrue("stale execution did not close", firstClosed.await(15, TimeUnit.SECONDS))
+        assertTrue(
+            "stale permanent failure cancelled the pending replacement",
+            scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID },
+        )
+
+        // Now make the same replacement eligible immediately and prove it executes.
+        scheduleImmediateJob()
+        assertTrue("replacement execution did not start", secondStarted.await(15, TimeUnit.SECONDS))
+        assertTrue("replacement runtime did not close", secondClosed.await(15, TimeUnit.SECONDS))
+        assertEquals(2, runs.get())
+        assertTrue(
+            "stale permanent failure cancelled the replacement retry",
+            scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID },
+        )
+    }
+
     @Test
     fun transientRuntimeConstructionFailureRetainsPlatformRetry() {
         val attempted = CountDownLatch(1)
@@ -125,6 +193,22 @@ class OutboxSyncJobServiceTest {
             SystemClock.sleep(50)
         }
         return false
+    }
+
+    private fun scheduleDelayedJob() {
+        val extras = PersistableBundle().apply {
+            putString(OutboxSyncScheduler.OWNER_ID_EXTRA, "owner-jobscheduler-test")
+            putString(OutboxSyncScheduler.DEVICE_ID_EXTRA, "device-jobscheduler-test")
+        }
+        val job = JobInfo.Builder(
+            OutboxSyncScheduler.JOB_ID,
+            ComponentName(context, OutboxSyncJobService::class.java),
+        )
+            .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setMinimumLatency(60_000L)
+            .setExtras(extras)
+            .build()
+        assertEquals(JobScheduler.RESULT_SUCCESS, scheduler.schedule(job))
     }
 
     private fun scheduleImmediateJob() {

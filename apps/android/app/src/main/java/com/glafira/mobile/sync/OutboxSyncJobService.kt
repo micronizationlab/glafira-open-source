@@ -27,16 +27,16 @@ class OutboxSyncJobService : JobService() {
                 runtime = try {
                     factory.create(applicationContext, ownerId, deviceId)
                 } catch (error: SecurityException) {
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    /* JobService completion is execution-scoped; never cancel the shared job ID here. */
                     null
                 } catch (error: IllegalStateException) {
                     // Missing owner/pairing state is permanent until the owner explicitly
                     // restores the local context; do not keep a persisted job retrying it.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    /* JobService completion is execution-scoped; never cancel the shared job ID here. */
                     null
                 } catch (error: IllegalArgumentException) {
                     // A changed or malformed owner/device context must fail closed.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    /* JobService completion is execution-scoped; never cancel the shared job ID here. */
                     null
                 } catch (_: Exception) {
                     // Runtime construction can fail transiently (for example, while the
@@ -49,14 +49,14 @@ class OutboxSyncJobService : JobService() {
                 } else if (!reschedule) {
                     // A factory that explicitly declines to create a runtime represents
                     // unavailable owner/device state, not a transient batch failure.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    /* JobService completion is execution-scoped; never cancel the shared job ID here. */
                 }
             } catch (error: SecurityException) {
-                OutboxSyncScheduler.cancel(applicationContext)
+                /* JobService completion is execution-scoped; never cancel the shared job ID here. */
             } catch (error: IllegalStateException) {
-                OutboxSyncScheduler.cancel(applicationContext)
+                /* JobService completion is execution-scoped; never cancel the shared job ID here. */
             } catch (error: IllegalArgumentException) {
-                OutboxSyncScheduler.cancel(applicationContext)
+                /* JobService completion is execution-scoped; never cancel the shared job ID here. */
             } catch (_: Exception) {
                 // A failed batch cannot prove that all durable rows were acknowledged.
                 // Retain the persisted job and let JobScheduler apply its bounded backoff.

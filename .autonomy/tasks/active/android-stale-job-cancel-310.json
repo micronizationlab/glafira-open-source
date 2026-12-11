@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-stale-job-cancel-310",
+  "title": "Fence permanent JobService failure handling from replacement job cancellation",
+  "module": "android",
+  "goal": "Prevent a stopped or superseded outbox execution from cancelling a replacement JobScheduler job with the same ID. Let the current JobService execution own completion and retry decisions.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncRuntime.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt"
+  ],
+  "outputs": [
+    "Execution-scoped permanent failure completion",
+    "No global scheduler cancellation from stale runtime/service execution paths",
+    "Deterministic JobService replacement-race instrumentation test"
+  ],
+  "acceptance_criteria": [
+    "Permanent factory and batch failures do not issue unscoped JobScheduler cancellation; current execution completes without reschedule.",
+    "Runtime 401/403 and rejected-session outcomes return deferred=0 without directly cancelling the shared scheduler job ID.",
+    "Transient failures continue to request bounded platform retry and owner/pairing authorization checks remain intact.",
+    "Instrumentation test blocks the first execution, stops it, schedules a replacement, then releases the old execution to throw a permanent error; replacement runs and its deferred retry remains pending.",
+    "Changes are limited to the task JSON, JobService, runtime and focused JobService instrumentation tests."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-stale-job-cancel-310.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncRuntime.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    ".github/workflows/**",
+    "secrets/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Issue #310"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "Android APK build",
+    "Android instrumentation tests",
+    "PR Gate",
+    "DCO Check",
+    "Architecture contract checks"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}

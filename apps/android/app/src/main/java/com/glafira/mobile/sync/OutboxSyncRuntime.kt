@@ -96,7 +96,7 @@ class AndroidOutboxSyncRuntime(
             validateReady()
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401 || error.statusCode == 403) {
-                OutboxSyncScheduler.cancel(appContext)
+                /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                 return OutboxSyncSummary(0, 0, 0, 0, 0)
             }
             val pending = outbox.pendingCount()
@@ -105,12 +105,12 @@ class AndroidOutboxSyncRuntime(
             }
             throw error
         } catch (error: SecurityException) {
-            OutboxSyncScheduler.cancel(appContext)
+            /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
         val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
         if (rejected) {
-            OutboxSyncScheduler.cancel(appContext)
+            /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return summary.copy(deferred = 0)
         }
         return summary
