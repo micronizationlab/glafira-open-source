@@ -134,6 +134,37 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertEqual(protected, [key_path])
             self.assertEqual(key_path.read_bytes(), private_key)
 
+    def test_stage_removes_unprotected_key_file_when_protection_fails(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+
+        def fail_protection(path: Path) -> None:
+            raise ValueError("EFS unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory), _key_protector=fail_protection)
+            with self.assertRaisesRegex(ValueError, "EFS unavailable"):
+                store.stage(certificate, private_key, "192.0.2.10")
+            self.assertFalse(list(store.root.glob("*/private-key.pem")))
+            self.assertFalse(list(store.root.glob(".staging-*")))
+
+    def test_default_protection_fails_closed_off_windows(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if os.name == "nt":
+            self.skipTest("Windows uses the native EFS provider")
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            with self.assertRaisesRegex(ValueError, "Windows EFS is required"):
+                store.stage(certificate, private_key, "192.0.2.10")
+            self.assertFalse(list(store.root.glob("*/private-key.pem")))
+            self.assertFalse(list(store.root.glob(".staging-*")))
+
     def test_active_pair_migrates_legacy_plaintext_key_before_exposing_path(self) -> None:
         import tempfile
         from pathlib import Path
