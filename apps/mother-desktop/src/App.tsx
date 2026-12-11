@@ -1344,7 +1344,7 @@ export default function App() {
           ) : activePage === "devices" ? (
             <DevicePairingScreen />
           ) : activePage === "projects" || activePage === "tasks" ? (
-            <SharedReadModule domain={activePage} coreStatus={coreStatus} />
+            <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
           ) : (
             <SectionPlaceholder item={activeModule} />
           )}
