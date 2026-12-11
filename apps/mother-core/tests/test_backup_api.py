@@ -95,6 +95,9 @@ class FakeMigrationScheduler:
     def restore_drill(self, backup_id: str):
         return SimpleNamespace(backup_id=backup_id, schema_version=self.source_version)
 
+    def storage_status(self):
+        return SimpleNamespace(over_limit=False)
+
 
 class BackupMigrationGuardTests(unittest.TestCase):
     def setUp(self) -> None:
