@@ -35,7 +35,9 @@
     ".github/workflows/pr-gate.yml",
     ".github/workflows/review-event-relay.yml",
     ".github/workflows/soft-ci.yml",
-    ".github/workflows/trusted-pr-policy-audit.yml"
+    ".github/workflows/trusted-pr-policy-audit.yml",
+    "scripts/tests/test_ci_hardening_workflow.py",
+    "scripts/tests/test_fast_ci_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
