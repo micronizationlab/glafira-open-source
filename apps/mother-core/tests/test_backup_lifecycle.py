@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from glafira_core import app as core_app
+from glafira_core.backup_key_store import RecoveryKeyStoreError
 from glafira_core.config import Settings
 
 
@@ -170,6 +171,20 @@ class BackupLifecycleTests(unittest.TestCase):
         with (
             patch.object(sys, "platform", "win32"),
             patch.object(core_app, "BackupRecoveryKeyStore", side_effect=OSError("DPAPI unavailable")),
+        ):
+            app = self.make_app()
+            async def exercise_lifespan():
+                async with app.router.lifespan_context(app):
+                    self.assertEqual(app.state.backup_readiness["status"], "unavailable")
+                    self.assertTrue(app.state.database.check_ready())
+                    self.assertEqual(FakeScheduler.instances, [])
+            import asyncio
+            asyncio.run(exercise_lifespan())
+
+    def test_corrupt_dpapi_store_disables_scheduler_without_blocking_core(self) -> None:
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.object(core_app, "BackupRecoveryKeyStore", side_effect=RecoveryKeyStoreError("corrupt store")),
         ):
             app = self.make_app()
             async def exercise_lifespan():
