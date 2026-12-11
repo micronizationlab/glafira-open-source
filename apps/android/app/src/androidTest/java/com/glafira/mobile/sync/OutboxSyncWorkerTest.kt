@@ -238,12 +238,14 @@ class OutboxSyncWorkerTest {
     @Test
     fun operationExpiredDuringLookupIsQuarantinedWithoutAnotherPost() {
         val first = 1_700_000_000_100L
+        val created = first - OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS + 1_000L
         val store = store()
-        val operation = operation(first - 1_000L)
+        val operation = operation(created)
         store.insert(operation, first)
         var currentTime = first
         var stop = false
         var submissions = 0
+        var lookups = 0
         val transport = FakeTransport(
             submitResult = {
                 submissions += 1
@@ -251,6 +253,7 @@ class OutboxSyncWorkerTest {
                 throw OperationTransportException("connection lost", retryable = true)
             },
             lookupResult = {
+                lookups += 1
                 currentTime = operation.expiresAtEpochMillis
                 null
             },
@@ -264,8 +267,10 @@ class OutboxSyncWorkerTest {
         ).runBatch()
         assertEquals(1, initial.deferred)
         assertEquals(1, submissions)
+        assertEquals(0, lookups)
 
         stop = false
+        currentTime = first + 500L
         val resumed = OutboxSyncWorker(
             store = store,
             transport = transport,
@@ -274,6 +279,7 @@ class OutboxSyncWorkerTest {
         ).runBatch()
         assertEquals(1, resumed.quarantined)
         assertEquals(1, submissions)
+        assertEquals(2, lookups)
         assertEquals("retry_horizon_expired_unknown", store.listQuarantined(operation.ownerId).single().reason)
         assertEquals(0, store.pendingCount())
         store.close()
