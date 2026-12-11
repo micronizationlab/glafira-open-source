@@ -139,7 +139,12 @@ public class AndroidSmokeInstrumentationTest {
         });
         device.waitForIdle();
         assertTrue("Delete confirmation dialog was not shown", device.wait(Until.hasObject(By.text("Delete note?")), 3000));
-        device.findObject(By.text("Delete")).click();
+        UiObject2 deleteConfirmation = device.wait(Until.findObject(By.res("android", "button1")), 3000);
+        assertNotNull("Delete confirmation action was not rendered", deleteConfirmation);
+        assertTrue("Delete confirmation action has unexpected label",
+            "Delete".contentEquals(deleteConfirmation.getText()));
+        deleteConfirmation.click();
+        device.waitForIdle();
         activityScenario.onActivity(activity -> assertNotNull(
             "Empty state should return after deleting the last note", activity.findViewById(R.id.notesEmptyState)));
     }
