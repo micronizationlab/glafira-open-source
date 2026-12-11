@@ -94,13 +94,25 @@ class AndroidOutboxSyncRuntime(
         try {
             validateReady()
         } catch (error: BridgeHttpException) {
+            if (error.statusCode == 401 || error.statusCode == 403) {
+                OutboxSyncScheduler.cancel(appContext)
+                return OutboxSyncSummary(0, 0, 0, 0, 0)
+            }
             val pending = outbox.pendingCount()
             if (pending > 0 && (error.statusCode == 0 || error.statusCode >= 500)) {
                 return OutboxSyncSummary(pending, 0, 0, 0, pending)
             }
             throw error
+        } catch (error: SecurityException) {
+            OutboxSyncScheduler.cancel(appContext)
+            return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
-        return worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
+        val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
+        if (rejected) {
+            OutboxSyncScheduler.cancel(appContext)
+            return summary.copy(deferred = 0)
+        }
+        return summary
     }
 
     override fun close() {
