@@ -27,7 +27,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
         self.assertIn("Restore Full CI Gradle dependency cache", self.android_full)
         self.assertIn("Download Fast CI verified Gradle dependency baseline", self.android_full)
-        self.assertIn("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093", self.android_full)
+        self.assertIn("actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131", self.android_full)
         self.assertIn("name: GLAFIRA-Android-Gradle-Lock-Baseline", self.android_full)
         self.assertIn("if: github.event_name == 'pull_request'", self.android_full)
         self.assertIn("if: github.event_name != 'pull_request'", self.android_full)
