@@ -64,6 +64,112 @@ def make_pair(
 
 
 class BridgeCertificateValidationTests(unittest.TestCase):
+    def test_windows_efs_encrypts_plain_file_and_verifies_encrypted_attribute(self) -> None:
+        import ctypes
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.side_effect = [0x20, 0x4020]
+            advapi32 = MagicMock()
+            advapi32.EncryptFileW.return_value = 1
+            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+            advapi32.EncryptFileW.assert_called_once_with(str(path))
+            self.assertEqual(kernel32.GetFileAttributesW.call_count, 2)
+
+    def test_windows_efs_skips_already_encrypted_file(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"encrypted by EFS")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.return_value = 0x4020
+            advapi32 = MagicMock()
+            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+            advapi32.EncryptFileW.assert_not_called()
+            self.assertEqual(kernel32.GetFileAttributesW.call_count, 1)
+
+    def test_windows_efs_failure_is_fail_closed(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.return_value = 0x20
+            advapi32 = MagicMock()
+            advapi32.EncryptFileW.return_value = 0
+            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                with self.assertRaisesRegex(ValueError, "could not protect"):
+                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+
+    def test_stage_protects_empty_key_file_before_writing_private_bytes(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        def protect(path: Path) -> None:
+            self.assertEqual(path.read_bytes(), b"")
+            protected.append(path)
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory), _key_protector=protect)
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(key_path.read_bytes(), private_key)
+
+    def test_active_pair_migrates_legacy_plaintext_key_before_exposing_path(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            key_path.write_bytes(private_key)  # Simulate a pre-EFS generation.
+            store._key_protector = lambda path: protected.append(path)
+            active = store.active_pair()
+            self.assertEqual(active[1], key_path)
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(key_path.read_bytes(), private_key)
+
+    def test_activate_migrates_legacy_plaintext_key_before_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            key_path.write_bytes(private_key)
+            store._key_protector = lambda path: protected.append(path)
+            metadata = store.activate(staged.generation, "192.0.2.10", 8765)
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(
+                metadata.sha256_fingerprint,
+                validate_certificate_pair(certificate, private_key, "192.0.2.10").sha256_fingerprint,
+            )
+
     def test_accepts_matching_ip_san_and_returns_non_secret_metadata(self) -> None:
         certificate, private_key = make_pair()
         result = validate_certificate_pair(certificate, private_key, "192.0.2.10")
