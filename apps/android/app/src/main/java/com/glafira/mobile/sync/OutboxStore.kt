@@ -436,7 +436,9 @@ class OutboxStore(
             put("updated_at", entity.updatedAt)
             put("sync_sequence", entity.syncSequence)
         }
-        database.insertWithOnConflict(ENTITY_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        check(database.insertWithOnConflict(ENTITY_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "unable to persist shared entity cache row"
+        }
     }
 
     private fun writeTombstone(database: SQLiteDatabase, tombstone: SharedEntityTombstone) {
@@ -446,7 +448,9 @@ class OutboxStore(
             put("version", tombstone.version)
             put("sync_sequence", tombstone.syncSequence)
         }
-        database.insertWithOnConflict(TOMBSTONE_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        check(database.insertWithOnConflict(TOMBSTONE_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "unable to persist sync tombstone cache row"
+        }
     }
 
     private fun validateEntitySnapshot(entity: SharedEntitySnapshot) {
