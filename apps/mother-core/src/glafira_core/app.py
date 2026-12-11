@@ -233,6 +233,10 @@ def create_app(
                         r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
                         request.url.path,
                     ) is not None
+                    or re.fullmatch(
+                        r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                        request.url.path,
+                    ) is not None
                 )
             )
             or (
