@@ -19,7 +19,7 @@
     "Runtime gate for verified local owner context and approved Bridge pairing",
     "Bounded JobService execution with cooperative interruption and durable outbox preservation",
     "Cancellation hooks for logout, pairing removal and device revocation",
-    "Focused scheduler and service tests"
+    "Focused scheduler and interrupted-worker tests"
   ],
   "acceptance_criteria": [
     "At most one stable job exists; scheduling replaces the prior job and survives reboot.",
