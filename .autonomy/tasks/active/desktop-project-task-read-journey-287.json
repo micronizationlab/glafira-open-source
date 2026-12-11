@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-project-task-read-journey-287",
+  "title": "Wire Mother Desktop project and task reads to local Core Lite",
+  "module": "mother-desktop",
+  "goal": "Implement a local owner-authenticated project/task read journey in Mother Desktop. Reuse Core's allowlisted shared-data query logic, require a valid owner session and loopback transport, and call Core only through the existing Tauri supervisor/request path.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/mother-core/src/glafira_core/read_api.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "outputs": [
+    "Local-only owner-session project/task read endpoints using shared allowlisted serializer",
+    "Tauri commands for project/task list and detail via CoreSupervisor",
+    "React project/task list and detail view",
+    "Explicit current/offline-stale/owner-session-expired UI states and focused tests"
+  ],
+  "acceptance_criteria": [
+    "Owner read endpoints validate a live owner session on every request and are loopback-only; remote Bridge transport cannot reach them.",
+    "Owner endpoints reuse the same project/task allowlist and query semantics as device-scoped Bridge routes.",
+    "Tauri commands call Core through the existing supervisor HTTP path; renderer never accesses SQLite directly.",
+    "Project/task list and detail views render only authoritative Core allowlisted data.",
+    "Unavailable Core state marks retained in-memory data stale; expired owner session is distinct from offline and requires reauthentication.",
+    "Tests cover valid/expired owner session, remote access denial, allowlist filtering, Core unavailable state and UI state transitions."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-project-task-read-journey-287.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/read_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_owner_read_api.py",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/tests/**"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #281"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_owner_read_api.py' -v",
+    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
+    "npm --prefix apps/mother-desktop run build",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized high-risk Stage 1 implementation and merge in the current conversation; no additional approval prompt is required."
+}
