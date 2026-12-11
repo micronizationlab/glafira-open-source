@@ -102,19 +102,23 @@ class OutboxSyncJobServiceTest {
 
 
     @Test
-    fun unsupportedDeviceIdentityFinishesWithoutRetryOrCancellingReplacement() {
+    fun unsupportedIdentityDoesNotCancelAReplacementJob() {
         val attempted = CountDownLatch(1)
+        val release = CountDownLatch(1)
         OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
             attempted.countDown()
+            release.await(15, TimeUnit.SECONDS)
             throw DeviceIdentityException.Unsupported("Ed25519 Keystore is not supported")
         }
 
         scheduleImmediateJob()
         assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
-        SystemClock.sleep(2_000)
+        // Replace the scheduled work while the old execution is still in flight.
+        scheduleImmediateJob()
+        release.countDown()
         assertTrue(
-            "permanently unsupported identity was incorrectly rescheduled",
-            scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID },
+            "stale unsupported execution cancelled the replacement job",
+            awaitPendingRetry(),
         )
     }
 
