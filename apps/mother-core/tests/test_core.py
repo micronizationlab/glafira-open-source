@@ -164,7 +164,35 @@ class SettingsTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             data_dir = Path(directory)
-            certificate, private_key = make_pair()
+            from datetime import datetime, timedelta, timezone
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import ec
+            from cryptography.x509.oid import NameOID
+
+            private_key_object = ec.generate_private_key(ec.SECP256R1())
+            now = datetime.now(timezone.utc)
+            subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Bridge test")])
+            certificate_object = (
+                x509.CertificateBuilder()
+                .subject_name(subject)
+                .issuer_name(subject)
+                .public_key(private_key_object.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(minutes=1))
+                .not_valid_after(now + timedelta(days=1))
+                .add_extension(
+                    x509.SubjectAlternativeName([x509.IPAddress(__import__("ipaddress").ip_address("192.0.2.10"))]),
+                    critical=False,
+                )
+                .sign(private_key_object, hashes.SHA256())
+            )
+            certificate = certificate_object.public_bytes(serialization.Encoding.PEM)
+            private_key = private_key_object.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
             store = BridgeCertificateStore(data_dir, _key_protector=lambda _path: None)
             staged = store.stage(certificate, private_key, "192.0.2.10")
             cert_path, key_path = store._generation_paths(staged.generation)
