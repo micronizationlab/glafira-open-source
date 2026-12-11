@@ -170,10 +170,7 @@ class OutboxSyncJobServiceTest {
     private fun awaitNoPendingJob(): Boolean {
         val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(2)
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }) {
-                SystemClock.sleep(250)
-                return scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }
-            }
+            if (scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID }) return false
             SystemClock.sleep(50)
         }
         return scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }
