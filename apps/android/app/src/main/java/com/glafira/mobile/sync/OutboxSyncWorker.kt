@@ -20,38 +20,51 @@ class OutboxSyncWorker(
         require(maxAttempts in 1..MAX_ALLOWED_ATTEMPTS) { "maxAttempts is outside the safe bound" }
     }
 
-    fun runBatch(limit: Int = OutboxStore.DEFAULT_BATCH_SIZE): OutboxSyncSummary {
+    fun runBatch(
+        limit: Int = OutboxStore.DEFAULT_BATCH_SIZE,
+        shouldStop: () -> Boolean = { false },
+    ): OutboxSyncSummary {
         val now = clock()
         val pending = store.listPending(ownerId, limit, now)
         val expired = store.listExpiredForReconciliation(ownerId, limit, now)
+        val batch = (pending.map { BatchItem(it, expired = false) } +
+            expired.map { BatchItem(it, expired = true) })
+            .sortedWith(
+                compareBy<BatchItem> { it.entry.operation.createdAtEpochMillis }
+                    .thenBy { it.entry.operation.operationId }
+            )
+            .take(limit)
+
         var acknowledged = 0
         var quarantined = 0
         var deferred = 0
         var attempted = 0
+        var examined = 0
 
-        for (entry in pending) {
+        for ((index, item) in batch.withIndex()) {
+            if (shouldStop()) {
+                deferred += batch.size - index
+                transport.cancel()
+                break
+            }
             val outcome = try {
-                deliver(entry, now)
-            } catch (_: Exception) {
+                if (item.expired) reconcileExpired(item.entry, shouldStop)
+                else deliver(item.entry, now, shouldStop)
+            } catch (error: Exception) {
+                if (isAuthoritativeSessionFailure(error)) throw error
                 EntryOutcome(deferred = 1)
             }
+            examined += 1
             attempted += outcome.attempted
             acknowledged += outcome.acknowledged
             quarantined += outcome.quarantined
             deferred += outcome.deferred
         }
-        for (entry in expired) {
-            val outcome = try {
-                reconcileExpired(entry)
-            } catch (_: Exception) {
-                EntryOutcome(deferred = 1)
-            }
-            acknowledged += outcome.acknowledged
-            quarantined += outcome.quarantined
-            deferred += outcome.deferred
-        }
+
+        // More rows than fit in this invocation require another bounded job run.
+        if (store.pendingCount(ownerId) > 0 && deferred == 0) deferred = 1
         return OutboxSyncSummary(
-            examined = pending.size + expired.size,
+            examined = examined,
             attempted = attempted,
             acknowledged = acknowledged,
             quarantined = quarantined,
@@ -59,12 +72,22 @@ class OutboxSyncWorker(
         )
     }
 
-    private fun deliver(entry: PendingOutboxEntry, now: Long): EntryOutcome {
+    private data class BatchItem(
+        val entry: PendingOutboxEntry,
+        val expired: Boolean,
+    )
+
+    private fun deliver(
+        entry: PendingOutboxEntry,
+        now: Long,
+        shouldStop: () -> Boolean,
+    ): EntryOutcome {
         val operation = entry.operation
+        if (shouldStop()) return EntryOutcome(deferred = 1)
         if (entry.attemptCount >= maxAttempts ||
             !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, now)
         ) {
-            return reconcile(entry)
+            return reconcile(entry, shouldStop)
         }
 
         try {
@@ -73,17 +96,21 @@ class OutboxSyncWorker(
             // No network write is allowed until the attempt is durably recorded.
             return reconcile(entry)
         }
+        if (shouldStop()) return EntryOutcome(deferred = 1, attempted = 1)
         val firstFailure = try {
             return applyReceipt(operation, transport.submit(operation), attempted = 1)
         } catch (error: Exception) {
+            if (isAuthoritativeSessionFailure(error)) throw error
             error
         }
 
         // A POST may have committed before the connection failed. Always ask Core
         // for its durable receipt before deciding whether another POST is safe.
+        if (shouldStop()) return EntryOutcome(deferred = 1, attempted = 1)
         val known = try {
             transport.lookup(operation)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (isAuthoritativeSessionFailure(error)) throw error
             return EntryOutcome(deferred = 1, attempted = 1)
         }
         if (known != null) return applyReceipt(operation, known, attempted = 1)
@@ -96,25 +123,40 @@ class OutboxSyncWorker(
             return EntryOutcome(deferred = 1, attempted = 1)
         }
 
+        if (shouldStop()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
             store.recordAttempt(operation.operationId, retryAt)
+            if (shouldStop()) return EntryOutcome(deferred = 1, attempted = 1)
             try {
                 applyReceipt(operation, transport.submit(operation), attempted = 2)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (isAuthoritativeSessionFailure(error)) throw error
                 // The second outcome is also uncertain: lookup only, never a third POST.
-                val finalReceipt = transport.lookup(operation)
+                if (shouldStop()) return EntryOutcome(deferred = 1, attempted = 2)
+                val finalReceipt = try {
+                    transport.lookup(operation)
+                } catch (lookupError: Exception) {
+                    if (isAuthoritativeSessionFailure(lookupError)) throw lookupError
+                    return EntryOutcome(deferred = 1, attempted = 2)
+                }
                 if (finalReceipt == null) EntryOutcome(deferred = 1, attempted = 2)
                 else applyReceipt(operation, finalReceipt, attempted = 2)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (isAuthoritativeSessionFailure(error)) throw error
             EntryOutcome(deferred = 1, attempted = 1)
         }
     }
 
-    private fun reconcileExpired(entry: PendingOutboxEntry): EntryOutcome {
+    private fun reconcileExpired(
+        entry: PendingOutboxEntry,
+        shouldStop: () -> Boolean,
+    ): EntryOutcome {
+        if (shouldStop()) return EntryOutcome(deferred = 1)
         val receipt = try {
             transport.lookup(entry.operation)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (isAuthoritativeSessionFailure(error)) throw error
             return EntryOutcome(deferred = 1)
         }
         if (receipt == null) {
@@ -129,10 +171,12 @@ class OutboxSyncWorker(
         return applyReceipt(entry.operation, receipt)
     }
 
-    private fun reconcile(entry: PendingOutboxEntry): EntryOutcome {
+    private fun reconcile(entry: PendingOutboxEntry, shouldStop: () -> Boolean): EntryOutcome {
+        if (shouldStop()) return EntryOutcome(deferred = 1)
         val receipt = try {
             transport.lookup(entry.operation)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (isAuthoritativeSessionFailure(error)) throw error
             return EntryOutcome(deferred = 1)
         }
         return if (receipt == null) EntryOutcome(deferred = 1)
@@ -185,6 +229,9 @@ class OutboxSyncWorker(
             else -> EntryOutcome(deferred = 1, attempted = attempted)
         }
     }
+
+    private fun isAuthoritativeSessionFailure(error: Exception): Boolean =
+        (error as? OperationTransportException)?.httpStatus in setOf(401, 403, 409)
 
     private fun isRetryableTransportFailure(error: Exception): Boolean {
         val transportError = error as? OperationTransportException ?: return false
