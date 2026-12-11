@@ -13,8 +13,14 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
+import com.glafira.mobile.bridge.BridgeConnectionStore
+import com.glafira.mobile.bridge.BridgeHttpException
+import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
 import com.glafira.mobile.bridge.PairingQrPayload
+import com.glafira.mobile.projects.SharedReadClient
+import com.glafira.mobile.projects.SharedReadFreshness
+import com.glafira.mobile.projects.SharedReadSnapshot
 import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : Activity() {
@@ -23,14 +29,22 @@ class MainActivity : Activity() {
     private lateinit var pairingDeviceName: EditText
     private lateinit var pairingStatus: TextView
     private var pairingInProgress = false
+    private lateinit var bridgeConnectionStore: BridgeConnectionStore
+    private lateinit var sharedReadStatus: TextView
+    private lateinit var sharedReadItems: LinearLayout
+    private var sharedReadClient: SharedReadClient? = null
+    private var sharedReadInProgress = false
+    private var sharedReadGeneration = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         notesStore = PrivateNotesStore(this)
+        bridgeConnectionStore = BridgeConnectionStore(this)
         renderList()
     }
 
     override fun onDestroy() {
+        sharedReadGeneration += 1
         if (::notesStore.isInitialized) notesStore.close()
         super.onDestroy()
     }
@@ -67,6 +81,20 @@ class MainActivity : Activity() {
             textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 8, 0, 12)
         }
         content.addView(pairingStatus, matchWrap())
+        content.addView(TextView(this).apply {
+            text = "Shared projects and tasks"; textSize = 20f
+            setTextColor(Color.rgb(24, 75, 49)); setPadding(0, 28, 0, 8)
+        }, matchWrap())
+        sharedReadStatus = TextView(this).apply {
+            textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 4, 0, 8)
+        }
+        content.addView(sharedReadStatus, matchWrap())
+        content.addView(Button(this).apply {
+            text = "Refresh from Core Lite"
+            setOnClickListener { refreshSharedData(forceSessionRenewal = true) }
+        }, matchWrap())
+        sharedReadItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(sharedReadItems, matchWrap())
 
         val notes = notesStore.listNotes()
         if (notes.isEmpty()) {
@@ -86,6 +114,7 @@ class MainActivity : Activity() {
             }
         }
         setContentView(ScrollView(this).apply { addView(content) })
+        refreshSharedData()
     }
 
     private fun startPairingScan() {
@@ -132,14 +161,22 @@ class MainActivity : Activity() {
         if (pairingInProgress) return
         val name = pairingDeviceName.text.toString()
         pairingInProgress = true
+        sharedReadGeneration += 1
+        sharedReadInProgress = false
+        sharedReadClient = null
+        sharedReadStatus.text = "Switching Bridge pairing; previous shared data is no longer current"
+        sharedReadItems.removeAllViews()
         pairingStatus.text = "Connecting securely…"
         Thread({
             try {
                 val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
+                bridgeConnectionStore.save(payload, claim.deviceId)
                 runOnUiThread {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {
                         pairingStatus.text = "Pending owner approval. Device ID: " + claim.deviceId
+                        sharedReadClient = null
+                        refreshSharedData(forceSessionRenewal = true)
                     }
                 }
             } catch (error: Exception) {
@@ -147,12 +184,168 @@ class MainActivity : Activity() {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {
                         pairingStatus.text = error.message ?: "Pairing failed"
+                        refreshSharedData()
                     }
                 }
             }
         }, "glafira-bridge-pairing").apply {
             isDaemon = true
             start()
+        }
+    }
+
+
+    private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
+        if (!::sharedReadStatus.isInitialized || pairingInProgress || sharedReadInProgress) return
+        val requestGeneration = sharedReadGeneration
+        val client = try {
+            if (sharedReadClient == null) {
+                sharedReadClient = SharedReadClient(
+                    { bridgeConnectionStore.load() != null },
+                    BridgeSessionClient(DeviceIdentityStore(this), bridgeConnectionStore),
+                )
+            }
+            sharedReadClient
+        } catch (error: Exception) {
+            sharedReadStatus.text = error.message ?: "Saved Bridge connection is invalid; scan the QR again"
+            return
+        }
+        if (client == null) {
+            sharedReadStatus.text = "Pair this device with Windows Mother to load shared data"
+            return
+        }
+        sharedReadInProgress = true
+        sharedReadStatus.text = "Connecting securely to Core Lite…"
+        Thread({
+            val snapshot = client.refresh(forceSessionRenewal)
+            runOnUiThread {
+                if (requestGeneration != sharedReadGeneration) return@runOnUiThread
+                sharedReadInProgress = false
+                if (!isFinishing && !isDestroyed) renderSharedSnapshot(snapshot)
+            }
+        }, "glafira-shared-read").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun renderSharedSnapshot(snapshot: SharedReadSnapshot) {
+        sharedReadStatus.text = when (snapshot.freshness) {
+            SharedReadFreshness.CURRENT -> "CURRENT · " + snapshot.message
+            SharedReadFreshness.STALE -> "STALE · " + snapshot.message
+            SharedReadFreshness.OFFLINE -> "OFFLINE · " + snapshot.message
+            SharedReadFreshness.ACCESS_DENIED -> "ACCESS NOT GRANTED · " + snapshot.message
+            SharedReadFreshness.SESSION_EXPIRED -> "DEVICE NOT TRUSTED · " + snapshot.message
+            SharedReadFreshness.NOT_PAIRED -> "NOT PAIRED · " + snapshot.message
+            SharedReadFreshness.ERROR -> "ERROR · " + snapshot.message
+        }
+        sharedReadStatus.setTextColor(
+            if (snapshot.freshness == SharedReadFreshness.CURRENT) Color.rgb(24, 110, 65)
+            else Color.rgb(120, 75, 25)
+        )
+        sharedReadItems.removeAllViews()
+        if (snapshot.projects.isNotEmpty()) {
+            sharedReadItems.addView(TextView(this).apply {
+                text = "Projects"; textSize = 17f; setTextColor(Color.DKGRAY); setPadding(0, 12, 0, 4)
+            }, matchWrap())
+            snapshot.projects.forEach { project ->
+                sharedReadItems.addView(Button(this).apply {
+                    text = project.name + if (snapshot.freshness != SharedReadFreshness.CURRENT) " · stale" else ""
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setOnClickListener { showProjectDetail(project.id) }
+                }, matchWrap())
+            }
+        }
+        if (snapshot.tasks.isNotEmpty()) {
+            sharedReadItems.addView(TextView(this).apply {
+                text = "Tasks"; textSize = 17f; setTextColor(Color.DKGRAY); setPadding(0, 16, 0, 4)
+            }, matchWrap())
+            snapshot.tasks.forEach { task ->
+                sharedReadItems.addView(Button(this).apply {
+                    text = task.title + if (snapshot.freshness != SharedReadFreshness.CURRENT) " · stale" else ""
+                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                    setOnClickListener { showTaskDetail(task.id) }
+                }, matchWrap())
+            }
+        }
+        if (snapshot.projects.isEmpty() && snapshot.tasks.isEmpty()) {
+            sharedReadItems.addView(TextView(this).apply {
+                text = "No shared projects or tasks are currently available"
+                setTextColor(Color.DKGRAY); setPadding(0, 12, 0, 8)
+            }, matchWrap())
+        }
+    }
+
+    private fun showProjectDetail(projectId: String) {
+        val client = sharedReadClient ?: return
+        val requestGeneration = sharedReadGeneration
+        Thread({
+            try {
+                val project = client.projectDetail(projectId)
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed &&
+                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                    ) {
+                        AlertDialog.Builder(this)
+                            .setTitle(project.name)
+                            .setMessage((project.description ?: "No description") + "\n\nCore version: " + project.version)
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                showSharedDetailError(client, requestGeneration, error)
+            }
+        }, "glafira-project-detail").apply { isDaemon = true; start() }
+    }
+
+    private fun showTaskDetail(taskId: String) {
+        val client = sharedReadClient ?: return
+        val requestGeneration = sharedReadGeneration
+        Thread({
+            try {
+                val task = client.taskDetail(taskId)
+                val details = buildString {
+                    append(task.description ?: "No description")
+                    task.status?.let { append("\nStatus: ").append(it) }
+                    task.projectId?.let { append("\nProject: ").append(it) }
+                    task.dueAt?.let { append("\nDue: ").append(it) }
+                    if (task.labels.isNotEmpty()) append("\nLabels: ").append(task.labels.joinToString(", "))
+                    append("\n\nCore version: ").append(task.version)
+                }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed &&
+                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                    ) {
+                        AlertDialog.Builder(this)
+                            .setTitle(task.title)
+                            .setMessage(details)
+                            .setPositiveButton("Close", null)
+                            .show()
+                    }
+                }
+            } catch (error: Exception) {
+                showSharedDetailError(client, requestGeneration, error)
+            }
+        }, "glafira-task-detail").apply { isDaemon = true; start() }
+    }
+
+    private fun showSharedDetailError(
+        client: SharedReadClient,
+        requestGeneration: Long,
+        error: Exception,
+    ) {
+        runOnUiThread {
+            if (!isFinishing && !isDestroyed &&
+                requestGeneration == sharedReadGeneration && client === sharedReadClient
+            ) {
+                renderSharedSnapshot(client.snapshot())
+                val message = when (error) {
+                    is BridgeHttpException -> error.message ?: "Core Lite read failed"
+                    else -> error.message ?: "Unable to read shared item"
+                }
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
         }
     }
 
