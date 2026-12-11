@@ -77,7 +77,9 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             kernel32.GetFileAttributesW.side_effect = [0x20, 0x4020]
             advapi32 = MagicMock()
             advapi32.EncryptFileW.return_value = 1
-            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
                 BridgeCertificateStore._protect_private_key_with_windows_efs(path)
             advapi32.EncryptFileW.assert_called_once_with(str(path))
             self.assertEqual(kernel32.GetFileAttributesW.call_count, 2)
@@ -110,7 +112,8 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             kernel32.GetFileAttributesW.return_value = 0x20
             advapi32 = MagicMock()
             advapi32.EncryptFileW.return_value = 0
-            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
                 with self.assertRaisesRegex(ValueError, "could not protect"):
                     BridgeCertificateStore._protect_private_key_with_windows_efs(path)
 
