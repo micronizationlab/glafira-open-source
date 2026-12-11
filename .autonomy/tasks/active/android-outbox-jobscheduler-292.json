@@ -41,7 +41,8 @@
     "apps/android/app/src/main/java/com/glafira/mobile/bridge/OwnerContextStore.kt",
     "apps/android/app/src/main/AndroidManifest.xml",
     "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt",
-    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt"
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeConnectionStore.kt"
   ],
   "forbidden_paths": [
     "apps/mother-core/**",
