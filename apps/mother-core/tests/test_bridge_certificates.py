@@ -175,6 +175,8 @@ class BridgeCertificateValidationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             store = make_test_store(Path(directory))
             staged = store.stage(certificate, private_key, "192.0.2.10")
+            store.activate(staged.generation, "192.0.2.10", 8765)
+            previous_configuration = store.active_configuration()
             key_path = store.root / staged.generation / "private-key.pem"
             key_path.write_bytes(private_key)  # Simulate a pre-EFS generation.
             store._key_protector = lambda path: protected.append(path)
@@ -182,6 +184,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertEqual(active[1], key_path)
             self.assertEqual(protected, [key_path])
             self.assertEqual(key_path.read_bytes(), private_key)
+            self.assertEqual(store.active_configuration(), previous_configuration)
 
     def test_activate_migrates_legacy_plaintext_key_before_validation(self) -> None:
         import tempfile
