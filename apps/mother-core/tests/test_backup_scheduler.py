@@ -152,6 +152,25 @@ class BackupSchedulerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "identifier"):
             self.scheduler.restore_drill("../outside")
 
+    def test_restore_drill_accepts_verified_empty_bootstrap_database(self) -> None:
+        empty_database = self.data_dir / "empty-core.sqlite3"
+        with sqlite3.connect(empty_database) as connection:
+            connection.execute("PRAGMA user_version = 0")
+        scheduler = BackupScheduler(
+            database_path=empty_database,
+            data_dir=self.data_dir,
+            key_provider=lambda: self.key,
+            source_instance_id="empty-bootstrap",
+            application_version="0.1.0",
+            clock=lambda: self.now,
+            minimum_free_space_bytes=0,
+        )
+        self.addCleanup(scheduler.stop)
+        outcome = scheduler.create_manual()
+        drill = scheduler.restore_drill(outcome.backup_id)
+        self.assertEqual(drill.schema_version, 0)
+        self.assertTrue(outcome.primary_archive.is_file())
+
     def test_restore_drill_refuses_to_run_concurrently_with_backup(self) -> None:
         outcome = self.scheduler.create_manual()
         self.scheduler._run_lock.acquire()
