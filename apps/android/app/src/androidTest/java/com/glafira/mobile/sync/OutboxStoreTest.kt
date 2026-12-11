@@ -454,4 +454,123 @@ class OutboxStoreTest {
         }
         migrated.close()
     }
+
+    @Test
+    fun terminalRejectionMovesAtomicallyToDurableOwnerVisibleQuarantine() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val accepted = operation()
+        insert(store, accepted)
+
+        assertTrue(store.quarantine(accepted.operationId, "permission_revoked", accepted.createdAtEpochMillis + 10L))
+        assertEquals(0, store.pendingCount())
+        assertEquals(0L, store.currentUsageBytes())
+        val quarantined = store.listQuarantined(accepted.ownerId).single()
+        assertEquals(accepted.operationId, quarantined.entry.operation.operationId)
+        assertEquals(accepted.idempotencyKey, quarantined.entry.operation.idempotencyKey)
+        assertEquals("permission_revoked", quarantined.reason)
+        assertEquals(accepted.createdAtEpochMillis + 10L, quarantined.quarantinedAtEpochMillis)
+
+        // Moving the row does not release its idempotency identity for reuse.
+        assertThrows(OutboxConflictException::class.java) {
+            insert(store, operation(text = "revised"))
+        }
+        store.close()
+    }
+
+    @Test
+    fun quarantineFailureRollsBackWithoutDeletingPendingOperation() {
+        val name = databaseName()
+        val store = OutboxStore(context, databaseName = name)
+        val accepted = operation()
+        insert(store, accepted)
+        val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_quarantine_insert
+               BEFORE INSERT ON outbox_quarantine
+               BEGIN SELECT RAISE(ABORT, 'forced quarantine failure'); END""",
+        )
+        database.close()
+
+        assertThrows(SQLiteException::class.java) {
+            store.quarantine(accepted.operationId, "permission_revoked", accepted.createdAtEpochMillis + 10L)
+        }
+        assertEquals(1, store.pendingCount())
+        assertTrue(store.listQuarantined(accepted.ownerId).isEmpty())
+        store.close()
+    }
+
+
+    @Test
+    fun fullSnapshotAtomicallyReplacesEntitiesTombstonesAndCursor() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val oldEntity = SharedEntitySnapshot(
+            "tasks", "task-old", 1L, """{"title":"old"}""", "2026-12-11T00:00:00Z", 1L,
+        )
+        val oldTombstone = SharedEntityTombstone("projects", "project-deleted", 2L, 2L)
+        store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(oldEntity), listOf(oldTombstone), 2L))
+
+        val replacement = SharedEntitySnapshot(
+            "tasks", "task-current", 1L, """{"title":"current"}""", "2026-12-11T00:00:01Z", 3L,
+        )
+        store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(replacement), emptyList(), 3L))
+
+        assertEquals(3L, store.syncCursor())
+        assertEquals(listOf("task-current"), store.cachedEntities().map { it.aggregateId })
+        assertTrue(store.cachedTombstones().isEmpty())
+        store.close()
+    }
+
+    @Test
+    fun incrementalBatchAppliesTombstonesAndRejectsStaleCursorReplay() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val original = SharedEntitySnapshot(
+            "tasks", "task-001", 1L, """{"title":"original"}""", "2026-12-11T00:00:00Z", 1L,
+        )
+        store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(original), emptyList(), 1L))
+
+        val nextEntity = SharedEntitySnapshot(
+            "projects", "project-001", 1L, """{"title":"project"}""", "2026-12-11T00:00:01Z", 2L,
+        )
+        val deletion = SharedEntityTombstone("tasks", "task-001", 2L, 3L)
+        store.applyIncrementalSyncBatch(IncrementalSyncBatch(listOf(nextEntity), listOf(deletion), 3L))
+
+        assertEquals(3L, store.syncCursor())
+        assertTrue(store.cachedEntities().none { it.aggregateId == "task-001" })
+        assertEquals(3L, store.cachedTombstones().single().syncSequence)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            store.applyIncrementalSyncBatch(IncrementalSyncBatch(listOf(original), emptyList(), 4L))
+        }
+        assertEquals(3L, store.syncCursor())
+        assertTrue(store.cachedEntities().none { it.aggregateId == "task-001" })
+        store.close()
+    }
+
+    @Test
+    fun failedFullSnapshotRollsBackCacheReplacementAndCursor() {
+        val name = databaseName()
+        val store = OutboxStore(context, databaseName = name)
+        val original = SharedEntitySnapshot(
+            "tasks", "task-before", 1L, """{"title":"before"}""", "2026-12-11T00:00:00Z", 1L,
+        )
+        store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(original), emptyList(), 1L))
+        val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_sync_cache_insert
+               BEFORE INSERT ON shared_entity_cache
+               BEGIN SELECT RAISE(ABORT, 'forced snapshot failure'); END""",
+        )
+        database.close()
+
+        val replacement = SharedEntitySnapshot(
+            "tasks", "task-after", 1L, """{"title":"after"}""", "2026-12-11T00:00:01Z", 2L,
+        )
+        assertThrows(SQLiteException::class.java) {
+            store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(replacement), emptyList(), 2L))
+        }
+        assertEquals(1L, store.syncCursor())
+        assertEquals(listOf("task-before"), store.cachedEntities().map { it.aggregateId })
+        store.close()
+    }
+
 }

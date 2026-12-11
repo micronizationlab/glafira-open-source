@@ -1,0 +1,198 @@
+package com.glafira.mobile.sync
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.nio.charset.StandardCharsets
+import java.util.UUID
+
+class OutboxSyncWorkerTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val databaseNames = mutableListOf<String>()
+
+    @After
+    fun cleanDatabases() {
+        databaseNames.forEach(context::deleteDatabase)
+    }
+
+    private fun store(): OutboxStore =
+        OutboxStore(context, databaseName = ("sync-worker-" + UUID.randomUUID() + ".db").also(databaseNames::add))
+
+    private fun operation(now: Long = 1_700_000_000_000L): OutboxOperation =
+        OutboxOperation.create(
+            operationId = "sync-op-001",
+            idempotencyKey = "sync-idem-001",
+            ownerId = "owner-001",
+            deviceId = "device-001",
+            sessionId = "session-001",
+            domain = "tasks",
+            aggregateId = "task-001",
+            operationType = "task.create",
+            schemaVersion = 1,
+            payload = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8),
+            baseVersion = 0L,
+            deviceSequence = 1L,
+            createdAtEpochMillis = now,
+            expiresAtEpochMillis = now + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
+        )
+
+    private class FakeTransport(
+        var submitResult: () -> OperationReceipt = {
+            OperationReceipt("sync-op-001", "sync-idem-001", "applied", "2026-12-11T00:00:00Z", null)
+        },
+        var lookupResult: () -> OperationReceipt? = { null },
+    ) : OperationTransport {
+        var submissions = 0
+        var lookups = 0
+
+        override fun submit(operation: OutboxOperation): OperationReceipt {
+            submissions += 1
+            return submitResult()
+        }
+
+        override fun lookup(operation: OutboxOperation): OperationReceipt? {
+            lookups += 1
+            return lookupResult()
+        }
+    }
+
+    @Test
+    fun appliedDurableReceiptAcknowledgesExactOutboxEntry() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport()
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+
+        assertEquals(1, summary.acknowledged)
+        assertEquals(1, summary.attempted)
+        assertEquals(0, store.pendingCount())
+        assertEquals(1, transport.submissions)
+        store.close()
+    }
+
+    @Test
+    fun lostPostResponseIsResolvedByStatusLookupWithoutDuplicatePost() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("connection lost", retryable = true) },
+            lookupResult = {
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+            },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(1, summary.acknowledged)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun absentStatusAfterLostResponseAllowsOnlyOneSameIdentityRetry() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var postCount = 0
+        val transport = FakeTransport(
+            submitResult = {
+                if (postCount++ == 0) throw OperationTransportException("connection lost", retryable = true)
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+            },
+            lookupResult = { null },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(1, summary.acknowledged)
+        assertEquals(2, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun durableCoreRejectionMovesEntryToVisibleQuarantine() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("terminal conflict", httpStatus = 409) },
+            lookupResult = {
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "quarantined", null, "permission_revoked")
+            },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(1, summary.quarantined)
+        assertEquals(0, store.pendingCount())
+        assertEquals("permission_revoked", store.listQuarantined(operation.ownerId).single().reason)
+        assertEquals(1, transport.submissions)
+        store.close()
+    }
+
+    @Test
+    fun expiredUnknownOperationIsQuarantinedAndNeverReplayed() {
+        val created = 1_700_000_000_000L
+        val now = created + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS
+        val store = store()
+        val operation = operation(created)
+        store.insert(operation, created + 1L)
+        val transport = FakeTransport(lookupResult = { null })
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(0, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(1, summary.quarantined)
+        assertEquals("retry_horizon_expired_unknown", store.listQuarantined(operation.ownerId).single().reason)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun protocolFailureIsNotRetriedAndOutboxEntryIsPreserved() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("invalid local operation envelope") },
+            lookupResult = { null },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(1, summary.deferred)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(1, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun mismatchedDurableReceiptCannotAcknowledgeAnotherOperation() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport(
+            submitResult = {
+                OperationReceipt(operation.operationId, "different-idempotency-key", "applied", "2026-12-11T00:00:00Z", null)
+            },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+        assertEquals(1, summary.deferred)
+        assertEquals(1, store.pendingCount())
+        store.close()
+    }
+
+}

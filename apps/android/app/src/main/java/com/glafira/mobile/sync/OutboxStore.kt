@@ -7,6 +7,7 @@ import android.database.DatabaseErrorHandler
 import android.database.SQLException
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONObject
 import java.io.Closeable
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
@@ -204,6 +205,271 @@ class OutboxStore(
         }
     }
 
+    /**
+     * Atomically moves a terminally rejected operation into durable, owner-visible
+     * quarantine before releasing active outbox capacity. Identity history is retained.
+     */
+    fun quarantine(
+        operationId: String,
+        reason: String,
+        quarantinedAtEpochMillis: Long = System.currentTimeMillis(),
+    ): Boolean {
+        requireIdentifier("operationId", operationId)
+        require(reason.matches(Regex("^[a-z][a-z0-9_]{0,63}$"))) {
+            "quarantine reason must be a safe diagnostic code"
+        }
+        require(quarantinedAtEpochMillis > 0L) { "quarantinedAtEpochMillis must be positive" }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val exists = database.rawQuery(
+                "SELECT 1 FROM $TABLE WHERE operation_id = ?",
+                arrayOf(operationId),
+            ).use { it.moveToFirst() }
+            if (!exists) {
+                database.setTransactionSuccessful()
+                return false
+            }
+            database.execSQL(
+                "INSERT INTO $QUARANTINE_TABLE SELECT *, ?, ? FROM $TABLE WHERE operation_id = ?",
+                arrayOf(reason, quarantinedAtEpochMillis, operationId),
+            )
+            val deleted = database.delete(TABLE, "operation_id = ?", arrayOf(operationId))
+            check(deleted == 1) { "outbox row changed during quarantine transaction" }
+            database.setTransactionSuccessful()
+            return true
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /** Returns durable quarantined entries for owner-visible reconciliation. */
+    fun listQuarantined(ownerId: String, limit: Int = DEFAULT_BATCH_SIZE): List<QuarantinedOutboxEntry> {
+        requireIdentifier("ownerId", ownerId)
+        requireValidBatch(limit)
+        val result = ArrayList<QuarantinedOutboxEntry>(limit)
+        helper.readableDatabase.query(
+            QUARANTINE_TABLE,
+            null,
+            "owner_id = ?",
+            arrayOf(ownerId),
+            null,
+            null,
+            "quarantined_at_epoch_millis ASC, operation_id ASC",
+            limit.toString(),
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                result += QuarantinedOutboxEntry(
+                    entry = readEntry(cursor),
+                    reason = cursor.string("quarantine_reason"),
+                    quarantinedAtEpochMillis = cursor.getLong(
+                        cursor.getColumnIndexOrThrow("quarantined_at_epoch_millis"),
+                    ),
+                )
+            }
+        }
+        return result
+    }
+
+    /** Current durable server cursor, committed atomically with the local entity cache. */
+    fun syncCursor(): Long = helper.readableDatabase.rawQuery(
+        "SELECT cursor FROM sync_metadata WHERE singleton_id = 1",
+        null,
+    ).use { cursor ->
+        check(cursor.moveToFirst()) { "sync cursor metadata is missing" }
+        cursor.getLong(0)
+    }
+
+    /**
+     * Applies an incremental authoritative batch and advances its cursor in one
+     * SQLite transaction. Tombstones dominate older entity updates.
+     */
+    fun applyIncrementalSyncBatch(batch: IncrementalSyncBatch) {
+        require(batch.nextCursor >= 0L) { "nextCursor must be non-negative" }
+        batch.entities.forEach { validateEntitySnapshot(it) }
+        batch.tombstones.forEach { validateTombstone(it) }
+        val identities = HashSet<String>()
+        batch.entities.forEach { require(identities.add("${it.domain}:${it.aggregateId}")) { "duplicate entity in sync batch" } }
+        batch.tombstones.forEach { require(identities.add("${it.domain}:${it.aggregateId}")) { "entity and tombstone overlap in sync batch" } }
+
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val current = readSyncCursor(database)
+            require(batch.nextCursor >= current) { "sync cursor cannot move backwards" }
+            batch.entities.forEach { entity ->
+                require(entity.syncSequence > current && entity.syncSequence <= batch.nextCursor) {
+                    "entity sequence is outside the incremental cursor window"
+                }
+                val tombstoneSequence = readSequence(database, TOMBSTONE_CACHE_TABLE, entity.domain, entity.aggregateId)
+                if (tombstoneSequence != null && tombstoneSequence >= entity.syncSequence) return@forEach
+                database.delete(
+                    TOMBSTONE_CACHE_TABLE,
+                    "domain = ? AND aggregate_id = ?",
+                    arrayOf(entity.domain, entity.aggregateId),
+                )
+                val existingSequence = readSequence(database, ENTITY_CACHE_TABLE, entity.domain, entity.aggregateId)
+                if (existingSequence == null || existingSequence <= entity.syncSequence) {
+                    writeEntity(database, entity)
+                }
+            }
+            batch.tombstones.forEach { tombstone ->
+                require(tombstone.syncSequence > current && tombstone.syncSequence <= batch.nextCursor) {
+                    "tombstone sequence is outside the incremental cursor window"
+                }
+                val entitySequence = readSequence(database, ENTITY_CACHE_TABLE, tombstone.domain, tombstone.aggregateId)
+                if (entitySequence != null && entitySequence > tombstone.syncSequence) return@forEach
+                database.delete(
+                    ENTITY_CACHE_TABLE,
+                    "domain = ? AND aggregate_id = ?",
+                    arrayOf(tombstone.domain, tombstone.aggregateId),
+                )
+                val existingSequence = readSequence(database, TOMBSTONE_CACHE_TABLE, tombstone.domain, tombstone.aggregateId)
+                if (existingSequence == null || existingSequence <= tombstone.syncSequence) {
+                    writeTombstone(database, tombstone)
+                }
+            }
+            writeSyncCursor(database, batch.nextCursor)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /**
+     * Replaces the complete authoritative cache and cursor atomically. No stale
+     * entity or tombstone from the previous snapshot can survive a successful commit.
+     */
+    fun applyFullSyncSnapshot(snapshot: FullSyncSnapshot) {
+        require(snapshot.cursor >= 0L) { "snapshot cursor must be non-negative" }
+        snapshot.entities.forEach { validateEntitySnapshot(it) }
+        snapshot.tombstones.forEach { validateTombstone(it) }
+        val identities = HashSet<String>()
+        snapshot.entities.forEach {
+            require(it.syncSequence <= snapshot.cursor) { "snapshot entity is newer than its cursor" }
+            require(identities.add("${it.domain}:${it.aggregateId}")) { "duplicate entity in full snapshot" }
+        }
+        snapshot.tombstones.forEach {
+            require(it.syncSequence <= snapshot.cursor) { "snapshot tombstone is newer than its cursor" }
+            require(identities.add("${it.domain}:${it.aggregateId}")) { "entity and tombstone overlap in full snapshot" }
+        }
+
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            database.delete(ENTITY_CACHE_TABLE, null, null)
+            database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+            snapshot.entities.forEach { writeEntity(database, it) }
+            snapshot.tombstones.forEach { writeTombstone(database, it) }
+            writeSyncCursor(database, snapshot.cursor)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    fun cachedEntities(): List<SharedEntitySnapshot> =
+        helper.readableDatabase.query(
+            ENTITY_CACHE_TABLE, null, null, null, null, null, "domain ASC, aggregate_id ASC",
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        SharedEntitySnapshot(
+                            domain = cursor.string("domain"),
+                            aggregateId = cursor.string("aggregate_id"),
+                            version = cursor.getLong(cursor.getColumnIndexOrThrow("version")),
+                            payloadJson = cursor.string("payload_json"),
+                            updatedAt = cursor.string("updated_at"),
+                            syncSequence = cursor.getLong(cursor.getColumnIndexOrThrow("sync_sequence")),
+                        ),
+                    )
+                }
+            }
+        }
+
+    fun cachedTombstones(): List<SharedEntityTombstone> =
+        helper.readableDatabase.query(
+            TOMBSTONE_CACHE_TABLE, null, null, null, null, null, "domain ASC, aggregate_id ASC",
+        ).use { cursor ->
+            buildList {
+                while (cursor.moveToNext()) {
+                    add(
+                        SharedEntityTombstone(
+                            domain = cursor.string("domain"),
+                            aggregateId = cursor.string("aggregate_id"),
+                            version = cursor.getLong(cursor.getColumnIndexOrThrow("version")),
+                            syncSequence = cursor.getLong(cursor.getColumnIndexOrThrow("sync_sequence")),
+                        ),
+                    )
+                }
+            }
+        }
+
+    private fun readSyncCursor(database: SQLiteDatabase): Long =
+        database.rawQuery("SELECT cursor FROM sync_metadata WHERE singleton_id = 1", null).use { cursor ->
+            check(cursor.moveToFirst()) { "sync cursor metadata is missing" }
+            cursor.getLong(0)
+        }
+
+    private fun writeSyncCursor(database: SQLiteDatabase, cursor: Long) {
+        val values = ContentValues().apply { put("cursor", cursor) }
+        check(database.update("sync_metadata", values, "singleton_id = 1", null) == 1) {
+            "sync cursor metadata is missing"
+        }
+    }
+
+    private fun readSequence(database: SQLiteDatabase, table: String, domain: String, aggregateId: String): Long? {
+        require(table == ENTITY_CACHE_TABLE || table == TOMBSTONE_CACHE_TABLE)
+        return database.rawQuery(
+            "SELECT sync_sequence FROM $table WHERE domain = ? AND aggregate_id = ?",
+            arrayOf(domain, aggregateId),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
+    }
+
+    private fun writeEntity(database: SQLiteDatabase, entity: SharedEntitySnapshot) {
+        val values = ContentValues().apply {
+            put("domain", entity.domain)
+            put("aggregate_id", entity.aggregateId)
+            put("version", entity.version)
+            put("payload_json", entity.payloadJson)
+            put("updated_at", entity.updatedAt)
+            put("sync_sequence", entity.syncSequence)
+        }
+        check(database.insertWithOnConflict(ENTITY_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "unable to persist shared entity cache row"
+        }
+    }
+
+    private fun writeTombstone(database: SQLiteDatabase, tombstone: SharedEntityTombstone) {
+        val values = ContentValues().apply {
+            put("domain", tombstone.domain)
+            put("aggregate_id", tombstone.aggregateId)
+            put("version", tombstone.version)
+            put("sync_sequence", tombstone.syncSequence)
+        }
+        check(database.insertWithOnConflict(TOMBSTONE_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
+            "unable to persist sync tombstone cache row"
+        }
+    }
+
+    private fun validateEntitySnapshot(entity: SharedEntitySnapshot) {
+        require(entity.domain == "projects" || entity.domain == "tasks") { "unsupported shared entity domain" }
+        requireIdentifier("aggregateId", entity.aggregateId)
+        require(entity.version >= 1L && entity.syncSequence >= 1L) { "entity versions and sequences must be positive" }
+        require(entity.updatedAt.isNotBlank()) { "entity updatedAt must not be blank" }
+        require(entity.payloadJson.toByteArray(StandardCharsets.UTF_8).size <= OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES) {
+            "entity payload exceeds the Core Lite journal limit"
+        }
+        require(JSONObject(entity.payloadJson).toString().isNotBlank()) { "entity payload must be a JSON object" }
+    }
+
+    private fun validateTombstone(tombstone: SharedEntityTombstone) {
+        require(tombstone.domain == "projects" || tombstone.domain == "tasks") { "unsupported tombstone domain" }
+        requireIdentifier("aggregateId", tombstone.aggregateId)
+        require(tombstone.version >= 1L && tombstone.syncSequence >= 1L) { "tombstone versions and sequences must be positive" }
+    }
+
     /** Current logical serialized-byte usage, using the same envelope encoding as admission. */
     fun currentUsageBytes(): Long = currentSerializedUsage(helper.readableDatabase)
 
@@ -361,6 +627,7 @@ class OutboxStore(
         override fun onCreate(database: SQLiteDatabase) {
             createCurrentSchema(database)
             createQuarantineTable(database)
+            createSyncTables(database)
         }
 
         override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -406,6 +673,9 @@ class OutboxStore(
                 )
                 database.delete(TABLE, "domain NOT IN ('projects', 'tasks')", null)
             }
+            if (oldVersion < 6 && newVersion >= 6) {
+                createSyncTables(database)
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
@@ -418,7 +688,7 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 5
+        const val DATABASE_VERSION = 6
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
@@ -468,6 +738,41 @@ class OutboxStore(
                 "ALTER TABLE $QUARANTINE_TABLE ADD COLUMN quarantined_at_epoch_millis INTEGER NOT NULL DEFAULT 0",
             )
         }
+
+        private const val SYNC_METADATA_TABLE = "sync_metadata"
+        private const val ENTITY_CACHE_TABLE = "shared_entity_cache"
+        private const val TOMBSTONE_CACHE_TABLE = "sync_tombstone_cache"
+
+        private fun createSyncTables(database: SQLiteDatabase) {
+            database.execSQL(
+                """CREATE TABLE $SYNC_METADATA_TABLE (
+                    singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
+                    cursor INTEGER NOT NULL CHECK (cursor >= 0)
+                )""",
+            )
+            database.execSQL("INSERT INTO $SYNC_METADATA_TABLE(singleton_id, cursor) VALUES (1, 0)")
+            database.execSQL(
+                """CREATE TABLE $ENTITY_CACHE_TABLE (
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    PRIMARY KEY(domain, aggregate_id)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $TOMBSTONE_CACHE_TABLE (
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    PRIMARY KEY(domain, aggregate_id)
+                )""",
+            )
+        }
+
 
         private fun createIdentityHistory(database: SQLiteDatabase) {
             database.execSQL(
@@ -556,12 +861,49 @@ class OutboxStore(
     }
 }
 
+/** Authoritative shared entity returned by a Core sync snapshot or change batch. */
+data class SharedEntitySnapshot(
+    val domain: String,
+    val aggregateId: String,
+    val version: Long,
+    val payloadJson: String,
+    val updatedAt: String,
+    val syncSequence: Long,
+)
+
+/** Durable deletion marker returned by Core; prevents stale entity resurrection. */
+data class SharedEntityTombstone(
+    val domain: String,
+    val aggregateId: String,
+    val version: Long,
+    val syncSequence: Long,
+)
+
+data class IncrementalSyncBatch(
+    val entities: List<SharedEntitySnapshot>,
+    val tombstones: List<SharedEntityTombstone>,
+    val nextCursor: Long,
+)
+
+data class FullSyncSnapshot(
+    val entities: List<SharedEntitySnapshot>,
+    val tombstones: List<SharedEntityTombstone>,
+    val cursor: Long,
+)
+
 /** One pending row plus durable retry metadata. */
 data class PendingOutboxEntry(
     val operation: OutboxOperation,
     val attemptCount: Int,
     val lastAttemptAtEpochMillis: Long?,
     val serializedSizeBytes: Long,
+)
+
+/** One durable owner-visible terminal rejection moved out of the retryable queue. */
+data class QuarantinedOutboxEntry(
+    val entry: PendingOutboxEntry,
+    val reason: String,
+    val quarantinedAtEpochMillis: Long,
 )
 
 /** Retry metadata persisted before an outbound attempt starts. */

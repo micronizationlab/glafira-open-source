@@ -197,6 +197,11 @@ def create_operation_router() -> APIRouter:
         session = await _run_bounded(identity.get_device_session, token)
         if session is None:
             raise HTTPException(status_code=401, detail="Device session is invalid or expired")
+        has_self_scope = await _run_bounded(
+            identity.device_session_has_scope, token, "device:session:self"
+        )
+        if not has_self_scope:
+            raise HTTPException(status_code=403, detail="Device session read access is not granted")
         journal: OperationJournal = request.app.state.operation_journal
         try:
             record = await _run_bounded(journal.get, operation_id)
