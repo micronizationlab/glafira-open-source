@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-staged-restore-generation-295",
+  "title": "Stage a verified encrypted backup into an isolated Core Lite data generation",
+  "module": "mother-core",
+  "goal": "Provide a local owner-authenticated Core API to materialize a verified pre-update backup into a separate, opaque data generation without changing the active database or exposing filesystem paths or recovery keys.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/tests/test_backup_update.py"
+  ],
+  "outputs": [
+    "Safe isolated restore-generation staging helper",
+    "Owner-authenticated staging endpoint",
+    "Bounded non-secret generation receipt",
+    "Failure-injection and path-safety tests"
+  ],
+  "acceptance_criteria": [
+    "Only a verified pre_update backup ID can be staged; callers cannot supply paths.",
+    "Restore uses the configured recovery key inside Core and verifies database integrity, schema, required tables and foreign keys.",
+    "The active database and live Core state remain unchanged.",
+    "Only required non-database security/Bridge/owner-recovery state and the selected verified archive/manifest are copied.",
+    "Every copied path rejects symlinks/reparse points and every file copy is bounded and atomic.",
+    "Generation is published atomically under an opaque 32-hex ID and cannot overwrite an existing generation.",
+    "Response includes only generation ID, backup ID and non-secret verification metadata.",
+    "Every failure removes incomplete staging output without deleting or mutating the original verified backup."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-staged-restore-generation-295.json",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/tests/test_backup_update.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "contracts/**",
+    "schemas/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #285"
+  ],
+  "consumer": "Issue #294",
+  "spec_refs": [
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
+  ],
+  "required_checks": [
+    "pytest apps/mother-core/tests/test_backup_update.py",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized Stage 1 high-risk backup/recovery implementation and merge in the current conversation."
+}

@@ -6,17 +6,20 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from glafira_core.app import create_app
 from glafira_core.backup_scheduler import BackupScheduler
+from glafira_core.bridge_certificates import BridgeCertificateStore
 from glafira_core.backup_update import (
     BackupUpdateError,
     find_verified_backup,
     load_recovery_metrics,
     persist_recovery_metrics,
     run_restore_drill,
+    stage_verified_backup_generation,
     verify_restored_database,
 )
 from glafira_core.config import Settings
@@ -114,6 +117,117 @@ class BackupUpdateTests(unittest.TestCase):
             )
         self.assertEqual(archive.read_bytes(), bytes(changed))
 
+    def test_staged_generation_copies_only_required_state_and_reprotects_active_bridge_key(self) -> None:
+        security = self.data_dir / "security"
+        security.mkdir(exist_ok=True)
+        (security / "backup-recovery-key.dpapi").write_bytes(b"protected recovery material")
+        (security / "core-instance-id").write_text("7a3e1a6b-3df1-4d62-91fd-12a9a83c9d4f\n", encoding="ascii")
+        (security / "recovery-metrics.json").write_text('{"private":"not required"}', encoding="utf-8")
+        (security / ".backup-key-abandoned.tmp").write_bytes(b"temporary material")
+
+        bridge = self.data_dir / "bridge-tls"
+        active_generation = "a" * 32
+        inactive_generation = "b" * 32
+        active_dir = bridge / active_generation
+        inactive_dir = bridge / inactive_generation
+        active_dir.mkdir(parents=True)
+        inactive_dir.mkdir()
+        active_certificate = active_dir / "certificate.pem"
+        active_private_key = active_dir / "private-key.pem"
+        active_certificate.write_bytes(b"active certificate")
+        active_private_key.write_bytes(b"active private key")
+        (inactive_dir / "certificate.pem").write_bytes(b"old certificate")
+        (inactive_dir / "private-key.pem").write_bytes(b"old private key")
+        configuration = {
+            "generation": active_generation,
+            "bind_host": "192.0.2.10",
+            "bind_port": 9443,
+        }
+        (bridge / "active.json").write_text(json.dumps(configuration), encoding="utf-8")
+        marker = self.data_dir / "owner-recovery-id.dpapi"
+        marker.write_bytes(b"protected owner recovery marker")
+        outcome = self.scheduler.create_pre_update()
+        before = self.database.path.read_bytes()
+
+        def active_pair(store):
+            selected = store.active_configuration()
+            if selected is None or selected["generation"] is None:
+                return None
+            directory = store.root / selected["generation"]
+            return directory / "certificate.pem", directory / "private-key.pem"
+
+        with (
+            patch.object(BridgeCertificateStore, "active_pair", autospec=True, side_effect=active_pair),
+            patch.object(BridgeCertificateStore, "protect_generation_key_path", autospec=True) as protect_key,
+        ):
+            result = stage_verified_backup_generation(
+                self.scheduler, outcome.backup_id, self.key, self.data_dir
+            )
+
+        generation = self.data_dir.parent / (self.data_dir.name + "-generations") / result["generation_id"]
+        staged_security = generation / "security"
+        staged_bridge = generation / "bridge-tls"
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["status"], "staged")
+        self.assertEqual(result["backup_id"], outcome.backup_id)
+        self.assertEqual(verify_restored_database(generation / "mother-core.sqlite3")["integrity_check"], "ok")
+        self.assertTrue((staged_security / "backup-recovery-key.dpapi").is_file())
+        self.assertEqual((staged_security / "core-instance-id").read_text("ascii").strip(),
+                         "7a3e1a6b-3df1-4d62-91fd-12a9a83c9d4f")
+        self.assertFalse((staged_security / "recovery-metrics.json").exists())
+        self.assertFalse((staged_security / ".backup-key-abandoned.tmp").exists())
+        self.assertEqual(json.loads((staged_bridge / "active.json").read_text("utf-8")), configuration)
+        self.assertTrue((staged_bridge / active_generation / "certificate.pem").is_file())
+        self.assertTrue((staged_bridge / active_generation / "private-key.pem").is_file())
+        self.assertFalse((staged_bridge / inactive_generation).exists())
+        protect_key.assert_called_once()
+        self.assertEqual(protect_key.call_args.args[1], staged_bridge / active_generation / "private-key.pem")
+        self.assertTrue((generation / "owner-recovery-id.dpapi").is_file())
+        self.assertTrue((generation / "backups" / (outcome.backup_id + ".glafira")).is_file())
+        self.assertTrue((generation / "backups" / (outcome.backup_id + ".manifest.json")).is_file())
+        self.assertEqual(self.database.path.read_bytes(), before)
+        encoded = json.dumps(result)
+        self.assertNotIn(str(self.root), encoded)
+        self.assertNotIn(self.key, encoded)
+
+    def test_staging_rejects_non_preupdate_backup(self) -> None:
+        (self.data_dir / "security").mkdir(exist_ok=True)
+        outcome = self.scheduler.create_manual()
+        with self.assertRaisesRegex(BackupUpdateError, "pre_update_snapshot_not_verified"):
+            stage_verified_backup_generation(
+                self.scheduler, outcome.backup_id, self.key, self.data_dir
+            )
+        parent = self.data_dir.parent / (self.data_dir.name + "-generations")
+        self.assertFalse(parent.exists() and list(parent.iterdir()))
+
+    def test_wrong_recovery_key_removes_incomplete_staging_directory(self) -> None:
+        (self.data_dir / "security").mkdir(exist_ok=True)
+        outcome = self.scheduler.create_pre_update()
+        with self.assertRaises(BackupUpdateError):
+            stage_verified_backup_generation(
+                self.scheduler, outcome.backup_id, generate_recovery_key(), self.data_dir
+            )
+        parent = self.data_dir.parent / (self.data_dir.name + "-generations")
+        self.assertTrue(parent.is_dir())
+        self.assertEqual(list(parent.iterdir()), [])
+
+    def test_staging_rejects_symlinked_bridge_state(self) -> None:
+        (self.data_dir / "security").mkdir(exist_ok=True)
+        outside = self.root / "outside-bridge"
+        outside.mkdir()
+        (outside / "private.key").write_bytes(b"not copied")
+        bridge = self.data_dir / "bridge-tls"
+        try:
+            bridge.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlink creation is unavailable")
+        outcome = self.scheduler.create_pre_update()
+        with self.assertRaises(BackupUpdateError):
+            stage_verified_backup_generation(
+                self.scheduler, outcome.backup_id, self.key, self.data_dir
+            )
+        self.assertFalse((self.data_dir.parent / (self.data_dir.name + "-generations") / "outside-bridge").exists())
+
     def test_schema_mismatch_blocks_restore_drill(self) -> None:
         source = self.root / "wrong-schema.sqlite3"
         shutil.copy2(self.database.path, source)
@@ -208,6 +322,7 @@ class BackupUpdateTests(unittest.TestCase):
             denied = client.post("/owner/v1/backup/pre-update")
             self.assertEqual(denied.status_code, 401)
 
+            (self.data_dir / "security").mkdir(exist_ok=True)
             response = client.post(
                 "/owner/v1/backup/pre-update",
                 headers={"Authorization": f"Bearer {owner_token}"},
@@ -216,6 +331,31 @@ class BackupUpdateTests(unittest.TestCase):
             self.assertTrue(response.json()["update_allowed"])
             self.assertTrue(response.json()["verified"])
             self.assertEqual(response.headers["cache-control"], "no-store")
+
+            denied_stage = client.post(
+                "/owner/v1/backup/stage-restore",
+                json={"backup_id": response.json()["backup_id"]},
+            )
+            self.assertEqual(denied_stage.status_code, 401)
+
+            staged = client.post(
+                "/owner/v1/backup/stage-restore",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"backup_id": response.json()["backup_id"]},
+            )
+            self.assertEqual(staged.status_code, 200, staged.text)
+            self.assertTrue(staged.json()["verified"])
+            self.assertEqual(staged.json()["status"], "staged")
+            self.assertNotIn(str(self.root), staged.text)
+            self.assertNotIn(self.key, staged.text)
+            self.assertEqual(staged.headers["cache-control"], "no-store")
+
+            path_injection = client.post(
+                "/owner/v1/backup/stage-restore",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"backup_id": response.json()["backup_id"], "destination": str(self.root)},
+            )
+            self.assertEqual(path_injection.status_code, 422)
 
             status = client.get(
                 "/owner/v1/backup/status",
@@ -234,6 +374,13 @@ class BackupUpdateTests(unittest.TestCase):
                     headers={"Authorization": f"Bearer {owner_token}"},
                 )
                 self.assertEqual(remote.status_code, 403)
+
+                remote_stage = remote_client.post(
+                    "/owner/v1/backup/stage-restore",
+                    headers={"Authorization": f"Bearer {owner_token}"},
+                    json={"backup_id": response.json()["backup_id"]},
+                )
+                self.assertEqual(remote_stage.status_code, 403)
 
     def test_owner_api_fails_closed_when_recovery_key_is_unavailable(self) -> None:
         settings = Settings(
