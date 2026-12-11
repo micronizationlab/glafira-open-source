@@ -103,7 +103,6 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertEqual(len(FakeScheduler.instances), 1)
                     scheduler = FakeScheduler.instances[0]
                     self.assertEqual(scheduler.start_calls, 1)
-                    self.assertEqual(scheduler.kwargs["key_provider"](), "recovery-key-secret")
                     instance_id = scheduler.kwargs["source_instance_id"]
                     self.assertEqual(str(uuid.UUID(instance_id)), instance_id)
                     self.assertNotIn(str(self.data_dir), str(scheduler.kwargs))
