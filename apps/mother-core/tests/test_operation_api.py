@@ -296,11 +296,12 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertIsNone(entity)
 
     def test_stale_version_is_quarantined_and_private_notes_are_not_accepted(self) -> None:
-        self.client.post(
+        grant = self.client.post(
             f"/devices/{self.device_id}/operations-write",
             json={"enabled": True},
             headers={"Authorization": f"Bearer {self.owner_token}"},
         )
+        self.assertEqual(grant.status_code, 200, grant.text)
         token = self.issue_session()
         headers = {"Authorization": f"Bearer {token}"}
         create = {
@@ -314,7 +315,39 @@ class SharedOperationApiTests(unittest.TestCase):
             "base_version": 0,
             "device_sequence": 1,
         }
-        self.assertEqual(self.client.post("/bridge/v1/operations", json=create, headers=headers).status_code, 200)
+        journal = self.app.state.operation_journal
+        original_record = journal.record
+        original_apply = journal.apply
+        diagnostic_errors: list[str] = []
+
+        def record_with_diagnostic(*args, **kwargs):
+            try:
+                return original_record(*args, **kwargs)
+            except ValueError as error:
+                diagnostic_errors.append(f"OperationJournal.record: {type(error).__name__}: {error}")
+                raise
+
+        def apply_with_diagnostic(*args, **kwargs):
+            try:
+                return original_apply(*args, **kwargs)
+            except ValueError as error:
+                diagnostic_errors.append(f"OperationJournal.apply: {type(error).__name__}: {error}")
+                raise
+
+        journal.record = record_with_diagnostic
+        journal.apply = apply_with_diagnostic
+        try:
+            create_response = self.client.post(
+                "/bridge/v1/operations", json=create, headers=headers
+            )
+        finally:
+            journal.record = original_record
+            journal.apply = original_apply
+        self.assertEqual(
+            create_response.status_code, 200,
+            f"HTTP {create_response.status_code}: {create_response.text}; "
+            f"internal validation: {diagnostic_errors}",
+        )
         stale = {
             **create,
             "operation_id": "project-update-stale",
