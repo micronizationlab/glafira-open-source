@@ -230,9 +230,7 @@ class BackupScheduler:
             report["authentication"] = hmac.new(
                 self._manifest_key(key), self._canonical_json(report), hashlib.sha256
             ).hexdigest()
-            report_directory = self.primary_destination / "restore-drills"
-            self._reject_reparse_components(report_directory)
-            report_directory.mkdir(parents=True, exist_ok=True)
+            report_directory = self.primary_destination
             self._reject_reparse_components(report_directory)
             self._write_manifest_atomic(
                 report_directory / (report_id + ".restore.json"), report
