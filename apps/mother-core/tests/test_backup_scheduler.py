@@ -134,6 +134,20 @@ class BackupSchedulerTests(unittest.TestCase):
                 "preserve me",
             )
 
+    def test_restore_drill_blocks_when_restored_core_readiness_fails(self) -> None:
+        outcome = self.scheduler.create_manual()
+        with self.assertRaisesRegex(sqlite3.DatabaseError, "readiness"):
+            self.scheduler.restore_drill(
+                outcome.backup_id,
+                readiness_check=lambda _path: False,
+            )
+        self.assertTrue(outcome.primary_archive.is_file())
+        with sqlite3.connect(self.database) as connection:
+            self.assertEqual(
+                connection.execute("SELECT value FROM records WHERE id='one'").fetchone()[0],
+                "preserve me",
+            )
+
     def test_restore_drill_rejects_invalid_identifier_before_file_access(self) -> None:
         with self.assertRaisesRegex(ValueError, "identifier"):
             self.scheduler.restore_drill("../outside")
