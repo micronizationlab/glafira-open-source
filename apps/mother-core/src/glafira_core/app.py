@@ -7,7 +7,6 @@ import os
 import stat
 import uuid
 import re
-import sqlite3
 import sys
 import threading
 from contextlib import asynccontextmanager
