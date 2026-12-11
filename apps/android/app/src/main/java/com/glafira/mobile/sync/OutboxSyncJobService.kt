@@ -38,7 +38,7 @@ class OutboxSyncJobService : JobService() {
             } finally {
                 runtime?.close()
                 running.remove(params.jobId)
-                jobFinished(params, reschedule)
+                if (!Thread.currentThread().isInterrupted) jobFinished(params, reschedule)
             }
             null
         }
