@@ -571,6 +571,7 @@ class BridgeCertificateStore:
             self._atomic_manifest(None)
             return None
         certificate, private_key = self._generation_paths(generation)
+        self._ensure_private_key_protected(private_key)
         try:
             certificate_pem = certificate.read_bytes()
             private_key_pem = private_key.read_bytes()
