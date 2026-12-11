@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "windows-dpapi-backup-key-store-282",
+  "title": "Add Windows DPAPI-protected owner recovery-key store",
+  "module": "mother-core",
+  "goal": "Persist the Core Lite encrypted-backup recovery key only as a Windows CurrentUser DPAPI-protected blob under a dedicated security directory separate from backup archives. Expose one-time explicit creation/export, internal load, and two-phase rotation prepare/commit/abort. Fail closed on non-Windows, corruption, wrong profile and unknown versions.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/config.py"
+  ],
+  "outputs": [
+    "Versioned Windows DPAPI CurrentUser store",
+    "One-time recovery key creation result and internal load operation",
+    "Two-phase pending-key rotation state machine",
+    "Focused Windows and failure-path tests"
+  ],
+  "acceptance_criteria": [
+    "Use CryptProtectData/CryptUnprotectData with CurrentUser scope; never use machine scope or a plaintext fallback.",
+    "Store path is data_dir/security and remains separate from data_dir/backups; reject symlink substitution and malformed files.",
+    "Create uses an atomic no-overwrite publication; state updates use a same-directory temporary file, flush/fsync and atomic replace.",
+    "Protected payload is versioned and contains current and optional pending key; recovery material is never returned by status or written to logs.",
+    "Create returns the generated recovery key only once to the explicit caller; repeated create fails if a key is already configured.",
+    "Rotation prepare requires a distinct valid new key; commit requires a non-empty list of caller-verified archive identifiers; abort retains the current key.",
+    "Corrupt, truncated, unknown-version, wrong-user and DPAPI-unprotect failures fail closed without silently generating a replacement key.",
+    "Tests cover Windows DPAPI round-trip, invalid store, create collision, path/symlink rejection, atomic write cleanup, rotation prepare/commit/abort and non-Windows fail-closed behavior."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/windows-dpapi-backup-key-store-282.json",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/tests/test_backup_key_store.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #280"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_key_store.py' -v",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of high-risk backup/key tasks in the current conversation; no additional approval prompt is required."
+}
