@@ -44,8 +44,8 @@ class OperationJournalTests(unittest.TestCase):
         values.update(overrides)
         return self.journal.record(**values)
 
-    def test_schema_v14(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 14)
+    def test_schema_v15(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, 15)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
