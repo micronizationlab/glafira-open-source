@@ -18,6 +18,8 @@ import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
 import com.glafira.mobile.bridge.PairingQrPayload
+import com.glafira.mobile.bridge.OwnerContextStore
+import com.glafira.mobile.sync.OutboxSyncScheduler
 import com.glafira.mobile.projects.SharedReadClient
 import com.glafira.mobile.projects.SharedReadFreshness
 import com.glafira.mobile.projects.SharedReadSnapshot
@@ -41,6 +43,18 @@ class MainActivity : Activity() {
         notesStore = PrivateNotesStore(this)
         bridgeConnectionStore = BridgeConnectionStore(this)
         renderList()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val ownerId = OwnerContextStore(this).currentOwnerId() ?: return
+        Thread({
+            try {
+                OutboxSyncScheduler.schedule(this, ownerId)
+            } catch (_: Exception) {
+                // No owner context, pairing, or write grant means no background job.
+            }
+        }, "glafira-outbox-schedule").apply { isDaemon = true; start() }
     }
 
     override fun onDestroy() {

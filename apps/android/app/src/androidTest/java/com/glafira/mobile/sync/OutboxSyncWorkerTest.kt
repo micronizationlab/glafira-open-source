@@ -178,6 +178,27 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun interruptedJobLeavesEveryUnacknowledgedOutboxRowDurable() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport()
+        val thread = Thread.currentThread()
+        thread.interrupt()
+        try {
+            val summary = OutboxSyncWorker(store, transport, operation.ownerId, { now }).runBatch()
+            assertEquals(1, summary.deferred)
+            assertEquals(0, summary.attempted)
+            assertEquals(0, transport.submissions)
+            assertEquals(1, store.pendingCount())
+        } finally {
+            Thread.interrupted()
+            store.close()
+        }
+    }
+
+    @Test
     fun mismatchedDurableReceiptCannotAcknowledgeAnotherOperation() {
         val now = 1_700_000_000_100L
         val store = store()
