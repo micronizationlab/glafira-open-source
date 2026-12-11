@@ -43,6 +43,7 @@ class BridgeDeviceSessionTokenProvider(
                 "Core Lite device-session request failed (HTTP ${error.statusCode})",
                 httpStatus = error.statusCode,
                 retryable = error.statusCode == 0 || error.statusCode >= 500,
+                pairingChanged = error.statusCode == 409,
                 cause = error,
             )
         }
