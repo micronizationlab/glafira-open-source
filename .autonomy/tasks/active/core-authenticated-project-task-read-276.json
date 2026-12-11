@@ -36,13 +36,15 @@
   "allowed_paths": [
     ".autonomy/tasks/active/core-authenticated-project-task-read-276.json",
     "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/identity_api.py",
     "apps/mother-core/src/glafira_core/shared_entities.py",
     "apps/mother-core/src/glafira_core/read_api.py",
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/tests/test_identity_api.py",
     "apps/mother-core/tests/test_shared_entities.py",
-    "apps/mother-core/tests/test_read_api.py"
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_device_sessions.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
@@ -70,8 +72,8 @@
     "docs/architecture/adr/0013-device-pairing-and-session-model.md"
   ],
   "required_checks": [
-    "python -m unittest discover -s apps/mother-core/tests -p 'test_identity_api.py' -v",
     "python -m unittest discover -s apps/mother-core/tests -p 'test_read_api.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py' -v",
     "python scripts/validate_architecture_contracts.py"
   ],
   "data_classification": "confidential",
