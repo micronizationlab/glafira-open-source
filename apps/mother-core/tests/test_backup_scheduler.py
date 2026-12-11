@@ -89,7 +89,7 @@ class BackupSchedulerTests(unittest.TestCase):
         self.assertGreater(report.restored_size_bytes, 0)
         self.assertGreaterEqual(report.restore_duration_ms, 0)
         self.assertGreaterEqual(report.rpo_seconds, 0)
-        reports = list((self.scheduler.primary_destination / "restore-drills").glob("*.restore.json"))
+        reports = list(self.scheduler.primary_destination.glob("*.restore.json"))
         self.assertEqual(len(reports), 1)
         raw = json.loads(reports[0].read_text("utf-8"))
         authentication = raw.pop("authentication")
