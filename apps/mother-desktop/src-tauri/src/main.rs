@@ -95,6 +95,20 @@ fn core_status_from_probe(
     }
 }
 
+fn should_attempt_core_recovery(
+    previously_ready: bool,
+    process_running: bool,
+    cancelled: bool,
+    recovery_attempted: &AtomicBool,
+) -> bool {
+    if !previously_ready || process_running || cancelled {
+        return false;
+    }
+    recovery_attempted
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_ok()
+}
+
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
     api_address: Mutex<Option<SocketAddr>>,
@@ -116,6 +130,7 @@ struct CoreState {
     auth_operation: Mutex<()>,
     status_snapshot: Mutex<String>,
     cancellation: Arc<AtomicBool>,
+    core_recovery_attempted: AtomicBool,
     startup_worker: Mutex<Option<JoinHandle<()>>>,
     status_worker: Mutex<Option<JoinHandle<()>>>,
     #[cfg(test)]
@@ -145,6 +160,7 @@ impl Default for CoreState {
             auth_operation: Mutex::new(()),
             status_snapshot: Mutex::new("starting".to_string()),
             cancellation: Arc::new(AtomicBool::new(false)),
+            core_recovery_attempted: AtomicBool::new(false),
             startup_worker: Mutex::new(None),
             status_worker: Mutex::new(None),
             #[cfg(test)]
@@ -441,6 +457,7 @@ impl CoreState {
             return;
         }
 
+        let previously_ready = self.status() == "ready";
         let needs_setup_check = !self.setup_token_status_checked.load(Ordering::Acquire)
             && self
                 .setup_token
@@ -466,6 +483,8 @@ impl CoreState {
         let mut setup_status_response = None;
         let mut instance_lock_error = None;
         let mut absent_supervisor_snapshot = None;
+        let mut recovery_succeeded = false;
+        let mut recovery_error = None;
         let next = {
             let mut guard = self
                 .supervisor
@@ -473,43 +492,87 @@ impl CoreState {
                 .unwrap_or_else(|error| error.into_inner());
             if let Some(supervisor) = guard.as_mut() {
                 let running_before = supervisor.is_running();
-                let ready = running_before && supervisor.is_ready();
-                if ready
-                    && self
-                        .desktop_instance_lock
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .is_none()
-                {
-                    if let Err(error) = self.ensure_desktop_instance_lock(supervisor) {
-                        instance_lock_error = Some(error);
+                if should_attempt_core_recovery(
+                    previously_ready,
+                    running_before,
+                    self.cancellation.load(Ordering::Acquire),
+                    &self.core_recovery_attempted,
+                ) {
+                    match supervisor.restart_after_unexpected_exit() {
+                        Ok(()) => {
+                            recovery_succeeded = true;
+                            "ready".to_string()
+                        }
+                        Err(error) => {
+                            recovery_error = Some(error);
+                            "stopped".to_string()
+                        }
                     }
-                }
-                if ready && should_check_setup {
-                    setup_status_response = Some(supervisor.request(
-                        "GET",
-                        "/auth/setup/status",
-                        None,
-                        None,
-                        None,
-                        None,
-                    ));
-                }
-                let running_after = supervisor.is_running();
-                let lock_ready = self
-                    .desktop_instance_lock
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner())
-                    .is_some();
-                let ready = ready && lock_ready;
-                let diagnostic = instance_lock_error.clone().or_else(|| {
-                    if running_before && running_after && !ready {
-                        Some(supervisor.diagnostic())
+                } else {
+                    let ready = running_before && supervisor.is_ready();
+                    if ready
+                        && self
+                            .desktop_instance_lock
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .is_none()
+                    {
+                        if let Err(error) = self.ensure_desktop_instance_lock(supervisor) {
+                            instance_lock_error = Some(error);
+                        }
+                    }
+                    if ready && should_check_setup {
+                        setup_status_response = Some(supervisor.request(
+                            "GET",
+                            "/auth/setup/status",
+                            None,
+                            None,
+                            None,
+                            None,
+                        ));
+                    }
+                    let running_after = supervisor.is_running();
+                    if should_attempt_core_recovery(
+                        previously_ready,
+                        running_after,
+                        self.cancellation.load(Ordering::Acquire),
+                        &self.core_recovery_attempted,
+                    ) {
+                        // The child may exit while the readiness probe is in
+                        // flight. Re-check liveness after the probe so that
+                        // this race follows the same bounded recovery path.
+                        match supervisor.restart_after_unexpected_exit() {
+                            Ok(()) => {
+                                recovery_succeeded = true;
+                                "ready".to_string()
+                            }
+                            Err(error) => {
+                                recovery_error = Some(error);
+                                "stopped".to_string()
+                            }
+                        }
                     } else {
-                        None
+                        let lock_ready = self
+                            .desktop_instance_lock
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner())
+                            .is_some();
+                        let ready = ready && lock_ready;
+                        let diagnostic = instance_lock_error.clone().or_else(|| {
+                            if running_before && running_after && !ready {
+                                Some(supervisor.diagnostic())
+                            } else {
+                                None
+                            }
+                        });
+                        core_status_from_probe(
+                            running_before,
+                            ready,
+                            running_after,
+                            diagnostic.as_deref(),
+                        )
                     }
-                });
-                core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref())
+                }
             } else {
                 // Reconcile the no-supervisor state, but publish it only if no
                 // startup worker has replaced this snapshot in the meantime.
@@ -528,6 +591,22 @@ impl CoreState {
             {
                 hook();
             }
+        }
+        if recovery_succeeded {
+            drop(setup_auth_operation);
+            if let Err(error) = self.refresh_after_supervisor_restart() {
+                self.set_unavailable(format!(
+                    "Core Lite exited unexpectedly; recovery readiness failed: {error}"
+                ));
+            }
+            return;
+        }
+        if let Some(error) = recovery_error {
+            drop(setup_auth_operation);
+            self.set_unavailable(format!(
+                "Core Lite exited unexpectedly; the bounded recovery attempt failed: {error}"
+            ));
+            return;
         }
         if let Some(error) = instance_lock_error {
             if error.starts_with("Another GLAFIRA Desktop process") {
@@ -3777,6 +3856,29 @@ mod tests {
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn core_recovery_requires_a_previously_ready_process_exit_and_is_bounded() {
+        let attempted = std::sync::atomic::AtomicBool::new(false);
+
+        assert!(!super::should_attempt_core_recovery(
+            false, false, false, &attempted
+        ));
+        assert!(!super::should_attempt_core_recovery(
+            true, true, false, &attempted
+        ));
+        assert!(!super::should_attempt_core_recovery(
+            true, false, true, &attempted
+        ));
+        assert!(!attempted.load(Ordering::Acquire));
+
+        assert!(super::should_attempt_core_recovery(
+            true, false, false, &attempted
+        ));
+        assert!(!super::should_attempt_core_recovery(
+            true, false, false, &attempted
+        ));
+    }
 
     #[test]
     fn pairing_challenge_parser_returns_only_public_pairing_fields() {

@@ -700,6 +700,27 @@ impl CoreSupervisor {
         self.restart_with_bridge_environment(self.bridge_environment.clone())
     }
 
+    /// Recover an unexpectedly exited Core exactly once without the normal
+    /// Bridge-configuration rollback path. A rollback would start a second
+    /// process and could be torn down by the caller after the original error.
+    pub fn restart_after_unexpected_exit(&mut self) -> Result<(), String> {
+        let executable = self.executable.clone();
+        let data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        let bridge_environment = self.bridge_environment.clone();
+        self.shutdown();
+
+        let replacement = Self::start_ready(
+            &executable,
+            &data_dir,
+            cancellation,
+            bridge_environment.clone(),
+            bridge_environment.is_some(),
+        )?;
+        *self = replacement;
+        Ok(())
+    }
+
     fn start_ready(
         executable: &Path,
         data_dir: &Path,
