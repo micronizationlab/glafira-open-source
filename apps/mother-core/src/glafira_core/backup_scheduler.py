@@ -200,6 +200,7 @@ class CoreLiteBackupScheduler:
         self.event_sink = event_sink
         self.clock = clock or (lambda: datetime.now().astimezone())
         self._run_lock = threading.Lock()
+        self._lifecycle_lock = threading.Lock()
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -398,6 +399,9 @@ class CoreLiteBackupScheduler:
             warnings.append("manual_snapshots_require_owner_confirmation")
 
         total_bytes = sum(record.size_bytes for record in records)
+        for snapshot_id in candidates:
+            if snapshot_id in by_id:
+                total_bytes -= by_id[snapshot_id].size_bytes
         if self.config.max_total_bytes is not None and total_bytes > self.config.max_total_bytes:
             extra = sorted(
                 (
@@ -547,6 +551,8 @@ class CoreLiteBackupScheduler:
             verified = True
             for optional in self.additional_destinations:
                 try:
+                    if optional.resolve(strict=True) == primary.resolve(strict=True):
+                        continue
                     self._copy_optional_destination(archive_path, manifest_path, optional)
                 except Exception:
                     warnings.append("additional_destination_unavailable")
@@ -637,6 +643,7 @@ class CoreLiteBackupScheduler:
         if (
             not isinstance(state, dict)
             or set(state) != {"version", "last_success_local_date", "last_attempt_epoch"}
+            or type(state["version"]) is not int
             or state["version"] != _STATE_VERSION
             or (
                 state["last_success_local_date"] is not None
@@ -670,27 +677,29 @@ class CoreLiteBackupScheduler:
         last_attempt = state["last_attempt_epoch"]
         if last_attempt is not None and current.timestamp() - float(last_attempt) < self.config.retry_interval_seconds:
             return None
-        state["last_attempt_epoch"] = int(current.timestamp())
-        self._write_state(state)
         result = self.run_backup("automatic", now=current)
+        state["last_attempt_epoch"] = int(current.timestamp())
         if result.success:
             state["last_success_local_date"] = today
-            self._write_state(state)
+        self._write_state(state)
         return result
 
     def start(self) -> None:
-        if self._thread is not None and self._thread.is_alive():
-            return
-        self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._run_loop, name="glafira-core-lite-backup", daemon=True
-        )
-        self._thread.start()
+        with self._lifecycle_lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            self._stop_event.clear()
+            self._thread = threading.Thread(
+                target=self._run_loop, name="glafira-core-lite-backup", daemon=True
+            )
+            self._thread.start()
 
     def _run_loop(self) -> None:
         while not self._stop_event.wait(self.config.poll_interval_seconds):
             try:
                 self.run_due()
+            except BackupSchedulerBusyError:
+                continue
             except Exception:
                 self._emit(
                     BackupEvent(
@@ -700,12 +709,15 @@ class CoreLiteBackupScheduler:
                 )
 
     def stop(self, timeout: float = 5.0) -> bool:
-        self._stop_event.set()
-        thread = self._thread
+        with self._lifecycle_lock:
+            self._stop_event.set()
+            thread = self._thread
         if thread is None:
             return True
         thread.join(timeout=max(0.0, timeout))
         stopped = not thread.is_alive()
         if stopped:
-            self._thread = None
+            with self._lifecycle_lock:
+                if self._thread is thread:
+                    self._thread = None
         return stopped
