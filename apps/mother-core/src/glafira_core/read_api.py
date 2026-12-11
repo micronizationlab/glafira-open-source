@@ -37,6 +37,15 @@ def _authorize(connection: sqlite3.Connection, request: Request, authorization: 
         raise HTTPException(status_code=403, detail="Shared project and task read access is not granted")
 
 
+def _authorize_owner(
+    connection: sqlite3.Connection, request: Request, authorization: str | None
+) -> None:
+    token = _bearer(authorization)
+    identity = IdentityStore(request.app.state.database)
+    if not identity.owner_session_is_valid_in_connection(connection, token):
+        raise HTTPException(status_code=401, detail="Owner session is invalid or expired")
+
+
 def _encode_cursor(domain: str, created_at: str, aggregate_id: str) -> str:
     payload = json.dumps([domain, created_at, aggregate_id], separators=(",", ":")).encode("utf-8")
     return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
@@ -113,13 +122,17 @@ def create_shared_read_router() -> APIRouter:
         authorization: str | None,
         limit: int,
         cursor: str | None,
+        owner: bool = False,
     ) -> dict:
         response.headers["Cache-Control"] = "no-store"
         after = _decode_cursor(cursor, domain)
         try:
             with request.app.state.database.connection() as connection:
                 connection.execute("BEGIN")
-                _authorize(connection, request, authorization)
+                if owner:
+                    _authorize_owner(connection, request, authorization)
+                else:
+                    _authorize(connection, request, authorization)
                 if after is None:
                     rows = connection.execute(
                         """SELECT aggregate_id, version, payload_json, created_at, updated_at
@@ -159,6 +172,7 @@ def create_shared_read_router() -> APIRouter:
         request: Request,
         response: Response,
         authorization: str | None,
+        owner: bool = False,
     ) -> dict:
         response.headers["Cache-Control"] = "no-store"
         if not _ID_RE.fullmatch(aggregate_id):
@@ -166,7 +180,10 @@ def create_shared_read_router() -> APIRouter:
         try:
             with request.app.state.database.connection() as connection:
                 connection.execute("BEGIN")
-                _authorize(connection, request, authorization)
+                if owner:
+                    _authorize_owner(connection, request, authorization)
+                else:
+                    _authorize(connection, request, authorization)
                 row = connection.execute(
                     """SELECT aggregate_id, version, payload_json, created_at, updated_at
                        FROM shared_entities WHERE domain=? AND aggregate_id=?""",
@@ -183,6 +200,45 @@ def create_shared_read_router() -> APIRouter:
         if row is None:
             raise HTTPException(status_code=404, detail="Shared item not found")
         return _public_entity(row, domain)
+
+
+    @router.get("/owner/v1/projects")
+    def list_owner_projects(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: str | None = Query(default=None, min_length=1, max_length=_CURSOR_LIMIT),
+    ):
+        return list_entities("projects", request, response, authorization, limit, cursor, owner=True)
+
+    @router.get("/owner/v1/projects/{project_id}")
+    def get_owner_project(
+        project_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        return get_entity("projects", project_id, request, response, authorization, owner=True)
+
+    @router.get("/owner/v1/tasks")
+    def list_owner_tasks(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+        limit: int = Query(default=50, ge=1, le=100),
+        cursor: str | None = Query(default=None, min_length=1, max_length=_CURSOR_LIMIT),
+    ):
+        return list_entities("tasks", request, response, authorization, limit, cursor, owner=True)
+
+    @router.get("/owner/v1/tasks/{task_id}")
+    def get_owner_task(
+        task_id: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        return get_entity("tasks", task_id, request, response, authorization, owner=True)
 
     @router.get("/bridge/v1/projects")
     def list_projects(

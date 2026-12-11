@@ -1503,6 +1503,18 @@ class IdentityStore:
             )
             return cursor.rowcount == 1
 
+    def owner_session_is_valid_in_connection(
+        self, connection: sqlite3.Connection, owner_session_token: str
+    ) -> bool:
+        """Validate the owner session in the caller's SQLite read snapshot."""
+        try:
+            self._require_active_owner_session(
+                connection, owner_session_token, _stamp()
+            )
+        except IdentitySessionInvalidError:
+            return False
+        return True
+
     @staticmethod
     def _require_active_owner_session(
         connection, owner_session_token: str, operation_time: str
