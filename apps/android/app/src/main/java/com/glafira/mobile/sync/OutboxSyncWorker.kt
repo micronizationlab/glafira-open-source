@@ -74,10 +74,21 @@ class OutboxSyncWorker(
 
     private fun deliver(entry: PendingOutboxEntry, now: Long): EntryOutcome {
         val operation = entry.operation
+        // A previous execution may have stopped after an uncertain POST. Resolve
+        // that outcome before any later execution is allowed to submit again.
+        if (entry.attemptCount > 0) {
+            val known = try {
+                transport.lookup(operation)
+            } catch (_: Exception) {
+                return EntryOutcome(deferred = 1)
+            }
+            if (known != null) return applyReceipt(operation, known)
+            if (isStopped()) return EntryOutcome(deferred = 1)
+        }
         if (entry.attemptCount >= maxAttempts ||
             !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, now)
         ) {
-            return reconcile(entry)
+            return EntryOutcome(deferred = 1)
         }
 
         try {
