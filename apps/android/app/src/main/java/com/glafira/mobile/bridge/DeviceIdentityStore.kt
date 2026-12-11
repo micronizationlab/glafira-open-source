@@ -4,6 +4,8 @@ import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import com.glafira.mobile.sync.DeviceApprovalStore
+import com.glafira.mobile.sync.OutboxSyncScheduler
 import java.security.GeneralSecurityException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
@@ -36,7 +38,8 @@ class DeviceIdentityStore(
     context: Context,
     private val keyStoreProvider: String = KEYSTORE_PROVIDER,
 ) : DeviceIdentityProvider {
-    private val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
 
     @Throws(DeviceIdentityException::class)
     override fun getOrCreateIdentity(): DeviceIdentity = synchronized(processLock) {
@@ -121,6 +124,8 @@ class DeviceIdentityStore(
     /** Explicit local identity removal. The next creation is a new enrollment identity. */
     @Throws(DeviceIdentityException::class)
     fun deleteForReEnrollment() = synchronized(processLock) {
+        OutboxSyncScheduler.cancel(appContext)
+        DeviceApprovalStore(appContext).clear()
         try {
             val keyStore = loadKeyStore()
             keyStore.deleteEntry(KEY_ALIAS)
