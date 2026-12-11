@@ -184,6 +184,42 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertFalse(list(store.root.glob("*/private-key.pem")))
             self.assertFalse(list(store.root.glob(".staging-*")))
 
+    def test_legacy_hard_link_is_rejected_before_key_protection(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if not hasattr(os, "link"):
+            self.skipTest("hard links are unavailable")
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            external_link = Path(directory) / "external-key-link.pem"
+            os.link(key_path, external_link)
+            store._key_protector = lambda path: protected.append(path)
+            with self.assertRaisesRegex(ValueError, "private regular file"):
+                store._ensure_private_key_protected(key_path)
+            self.assertEqual(protected, [])
+            self.assertEqual(external_link.read_bytes(), private_key)
+
+    def test_managed_key_path_requires_same_file_identity(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            _, key_path = store._generation_paths(staged.generation)
+            with patch("glafira_core.bridge_certificates.os.path.samefile", return_value=False):
+                with self.assertRaisesRegex(ValueError, "not a managed generation"):
+                    store.protect_generation_key_path(key_path)
+
     def test_default_protection_fails_closed_off_windows(self) -> None:
         import os
         import tempfile

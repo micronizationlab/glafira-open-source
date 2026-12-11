@@ -208,8 +208,12 @@ class BridgeCertificateStore:
     def _ensure_private_key_protected(self, path) -> None:
         """Idempotently protect legacy material before any caller reads it."""
         self._reject_reparse(path)
-        if not path.is_file():
-            raise ValueError("Bridge TLS private-key file is unavailable")
+        try:
+            metadata = path.lstat()
+        except OSError as error:
+            raise ValueError("Bridge TLS private-key file is unavailable") from error
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError("Bridge TLS private-key file must be a private regular file")
         try:
             self._key_protector(path)
         except ValueError:
@@ -229,7 +233,11 @@ class BridgeCertificateStore:
         key_path = Path(path)
         generation = key_path.parent.name
         _, expected_key_path = self._generation_paths(generation)
-        if key_path != expected_key_path:
+        try:
+            same_file = os.path.samefile(key_path, expected_key_path)
+        except OSError as error:
+            raise ValueError("Bridge TLS key path is not a managed generation") from error
+        if not same_file:
             raise ValueError("Bridge TLS key path is not a managed generation")
         self._ensure_private_key_protected(expected_key_path)
 

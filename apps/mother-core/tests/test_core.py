@@ -227,6 +227,35 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(settings.tls_key_file, key_path)
             self.assertEqual(protected, [key_path])
 
+    def test_bridge_storage_oserror_disables_bridge_without_aborting_core(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from glafira_core.bridge_certificates import BridgeCertificateStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                patch.object(
+                    BridgeCertificateStore,
+                    "protect_generation_key_path",
+                    side_effect=OSError("storage unavailable"),
+                ),
+                patch.dict(os.environ, {
+                    "GLAFIRA_CORE_PROFILE": "local",
+                    "GLAFIRA_CORE_HOST": "127.0.0.1",
+                    "GLAFIRA_CORE_PORT": "0",
+                    "GLAFIRA_DATA_DIR": str(Path(directory)),
+                    "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                    "GLAFIRA_BRIDGE_PORT": "8765",
+                    "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(Path(directory) / "certificate.pem"),
+                    "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(Path(directory) / "private-key.pem"),
+                }),
+            ):
+                settings = load_settings()
+
+        self.assertIsNone(settings.bridge_host)
+        self.assertIsNone(settings.tls_key_file)
+        self.assertIn("Bridge is disabled", settings.bridge_tls_error)
+
     def test_empty_localappdata_uses_home_fallback(self) -> None:
         with patch.dict(
             os.environ,

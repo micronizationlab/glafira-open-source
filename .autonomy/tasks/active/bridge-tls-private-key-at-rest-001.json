@@ -21,7 +21,9 @@
     "Focused tests for encryption-before-write, migration, idempotence and fail-closed behavior",
     "Updated task contract with exact scope and verification requirements",
     "Startup configuration hook that protects a managed generation key before TLS validation reads it.",
-    "Explicit test-only EFS protection injection for the existing Core API TLS lifecycle test on non-Windows CI"
+    "Explicit test-only EFS protection injection for the existing Core API TLS lifecycle test on non-Windows CI",
+    "Hard-link rejection before EFS migration and managed key path identity verification",
+    "Core startup remains available when Bridge TLS storage operations fail with OSError"
   ],
   "acceptance_criteria": [
     "On Windows, newly created private-key.pem files are created empty, encrypted with EFS, and only then populated with private-key bytes; plaintext key bytes are never written to an unencrypted persistent file.",
@@ -36,7 +38,10 @@
     "The write path opens the key only after EFS protection, verifies FILE_ATTRIBUTE_ENCRYPTED and absence of reparse-point attributes on the opened file handle, then writes through that same handle without reopening by path.",
     "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py, test_bridge_transport.py, test_core.py and test_identity_api.py change; no dependency, contract, API, UI, workflow or documentation changes.",
     "Core configuration migrates a managed legacy key before the existing TLS pair validator reads the key file during startup; unmanaged key paths are rejected rather than silently left in plaintext.",
-    "Existing Core API lifecycle tests that stage Bridge TLS material on non-Windows CI inject an explicit test-only no-op EFS protector; production defaults remain fail-closed."
+    "Existing Core API lifecycle tests that stage Bridge TLS material on non-Windows CI inject an explicit test-only no-op EFS protector; production defaults remain fail-closed.",
+    "A legacy private-key file with st_nlink other than 1 is rejected before invoking the EFS protector, so a hard-linked external file is never encrypted or modified as a side effect.",
+    "Managed generation key paths are verified by filesystem identity using samefile before protection; aliases resolving to a different file are rejected.",
+    "An OSError while securing or migrating Bridge TLS storage disables only the Bridge listener and leaves the loopback Core control plane available."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/bridge-tls-private-key-at-rest-001.json",

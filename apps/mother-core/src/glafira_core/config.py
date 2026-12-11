@@ -183,7 +183,7 @@ def load_settings() -> Settings:
                 raise ValueError("Bridge TLS certificate and private key paths must be absolute")
             BridgeCertificateStore(data_dir).protect_generation_key_path(tls_key_file)
             _validate_tls_pair(tls_cert_file, tls_key_file, bridge_host)
-        except ValueError:
+        except (ValueError, OSError):
             # Keep the loopback Core control plane available so the owner can
             # replace an expired or damaged Bridge generation. Never start the
             # Bridge with an invalid or partial TLS configuration.
