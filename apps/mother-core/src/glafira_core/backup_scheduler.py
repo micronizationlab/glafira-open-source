@@ -177,6 +177,7 @@ class CoreLiteBackupScheduler:
         recovery_key_provider: Callable[[], str],
         *,
         source_instance_id: str,
+        application_version: str = "unreported",
         config: BackupSchedulerConfig | None = None,
         additional_destinations: tuple[str | Path, ...] = (),
         event_sink: Callable[[BackupEvent], None] | None = None,
@@ -194,7 +195,10 @@ class CoreLiteBackupScheduler:
         self.security_dir = self.data_dir / "security"
         self.state_path = self.security_dir / "backup-scheduler-state.json"
         self.recovery_key_provider = recovery_key_provider
+        if not isinstance(application_version, str) or not application_version.strip() or len(application_version) > 64:
+            raise ValueError("application_version must be a non-empty string of at most 64 characters")
         self.source_instance_id = source_instance_id
+        self.application_version = application_version
         self.config = config or BackupSchedulerConfig()
         self.additional_destinations = tuple(Path(p).expanduser().absolute() for p in additional_destinations)
         self.event_sink = event_sink
@@ -256,15 +260,30 @@ class CoreLiteBackupScheduler:
             "trigger": kind,
             "source_product": "GLAFIRA Core Lite",
             "source_instance_id": self.source_instance_id,
+            "application_version": self.application_version,
             "created_at": _utc_stamp(started),
             "completed_at": _utc_stamp(completed),
+            "backup_mode": "full",
+            "data_range_start": None,
+            "data_range_end": None,
             "schema_version": metadata.schema_version,
+            "migration_chain": [],
             "format_version": metadata.format_version,
             "cipher": metadata.cipher,
             "plaintext_size_bytes": metadata.plaintext_size_bytes,
             "archive_size_bytes": metadata.archive_size_bytes,
             "plaintext_sha256": metadata.plaintext_sha256,
             "archive_sha256": _sha256_file(archive_path),
+            "object_inventory": [{
+                "name": "core.sqlite3",
+                "size_bytes": metadata.plaintext_size_bytes,
+                "sha256": metadata.plaintext_sha256,
+            }],
+            "retention_policy": {
+                "automatic_limit": self.config.automatic_retention,
+                "manual_limit": self.config.manual_retention,
+            },
+            "storage_location_id": "core-lite-primary",
             "verified": True,
         }
         canonical = _canonical_json(manifest)
@@ -318,9 +337,11 @@ class CoreLiteBackupScheduler:
             raise BackupSchedulerError("backup_archive_hash_mismatch")
         required = {
             "archive_id", "kind", "trigger", "source_product", "source_instance_id",
-            "created_at", "completed_at", "schema_version", "format_version", "cipher",
-            "plaintext_size_bytes", "archive_size_bytes", "plaintext_sha256", "archive_sha256",
-            "verified",
+            "application_version", "created_at", "completed_at", "backup_mode",
+            "data_range_start", "data_range_end", "schema_version", "migration_chain",
+            "format_version", "cipher", "plaintext_size_bytes", "archive_size_bytes",
+            "plaintext_sha256", "archive_sha256", "object_inventory", "retention_policy",
+            "storage_location_id", "verified",
         }
         if (
             set(manifest) != required | {"manifest_version", "archive_file"}
@@ -332,6 +353,16 @@ class CoreLiteBackupScheduler:
             or not isinstance(manifest.get("source_instance_id"), str)
             or not manifest["source_instance_id"].strip()
             or len(manifest["source_instance_id"]) > 128
+            or not isinstance(manifest.get("application_version"), str)
+            or not manifest["application_version"].strip()
+            or manifest.get("backup_mode") != "full"
+            or manifest.get("data_range_start") is not None
+            or manifest.get("data_range_end") is not None
+            or manifest.get("migration_chain") != []
+            or not isinstance(manifest.get("object_inventory"), list)
+            or len(manifest["object_inventory"]) != 1
+            or not isinstance(manifest.get("retention_policy"), dict)
+            or manifest.get("storage_location_id") != "core-lite-primary"
             or type(manifest.get("schema_version")) is not int
             or type(manifest.get("format_version")) is not int
             or type(manifest.get("plaintext_size_bytes")) is not int
@@ -447,6 +478,13 @@ class CoreLiteBackupScheduler:
                 deleted += 1
             except OSError:
                 warnings.append("retention_cleanup_failed")
+        if self.config.max_total_bytes is not None:
+            actual_total = sum(
+                record.size_bytes
+                for record in self._inventory(directory, recovery_key)
+            )
+            if actual_total > self.config.max_total_bytes:
+                warnings.append("storage_limit_requires_owner_action")
         return tuple(dict.fromkeys(warnings))
 
     def _copy_optional_destination(
@@ -565,7 +603,10 @@ class CoreLiteBackupScheduler:
                 )
             except Exception:
                 warnings.append("retention_cleanup_failed")
-            warnings.extend(self._storage_warnings(primary))
+            try:
+                warnings.extend(self._storage_warnings(primary))
+            except OSError:
+                warnings.append("storage_status_unavailable")
             result = BackupResult(
                 True, kind, archive_id, archive_path, manifest_path,
                 warnings=tuple(dict.fromkeys(warnings)),
