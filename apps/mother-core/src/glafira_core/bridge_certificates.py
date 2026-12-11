@@ -141,11 +141,63 @@ class BridgeCertificateStore:
     supervised Core restart or listener readiness check fails.
     """
 
-    def __init__(self, data_dir):
+    def __init__(self, data_dir, *, _key_protector=None):
         from pathlib import Path
 
         self.root = Path(data_dir) / "bridge-tls"
         self._lock = threading.RLock()
+        self._key_protector = (
+            _key_protector if _key_protector is not None
+            else self._protect_private_key_with_windows_efs
+        )
+
+    @staticmethod
+    def _protect_private_key_with_windows_efs(path) -> None:
+        """Encrypt a key file in place with the current Windows user's EFS key."""
+        import ctypes
+
+        if os.name != "nt":
+            raise ValueError("Windows EFS is required for Bridge TLS private-key storage")
+        BridgeCertificateStore._reject_reparse(path)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        get_attributes = kernel32.GetFileAttributesW
+        get_attributes.argtypes = [ctypes.c_wchar_p]
+        get_attributes.restype = ctypes.c_uint32
+        invalid_attributes = 0xFFFFFFFF
+        encrypted_attribute = 0x4000
+
+        attributes = get_attributes(str(path))
+        if attributes == invalid_attributes:
+            raise ValueError("Bridge TLS private-key protection state is unavailable")
+        if attributes & encrypted_attribute:
+            return
+
+        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+        encrypt_file = advapi32.EncryptFileW
+        encrypt_file.argtypes = [ctypes.c_wchar_p]
+        encrypt_file.restype = ctypes.c_int
+        if not encrypt_file(str(path)):
+            raise ValueError("Windows EFS could not protect the Bridge TLS private key")
+
+        attributes = get_attributes(str(path))
+        if attributes == invalid_attributes or not attributes & encrypted_attribute:
+            raise ValueError("Windows EFS protection of the Bridge TLS private key could not be verified")
+        BridgeCertificateStore._reject_reparse(path)
+
+    def _ensure_private_key_protected(self, path) -> None:
+        """Idempotently protect legacy material before any caller reads it."""
+        self._reject_reparse(path)
+        if not path.is_file():
+            raise ValueError("Bridge TLS private-key file is unavailable")
+        try:
+            self._key_protector(path)
+        except ValueError:
+            raise
+        except Exception as error:
+            raise ValueError("Bridge TLS private-key protection failed") from error
+        self._reject_reparse(path)
+        if not path.is_file():
+            raise ValueError("Bridge TLS private-key file is unavailable")
 
     @staticmethod
     def _reject_reparse(path) -> None:
@@ -309,6 +361,21 @@ class BridgeCertificateStore:
                 if hasattr(os, "O_NOFOLLOW"):
                     flags |= os.O_NOFOLLOW
                 descriptor = os.open(path, flags, mode)
+                os.close(descriptor)
+                if os.name == "nt":
+                    self._apply_windows_acl(path, directory=False)
+                else:
+                    os.chmod(path, mode)
+
+                if path == key_path:
+                    # Encrypt the empty file before any private-key bytes are written.
+                    self._key_protector(path)
+                    write_flags = os.O_WRONLY | os.O_TRUNC
+                    if hasattr(os, "O_NOFOLLOW"):
+                        write_flags |= os.O_NOFOLLOW
+                    descriptor = os.open(path, write_flags)
+                else:
+                    descriptor = os.open(path, os.O_WRONLY)
                 with os.fdopen(descriptor, "wb", closefd=True) as stream:
                     stream.write(content)
                     stream.flush()
@@ -358,6 +425,7 @@ class BridgeCertificateStore:
         """Atomically switch the active pointer to a previously staged generation."""
         self._secure_directory()
         certificate, private_key = self._generation_paths(generation)
+        self._ensure_private_key_protected(private_key)
         try:
             certificate_pem = certificate.read_bytes()
             private_key_pem = private_key.read_bytes()
@@ -461,6 +529,7 @@ class BridgeCertificateStore:
         self._reject_reparse(private_key)
         if not certificate.is_file() or not private_key.is_file():
             raise ValueError("Bridge TLS active generation is incomplete")
+        self._ensure_private_key_protected(private_key)
         return certificate, private_key
 
     @_serialized
