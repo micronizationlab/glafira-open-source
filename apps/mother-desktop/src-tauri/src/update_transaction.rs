@@ -135,7 +135,6 @@ impl CoreUpdateTransaction {
         validate_generation_id(&candidate.previous_generation_id)?;
         validate_sha256(&candidate.candidate_sha256)?;
         if candidate.generation_id == candidate.previous_generation_id {
-            backend.cleanup_candidate(&candidate);
             return Err("update_generation_collision".to_string());
         }
 
@@ -184,7 +183,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
 
@@ -194,7 +194,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
         if let Err(error) = backend.start_candidate(&candidate) {
@@ -212,7 +213,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
 
@@ -222,7 +224,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
         if let Err(error) = backend.check_candidate_health(&candidate) {
@@ -240,7 +243,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
 
@@ -250,7 +254,8 @@ impl CoreUpdateTransaction {
                 backend,
                 &candidate,
                 &mut journal,
-                now_epoch_millis, error,
+                now_epoch_millis,
+                error,
             );
         }
         if let Err(error) = backend.commit_active_generation(&candidate, &checkpoint) {
@@ -307,7 +312,7 @@ impl CoreUpdateTransaction {
                 journal.phase = UpdatePhase::RollingBack;
                 journal.updated_at_epoch_millis = now_epoch_millis;
                 backend
-                    .persist_journal(journal)
+            .persist_journal(journal)
                     .map_err(|error| format!("recovery_journal_failed: {error}"))?;
                 backend.stop_candidate(candidate);
                 backend.restore_previous(candidate).map_err(|error| {
@@ -317,7 +322,7 @@ impl CoreUpdateTransaction {
                 })?;
                 journal.phase = UpdatePhase::RolledBack;
                 backend
-                    .persist_journal(journal)
+            .persist_journal(journal)
                     .map_err(|error| format!("recovery_rollback_journal_failed: {error}"))?;
                 backend.cleanup_candidate(candidate);
                 Ok(())
@@ -345,7 +350,7 @@ impl CoreUpdateTransaction {
         journal.phase = UpdatePhase::Confirmed;
         journal.updated_at_epoch_millis = now_epoch_millis;
         backend
-                    .persist_journal(journal)
+            .persist_journal(journal)
             .map_err(|error| format!("update_confirmation_journal_failed: {error}"))?;
         backend.cleanup_previous_generation(candidate);
         Ok(())
@@ -368,7 +373,7 @@ impl CoreUpdateTransaction {
         journal.phase = UpdatePhase::RollingBack;
         journal.updated_at_epoch_millis = now_epoch_millis;
         backend
-                    .persist_journal(journal)
+            .persist_journal(journal)
             .map_err(|error| format!("rollback_journal_failed: {error}"))?;
         backend.stop_candidate(candidate);
         if let Err(error) = backend.restore_previous(candidate) {
@@ -379,7 +384,7 @@ impl CoreUpdateTransaction {
         journal.phase = UpdatePhase::RolledBack;
         journal.updated_at_epoch_millis = now_epoch_millis;
         backend
-                    .persist_journal(journal)
+            .persist_journal(journal)
             .map_err(|error| format!("rollback_committed_journal_failed: {error}"))?;
         backend.cleanup_candidate(candidate);
         Ok(())
@@ -395,14 +400,12 @@ fn rollback_after_failure(
 ) -> Result<UpdateJournal, String> {
     journal.phase = UpdatePhase::RollingBack;
     journal.updated_at_epoch_millis = now_epoch_millis;
-    let journal_error = backend
-                    .persist_journal(journal).err();
+    let journal_error = backend.persist_journal(journal).err();
     backend.stop_candidate(candidate);
     match backend.restore_previous(candidate) {
         Ok(()) => {
             journal.phase = UpdatePhase::RolledBack;
-            let persisted = backend
-                    .persist_journal(journal);
+            let persisted = backend.persist_journal(journal);
             if persisted.is_ok() {
                 backend.cleanup_candidate(candidate);
             }
