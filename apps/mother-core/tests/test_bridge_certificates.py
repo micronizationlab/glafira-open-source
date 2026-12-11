@@ -65,7 +65,6 @@ def make_pair(
 
 class BridgeCertificateValidationTests(unittest.TestCase):
     def test_windows_efs_encrypts_plain_file_and_verifies_encrypted_attribute(self) -> None:
-        import ctypes
         import tempfile
         from pathlib import Path
         from unittest.mock import MagicMock, patch
@@ -78,9 +77,8 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             advapi32 = MagicMock()
             advapi32.EncryptFileW.return_value = 1
             with patch("glafira_core.bridge_certificates.os.name", "nt"):
-                with patch("glafira_core.bridge_certificates.os.name", "nt"):
                 with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
-                BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
             advapi32.EncryptFileW.assert_called_once_with(str(path))
             self.assertEqual(kernel32.GetFileAttributesW.call_count, 2)
 
@@ -95,8 +93,9 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             kernel32 = MagicMock()
             kernel32.GetFileAttributesW.return_value = 0x4020
             advapi32 = MagicMock()
-            with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
-                BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
             advapi32.EncryptFileW.assert_not_called()
             self.assertEqual(kernel32.GetFileAttributesW.call_count, 1)
 
@@ -114,8 +113,8 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             advapi32.EncryptFileW.return_value = 0
             with patch("glafira_core.bridge_certificates.os.name", "nt"):
                 with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
-                with self.assertRaisesRegex(ValueError, "could not protect"):
-                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+                    with self.assertRaisesRegex(ValueError, "could not protect"):
+                        BridgeCertificateStore._protect_private_key_with_windows_efs(path)
 
     def test_stage_protects_empty_key_file_before_writing_private_bytes(self) -> None:
         import tempfile
