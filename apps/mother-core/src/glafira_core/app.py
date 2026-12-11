@@ -32,7 +32,11 @@ from .read_api import create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
-    create_iddef _reject_backup_metadata_reparse_components(path: Path) -> None:
+    create_identity_router,
+)
+
+
+def _reject_backup_metadata_reparse_components(path: Path) -> None:
     absolute = Path(os.path.abspath(path))
     for component in reversed((absolute, *absolute.parents)):
         try:
