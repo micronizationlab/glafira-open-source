@@ -1,6 +1,7 @@
 """Scheduled encrypted Core Lite backups and conservative local storage governance."""
 from __future__ import annotations
 
+import errno
 import hashlib
 import hmac
 import json
@@ -663,7 +664,11 @@ class CoreLiteBackupScheduler:
             return message
         if isinstance(error, ValueError):
             return "backup_key_or_archive_invalid"
-        if isinstance(error, OSError) and "insufficient_space" in message:
+        if isinstance(error, OSError) and (
+            error.errno == errno.ENOSPC
+            or "insufficient_space" in message
+            or "insufficient free space" in message.lower()
+        ):
             return "backup_destination_insufficient_space"
         return "backup_failed"
 
