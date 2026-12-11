@@ -8,6 +8,7 @@ import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.glafira.mobile.bridge.DeviceIdentityException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -100,6 +101,54 @@ class OutboxSyncJobServiceTest {
     }
 
     @Test
+    fun reEnrollmentRequiredFinishesCurrentJobWithoutRetry() {
+        val runStarted = CountDownLatch(1)
+        val runtimeClosed = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() = Unit
+                override fun runBatch(): OutboxSyncSummary {
+                    runStarted.countDown()
+                    throw DeviceIdentityException.ReEnrollmentRequired(
+                        "owner-authorized device re-enrollment is required",
+                    )
+                }
+                override fun close() {
+                    runtimeClosed.countDown()
+                }
+            }
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime did not reach the permanent identity failure", runStarted.await(15, TimeUnit.SECONDS))
+        assertTrue("runtime was not closed after the permanent identity failure", runtimeClosed.await(15, TimeUnit.SECONDS))
+        assertTrue("job completion did not settle", awaitNoPendingJob())
+        assertTrue(
+            "re-enrollment-required identity failure must not be retried",
+            scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID },
+        )
+    }
+
+    @Test
+    fun transientIdentityStorageFailureRetainsPlatformRetry() {
+        val runStarted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() = Unit
+                override fun runBatch(): OutboxSyncSummary {
+                    runStarted.countDown()
+                    throw DeviceIdentityException.StorageFailure("temporary identity storage failure")
+                }
+                override fun close() = Unit
+            }
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime did not reach the transient identity storage failure", runStarted.await(15, TimeUnit.SECONDS))
+        assertTrue("transient identity storage failure did not retain retry", awaitPendingRetry())
+    }
+
+    @Test
     fun runtimeCloseFailureStillCompletesAndRequestsRetry() {
         val closeCalled = CountDownLatch(1)
         OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
@@ -116,6 +165,18 @@ class OutboxSyncJobServiceTest {
         scheduleImmediateJob()
         assertTrue("runtime was not closed", closeCalled.await(15, TimeUnit.SECONDS))
         assertTrue("close failure skipped job completion/retry", awaitPendingRetry())
+    }
+
+    private fun awaitNoPendingJob(): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(2)
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }) {
+                SystemClock.sleep(250)
+                return scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }
+            }
+            SystemClock.sleep(50)
+        }
+        return scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID }
     }
 
     private fun awaitPendingRetry(): Boolean {

@@ -2,6 +2,7 @@ package com.glafira.mobile.sync
 
 import android.app.job.JobParameters
 import android.app.job.JobService
+import com.glafira.mobile.bridge.DeviceIdentityException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
@@ -22,6 +23,7 @@ class OutboxSyncJobService : JobService() {
         val execution = RunningExecution()
         val future = FutureTask<Void> {
             var reschedule = false
+            var permanentIdentityFailure = false
             var runtime: OutboxSyncRuntime? = null
             try {
                 runtime = try {
@@ -51,6 +53,10 @@ class OutboxSyncJobService : JobService() {
                     // unavailable owner/device state, not a transient batch failure.
                     OutboxSyncScheduler.cancel(applicationContext)
                 }
+            } catch (_: DeviceIdentityException.ReEnrollmentRequired) {
+                // A lost/invalidated Keystore identity cannot recover through retry;
+                // only the owner's explicit re-enrollment can restore device trust.
+                permanentIdentityFailure = true
             } catch (error: SecurityException) {
                 OutboxSyncScheduler.cancel(applicationContext)
             } catch (error: IllegalStateException) {
@@ -67,7 +73,7 @@ class OutboxSyncJobService : JobService() {
                 } catch (_: Exception) {
                     // Closing a runtime must never strand the service lifecycle. A retry
                     // is safe because the outbox only removes rows after durable receipts.
-                    reschedule = true
+                    if (!permanentIdentityFailure) reschedule = true
                 } finally {
                     synchronized(lifecycleLock) {
                         if (running[params.jobId] === execution) {
