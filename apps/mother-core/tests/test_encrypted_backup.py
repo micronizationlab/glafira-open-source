@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 
@@ -18,10 +19,11 @@ class EncryptedBackupTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.root = Path(self.directory.name)
         self.source = self.root / "core.sqlite3"
-        with sqlite3.connect(self.source) as connection:
+        with closing(sqlite3.connect(self.source)) as connection:
             connection.execute("CREATE TABLE records (record_id TEXT PRIMARY KEY, value TEXT NOT NULL)")
             connection.execute("INSERT INTO records VALUES ('one', 'sensitive backup payload marker')")
             connection.execute("PRAGMA user_version = 14")
+            connection.commit()
         self.key = generate_recovery_key()
 
     def tearDown(self) -> None:
@@ -46,7 +48,7 @@ class EncryptedBackupTests(unittest.TestCase):
         restored.parent.mkdir()
         metadata = restore_encrypted_backup(archive, restored, self.key)
         self.assertEqual(metadata.schema_version, 14)
-        with sqlite3.connect(restored) as connection:
+        with closing(sqlite3.connect(restored)) as connection:
             self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
             self.assertEqual(
                 connection.execute("SELECT value FROM records WHERE record_id='one'").fetchone()[0],
