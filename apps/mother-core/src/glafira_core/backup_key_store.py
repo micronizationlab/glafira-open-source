@@ -10,6 +10,7 @@ import hmac
 import json
 import os
 import re
+import stat
 import struct
 import tempfile
 from pathlib import Path
@@ -133,13 +134,28 @@ class BackupRecoveryKeyStore:
         if self.path.parent == self.backup_dir:
             raise ValueError("recovery keys must be stored separately from backups")
 
+    @staticmethod
+    def _reject_reparse_components(path: Path) -> None:
+        """Reject symlinks and Windows reparse points in every existing path component."""
+        absolute = path.absolute()
+        components = list(reversed((absolute, *absolute.parents)))
+        for component in components:
+            try:
+                metadata = component.lstat()
+            except FileNotFoundError:
+                continue
+            attributes = int(getattr(metadata, "st_file_attributes", 0))
+            is_reparse_point = bool(attributes & 0x400)
+            if stat.S_ISLNK(metadata.st_mode) or is_reparse_point:
+                raise RecoveryKeyStoreError("Recovery-key store path is not trusted")
+
     def _ensure_directory(self) -> None:
         if os.name != "nt":
             raise OSError("Windows DPAPI is required for recovery-key persistence")
-        if self.data_dir.is_symlink() or self.security_dir.is_symlink():
-            raise RecoveryKeyStoreError("Recovery-key store path is not trusted")
+        self._reject_reparse_components(self.data_dir)
         self.security_dir.mkdir(parents=True, exist_ok=True)
-        if not self.security_dir.is_dir() or self.security_dir.is_symlink():
+        self._reject_reparse_components(self.security_dir)
+        if not self.security_dir.is_dir():
             raise RecoveryKeyStoreError("Recovery-key store directory is not trusted")
         if self.path.is_symlink():
             raise RecoveryKeyStoreError("Recovery-key store file is not trusted")
@@ -190,7 +206,8 @@ class BackupRecoveryKeyStore:
         if self.path.is_symlink() or not self.path.is_file():
             raise RecoveryKeyStoreError("Recovery-key store file is not trusted")
         try:
-            raw = self.path.read_bytes()
+            with self.path.open("rb") as stream:
+                raw = stream.read(_MAX_STORE_BYTES + 1)
         except OSError as error:
             raise RecoveryKeyStoreError("Recovery-key store cannot be read") from error
         if len(raw) < len(_MAGIC) + 5 or len(raw) > _MAX_STORE_BYTES:
