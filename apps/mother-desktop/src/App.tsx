@@ -173,6 +173,148 @@ function SectionPlaceholder({ item }: { item: NavigationModule | undefined }) {
   );
 }
 
+
+type SharedReadDomain = "projects" | "tasks";
+type SharedReadItem = {
+  id: string;
+  version: number;
+  name?: string;
+  title?: string;
+  description?: string;
+  status?: string;
+  project_id?: string;
+  due_at?: string;
+  labels?: string[];
+};
+type SharedReadResponse = { items: SharedReadItem[]; next_cursor: string | null };
+type SharedReadFreshness = "loading" | "current" | "stale" | "offline" | "session-expired" | "error";
+
+function SharedReadModule({
+  domain,
+  coreStatus,
+}: {
+  domain: SharedReadDomain;
+  coreStatus: string;
+}) {
+  const [items, setItems] = useState<SharedReadItem[]>([]);
+  const [selected, setSelected] = useState<SharedReadItem | null>(null);
+  const [freshness, setFreshness] = useState<SharedReadFreshness>("loading");
+  const [message, setMessage] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    if (coreStatus !== "ready") {
+      setFreshness(items.length > 0 ? "stale" : "offline");
+      setMessage("Core Lite недоступно. Данные не обновлены.");
+      return () => { active = false; };
+    }
+    setFreshness(items.length > 0 ? "stale" : "loading");
+    void invoke<SharedReadResponse>("owner_shared_read", {
+      domain,
+      aggregateId: null,
+    }).then((response) => {
+      if (!active) return;
+      setItems(response.items);
+      setSelected(null);
+      setFreshness("current");
+      setMessage("");
+    }).catch((error: unknown) => {
+      if (!active) return;
+      const detail = String(error);
+      if (detail.includes("owner_session_expired")) {
+        setFreshness("session-expired");
+        setMessage("Сессия владельца истекла. Войдите снова.");
+      } else if (items.length > 0) {
+        setFreshness("stale");
+        setMessage("Core Lite недоступно. Показаны ранее загруженные данные.");
+      } else {
+        setFreshness("offline");
+        setMessage("Не удалось получить данные из Core Lite.");
+      }
+    });
+    return () => { active = false; };
+  }, [domain, coreStatus, refreshKey]);
+
+  const openDetail = async (item: SharedReadItem) => {
+    try {
+      const detail = await invoke<SharedReadItem>("owner_shared_read", {
+        domain,
+        aggregateId: item.id,
+      });
+      setSelected(detail);
+      setMessage("");
+    } catch (error) {
+      const detail = String(error);
+      if (detail.includes("owner_session_expired")) {
+        setFreshness("session-expired");
+        setMessage("Сессия владельца истекла. Войдите снова.");
+      } else {
+        setFreshness(items.length > 0 ? "stale" : "offline");
+        setMessage("Не удалось обновить карточку из Core Lite.");
+      }
+    }
+  };
+
+  const heading = domain === "projects" ? "Проекты" : "Задачи";
+  const statusLabel = freshness === "current"
+    ? "Актуальные данные Core Lite"
+    : freshness === "stale"
+      ? "Устаревшие данные"
+      : freshness === "session-expired"
+        ? "Сессия истекла"
+        : freshness === "loading"
+          ? "Загрузка из Core Lite"
+          : "Core Lite недоступно";
+
+  return (
+    <section className="shared-read-module" aria-label={heading}>
+      <article className="panel">
+        <div className="panel-eyebrow">CORE LITE · READ ONLY</div>
+        <div className="shared-read-heading">
+          <h2>{heading}</h2>
+          <button className="logout-button" type="button" onClick={() => setRefreshKey((value) => value + 1)} disabled={freshness === "loading"}>
+            Обновить
+          </button>
+        </div>
+        <div className="notice-row" role="status">
+          <StatusDot ready={freshness === "current"} warning={freshness === "stale" || freshness === "session-expired"} />
+          <div>
+            <strong>{statusLabel}</strong>
+            <span>{message || (freshness === "current" ? "Данные получены непосредственно из Core Lite." : " " )}</span>
+          </div>
+        </div>
+        {selected ? (
+          <div className="shared-read-detail">
+            <button className="logout-button" type="button" onClick={() => setSelected(null)}>← К списку</button>
+            <h3>{selected.name ?? selected.title ?? selected.id}</h3>
+            {selected.description && <p>{selected.description}</p>}
+            {selected.status && <p>Статус: {selected.status}</p>}
+            {selected.project_id && <p>Проект: {selected.project_id}</p>}
+            {selected.due_at && <p>Срок: {selected.due_at}</p>}
+            <p>Версия Core: {selected.version}</p>
+            {selected.labels && selected.labels.length > 0 && <p>Метки: {selected.labels.join(", ")}</p>}
+          </div>
+        ) : items.length > 0 ? (
+          <div className="shared-read-list">
+            {items.map((item) => (
+              <button className="shared-read-item" type="button" key={item.id} onClick={() => void openDetail(item)}>
+                <strong>{item.name ?? item.title ?? item.id}</strong>
+                <span>{item.description ?? item.status ?? item.id}</span>
+                <small>Версия {item.version}</small>
+              </button>
+            ))}
+          </div>
+        ) : (
+          <p className="shared-read-empty">
+            {freshness === "loading" ? "Загружаем данные…" : "Нет доступных данных для отображения."}
+          </p>
+        )}
+      </article>
+    </section>
+  );
+}
+
 function OwnerAuthScreen({
   mode,
   coreStatus,
@@ -1201,6 +1343,8 @@ export default function App() {
             <ServerOverview coreStatus={coreStatus} />
           ) : activePage === "devices" ? (
             <DevicePairingScreen />
+          ) : activePage === "projects" || activePage === "tasks" ? (
+            <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
           ) : (
             <SectionPlaceholder item={activeModule} />
           )}

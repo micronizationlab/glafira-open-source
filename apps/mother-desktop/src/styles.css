@@ -343,3 +343,64 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   .device-pairing-active { grid-template-columns: 1fr; }
   .device-pairing-qr-frame { width: min(100%, 310px); }
 }
+
+
+.shared-read-module {
+  display: grid;
+  gap: 16px;
+}
+
+.shared-read-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.shared-read-heading h2 {
+  margin: 0;
+}
+
+.shared-read-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.shared-read-item {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid var(--border-subtle, #dce5df);
+  border-radius: 12px;
+  background: var(--surface-raised, #fff);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shared-read-item:hover {
+  border-color: var(--accent, #27b875);
+}
+
+.shared-read-item span,
+.shared-read-item small {
+  color: var(--text-muted, #64736a);
+}
+
+.shared-read-detail {
+  display: grid;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.shared-read-detail h3,
+.shared-read-detail p {
+  margin: 0;
+}
+
+.shared-read-empty {
+  margin: 18px 0 0;
+  color: var(--text-muted, #64736a);
+}

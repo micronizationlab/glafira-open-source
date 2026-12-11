@@ -2999,6 +2999,85 @@ async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, Str
     .map_err(|_| "Core pairing worker failed".to_string())?
 }
 
+fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<String, String> {
+    if !matches!(domain, "projects" | "tasks") {
+        return Err("Unsupported shared-data domain".to_string());
+    }
+    let mut path = format!("/owner/v1/{domain}");
+    if let Some(aggregate_id) = aggregate_id {
+        let bytes = aggregate_id.as_bytes();
+        let valid = !bytes.is_empty()
+            && bytes.len() <= 128
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-')
+            });
+        if !valid {
+            return Err("Invalid shared item identifier".to_string());
+        }
+        path.push('/');
+        path.push_str(aggregate_id);
+    }
+    Ok(path)
+}
+
+#[tauri::command]
+async fn owner_shared_read(
+    app: tauri::AppHandle,
+    domain: String,
+    aggregate_id: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+
+        let path = owner_shared_read_path(&domain, aggregate_id.as_deref())?;
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Err("owner_session_expired: sign in to view shared data".to_string());
+            };
+            unprotect_session_token(token)?
+        };
+        let response = core_request(&state, "GET", &path, None, Some(token.as_bytes()), None)?;
+        if response.status == 401 {
+            clear_owner_session(&state);
+            return Err("owner_session_expired: sign in again to view shared data".to_string());
+        }
+        if response.status != 200 {
+            return Err(match response.status {
+                403 => "Owner access to shared data is not available".to_string(),
+                404 => "Shared item not found".to_string(),
+                503 => "Core Lite is temporarily unavailable".to_string(),
+                _ => response_error(&response),
+            });
+        }
+        serde_json::from_slice(&response.body)
+            .map_err(|_| "Core Lite returned an invalid shared-data response".to_string())
+    })
+    .await
+    .map_err(|_| "Core shared-data worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -3807,7 +3886,8 @@ fn main() {
             owner_recover_sessions,
             owner_bridge_tls_rotate,
             owner_bridge_tls_disable,
-            owner_logout
+            owner_logout,
+            owner_shared_read
         ])
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
@@ -5592,5 +5672,20 @@ mod tests {
         assert_eq!(tray_action("mode_desktop"), TrayAction::Ignore);
         assert_eq!(tray_action("mode_server"), TrayAction::Ignore);
         assert_eq!(tray_action("unknown"), TrayAction::Ignore);
+    }
+    #[test]
+    fn owner_shared_read_path_is_domain_and_identifier_allowlisted() {
+        assert_eq!(
+            super::owner_shared_read_path("projects", None).expect("project list path"),
+            "/owner/v1/projects"
+        );
+        assert_eq!(
+            super::owner_shared_read_path("tasks", Some("task-1")).expect("task detail path"),
+            "/owner/v1/tasks/task-1"
+        );
+        assert!(super::owner_shared_read_path("devices", None).is_err());
+        assert!(super::owner_shared_read_path("projects", Some("../secrets")).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some("..")).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some("")).is_err());
     }
 }
