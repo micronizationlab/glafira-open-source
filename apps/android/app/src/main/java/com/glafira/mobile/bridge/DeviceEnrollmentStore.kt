@@ -68,7 +68,7 @@ class DeviceEnrollmentStore(context: Context) {
         if (host.contains(":")) {
             val address = InetAddress.getByName(host)
             require(!address.isAnyLocalAddress && !address.isLoopbackAddress && !address.isMulticastAddress)
-        } else if (host.all { it.isDigit() || it == "." }) {
+        } else if (host.all { it.isDigit() || it == '.' }) {
             val parts = host.split(".")
             require(parts.size == 4 && parts.all { part ->
                 val octet = part.toIntOrNull()
