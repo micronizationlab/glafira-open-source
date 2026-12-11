@@ -92,6 +92,9 @@ jobs:
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
+      - name: Enforce reviewed Gradle dependency baseline before publishing
+        run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+
       - name: Preserve dependency-verification diagnostics on Android build failure
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -102,9 +105,6 @@ jobs:
             ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin.android/org.jetbrains.kotlin.android.gradle.plugin/2.0.21/
           if-no-files-found: ignore
           retention-days: 7
-
-      - name: Enforce reviewed Gradle dependency baseline before publishing
-        run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
 
       - name: Upload generated Gradle dependency lock metadata for review
         if: always()
