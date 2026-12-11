@@ -29,7 +29,11 @@ class OutboxSyncWorker(
         var deferred = 0
         var attempted = 0
 
-        for (entry in pending) {
+        for ((index, entry) in pending.withIndex()) {
+            if (Thread.currentThread().isInterrupted) {
+                deferred += pending.size - index + expired.size
+                break
+            }
             val outcome = try {
                 deliver(entry, now)
             } catch (_: Exception) {
@@ -40,7 +44,11 @@ class OutboxSyncWorker(
             quarantined += outcome.quarantined
             deferred += outcome.deferred
         }
-        for (entry in expired) {
+        if (!Thread.currentThread().isInterrupted) for ((index, entry) in expired.withIndex()) {
+            if (Thread.currentThread().isInterrupted) {
+                deferred += expired.size - index
+                break
+            }
             val outcome = try {
                 reconcileExpired(entry)
             } catch (_: Exception) {
