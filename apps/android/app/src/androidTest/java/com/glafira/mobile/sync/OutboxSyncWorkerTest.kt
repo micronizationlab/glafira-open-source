@@ -199,6 +199,87 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun pendingReceiptDoesNotPermanentlyBlockBoundedSameIdentityRetry() {
+        val first = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, first)
+        var lookups = 0
+        var submissions = 0
+        val transport = FakeTransport(
+            submitResult = {
+                submissions += 1
+                if (submissions == 1) throw OperationTransportException("connection lost", retryable = true)
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+            },
+            lookupResult = {
+                lookups += 1
+                if (lookups == 1) null
+                else OperationReceipt(operation.operationId, operation.idempotencyKey, "pending", null, null)
+            },
+        )
+
+        val firstRun = OutboxSyncWorker(store, transport, operation.ownerId, { first }).runBatch()
+        assertEquals(1, firstRun.deferred)
+        assertEquals(1, submissions)
+
+        val beforeBackoff = OutboxSyncWorker(store, transport, operation.ownerId, { first + 1_000L }).runBatch()
+        assertEquals(1, beforeBackoff.deferred)
+        assertEquals(1, submissions)
+
+        val afterBackoff = OutboxSyncWorker(store, transport, operation.ownerId, { first + 2_000L }).runBatch()
+        assertEquals(1, afterBackoff.acknowledged)
+        assertEquals(2, submissions)
+        assertEquals(2, lookups)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun operationExpiredDuringLookupIsQuarantinedWithoutAnotherPost() {
+        val first = 1_700_000_000_100L
+        val store = store()
+        val operation = operation(first - 1_000L)
+        store.insert(operation, first)
+        var currentTime = first
+        var stop = false
+        var submissions = 0
+        val transport = FakeTransport(
+            submitResult = {
+                submissions += 1
+                stop = true
+                throw OperationTransportException("connection lost", retryable = true)
+            },
+            lookupResult = {
+                currentTime = operation.expiresAtEpochMillis
+                null
+            },
+        )
+        val initial = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { currentTime },
+            shouldStop = { stop },
+        ).runBatch()
+        assertEquals(1, initial.deferred)
+        assertEquals(1, submissions)
+
+        stop = false
+        val resumed = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { currentTime },
+        ).runBatch()
+        assertEquals(1, resumed.quarantined)
+        assertEquals(1, submissions)
+        assertEquals("retry_horizon_expired_unknown", store.listQuarantined(operation.ownerId).single().reason)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
     fun cancellationDuringStatusLookupPreventsRetryButKnownReceiptIsStillApplied() {
         val now = 1_700_000_000_100L
         val store = store()
