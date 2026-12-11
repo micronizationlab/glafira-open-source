@@ -99,7 +99,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: GLAFIRA-Android-Dependency-Verification-Failure-${{ github.run_id }}
+          name: GLAFIRA-Android-Dependency-Verification-Failure-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             apps/android/build/reports/dependency-verification/
             ~/.gradle/caches/modules-2/files-2.1/org.jetbrains.kotlin.android/org.jetbrains.kotlin.android.gradle.plugin/2.0.21/
