@@ -151,6 +151,54 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun nextExecutionLooksUpUncertainPostBeforeRetryAfterCancellation() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var stopped = false
+        var postCount = 0
+        val transport = FakeTransport(
+            submitResult = {
+                postCount += 1
+                if (postCount == 1) {
+                    stopped = true
+                    throw OperationTransportException("connection lost", retryable = true)
+                }
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+            },
+            lookupResult = { null },
+        )
+
+        val cancelled = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            shouldStop = { stopped },
+        ).runBatch()
+        assertEquals(1, cancelled.deferred)
+        assertEquals(1, transport.submissions)
+        assertEquals(0, transport.lookups)
+        assertEquals(1, store.pendingCount())
+
+        stopped = false
+        val resumed = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now + 2_000L },
+            shouldStop = { stopped },
+        ).runBatch()
+
+        assertEquals(1, resumed.acknowledged)
+        assertEquals(1, transport.lookups)
+        assertEquals(2, transport.submissions)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
     fun cancellationDuringStatusLookupPreventsRetryButKnownReceiptIsStillApplied() {
         val now = 1_700_000_000_100L
         val store = store()
