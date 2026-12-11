@@ -214,11 +214,14 @@ class OutboxStoreTest {
     }
 
     @Test
-    fun rejectsPayloadLargerThanCoreLiteJournalLimit() {
-        val store = OutboxStore(context, databaseName = databaseName())
-        val oversized = operation(text = "x".repeat(OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES))
-        assertThrows(IllegalArgumentException::class.java) {
-            insert(store, oversized)
+    fun rejectsOperationWhenConfiguredOutboxBudgetIsExceeded() {
+        val store = OutboxStore(
+            context,
+            budget = OutboxBudget(limitBytes = 1L),
+            databaseName = databaseName(),
+        )
+        assertThrows(OutboxFullException::class.java) {
+            insert(store, operation())
         }
         assertEquals(0, store.pendingCount())
         store.close()
