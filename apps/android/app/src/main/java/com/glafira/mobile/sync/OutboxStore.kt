@@ -357,6 +357,10 @@ class OutboxStore(
         val database = helper.writableDatabase
         database.beginTransaction()
         try {
+            val currentCursor = readSyncCursor(database)
+            require(snapshot.cursor >= currentCursor) {
+                "full sync snapshot cursor cannot move backwards"
+            }
             database.delete(ENTITY_CACHE_TABLE, null, null)
             database.delete(TOMBSTONE_CACHE_TABLE, null, null)
             snapshot.entities.forEach { writeEntity(database, it) }
