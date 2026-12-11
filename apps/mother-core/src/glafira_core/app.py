@@ -73,7 +73,7 @@ def _load_or_create_backup_instance_id(path: Path) -> str:
     )
     try:
         with os.fdopen(descriptor, "wb") as stream:
-            stream.write((value + "\\n").encode("ascii"))
+            stream.write((value + "\n").encode("ascii"))
             stream.flush()
             os.fsync(stream.fileno())
     except BaseException:
