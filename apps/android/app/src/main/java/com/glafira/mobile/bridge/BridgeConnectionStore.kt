@@ -2,6 +2,8 @@ package com.glafira.mobile.bridge
 
 import android.content.Context
 import java.net.URI
+import com.glafira.mobile.sync.DeviceApprovalStore
+import com.glafira.mobile.sync.OutboxSyncScheduler
 
 data class BridgeConnection(
     val bridgeUrl: String,
@@ -15,18 +17,29 @@ data class BridgeConnection(
  */
 interface BridgeConnectionProvider {
     fun load(): BridgeConnection?
+
+    /** Holds pairing identity stable for the duration of an authenticated request. */
+    fun <T> withCurrentConnection(expected: BridgeConnection, action: () -> T): T {
+        if (load() != expected) {
+            throw BridgeHttpException(409, "Bridge pairing changed; refusing a stale session")
+        }
+        return action()
+    }
 }
 
 class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
-    private val preferences = context.applicationContext.getSharedPreferences(
+    private val appContext = context.applicationContext
+    private val preferences = appContext.getSharedPreferences(
         PREFERENCES,
         Context.MODE_PRIVATE,
     )
 
-    fun save(payload: PairingQrPayload, deviceId: String) {
+    fun save(payload: PairingQrPayload, deviceId: String) = synchronized(processLock) {
         require(DEVICE_ID_PATTERN.matches(deviceId)) { "Bridge device identifier is invalid" }
         validateBridgeUrl(payload.bridgeUrl)
         BridgeTlsPinning.parseSha256Fingerprint(payload.certificateSha256)
+        OutboxSyncScheduler.cancel(appContext)
+        DeviceApprovalStore(appContext).clear()
         check(
             preferences.edit()
                 .putString(BRIDGE_URL, payload.bridgeUrl)
@@ -36,8 +49,8 @@ class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
         ) { "Unable to save Bridge connection metadata" }
     }
 
-    override fun load(): BridgeConnection? {
-        val url = preferences.getString(BRIDGE_URL, null) ?: return null
+    override fun load(): BridgeConnection? = synchronized(processLock) {
+        val url = preferences.getString(BRIDGE_URL, null) ?: return@synchronized null
         val pin = preferences.getString(CERTIFICATE_PIN, null)
             ?: throw IllegalStateException("Saved Bridge certificate pin is missing")
         val deviceId = preferences.getString(DEVICE_ID, null)
@@ -45,10 +58,20 @@ class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
         validateBridgeUrl(url)
         BridgeTlsPinning.parseSha256Fingerprint(pin)
         require(DEVICE_ID_PATTERN.matches(deviceId)) { "Saved Bridge device identifier is invalid" }
-        return BridgeConnection(url, pin, deviceId)
+        BridgeConnection(url, pin, deviceId)
     }
 
-    fun clear() {
+    override fun <T> withCurrentConnection(expected: BridgeConnection, action: () -> T): T =
+        synchronized(processLock) {
+            if (load() != expected) {
+                throw BridgeHttpException(409, "Bridge pairing changed; refusing a stale session")
+            }
+            action()
+        }
+
+    fun clear() = synchronized(processLock) {
+        OutboxSyncScheduler.cancel(appContext)
+        DeviceApprovalStore(appContext).clear()
         check(preferences.edit().clear().commit()) { "Unable to clear Bridge connection metadata" }
     }
 
@@ -71,6 +94,7 @@ class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
         private const val BRIDGE_URL = "bridge_url"
         private const val CERTIFICATE_PIN = "certificate_sha256"
         private const val DEVICE_ID = "device_id"
+        private val processLock = Any()
         private val DEVICE_ID_PATTERN = Regex("^[A-Za-z0-9_-]{20,64}$")
     }
 }
