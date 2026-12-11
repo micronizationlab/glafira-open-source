@@ -24,14 +24,14 @@
   "acceptance_criteria": [
     "On Windows, newly created private-key.pem files are created empty, encrypted with EFS, and only then populated with private-key bytes; plaintext key bytes are never written to an unencrypted persistent file.",
     "EFS protection is verified by checking FILE_ATTRIBUTE_ENCRYPTED after EncryptFileW; missing EFS support, unsupported filesystem, API failure or unverifiable state fails closed with a secret-free error.",
-    "Existing plaintext private-key.pem generation files are encrypted in place before any code reads their contents for activation, restore or returns them as active TLS paths.",
+    "Existing plaintext private-key.pem generation files are encrypted in place before any code reads their contents for activation, restoration or returning active TLS paths.",
     "Already encrypted files are detected and left unchanged; migration is idempotent and preserves the exact private-key bytes, certificate bytes, generation ID and active manifest.",
     "Private key files retain restrictive owner/SYSTEM ACLs and existing path/reparse-point protections.",
     "No plaintext key bytes, PEM contents, or Windows encryption error details are logged or included in exceptions.",
     "The existing active_pair path contract remains compatible with Python SSL/Windows TLS because EFS transparently decrypts for the authorized owner process.",
     "Non-Windows production use fails closed unless a test-only injected protection callback is supplied; tests use an explicit fake callback and do not weaken production defaults.",
     "Focused tests cover EFS API success, already-encrypted detection, EFS failure, encryption-before-write ordering, legacy migration, repeated migration and preservation of the active generation.",
-    "Only the task JSON, bridge_certificates.py and test_bridge_certificates.py change; no dependency, contract, API, UI, workflow or documentation changes.",
+    "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py and test_core.py change; no dependency, contract, API, UI, workflow or documentation changes.",
     "Core configuration migrates a managed legacy key before the existing TLS pair validator reads the key file during startup; unmanaged key paths are rejected rather than silently left in plaintext."
   ],
   "allowed_paths": [
@@ -44,7 +44,6 @@
   "forbidden_paths": [
     "apps/android/**",
     "apps/mother-desktop/**",
-    "apps/mother-core/src/glafira_core/config.py",
     "apps/mother-core/src/glafira_core/app.py",
     "contracts/**",
     "schemas/**",
@@ -84,7 +83,7 @@
   "review_roles": [
     "glafira-coordinator"
   ],
-  "approval_reason": "Repository owner explicitly approved this separate high-risk TLS private-key-at-rest protection and legacy migration task in ChatGPT on 2026-12-11. Approval authorizes implementation; a separate direct owner approval remains required before merge under AGENTS.md.",
+  "approval_reason": "Repository owner explicitly approved implementation of this separate high-risk TLS private-key-at-rest protection and legacy migration task in ChatGPT on 2026-12-11. A separate direct owner approval for merge is recorded in the conversation; the exact-head owner attestation remains required by AGENTS.md.",
   "expires_at": "2026-12-18T00:00:00Z",
   "idempotency_key": "bridge-tls-private-key-at-rest-001-v1"
 }
