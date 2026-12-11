@@ -1,6 +1,6 @@
 """Scheduled, authenticated local encrypted backups for Core Lite."""
 from __future__ import annotations
-import base64, hashlib, hmac, json, os, re, shutil, stat, tempfile, threading, uuid
+import base64, hashlib, hmac, json, os, re, shutil, sqlite3, stat, tempfile, threading, time, uuid
 from dataclasses import dataclass
 from datetime import datetime, time as wall_time, timezone
 from pathlib import Path
@@ -40,6 +40,17 @@ class StorageStatus:
     free_bytes: int
     warning: bool
     over_limit: bool
+
+@dataclass(frozen=True, slots=True)
+class BackupRestoreDrillOutcome:
+    report_id: str
+    backup_id: str
+    verified_at: str
+    restore_duration_ms: int
+    rpo_seconds: int
+    archive_size_bytes: int
+    restored_size_bytes: int
+    schema_version: int
 
 class BackupScheduler:
     """Single-flight scheduler. Lifecycle integration is intentionally external."""
@@ -137,6 +148,94 @@ class BackupScheduler:
 
     def create_manual(self)->BackupOutcome: return self._run_explicit("manual")
     def create_pre_update(self)->BackupOutcome: return self._run_explicit("pre_update")
+
+    def restore_drill(self, backup_id: str) -> BackupRestoreDrillOutcome:
+        """Restore one verified archive into a fresh isolated directory and record metrics."""
+        if not isinstance(backup_id, str) or not re.fullmatch(r"[0-9a-f]{32}", backup_id):
+            raise ValueError("backup identifier is invalid")
+        if not self._run_lock.acquire(False):
+            raise RuntimeError("backup operation is already running")
+        started = time.monotonic()
+        try:
+            key = self.key_provider()
+            manifest_path = self.primary_destination / (backup_id + ".manifest.json")
+            self._reject_reparse_components(manifest_path)
+            manifest = self._verify_manifest(manifest_path, key)
+            if manifest.get("backup_id") != backup_id or manifest.get("verified") is not True:
+                raise ValueError("backup manifest is not a verified recovery point")
+            archive = self.primary_destination / manifest["archive_name"]
+            with tempfile.TemporaryDirectory(prefix="glafira-restore-drill-") as temporary:
+                restored_path = Path(temporary) / "restored.sqlite3"
+                restored = restore_encrypted_backup(archive, restored_path, key)
+                with sqlite3.connect(restored_path) as connection:
+                    integrity = connection.execute("PRAGMA integrity_check").fetchone()
+                    user_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+                    tables = {
+                        row[0]
+                        for row in connection.execute(
+                            "SELECT name FROM sqlite_master WHERE type = 'table'"
+                        ).fetchall()
+                    }
+                    if integrity is None or integrity[0] != "ok":
+                        raise sqlite3.DatabaseError("restore drill integrity check failed")
+                    if user_version != restored.schema_version or "core_metadata" not in tables:
+                        raise sqlite3.DatabaseError("restore drill Core schema metadata is invalid")
+                    metadata = connection.execute(
+                        "SELECT value FROM core_metadata WHERE key = 'schema_version'"
+                    ).fetchone()
+                    if metadata is None or str(metadata[0]) != str(user_version):
+                        raise sqlite3.DatabaseError("restore drill Core schema version is inconsistent")
+                restored_size = restored_path.stat().st_size
+            verified_at_dt = self._now().astimezone(timezone.utc)
+            created_at = datetime.fromisoformat(
+                manifest["created_at"].replace("Z", "+00:00")
+            )
+            rpo_seconds = max(0, int((verified_at_dt - created_at).total_seconds()))
+            duration_ms = max(0, int((time.monotonic() - started) * 1000))
+            verified_at = verified_at_dt.isoformat(timespec="seconds").replace("+00:00", "Z")
+            report_id = uuid.uuid4().hex
+            report = {
+                "report_version": 1,
+                "report_id": report_id,
+                "backup_id": backup_id,
+                "source_instance_id": self.source_instance_id,
+                "verified": True,
+                "integrity_check": "ok",
+                "schema_version": restored.schema_version,
+                "archive_size_bytes": archive.stat().st_size,
+                "restored_size_bytes": restored_size,
+                "created_at": manifest["created_at"],
+                "verified_at": verified_at,
+                "restore_duration_ms": duration_ms,
+                "rpo_seconds": rpo_seconds,
+                "rto_seconds": duration_ms // 1000,
+            }
+            report["authentication"] = hmac.new(
+                self._manifest_key(key), self._canonical_json(report), hashlib.sha256
+            ).hexdigest()
+            report_directory = self.primary_destination / "restore-drills"
+            self._reject_reparse_components(report_directory)
+            report_directory.mkdir(parents=True, exist_ok=True)
+            self._reject_reparse_components(report_directory)
+            self._write_manifest_atomic(
+                report_directory / (report_id + ".restore.json"), report
+            )
+            self._emit("backup_restore_drill_verified", "verified", backup_id)
+            return BackupRestoreDrillOutcome(
+                report_id=report_id,
+                backup_id=backup_id,
+                verified_at=verified_at,
+                restore_duration_ms=duration_ms,
+                rpo_seconds=rpo_seconds,
+                archive_size_bytes=archive.stat().st_size,
+                restored_size_bytes=restored_size,
+                schema_version=restored.schema_version,
+            )
+        except Exception:
+            self._emit("backup_restore_drill_failed", "restore_verification_failed", backup_id)
+            raise
+        finally:
+            self._run_lock.release()
 
     def prune_manual(self,snapshot_ids:tuple[str,...],*,confirmed:bool)->tuple[str,...]:
         if confirmed is not True: raise PermissionError("manual snapshot cleanup requires explicit owner confirmation")
