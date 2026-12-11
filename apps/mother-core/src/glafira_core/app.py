@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
 import ipaddress
+import os
+import stat
+import uuid
 import re
 import threading
 from contextlib import asynccontextmanager
@@ -30,36 +32,88 @@ from .read_api import create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
-    create_identity_router,
-)
+    create_iddef _load_or_create_backup_instance_id(path: Path) -> str:
+    """Persist a random non-secret UUID without deriving it from the owner's path."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    BackupRecoveryKeyStore._reject_reparse_components(path)
+    if path.exists():
+        metadata = path.lstat()
+        if (
+            not stat.S_ISREG(metadata.st_mode)
+            or stat.S_ISLNK(metadata.st_mode)
+            or bool(getattr(metadata, "st_file_attributes", 0) & 0x400)
+        ):
+            raise ValueError("Backup instance metadata is not a trusted regular file")
+        with path.open("rb") as stream:
+            raw = stream.read(64)
+        if len(raw) > 63:
+            raise ValueError("Backup instance metadata is invalid")
+        value = raw.decode("ascii").strip()
+        parsed = uuid.UUID(value)
+        if str(parsed) != value:
+            raise ValueError("Backup instance metadata is not canonical")
+        return value
+
+    value = str(uuid.uuid4())
+    descriptor = os.open(
+        path,
+        os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0),
+        0o600,
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as stream:
+            stream.write((value + "\\n").encode("ascii"))
+            stream.flush()
+            os.fsync(stream.fileno())
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    BackupRecoveryKeyStore._reject_reparse_components(path)
+    return value
 
 
-def _start_backup_scheduler(app: FastAPI, data_dir: Path, database_path: Path, *, platform_name: str | None = None, key_store_factory=None, scheduler_factory=None) -> None:
+def _start_backup_scheduler(
+    app: FastAPI,
+    data_dir: Path,
+    database_path: Path,
+    *,
+    platform_name: str | None = None,
+    key_store_factory=None,
+    scheduler_factory=None,
+) -> None:
     """Start automatic backups only when a Windows-protected key already exists."""
     import sys
 
     app.state.backup_scheduler = None
     app.state.backup_key_store = None
+    app.state.backup_last_event = None
     platform = sys.platform if platform_name is None else platform_name
     if platform != "win32":
-        app.state.backup_readiness = {"status": "unsupported_platform", "key_configured": False, "scheduler_running": False}
+        app.state.backup_readiness = {
+            "status": "unsupported_platform",
+            "key_configured": False,
+            "scheduler_running": False,
+        }
         return
 
     scheduler = None
     key_configured = False
     try:
-        store = key_store_factory(data_dir) if key_store_factory is not None else BackupRecoveryKeyStore(data_dir)
+        store = (
+            key_store_factory(data_dir)
+            if key_store_factory is not None
+            else BackupRecoveryKeyStore(data_dir)
+        )
         app.state.backup_key_store = store
         key_status = store.status()
         if key_status.get("configured") is not True:
-            app.state.backup_readiness = {"status": "recovery_key_not_configured", "key_configured": False, "scheduler_running": False}
+            app.state.backup_readiness = {
+                "status": "recovery_key_not_configured",
+                "key_configured": False,
+                "scheduler_running": False,
+            }
             return
         key_configured = True
-        if scheduler_factory is None:
-            from .backup_scheduler import BackupScheduler
-            factory = BackupScheduler
-        else:
-            factory = scheduler_factory
 
         def load_key() -> str:
             key = store.load_current_key()
@@ -67,52 +121,102 @@ def _start_backup_scheduler(app: FastAPI, data_dir: Path, database_path: Path, *
                 raise RuntimeError("Configured backup recovery key is unavailable")
             return key
 
-        # A stable, non-reversible identifier distinguishes local installations
-        # without embedding the owner's filesystem path in backup manifests.
-        source_instance_id = hashlib.sha256(
-            str(data_dir.resolve()).encode("utf-8")
-        ).hexdigest()[:32]
+        # Verify DPAPI unprotect before enabling the scheduler, then load again
+        # on demand for each backup rather than retaining key material in app state.
+        initial_key = load_key()
+        del initial_key
+        source_instance_id = _load_or_create_backup_instance_id(
+            store.security_dir / "core-instance-id"
+        )
+        if scheduler_factory is None:
+            from .backup_scheduler import BackupScheduler
+
+            factory = BackupScheduler
+        else:
+            factory = scheduler_factory
+
+        def record_backup_event(event) -> None:
+            # Keep only bounded non-secret event metadata; never store paths or messages.
+            app.state.backup_last_event = {
+                "event_type": str(event.event_type)[:48],
+                "occurred_at": str(event.occurred_at)[:40],
+                "backup_id": event.backup_id,
+                "destination_id": event.destination_id,
+                "code": str(event.code)[:48] if event.code is not None else None,
+            }
+
         scheduler = factory(
             database_path=database_path,
             data_dir=data_dir,
             key_provider=load_key,
             source_instance_id=source_instance_id,
             application_version=app.version,
+            event_sink=record_backup_event,
         )
         app.state.backup_scheduler = scheduler
         if scheduler.start() is not True:
             try:
-                scheduler.stop()
+                stopped = scheduler.stop(timeout=120.0)
             except Exception:
-                pass
-            app.state.backup_scheduler = None
-            app.state.backup_readiness = {"status": "scheduler_start_failed", "key_configured": True, "scheduler_running": False}
+                stopped = False
+            if stopped is True:
+                app.state.backup_scheduler = None
+            app.state.backup_readiness = {
+                "status": "scheduler_start_failed" if stopped is True else "shutdown_incomplete",
+                "key_configured": True,
+                "scheduler_running": stopped is not True,
+            }
             return
-        app.state.backup_readiness = {"status": "ready", "key_configured": True, "scheduler_running": True}
+        app.state.backup_readiness = {
+            "status": "ready",
+            "key_configured": True,
+            "rotation_pending": bool(key_status.get("rotation_pending", False)),
+            "scheduler_running": True,
+        }
     except Exception:
         if scheduler is not None:
             try:
-                scheduler.stop()
+                stopped = scheduler.stop(timeout=120.0)
             except Exception:
-                pass
-        app.state.backup_scheduler = None
-        app.state.backup_readiness = {"status": "unavailable", "key_configured": key_configured, "scheduler_running": False}
+                stopped = False
+            if stopped is True:
+                app.state.backup_scheduler = None
+            else:
+                app.state.backup_scheduler = scheduler
+        app.state.backup_readiness = {
+            "status": "unavailable",
+            "key_configured": key_configured,
+            "scheduler_running": scheduler is not None and app.state.backup_scheduler is not None,
+        }
 
 
 def _stop_backup_scheduler(app: FastAPI) -> None:
     scheduler = getattr(app.state, "backup_scheduler", None)
-    app.state.backup_scheduler = None
     if scheduler is None:
         return
     try:
-        stopped = scheduler.stop()
-        app.state.backup_readiness = {
-            "status": "stopped" if stopped is not False else "shutdown_incomplete",
-            "key_configured": True,
-            "scheduler_running": stopped is False,
-        }
+        stopped = scheduler.stop(timeout=120.0)
+        if stopped is True:
+            app.state.backup_scheduler = None
+            app.state.backup_readiness = {
+                "status": "stopped",
+                "key_configured": True,
+                "scheduler_running": False,
+            }
+        else:
+            app.state.backup_readiness = {
+                "status": "shutdown_incomplete",
+                "key_configured": True,
+                "scheduler_running": True,
+            }
     except Exception:
-        app.state.backup_readiness = {"status": "shutdown_error", "key_configured": True, "scheduler_running": False}
+        app.state.backup_readiness = {
+            "status": "shutdown_error",
+            "key_configured": True,
+            "scheduler_running": True,
+        }
+
+_running": False}
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
