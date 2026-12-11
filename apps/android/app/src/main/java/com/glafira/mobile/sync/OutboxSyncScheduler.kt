@@ -32,6 +32,13 @@ object OutboxSyncScheduler {
         }
         runtime.close()
 
+        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
+        if (existing != null &&
+            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
+            existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
+        ) return true
+
         val extras = PersistableBundle().apply {
             putString(OWNER_ID_EXTRA, ownerId)
             putString(DEVICE_ID_EXTRA, bridge.deviceId)
@@ -42,7 +49,6 @@ object OutboxSyncScheduler {
             .setPersisted(true)
             .setExtras(extras)
             .build()
-        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
         return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
     }
 
