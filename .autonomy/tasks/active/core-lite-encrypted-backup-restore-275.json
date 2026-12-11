@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-encrypted-backup-restore-275",
+  "title": "Implement encrypted Core Lite backup archive and verified restore primitives",
+  "module": "mother-core",
+  "goal": "Complete the cryptographic archive layer for the approved Stage 1 SQLite backup lifecycle. Use authenticated encryption with a separately held owner recovery key, versioned non-secret manifest metadata, preflight destination checks, atomic publication, authenticated decryption into a new target, and fail-closed integrity verification. Preserve existing non-destructive snapshot and retention behavior. Do not persist recovery keys or send backup data to external destinations.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/tests/test_backup.py",
+    "apps/mother-core/tests/test_backup_retention.py",
+    "apps/mother-core/pyproject.toml"
+  ],
+  "outputs": [
+    "Versioned AES-256-GCM encrypted archive format with authenticated metadata",
+    "Owner-held recovery-key generation/encoding and explicit key rotation primitives",
+    "Preflight and atomic encrypted archive creation",
+    "Authenticated restore to a new path with SQLite integrity verification",
+    "Focused tests for tampering, wrong keys, interruption, destination failures and non-overwrite guarantees"
+  ],
+  "acceptance_criteria": [
+    "Recovery key material is generated with a cryptographically secure random source and is returned only to the explicit caller; it is never written beside the archive, logged or included in the manifest.",
+    "Archive encryption uses an authenticated, versioned format and rejects unknown versions, malformed lengths, invalid metadata and authentication failures without publishing plaintext.",
+    "Backup source is snapshotted consistently using the existing SQLite backup API; the encrypted archive is published atomically only after verification and fsync.",
+    "Restore decrypts only into a private temporary file, verifies AEAD authentication, manifest digest, SQLite integrity and schema metadata, then atomically publishes to a new non-existing destination.",
+    "Destination preflight validates parent directory, write permission and available free space before writing; existing targets are never overwritten.",
+    "Key rotation requires the caller to supply the old recovery key and a separately generated new key; no implicit key escrow or cloud egress is introduced.",
+    "Existing 14 automatic / 3-5 manual retention planner semantics remain unchanged and no only-verified-recovery-point deletion is added.",
+    "Tests cover wrong recovery key, tampered ciphertext/manifest, truncated archive, interrupted write cleanup, unavailable/insufficient destination, corrupted SQLite, restore collision and recovery key non-persistence."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-encrypted-backup-restore-275.json",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/tests/test_backup.py",
+    "apps/mother-core/tests/test_encrypted_backup.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest apps.mother-core.tests.test_backup apps.mother-core.tests.test_encrypted_backup",
+    "python scripts/validate_architecture_contracts.py",
+    "python scripts/verify_dependency_fingerprints.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly approved implementation and merge of Issue #275; backup encryption and recovery-key handling remain high-risk owner-reserved paths."
+}
