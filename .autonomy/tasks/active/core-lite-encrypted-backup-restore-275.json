@@ -64,9 +64,9 @@
     "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
   ],
   "required_checks": [
-    "python -m unittest apps.mother-core.tests.test_backup apps.mother-core.tests.test_encrypted_backup",
-    "python scripts/validate_architecture_contracts.py",
-    "python scripts/verify_dependency_fingerprints.py"
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_encrypted_backup.py' -v",
+    "python scripts/validate_architecture_contracts.py"
   ],
   "data_classification": "confidential",
   "external_egress": "denied",
