@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "wire-backup-scheduler-lifecycle-288",
+  "title": "Wire protected backup scheduler into Core Lite process lifecycle",
+  "module": "mother-core",
+  "goal": "Connect the existing Windows CurrentUser DPAPI recovery-key store and encrypted backup scheduler to the FastAPI Core Lite lifespan. Startup never creates or exports recovery material. The scheduler starts only when an existing protected key is configured, runs after database initialization, and stops before shutdown completes. Unsupported platforms, missing keys and scheduler startup failures leave Core Lite available with a non-secret readiness state.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".autonomy/tasks/active/windows-dpapi-backup-key-store-282.json",
+    ".autonomy/tasks/active/scheduled-encrypted-backup-storage-governor-283.json",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/tests/test_core.py"
+  ],
+  "outputs": [
+    "Start one scheduler only when a Windows DPAPI recovery key already exists",
+    "Expose non-secret in-process backup readiness state",
+    "Stop scheduler cleanly before application shutdown",
+    "Focused lifespan tests for configured key, missing key, DPAPI unavailable, start failure and shutdown"
+  ],
+  "acceptance_criteria": [
+    "Database initialization completes before scheduler startup.",
+    "Startup never calls recovery-key create, rotate or export operations.",
+    "On Windows, a configured DPAPI key is loaded on demand and exactly one scheduler instance starts.",
+    "Missing recovery key leaves automatic backup disabled with a non-secret readiness state.",
+    "Non-Windows or DPAPI failures leave Core Lite available with backup disabled.",
+    "Scheduler start failure does not prevent Core Lite readiness or request serving.",
+    "A successfully started scheduler stops before application shutdown; stop errors do not mask shutdown.",
+    "Tests cover configured key, missing key, DPAPI unavailable, scheduler start failure, no implicit key creation and clean shutdown."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/wire-backup-scheduler-lifecycle-288.json",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_backup_lifecycle.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #282",
+    "PR #283"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_lifecycle.py' -v",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of high-risk backup/recovery work in the current conversation; no additional approval prompt is required."
+}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import ipaddress
 import re
 import threading
@@ -18,6 +19,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 
 from .config import Settings, load_settings
+from .backup_key_store import BackupRecoveryKeyStore
 from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
@@ -30,6 +32,87 @@ from .identity_api import (
     SetupTokenState,
     create_identity_router,
 )
+
+
+def _start_backup_scheduler(app: FastAPI, data_dir: Path, database_path: Path, *, platform_name: str | None = None, key_store_factory=None, scheduler_factory=None) -> None:
+    """Start automatic backups only when a Windows-protected key already exists."""
+    import sys
+
+    app.state.backup_scheduler = None
+    app.state.backup_key_store = None
+    platform = sys.platform if platform_name is None else platform_name
+    if platform != "win32":
+        app.state.backup_readiness = {"status": "unsupported_platform", "key_configured": False, "scheduler_running": False}
+        return
+
+    scheduler = None
+    key_configured = False
+    try:
+        store = key_store_factory(data_dir) if key_store_factory is not None else BackupRecoveryKeyStore(data_dir)
+        app.state.backup_key_store = store
+        key_status = store.status()
+        if key_status.get("configured") is not True:
+            app.state.backup_readiness = {"status": "recovery_key_not_configured", "key_configured": False, "scheduler_running": False}
+            return
+        key_configured = True
+        if scheduler_factory is None:
+            from .backup_scheduler import BackupScheduler
+            factory = BackupScheduler
+        else:
+            factory = scheduler_factory
+
+        def load_key() -> str:
+            key = store.load_current_key()
+            if not isinstance(key, str) or not key:
+                raise RuntimeError("Configured backup recovery key is unavailable")
+            return key
+
+        # A stable, non-reversible identifier distinguishes local installations
+        # without embedding the owner's filesystem path in backup manifests.
+        source_instance_id = hashlib.sha256(
+            str(data_dir.resolve()).encode("utf-8")
+        ).hexdigest()[:32]
+        scheduler = factory(
+            database_path=database_path,
+            data_dir=data_dir,
+            key_provider=load_key,
+            source_instance_id=source_instance_id,
+            application_version=app.version,
+        )
+        app.state.backup_scheduler = scheduler
+        if scheduler.start() is not True:
+            try:
+                scheduler.stop()
+            except Exception:
+                pass
+            app.state.backup_scheduler = None
+            app.state.backup_readiness = {"status": "scheduler_start_failed", "key_configured": True, "scheduler_running": False}
+            return
+        app.state.backup_readiness = {"status": "ready", "key_configured": True, "scheduler_running": True}
+    except Exception:
+        if scheduler is not None:
+            try:
+                scheduler.stop()
+            except Exception:
+                pass
+        app.state.backup_scheduler = None
+        app.state.backup_readiness = {"status": "unavailable", "key_configured": key_configured, "scheduler_running": False}
+
+
+def _stop_backup_scheduler(app: FastAPI) -> None:
+    scheduler = getattr(app.state, "backup_scheduler", None)
+    app.state.backup_scheduler = None
+    if scheduler is None:
+        return
+    try:
+        stopped = scheduler.stop()
+        app.state.backup_readiness = {
+            "status": "stopped" if stopped is not False else "shutdown_incomplete",
+            "key_configured": True,
+            "scheduler_running": stopped is False,
+        }
+    except Exception:
+        app.state.backup_readiness = {"status": "shutdown_error", "key_configured": True, "scheduler_running": False}
 
 
 def _is_loopback_host_header(value: str | None) -> bool:
@@ -100,6 +183,7 @@ def create_app(
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
+        _start_backup_scheduler(app, core_data_dir, database.path)
         # Advance receipt compaction independently of recovery submissions and
         # status reads. Each startup processes one bounded page only.
         IdentityStore(database).compact_expired_recovery_receipts()
@@ -111,6 +195,7 @@ def create_app(
         try:
             yield
         finally:
+            _stop_backup_scheduler(app)
             ready = False
             setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
@@ -151,6 +236,9 @@ def create_app(
             return JSONResponse(status_code=422, content={"detail": safe_errors})
         return await request_validation_exception_handler(request, error)
 
+    app.state.backup_key_store = None
+    app.state.backup_scheduler = None
+    app.state.backup_readiness = {"status": "not_started", "key_configured": False, "scheduler_running": False}
     app.state.database = database
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
