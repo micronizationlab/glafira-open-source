@@ -23,6 +23,16 @@ object OutboxSyncScheduler {
         require(ownerId.isNotBlank() && ownerId.length <= 128)
         if (OwnerContextStore(app).currentOwnerId() != ownerId) return false
         val bridge = BridgeConnectionStore(app).load() ?: return false
+        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
+        if (existing != null &&
+            existing.isPersisted &&
+            existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
+            existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
+            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
+            existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
+        ) return true
+
         val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
         try {
             runtime.validateReady()
@@ -31,13 +41,6 @@ object OutboxSyncScheduler {
             return false
         }
         runtime.close()
-
-        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
-        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
-        if (existing != null &&
-            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
-            existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
-        ) return true
 
         val extras = PersistableBundle().apply {
             putString(OWNER_ID_EXTRA, ownerId)
