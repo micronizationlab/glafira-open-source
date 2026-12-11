@@ -327,7 +327,10 @@ class CoreLiteBackupScheduler:
             or manifest.get("trigger") not in {"automatic", "manual", "pre-update"}
             or manifest.get("verified") is not True
             or not isinstance(manifest.get("archive_id"), str)
+            or not re.fullmatch(r"[a-f0-9]{32}", manifest.get("archive_id", ""))
             or not isinstance(manifest.get("source_instance_id"), str)
+            or not manifest["source_instance_id"].strip()
+            or len(manifest["source_instance_id"]) > 128
             or type(manifest.get("schema_version")) is not int
             or type(manifest.get("format_version")) is not int
             or type(manifest.get("plaintext_size_bytes")) is not int
@@ -338,7 +341,7 @@ class CoreLiteBackupScheduler:
 
     def verify_backup(self, manifest_path: str | Path, recovery_key: str) -> dict:
         """Authenticate the manifest, archive hash and SQLite restore in isolation."""
-        manifest_file = Path(manifest_path).expanduser().resolve(strict=True)
+        manifest_file = Path(manifest_path).expanduser().absolute()
         manifest = self._load_manifest(manifest_file, recovery_key)
         archive_path = manifest_file.parent / str(manifest["archive_file"])
         with tempfile.TemporaryDirectory(prefix="glafira-backup-verify-") as directory:
@@ -486,7 +489,9 @@ class CoreLiteBackupScheduler:
             warnings.append("storage_warning_threshold_reached")
         if self.config.max_total_bytes is not None:
             total = sum(
-                path.stat().st_size for path in directory.glob("*.glbackup")
+                path.stat().st_size
+                for pattern in ("*.glbackup", "*.glbackup.manifest.json")
+                for path in directory.glob(pattern)
                 if path.is_file() and not path.is_symlink()
             )
             if total > self.config.max_total_bytes:
@@ -508,9 +513,13 @@ class CoreLiteBackupScheduler:
         archive_id = uuid.uuid4().hex
         archive_path: Path | None = None
         manifest_path: Path | None = None
+        verified = False
         warnings: list[str] = []
         try:
-            recovery_key = self.recovery_key_provider()
+            try:
+                recovery_key = self.recovery_key_provider()
+            except Exception as error:
+                raise BackupSchedulerError("backup_recovery_key_unavailable") from error
             _decode_recovery_key(recovery_key)
             estimated = self._estimated_source_bytes()
             primary = self._prepare_destination(
@@ -535,6 +544,7 @@ class CoreLiteBackupScheduler:
                 archive_path, recovery_key, metadata, kind, archive_id, started
             )
             self.verify_backup(manifest_path, recovery_key)
+            verified = True
             for optional in self.additional_destinations:
                 try:
                     self._copy_optional_destination(archive_path, manifest_path, optional)
@@ -562,8 +572,11 @@ class CoreLiteBackupScheduler:
             )
             return result
         except Exception as error:
-            if manifest_path is None and archive_path is not None:
-                archive_path.unlink(missing_ok=True)
+            if not verified:
+                if manifest_path is not None:
+                    manifest_path.unlink(missing_ok=True)
+                if archive_path is not None:
+                    archive_path.unlink(missing_ok=True)
             code = self._error_code(error)
             result = BackupResult(
                 False, kind, archive_id, archive_path, manifest_path,
@@ -597,6 +610,7 @@ class CoreLiteBackupScheduler:
             "backup_archive_missing",
             "backup_archive_hash_mismatch",
             "backup_restore_verification_mismatch",
+            "backup_recovery_key_unavailable",
         }
         if message in allowed:
             return message
@@ -612,7 +626,8 @@ class CoreLiteBackupScheduler:
             return {"version": _STATE_VERSION, "last_success_local_date": None, "last_attempt_epoch": None}
         if self.state_path.is_symlink() or not self.state_path.is_file():
             raise BackupSchedulerError("scheduler_state_untrusted")
-        raw = self.state_path.read_bytes()
+        with self.state_path.open("rb") as stream:
+            raw = stream.read(4097)
         if len(raw) > 4096:
             raise BackupSchedulerError("scheduler_state_invalid")
         try:
