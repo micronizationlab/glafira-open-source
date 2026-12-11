@@ -67,6 +67,36 @@ class OutboxSyncSchedulerTest {
         assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, jobs.single().backoffPolicy)
     }
 
+
+    @Test fun existingMatchingJobStillRequiresFreshWriteScopeValidation() {
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+        val original = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+        val denied = FakeRuntime(ready = false)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> denied }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+
+        assertEquals(1, denied.closeCalls)
+        val retained = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+        assertEquals(original.id, retained.id)
+        assertEquals(original.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA),
+            retained.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
+    }
+
+    @Test fun existingMatchingJobIsRetainedAfterExactlyOneSuccessfulPreflight() {
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+        val original = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+        val runtime = FakeRuntime(ready = true)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> runtime }
+
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+
+        assertEquals(1, runtime.closeCalls)
+        val jobs = scheduler.allPendingJobs.filter { it.id == OutboxSyncScheduler.JOB_ID }
+        assertEquals(1, jobs.size)
+        assertEquals(original.id, jobs.single().id)
+    }
+
     @Test fun missingOwnerContextNeverSchedulesNetworkWork() {
         ownerStore.clear()
         assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
