@@ -209,3 +209,7 @@ The following remain to be specified before implementation relies on them. The m
 The Bridge workstream README is a workstream summary and does not override ADR-0010–ADR-0016 or this detailed Stage 1 synchronization semantics document.
 
 This document records synchronization semantics and does not claim that the protocol or implementation exists.
+
+## Follow-up protocol decision work
+
+The remaining Core Lite change-feed, cursor-floor, client-lease, tombstone-reclamation and atomic-snapshot wire-contract decisions are tracked separately in [Issue #279](https://github.com/micronizationlab/glafira-open-source/issues/279). That issue is design-only: it must not be treated as an approved endpoint, retention policy, permission change or implementation authorization. Issue #274 must not invent these details while implementing the already-approved operation submission and durable-receipt path.
