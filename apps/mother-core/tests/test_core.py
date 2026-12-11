@@ -156,6 +156,49 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "must not be empty"):
                 load_settings()
 
+    def test_load_settings_migrates_managed_bridge_key_before_tls_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from glafira_core.bridge_certificates import BridgeCertificateStore
+        from glafira_core import config
+
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            certificate, private_key = make_pair()
+            store = BridgeCertificateStore(data_dir, _key_protector=lambda _path: None)
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            cert_path, key_path = store._generation_paths(staged.generation)
+            key_path.write_bytes(private_key)  # Simulate a pre-migration generation.
+            protected: list[Path] = []
+
+            def protect(path: Path) -> None:
+                protected.append(path)
+
+            def validate(cert_file: Path, key_file: Path, host: str) -> None:
+                self.assertEqual(protected, [key_path])
+                self.assertEqual(cert_file, cert_path)
+                self.assertEqual(key_file, key_path)
+                self.assertEqual(host, "192.0.2.10")
+
+            with (
+                patch.object(BridgeCertificateStore, "_protect_private_key_with_windows_efs", new=staticmethod(protect)),
+                patch.object(config, "_validate_tls_pair", side_effect=validate),
+                patch.dict(os.environ, {
+                    "GLAFIRA_CORE_PROFILE": "local",
+                    "GLAFIRA_CORE_HOST": "127.0.0.1",
+                    "GLAFIRA_CORE_PORT": "0",
+                    "GLAFIRA_DATA_DIR": str(data_dir),
+                    "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                    "GLAFIRA_BRIDGE_PORT": "8765",
+                    "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert_path),
+                    "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key_path),
+                }),
+            ):
+                settings = load_settings()
+
+            self.assertEqual(settings.tls_key_file, key_path)
+            self.assertEqual(protected, [key_path])
+
     def test_empty_localappdata_uses_home_fallback(self) -> None:
         with patch.dict(
             os.environ,
