@@ -94,11 +94,47 @@ class OutboxSyncSchedulerTest {
         assertTrue(scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID })
     }
 
-    private class FakeRuntime(private val ready: Boolean) : OutboxSyncRuntime {
+
+    @Test fun preflightValidationFailureAndCloseFailureReturnsFalseAndClosesOnce() {
+        val runtime = FakeRuntime(ready = false, closeFails = true)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> runtime }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+        assertEquals(1, runtime.closeCalls)
+        assertTrue(scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID })
+    }
+
+    @Test fun preflightCloseFailureAfterValidationDoesNotSchedule() {
+        val runtime = FakeRuntime(ready = true, closeFails = true)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> runtime }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+        assertEquals(1, runtime.closeCalls)
+        assertTrue(scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID })
+    }
+
+    @Test fun successfulPreflightClosesExactlyOnceAndSchedules() {
+        val runtime = FakeRuntime(ready = true)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> runtime }
+
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+        assertEquals(1, runtime.closeCalls)
+        assertEquals(1, scheduler.allPendingJobs.count { it.id == OutboxSyncScheduler.JOB_ID })
+    }
+
+    private class FakeRuntime(
+        private val ready: Boolean,
+        private val closeFails: Boolean = false,
+    ) : OutboxSyncRuntime {
+        var closeCalls = 0
+
         override fun validateReady() {
             check(ready) { "device session is not approved for operation delivery" }
         }
         override fun runBatch() = OutboxSyncSummary(0, 0, 0, 0, 0)
-        override fun close() = Unit
+        override fun close() {
+            closeCalls += 1
+            if (closeFails) error("simulated runtime close failure")
+        }
     }
 }
