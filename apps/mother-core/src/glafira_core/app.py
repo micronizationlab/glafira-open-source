@@ -121,10 +121,6 @@ def _start_backup_scheduler(
                 raise RuntimeError("Configured backup recovery key is unavailable")
             return key
 
-        # Verify DPAPI unprotect before enabling the scheduler, then load again
-        # on demand for each backup rather than retaining key material in app state.
-        initial_key = load_key()
-        del initial_key
         source_instance_id = _load_or_create_backup_instance_id(
             store.security_dir / "core-instance-id"
         )
