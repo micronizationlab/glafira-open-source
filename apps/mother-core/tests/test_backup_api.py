@@ -36,6 +36,9 @@ class FakeBackupScheduler:
     def storage_status(self):
         return SimpleNamespace(over_limit=self.over_limit)
 
+    def stop(self, timeout: float = 5.0):
+        return True
+
     def restore_drill(self, backup_id: str, *, readiness_check):
         self.restore_calls += 1
         self.assert_backup_id = backup_id
