@@ -387,6 +387,9 @@ fn validate_journal_for_candidate(
     validate_generation_id(&candidate.previous_generation_id)?;
     validate_backup_id(&checkpoint.backup_id)?;
     validate_backup_id(&checkpoint.metrics_id)?;
+    if checkpoint.kind != "pre_update" || !checkpoint.restore_drill_verified {
+        return Err("pre_update_restore_drill_not_verified".to_string());
+    }
     validate_sha256(&candidate.candidate_sha256)?;
     if journal.schema_version != 1
         || journal.candidate_generation_id != candidate.generation_id
