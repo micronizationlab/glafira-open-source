@@ -27,7 +27,6 @@ pub struct CandidateGeneration {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdatePhase {
-    CheckpointVerified,
     CandidateStaged,
     CandidateVerified,
     StoppingPrevious,
@@ -184,50 +183,50 @@ impl CoreUpdateTransaction {
         journal.phase = UpdatePhase::StartingCandidate;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
         if let Err(error) = backend.start_candidate(&candidate) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis,
+                backend, &candidate, &mut journal, now_epoch_millis,
                 format!("candidate_start_failed: {error}"),
             );
         }
         journal.phase = UpdatePhase::CandidateStarted;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
 
         journal.phase = UpdatePhase::CheckingHealth;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
         if let Err(error) = backend.check_candidate_health(&candidate) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis,
+                backend, &candidate, &mut journal, now_epoch_millis,
                 format!("candidate_health_failed: {error}"),
             );
         }
         journal.phase = UpdatePhase::CandidateHealthy;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
 
         journal.phase = UpdatePhase::CommittingActive;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
         if let Err(error) = backend.commit_active_generation(&candidate, &checkpoint) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis,
+                backend, &candidate, &mut journal, now_epoch_millis,
                 format!("active_generation_commit_failed: {error}"),
             );
         }
@@ -235,11 +234,53 @@ impl CoreUpdateTransaction {
         journal.phase = UpdatePhase::PendingConfirmation;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis,
+                backend, &candidate, &mut journal, now_epoch_millis,
                 format!("pending_confirmation_journal_failed: {error}"),
             );
         }
         Ok(journal)
+    }
+
+    /// Reconcile a persisted transaction after Desktop/Core process death.
+    /// All in-flight phases roll back conservatively; only PendingConfirmation is
+    /// left running for an explicit owner decision.
+    pub fn recover_interrupted(
+        backend: &mut impl CoreUpdateBackend,
+        candidate: &CandidateGeneration,
+        checkpoint: &VerifiedCheckpoint,
+        journal: &mut UpdateJournal,
+        now_epoch_millis: u64,
+    ) -> Result<(), String> {
+        validate_journal_for_candidate(journal, candidate, checkpoint)?;
+        if now_epoch_millis == 0 {
+            return Err("update_clock_invalid".to_string());
+        }
+        match journal.phase {
+            UpdatePhase::PendingConfirmation | UpdatePhase::Confirmed | UpdatePhase::RolledBack => Ok(()),
+            UpdatePhase::CandidateStaged
+            | UpdatePhase::CandidateVerified
+            | UpdatePhase::StoppingPrevious
+            | UpdatePhase::PreviousStopped
+            | UpdatePhase::StartingCandidate
+            | UpdatePhase::CandidateStarted
+            | UpdatePhase::CheckingHealth
+            | UpdatePhase::CandidateHealthy
+            | UpdatePhase::CommittingActive
+            | UpdatePhase::RollingBack => {
+                journal.phase = UpdatePhase::RollingBack;
+                journal.updated_at_epoch_millis = now_epoch_millis;
+                backend.persist_journal(journal)
+                    .map_err(|error| format!("recovery_journal_failed: {error}"))?;
+                backend.stop_candidate(candidate);
+                backend.restore_previous(candidate)
+                    .map_err(|error| format!("interrupted_update_rollback_failed: {error}; both generations retained"))?;
+                journal.phase = UpdatePhase::RolledBack;
+                backend.persist_journal(journal)
+                    .map_err(|error| format!("recovery_rollback_journal_failed: {error}"))?;
+                backend.cleanup_candidate(candidate);
+                Ok(())
+            }
+        }
     }
 
     pub fn confirm(
