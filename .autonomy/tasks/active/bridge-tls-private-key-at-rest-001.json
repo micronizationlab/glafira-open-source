@@ -20,7 +20,8 @@
     "Idempotent in-place migration of legacy plaintext private-key.pem generation files before activation, restoration or active path exposure",
     "Focused tests for encryption-before-write, migration, idempotence and fail-closed behavior",
     "Updated task contract with exact scope and verification requirements",
-    "Startup configuration hook that protects a managed generation key before TLS validation reads it."
+    "Startup configuration hook that protects a managed generation key before TLS validation reads it.",
+    "Explicit test-only EFS protection injection for the existing Core API TLS lifecycle test on non-Windows CI"
   ],
   "acceptance_criteria": [
     "On Windows, newly created private-key.pem files are created empty, encrypted with EFS, and only then populated with private-key bytes; plaintext key bytes are never written to an unencrypted persistent file.",
@@ -33,7 +34,7 @@
     "Non-Windows production use fails closed unless a test-only injected protection callback is supplied; tests use an explicit fake callback and do not weaken production defaults.",
     "Focused tests cover EFS API success, already-encrypted detection, EFS failure, encryption-before-write ordering, legacy migration, repeated migration and preservation of the active generation.",
     "The write path opens the key only after EFS protection, verifies FILE_ATTRIBUTE_ENCRYPTED and absence of reparse-point attributes on the opened file handle, then writes through that same handle without reopening by path.",
-    "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py, test_bridge_transport.py and test_core.py change; no dependency, contract, API, UI, workflow or documentation changes.",
+    "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py, test_bridge_transport.py, test_core.py and test_identity_api.py change; no dependency, contract, API, UI, workflow or documentation changes.",
     "Core configuration migrates a managed legacy key before the existing TLS pair validator reads the key file during startup; unmanaged key paths are rejected rather than silently left in plaintext.",
     "Existing Core API lifecycle tests that stage Bridge TLS material on non-Windows CI inject an explicit test-only no-op EFS protector; production defaults remain fail-closed."
   ],
