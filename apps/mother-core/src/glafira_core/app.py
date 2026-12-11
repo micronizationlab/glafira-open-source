@@ -7,6 +7,8 @@ import os
 import stat
 import uuid
 import re
+import sqlite3
+import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -24,7 +26,7 @@ from .config import Settings, load_settings
 from .backup_key_store import BackupRecoveryKeyStore
 from .backup_api import create_backup_router
 from .bridge_certificates import BridgeCertificateStore
-from .database import Database
+from .database import Database, SCHEMA_VERSION
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
 from .identity import IdentityStore
@@ -260,6 +262,66 @@ def _is_loopback_client(value: str | None) -> bool:
         return False
 
 
+def _prepare_database_migration_backup(
+    data_dir: Path,
+    database: Database,
+    *,
+    platform_name: str | None = None,
+    key_store_factory=None,
+    scheduler_factory=None,
+) -> str | None:
+    """Require a verified pre-migration recovery point on Windows before schema writes."""
+    platform = sys.platform if platform_name is None else platform_name
+    if platform != "win32" or not database.path.is_file() or database.path.stat().st_size == 0:
+        return None
+
+    connection = database._connect(readonly=True)
+    try:
+        current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+    finally:
+        connection.close()
+    if current_version >= SCHEMA_VERSION:
+        return None
+
+    try:
+        store = (
+            key_store_factory(data_dir)
+            if key_store_factory is not None
+            else BackupRecoveryKeyStore(data_dir)
+        )
+        if store.status().get("configured") is not True:
+            raise RuntimeError("No protected recovery key is configured")
+        key = store.load_current_key()
+        if not isinstance(key, str) or not key:
+            raise RuntimeError("The protected recovery key is unavailable")
+        if scheduler_factory is None:
+            from .backup_scheduler import BackupScheduler
+            factory = BackupScheduler
+        else:
+            factory = scheduler_factory
+        source_instance_id = _load_or_create_backup_instance_id(
+            store.security_dir / "core-instance-id"
+        )
+        scheduler = factory(
+            database_path=database.path,
+            data_dir=data_dir,
+            key_provider=lambda: key,
+            source_instance_id=source_instance_id,
+            application_version="0.1.0",
+        )
+        outcome = scheduler.create_pre_update()
+        if "primary" not in outcome.verified_destinations:
+            raise RuntimeError("Primary pre-migration recovery archive was not verified")
+        drill = scheduler.restore_drill(outcome.backup_id)
+        if drill.backup_id != outcome.backup_id or drill.schema_version != current_version:
+            raise RuntimeError("Pre-migration restore drill did not match the source database")
+        return outcome.backup_id
+    except Exception as error:
+        raise RuntimeError(
+            "Core Lite schema migration is blocked because a verified pre-migration recovery point is unavailable"
+        ) from error
+
+
 def create_app(
     data_dir: Path | None = None,
     *,
@@ -296,6 +358,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         nonlocal ready
+        _prepare_database_migration_backup(core_data_dir, database)
         database.initialize()
         _start_backup_scheduler(app, core_data_dir, database.path)
         # Advance receipt compaction independently of recovery submissions and
