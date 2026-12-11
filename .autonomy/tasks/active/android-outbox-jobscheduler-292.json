@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-outbox-jobscheduler-292",
+  "title": "Schedule Android outbox delivery with persisted network-aware JobScheduler",
+  "module": "android",
+  "goal": "Connect the bounded durable outbox runner to Android JobScheduler without losing unacknowledged rows on process death, reboot, network loss or job interruption. Require an explicitly verified local owner context and approved pinned Bridge session before network delivery.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/BridgeOperationClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeConnectionStore.kt"
+  ],
+  "outputs": [
+    "Persisted single-instance network-constrained JobScheduler job",
+    "Runtime gate for verified local owner context and approved Bridge pairing",
+    "Bounded JobService execution with cooperative interruption and durable outbox preservation",
+    "Cancellation hooks for logout, pairing removal and device revocation",
+    "Focused scheduler and service tests"
+  ],
+  "acceptance_criteria": [
+    "At most one stable job exists; scheduling replaces the prior job and survives reboot.",
+    "No job is scheduled or network request sent without a verified owner context, saved Bridge pairing and current device session with device:operations:write.",
+    "Job execution processes one bounded FIFO batch; deferred work alone requests rescheduling.",
+    "onStopJob cooperatively interrupts between operations and never deletes unacknowledged outbox rows.",
+    "Network loss, process death and reboot preserve pending rows and rely on JobScheduler network/backoff constraints.",
+    "Logout, pairing removal and explicit revocation cancel the job without clearing the outbox.",
+    "All requests use BridgeOperationClient's existing pinned TLS transport and current proof-bound session.",
+    "Tests cover deduplication, persistence/network constraints, owner/pairing/session gates, interruption, reschedule and cancellation."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-outbox-jobscheduler-292.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncRuntime.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/GlafiraApplication.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/OwnerContextStore.kt",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "contracts/**",
+    "schemas/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/projects/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #274",
+    "PR #290"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized Stage 1 high-risk sync/security implementation and merge in the current conversation."
+}
