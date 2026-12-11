@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import shutil
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -9,7 +10,8 @@ from unittest.mock import AsyncMock, patch
 
 from fastapi.testclient import TestClient
 
-from glafira_core.app import create_app
+from glafira_core.app import _prepare_database_migration_backup, create_app
+from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.config import Settings
 
 
@@ -51,6 +53,138 @@ class FakeBackupScheduler:
             rpo_seconds=30,
             rto_seconds=0,
         )
+
+
+class FakeMigrationKeyStore:
+    def __init__(self, data_dir: Path, *, configured: bool = True) -> None:
+        self.security_dir = data_dir / "security"
+        self.configured = configured
+        self.create_calls = 0
+
+    def status(self):
+        return {"configured": self.configured, "rotation_pending": False}
+
+    def load_current_key(self):
+        return "protected-test-key" if self.configured else None
+
+    def create(self):
+        self.create_calls += 1
+        raise AssertionError("migration guard must never create recovery material")
+
+
+class FakeMigrationScheduler:
+    instances = []
+
+    def __init__(self, **kwargs) -> None:
+        self.kwargs = kwargs
+        self.__class__.instances.append(self)
+
+    def create_pre_update(self):
+        connection = sqlite3.connect(self.kwargs["database_path"])
+        try:
+            self.source_version = connection.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            connection.close()
+        self.key = self.kwargs["key_provider"]()
+        return SimpleNamespace(
+            backup_id="c" * 32,
+            verified_destinations=("primary",),
+        )
+
+    def restore_drill(self, backup_id: str):
+        return SimpleNamespace(backup_id=backup_id, schema_version=self.source_version)
+
+
+class BackupMigrationGuardTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.data_dir = Path(self.temp.name)
+        self.database = Database(self.data_dir / "mother-core.sqlite3")
+        with sqlite3.connect(self.database.path) as connection:
+            connection.execute("CREATE TABLE core_metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+            connection.execute("INSERT INTO core_metadata(key, value) VALUES ('schema_version', '14')")
+            connection.execute("PRAGMA user_version = 14")
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def test_windows_schema_migration_requires_verified_pre_migration_backup(self) -> None:
+        FakeMigrationScheduler.instances.clear()
+        store = FakeMigrationKeyStore(self.data_dir)
+        backup_id = _prepare_database_migration_backup(
+            self.data_dir,
+            self.database,
+            platform_name="win32",
+            key_store_factory=lambda _path: store,
+            scheduler_factory=FakeMigrationScheduler,
+        )
+        self.assertEqual(backup_id, "c" * 32)
+        scheduler = FakeMigrationScheduler.instances[0]
+        self.assertEqual(scheduler.source_version, 14)
+        self.assertEqual(scheduler.key, "protected-test-key")
+        self.assertEqual(store.create_calls, 0)
+        with sqlite3.connect(self.database.path) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
+
+    def test_missing_recovery_key_blocks_migration_without_creating_one(self) -> None:
+        store = FakeMigrationKeyStore(self.data_dir, configured=False)
+        with self.assertRaisesRegex(RuntimeError, "migration is blocked"):
+            _prepare_database_migration_backup(
+                self.data_dir,
+                self.database,
+                platform_name="win32",
+                key_store_factory=lambda _path: store,
+                scheduler_factory=FakeMigrationScheduler,
+            )
+        self.assertEqual(store.create_calls, 0)
+        with sqlite3.connect(self.database.path) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
+
+    def test_failed_pre_migration_snapshot_blocks_schema_mutation(self) -> None:
+        store = FakeMigrationKeyStore(self.data_dir)
+
+        class FailingScheduler(FakeMigrationScheduler):
+            def create_pre_update(self):
+                raise OSError("private path must not escape")
+
+        with self.assertRaisesRegex(RuntimeError, "migration is blocked"):
+            _prepare_database_migration_backup(
+                self.data_dir,
+                self.database,
+                platform_name="win32",
+                key_store_factory=lambda _path: store,
+                scheduler_factory=FailingScheduler,
+            )
+        with sqlite3.connect(self.database.path) as connection:
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
+
+    def test_non_windows_development_skips_windows_dpapi_migration_gate(self) -> None:
+        store_factory = unittest.mock.Mock(side_effect=AssertionError("DPAPI must not be called"))
+        result = _prepare_database_migration_backup(
+            self.data_dir,
+            self.database,
+            platform_name="linux",
+            key_store_factory=store_factory,
+        )
+        self.assertIsNone(result)
+        store_factory.assert_not_called()
+
+    def test_current_schema_does_not_create_unnecessary_pre_migration_backup(self) -> None:
+        with sqlite3.connect(self.database.path) as connection:
+            connection.execute(
+                "UPDATE core_metadata SET value = ? WHERE key = 'schema_version'",
+                (str(SCHEMA_VERSION),),
+            )
+            connection.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+        store_factory = unittest.mock.Mock(side_effect=AssertionError("no migration means no backup"))
+        result = _prepare_database_migration_backup(
+            self.data_dir,
+            self.database,
+            platform_name="win32",
+            key_store_factory=store_factory,
+        )
+        self.assertIsNone(result)
+        store_factory.assert_not_called()
 
 
 class BackupApiTests(unittest.TestCase):
