@@ -18,6 +18,7 @@ import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.uiautomator.UiDevice;
+import androidx.test.uiautomator.UiObject2;
 import androidx.test.uiautomator.By;
 import androidx.test.uiautomator.Until;
 
@@ -139,7 +140,12 @@ public class AndroidSmokeInstrumentationTest {
         });
         device.waitForIdle();
         assertTrue("Delete confirmation dialog was not shown", device.wait(Until.hasObject(By.text("Delete note?")), 3000));
-        device.findObject(By.text("Delete")).click();
+        UiObject2 deleteConfirmation = device.wait(Until.findObject(By.res("android", "button1")), 3000);
+        assertNotNull("Delete confirmation action was not rendered", deleteConfirmation);
+        assertTrue("Delete confirmation action has unexpected label",
+            "Delete".contentEquals(deleteConfirmation.getText()));
+        deleteConfirmation.click();
+        device.waitForIdle();
         activityScenario.onActivity(activity -> assertNotNull(
             "Empty state should return after deleting the last note", activity.findViewById(R.id.notesEmptyState)));
     }
