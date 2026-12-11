@@ -314,7 +314,11 @@ def _prepare_database_migration_backup(
         outcome = scheduler.create_pre_update()
         if "primary" not in outcome.verified_destinations:
             raise RuntimeError("Primary pre-migration recovery archive was not verified")
+        if scheduler.storage_status().over_limit:
+            raise RuntimeError("Backup storage limit was exceeded")
         drill = scheduler.restore_drill(outcome.backup_id)
+        if scheduler.storage_status().over_limit:
+            raise RuntimeError("Backup storage limit was exceeded")
         if drill.backup_id != outcome.backup_id or drill.schema_version != current_version:
             raise RuntimeError("Pre-migration restore drill did not match the source database")
         return outcome.backup_id
