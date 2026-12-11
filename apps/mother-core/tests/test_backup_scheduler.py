@@ -209,6 +209,59 @@ class CoreLiteBackupSchedulerTests(unittest.TestCase):
         self.assertTrue(result.success, result.error_code)
         self.assertIn("storage_warning_threshold_reached", result.warnings)
 
+    def test_total_storage_limit_removes_old_automatic_first_and_keeps_one_verified_point(self) -> None:
+        clock_value = [self.now]
+
+        def advancing_clock():
+            current = clock_value[0]
+            clock_value[0] = current + timedelta(seconds=1)
+            return current
+
+        scheduler = self.make_scheduler(
+            config=BackupSchedulerConfig(
+                automatic_retention=14,
+                manual_retention=5,
+                minimum_free_bytes=0,
+                max_total_bytes=1,
+                poll_interval_seconds=1,
+                retry_interval_seconds=60,
+            ),
+            clock=advancing_clock,
+        )
+        first = scheduler.run_backup("automatic")
+        second = scheduler.run_backup("automatic")
+        self.assertTrue(first.success, first.error_code)
+        self.assertTrue(second.success, second.error_code)
+        self.assertEqual(len(self.archives()), 1)
+        self.assertTrue(second.archive_path.exists())
+        self.assertIn("storage_limit_requires_owner_action", second.warnings)
+        scheduler.stop()
+
+    def test_storage_limit_never_deletes_manual_snapshots_without_confirmation(self) -> None:
+        scheduler = self.make_scheduler(
+            config=BackupSchedulerConfig(
+                automatic_retention=14,
+                manual_retention=5,
+                minimum_free_bytes=0,
+                max_total_bytes=1,
+                poll_interval_seconds=1,
+                retry_interval_seconds=60,
+            )
+        )
+        first = scheduler.run_backup("manual")
+        second = scheduler.run_backup("manual")
+        self.assertTrue(first.success, first.error_code)
+        self.assertTrue(second.success, second.error_code)
+        self.assertEqual(len(self.archives()), 2)
+        self.assertIn("storage_limit_requires_owner_action", second.warnings)
+        scheduler.stop()
+
+    def test_corrupt_scheduler_state_fails_closed(self) -> None:
+        self.scheduler.security_dir.mkdir(parents=True)
+        self.scheduler.state_path.write_bytes(b"{broken")
+        with self.assertRaisesRegex(RuntimeError, "scheduler_state_invalid"):
+            self.scheduler.run_due(self.now)
+
     def test_interrupted_manifest_write_removes_uncommitted_archive(self) -> None:
         with patch(
             "glafira_core.backup_scheduler._atomic_write",
