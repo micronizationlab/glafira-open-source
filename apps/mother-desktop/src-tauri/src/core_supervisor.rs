@@ -638,6 +638,10 @@ impl CoreSupervisor {
         self.address
     }
 
+    pub fn executable_path(&self) -> &Path {
+        &self.executable
+    }
+
     pub(crate) fn data_dir(&self) -> &Path {
         &self.data_dir
     }
@@ -698,6 +702,60 @@ impl CoreSupervisor {
     /// and the caller may restore its previous Bridge configuration and retry.
     pub fn restart(&mut self) -> Result<(), String> {
         self.restart_with_bridge_environment(self.bridge_environment.clone())
+    }
+
+    /// Replace the active executable/data generation only after the caller has
+    /// staged and verified both candidate paths. The old paths remain untouched.
+    /// If candidate startup/readiness fails, restore the previous executable/data
+    /// generation before returning the candidate error.
+    pub fn replace_generation(
+        &mut self,
+        candidate_executable: &Path,
+        candidate_data_dir: &Path,
+    ) -> Result<(), String> {
+        if !candidate_executable.is_absolute() || !candidate_data_dir.is_absolute() {
+            return Err("Core Lite candidate paths must be absolute".to_string());
+        }
+        if !candidate_executable.is_file() || !candidate_data_dir.is_dir() {
+            return Err("Core Lite candidate generation is unavailable".to_string());
+        }
+        let previous_executable = self.executable.clone();
+        let previous_data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        let bridge_environment = self.bridge_environment.clone();
+        let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
+        self.shutdown();
+
+        match Self::start_ready(
+            candidate_executable,
+            candidate_data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment.clone(),
+            bridge_environment.is_some(),
+        ) {
+            Ok(replacement) => {
+                *self = replacement;
+                Ok(())
+            }
+            Err(candidate_error) if cancellation.load(Ordering::Acquire) => Err(candidate_error),
+            Err(candidate_error) => match Self::start_ready(
+                &previous_executable,
+                &previous_data_dir,
+                Arc::clone(&cancellation),
+                bridge_environment,
+                require_bridge_ready,
+            ) {
+                Ok(restored) => {
+                    *self = restored;
+                    Err(format!(
+                        "Core Lite candidate failed; previous generation restored: {candidate_error}"
+                    ))
+                }
+                Err(rollback_error) => Err(format!(
+                    "Core Lite candidate failed and previous generation could not be restored: {candidate_error}; rollback: {rollback_error}"
+                )),
+            },
+        }
     }
 
     /// Recover an unexpectedly exited Core exactly once without the normal
