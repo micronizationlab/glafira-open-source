@@ -82,17 +82,21 @@ class OutboxSyncWorker(
             } catch (_: Exception) {
                 return EntryOutcome(deferred = 1)
             }
-            if (known != null) return applyReceipt(operation, known)
+            if (known != null && known.status != "pending") return applyReceipt(operation, known)
             if (isStopped()) return EntryOutcome(deferred = 1)
         }
+        val retryNow = clock()
+        if (retryNow >= operation.expiresAtEpochMillis) {
+            return reconcileExpired(entry)
+        }
         if (entry.attemptCount >= maxAttempts ||
-            !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, now)
+            !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, retryNow)
         ) {
             return EntryOutcome(deferred = 1)
         }
 
         try {
-            store.recordAttempt(operation.operationId, now)
+            store.recordAttempt(operation.operationId, retryNow)
         } catch (_: Exception) {
             // No network write is allowed until the attempt is durably recorded.
             return reconcile(entry)
@@ -125,7 +129,7 @@ class OutboxSyncWorker(
         }
         val retryAt = clock()
         if (retryAt >= operation.expiresAtEpochMillis) {
-            return EntryOutcome(deferred = 1, attempted = 1)
+            return reconcileExpired(entry).copy(attempted = 1)
         }
 
         if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
