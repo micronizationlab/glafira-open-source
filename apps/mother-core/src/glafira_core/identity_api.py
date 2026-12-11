@@ -685,6 +685,12 @@ class DeviceOperationAccessBody(BaseModel):
     enabled: StrictBool
 
 
+class DeviceDataReadAccessBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    domain: str = Field(pattern=r"^(projects|tasks)$")
+    enabled: StrictBool
+
+
 def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
 
@@ -1405,6 +1411,42 @@ def create_identity_router(
         return {
             "device_id": device_id,
             "scope": "device:operations:write",
+            **grant_result,
+        }
+
+    @router.post("/devices/{device_id}/data-read")
+    async def set_device_data_read(
+        device_id: str,
+        body: DeviceDataReadAccessBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Explicitly grant or revoke one shared-data read domain for a trusted device."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            grant_result = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).set_device_data_read,
+                device_id,
+                body.domain,
+                body.enabled,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="Read grant is invalid") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {
+            "device_id": device_id,
+            "scope": f"device:{body.domain}:read",
             **grant_result,
         }
 
