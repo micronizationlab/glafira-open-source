@@ -380,16 +380,32 @@ pub struct CoreSupervisor {
     _process_job: WindowsProcessJob,
 }
 
+fn bridge_environment_for_start(
+    data_dir: &Path,
+    lookup: impl FnMut(&str) -> Option<OsString>,
+) -> Result<Option<BridgeEnvironment>, String> {
+    match BridgeEnvironment::from_manifest(data_dir) {
+        Ok(Some(persisted)) => Ok(persisted),
+        Ok(None) => BridgeEnvironment::from_lookup(lookup),
+        Err(error) => {
+            // Bridge is optional in Stage 1. Reject persisted configuration without
+            // allowing environment fallback to re-enable an untrusted Bridge.
+            eprintln!(
+                "Optional Bridge disabled because its persisted TLS configuration was rejected: {error}"
+            );
+            Ok(None)
+        }
+    }
+}
+
 impl CoreSupervisor {
     pub fn start(
         executable: &Path,
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
     ) -> Result<Self, String> {
-        let bridge_environment = match BridgeEnvironment::from_manifest(data_dir)? {
-            Some(persisted) => persisted,
-            None => BridgeEnvironment::from_lookup(|name| std::env::var_os(name))?,
-        };
+        let bridge_environment =
+            bridge_environment_for_start(data_dir, |name| std::env::var_os(name))?;
         Self::start_with_bridge_environment(executable, data_dir, cancellation, bridge_environment)
     }
 
@@ -1655,6 +1671,109 @@ mod tests {
             .expect("write legacy manifest");
         assert!(BridgeEnvironment::from_manifest(&data_dir).is_err());
         fs::remove_dir_all(&data_dir).expect("remove legacy manifest test data");
+    }
+
+    #[test]
+    fn rejected_persisted_bridge_manifest_disables_bridge_without_environment_fallback() {
+        use std::cell::Cell;
+
+        let data_dir =
+            env::temp_dir().join(format!("glafira-bridge-invalid-start-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        fs::write(root.join("active.json"), "{not-json")
+            .expect("write malformed persisted manifest");
+
+        let lookup_calls = Cell::new(0usize);
+        let result = super::bridge_environment_for_start(&data_dir, |_| {
+            lookup_calls.set(lookup_calls.get() + 1);
+            Some(OsString::from("must-not-be-used"))
+        })
+        .expect("invalid optional Bridge configuration must not abort Core startup");
+
+        assert!(
+            result.is_none(),
+            "rejected manifest must leave Bridge disabled"
+        );
+        assert_eq!(lookup_calls.get(), 0, "environment fallback must not run");
+
+        fs::remove_dir_all(&data_dir).expect("remove invalid manifest test data");
+    }
+
+    #[test]
+    fn absent_persisted_manifest_keeps_environment_opt_in_behavior() {
+        use std::cell::Cell;
+
+        let data_dir =
+            env::temp_dir().join(format!("glafira-bridge-absent-start-{}", process::id()));
+        let _ = fs::remove_dir_all(&data_dir);
+        let lookup_calls = Cell::new(0usize);
+        let result = super::bridge_environment_for_start(&data_dir, |_| {
+            lookup_calls.set(lookup_calls.get() + 1);
+            None
+        })
+        .expect("absent optional manifest should permit environment lookup");
+        assert!(result.is_none());
+        assert_eq!(
+            lookup_calls.get(),
+            4,
+            "all four opt-in values should be checked"
+        );
+        let _ = fs::remove_dir_all(&data_dir);
+    }
+
+    #[test]
+    fn invalid_persisted_bridge_manifest_schema_disables_bridge_without_environment_fallback() {
+        use std::cell::Cell;
+
+        let data_dir =
+            env::temp_dir().join(format!("glafira-bridge-invalid-schema-{}", process::id()));
+        let root = data_dir.join("bridge-tls");
+        let _ = fs::remove_dir_all(&data_dir);
+        fs::create_dir_all(&root).expect("create Bridge TLS directory");
+        fs::write(root.join("active.json"), r#"{"generation":null}"#)
+            .expect("write invalid persisted manifest schema");
+
+        let lookup_calls = Cell::new(0usize);
+        let result = super::bridge_environment_for_start(&data_dir, |_| {
+            lookup_calls.set(lookup_calls.get() + 1);
+            Some(OsString::from("must-not-be-used"))
+        })
+        .expect("invalid optional Bridge schema must not abort Core startup");
+
+        assert!(result.is_none());
+        assert_eq!(lookup_calls.get(), 0, "environment fallback must not run");
+        fs::remove_dir_all(&data_dir).expect("remove invalid schema test data");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn untrusted_bridge_storage_symlink_disables_bridge_without_environment_fallback() {
+        use std::cell::Cell;
+        use std::os::unix::fs::symlink;
+
+        let data_dir =
+            env::temp_dir().join(format!("glafira-bridge-untrusted-root-{}", process::id()));
+        let outside =
+            env::temp_dir().join(format!("glafira-bridge-untrusted-target-{}", process::id()));
+        let _ = fs::remove_dir_all(&data_dir);
+        let _ = fs::remove_dir_all(&outside);
+        fs::create_dir_all(&data_dir).expect("create Core data directory");
+        fs::create_dir_all(&outside).expect("create external target directory");
+        symlink(&outside, data_dir.join("bridge-tls")).expect("create untrusted Bridge symlink");
+
+        let lookup_calls = Cell::new(0usize);
+        let result = super::bridge_environment_for_start(&data_dir, |_| {
+            lookup_calls.set(lookup_calls.get() + 1);
+            Some(OsString::from("must-not-be-used"))
+        })
+        .expect("untrusted optional Bridge path must not abort Core startup");
+
+        assert!(result.is_none());
+        assert_eq!(lookup_calls.get(), 0, "environment fallback must not run");
+        fs::remove_dir_all(&data_dir).expect("remove symlink test data");
+        fs::remove_dir_all(&outside).expect("remove symlink target data");
     }
 
     #[test]
