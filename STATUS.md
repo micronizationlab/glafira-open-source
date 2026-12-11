@@ -71,9 +71,9 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 ## Stage 1 delivery order
 
 1. Finish Windows Core Lite + Server Desktop owner setup/login UX and local process lifecycle.
-2. Implement Android's first real local product flow without introducing a second shared authority.
-3. Complete the protected Android device identity, QR camera scan, signed claim/session client and actual TLS-pinned Bridge client; existing parser/pinning/outbox code is only a primitive layer.
-4. Enable the restricted TLS listener in the packaged Desktop launch path with explicit certificate/key provisioning and keep owner/admin routes loopback-only.
+2. Extend the device-local private-notes MVP into the first complete Android local product journey without introducing a second shared authority.
+3. Complete Android device-session renewal/revocation UX and physical pairing acceptance; Keystore identity, QR claim client and TLS pinning are already implemented.
+4. Add owner-facing Desktop TLS settings UI for the existing owner-controlled certificate lifecycle; preserve default-off listener behavior and loopback-only owner/admin routes.
 5. Integrate the existing bounded durable Android outbox with the Core task/project Bridge API: transport delivery/retry, verified durable receipt/ACK, status lookup and reauthorization; tombstones, cursor reconciliation and full resync remain outstanding.
 6. Integrate and verify the first shared end-to-end workflow: Android → authenticated Bridge → Core Lite → SQLite commit/receipt → Android ACK.
 7. Add encrypted backup/recovery-key lifecycle, automatic scheduling/storage integration and complete supervised backup/restore and updater rollback drills before real user data or release claims.

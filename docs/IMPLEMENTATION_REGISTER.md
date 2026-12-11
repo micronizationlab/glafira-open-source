@@ -78,9 +78,9 @@ PR #160 создал в Actions run `47647036641` следующие артеф�
 - `.github/workflows/fast-ci.yml` собирает debug APK на каждом PR и проверяет Gradle dependency metadata по committed SHA-256 fingerprint; Full CI вызывает `.github/workflows/android-build.yml` для сборки debug и instrumentation-test APK на push в main, manual dispatch или PR с `full-ci`. Instrumentation APK только компилируется — emulator/instrumentation execution не запускается.
 - Исходники launcher/low-battery/persisted-state tests существуют в `app/src/androidTest`, но не являются выполненными CI runtime tests.
 - `apps/android/instrumentation-readiness.json` остаётся `blocked`: обязательные продуктовые функции и owner attestation не представлены.
-- CI подтверждает сборку текущей тестовой оболочки, но не работу полноценного Android клиента, pairing или sync на Realme 8i.
+- CI подтверждает сборку APK и компиляцию AndroidTest sources, но не запускает emulator/instrumentation tests и не доказывает pairing/sync на Realme 8i. Signed pairing-claim client существует в коде; физическая приёмка остаётся отдельным этапом.
 
-APK build baseline теперь воспроизводим и подтверждается CI; это не означает product-ready или acceptance-ready. До снятия Android acceptance blocker необходимо реализовать минимальный authenticated pairing/Bridge flow и покрыть его feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
+APK build baseline воспроизводим и подтверждается CI; это не означает product-ready или acceptance-ready. До снятия Android acceptance blocker необходимо завершить device-session lifecycle, integrated operation sync и оставшиеся product journeys, затем покрыть их feature-level tests. Физическое тестирование на Realme 8i остаётся отдельной acceptance проверкой.
 
 ## 6. Следующий Stage 1 delivery order
 
