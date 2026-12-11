@@ -444,5 +444,46 @@ class DeviceSessionApiTests(unittest.TestCase):
         )
 
 
+    def test_shared_read_scope_requires_owner_grant_and_is_revoked_with_session(self) -> None:
+        original = self._issue()
+        original_token = str(original["access_token"])
+        self.assertEqual(original["scopes"], ["device:session:self"])
+        self.assertFalse(
+            self.store.device_session_has_scope(original_token, "device:projects:read")
+        )
+
+        grant = self.store.set_device_shared_read(
+            self.device_id, True, self.owner_token
+        )
+        self.assertTrue(grant["enabled"])
+        self.assertTrue(grant["sessions_invalidated"])
+        self.assertIsNone(self.store.get_device_session(original_token))
+
+        issued = self._issue()
+        token = str(issued["access_token"])
+        self.assertIn("device:projects:read", issued["scopes"])
+        self.assertTrue(self.store.device_session_has_scope(token, "device:projects:read"))
+
+        renewal = self.store.start_device_session_renewal_challenge(token)
+        signature = base64.b64encode(
+            self.private_key.sign(renewal["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        renewed = self.store.renew_device_session(
+            token, renewal["challenge_id"], signature
+        )
+        renewed_token = str(renewed["access_token"])
+        self.assertIn("device:projects:read", renewed["scopes"])
+        self.assertTrue(
+            self.store.device_session_has_scope(renewed_token, "device:projects:read")
+        )
+
+        revoked = self.store.set_device_shared_read(
+            self.device_id, False, self.owner_token
+        )
+        self.assertFalse(revoked["enabled"])
+        self.assertTrue(revoked["sessions_invalidated"])
+        self.assertIsNone(self.store.get_device_session(renewed_token))
+
+
 if __name__ == "__main__":
     unittest.main()
