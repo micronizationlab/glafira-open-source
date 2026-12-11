@@ -29,6 +29,8 @@ class OutboxSyncJobService : JobService() {
                 if (runtime != null) {
                     val summary = runtime.runBatch()
                     reschedule = summary.deferred > 0
+                } else {
+                    OutboxSyncScheduler.cancel(applicationContext)
                 }
             } catch (_: Exception) {
                 // A bounded batch never acknowledges on transport uncertainty. Let
