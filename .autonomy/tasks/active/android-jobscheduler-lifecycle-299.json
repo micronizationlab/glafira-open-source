@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-jobscheduler-lifecycle-299",
+  "title": "Harden Android outbox JobService retry and interruption lifecycle",
+  "module": "android",
+  "goal": "Make the persisted outbox JobService distinguish transient execution failures from permanent owner/pairing rejection, guarantee exception-safe cleanup and exactly-once completion, and prevent an interrupted execution from removing a replacement execution registered under the same JobScheduler ID.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncRuntime.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt"
+  ],
+  "outputs": [
+    "Exception-safe JobService execution lifecycle",
+    "Bounded retry for transient runtime/store failures while preserving pending outbox rows",
+    "Lifecycle regression tests for stop/restart, cleanup failure and exactly-once completion"
+  ],
+  "acceptance_criteria": [
+    "Transient runtime/store failures preserve unacknowledged outbox rows and request bounded JobScheduler retry.",
+    "Missing or revoked owner context, pairing removal and denied write scope cancel future delivery and fail closed.",
+    "A stopped execution cannot remove a newer execution registered for the same job ID.",
+    "Runtime close failures cannot strand the running-job map or skip the one permitted terminal completion.",
+    "An execution stopped by JobScheduler is not subsequently completed with jobFinished.",
+    "Tests exercise the JobService lifecycle behavior and preserve existing scheduler, outbox and authorization semantics.",
+    "Android APK and relevant Android tests plus PR Gate pass on the exact candidate SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-jobscheduler-lifecycle-299.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncJobServiceTest.kt"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    ".github/workflows/**",
+    "secrets/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #299",
+    "PR #292"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "Android APK build",
+    "Android unit tests",
+    "Android instrumentation tests",
+    "PR Gate",
+    "DCO Check",
+    "Architecture contract checks"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}
