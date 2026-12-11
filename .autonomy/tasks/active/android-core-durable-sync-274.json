@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-core-durable-sync-274",
+  "title": "Complete Android-to-Core durable operation delivery and ACK lifecycle",
+  "module": "android-sync",
+  "goal": "Complete the Stage 1 Android outbox delivery path against the existing authenticated Core operation intake: certificate-pinned submission, authoritative receipt lookup, durable attempt/backoff metadata, safe bounded retries, durable local ACK/quarantine, and explicit invalidation of stale device sessions after authorization rejection. Preserve Core as the only shared-state authority. This task does not invent the unapproved server pull/cursor/tombstone protocol.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/operations.py"
+  ],
+  "outputs": [
+    "Authenticated TLS-pinned Android operation POST and receipt lookup against the existing Core routes",
+    "Bounded durable attempt accounting, backoff and same-identity retry only after authoritative receipt not-found",
+    "Durable Android ACK after verifying operation ID, idempotency key and committed receipt",
+    "Atomic durable quarantine for terminal rejection and retry-horizon expiry",
+    "Invalidate cached device session after authoritative 401/403 without masking the original failure",
+    "Regression tests for ACK loss, retry, quarantine, expiry, receipt identity, authorization rejection and cache invalidation",
+    "Explicit blocker record for Core pull/change-feed/cursor/tombstone and lifecycle integration; no invented server contract"
+  ],
+  "acceptance_criteria": [
+    "Android sends only existing allowlisted project/task operation envelopes over HTTPS with the owner-pinned certificate.",
+    "Each request obtains the current server-issued device session token; client-supplied scopes are never trusted.",
+    "Attempt metadata is committed before any network write.",
+    "An uncertain POST is resolved by authoritative receipt lookup before any retry; no more than one immediate same-identity retry occurs per batch attempt.",
+    "An outbox entry is acknowledged only after receipt operation ID and idempotency key match and the Core receipt is terminally applied with a committed timestamp.",
+    "Terminal rejected/expired operations move atomically to durable quarantine without releasing their idempotency identity for reuse.",
+    "Authorization rejection clears stale cached session material without exposing the token or masking the original HTTP failure.",
+    "Core receipt lookup explicitly enforces the current server-issued device:session:self scope.",
+    "No Android private notes, arbitrary domains, new Core routes, write scopes, cursor semantics, server-side pull protocol or cloud fallback are added.",
+    "The task is not declared end-to-end complete while Core ordered pull/snapshot APIs and Android lifecycle scheduling remain absent."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-core-durable-sync-274.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/BridgeOperationClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxStoreTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncWorkerTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/sync/BridgeOperationClientTest.kt",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/backup/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/notes/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #273",
+    "PR #281",
+    "PR #290"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md",
+    "docs/architecture/CORE_LITE_SYNC_PULL_PROTOCOL_PROPOSAL.md"
+  ],
+  "required_checks": [
+    "Android APK build",
+    "Android instrumentation APK build",
+    "Core Lite unit tests",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of Issue #274 and the related Stage 1 high-risk sync work in the current conversation."
+}
