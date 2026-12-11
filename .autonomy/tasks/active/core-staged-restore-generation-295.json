@@ -26,7 +26,8 @@
     "Every copied path rejects symlinks/reparse points and every file copy is bounded and atomic.",
     "Generation is published atomically under an opaque 32-hex ID and cannot overwrite an existing generation.",
     "Response includes only generation ID, backup ID and non-secret verification metadata.",
-    "Every failure removes incomplete staging output without deleting or mutating the original verified backup."
+    "Every failure removes incomplete staging output without deleting or mutating the original verified backup.",
+    "Active Bridge TLS is recreated through BridgeCertificateStore.stage/activate so Windows EFS protects the new private-key file before private-key bytes are written; inactive generations are excluded."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/core-staged-restore-generation-295.json",
