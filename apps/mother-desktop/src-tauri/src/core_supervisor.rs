@@ -376,7 +376,8 @@ fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<PathBu
             }
         }
     }
-    let absolute = path.canonicalize()
+    let absolute = path
+        .canonicalize()
         .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
     let metadata = fs::symlink_metadata(&absolute)
         .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
@@ -392,9 +393,12 @@ fn hash_update_candidate(path: &Path) -> Result<String, String> {
     let mut digest = Sha256::new();
     let mut buffer = [0u8; 64 * 1024];
     loop {
-        let count = file.read(&mut buffer)
+        let count = file
+            .read(&mut buffer)
             .map_err(|_| "Core Lite candidate executable cannot be read".to_string())?;
-        if count == 0 { break; }
+        if count == 0 {
+            break;
+        }
         digest.update(&buffer[..count]);
     }
     Ok(format!("{:x}", digest.finalize()))
@@ -761,15 +765,21 @@ impl CoreSupervisor {
             return Err("Core Lite candidate paths must be absolute".to_string());
         }
         if expected_sha256.len() != 64
-            || !expected_sha256.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            || !expected_sha256
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
         {
             return Err("Core Lite candidate digest is invalid".to_string());
         }
         let candidate_executable = validate_update_candidate_path(candidate_executable, false)?;
         let candidate_data_dir = validate_update_candidate_path(candidate_data_dir, true)?;
-        let previous_executable = self.executable.canonicalize()
+        let previous_executable = self
+            .executable
+            .canonicalize()
             .map_err(|_| "Previous Core Lite executable is unavailable".to_string())?;
-        let previous_data_dir = self.data_dir.canonicalize()
+        let previous_data_dir = self
+            .data_dir
+            .canonicalize()
             .map_err(|_| "Previous Core Lite data generation is unavailable".to_string())?;
         if candidate_executable == previous_executable || candidate_data_dir == previous_data_dir {
             return Err("Core Lite candidate must use a separate generation".to_string());
