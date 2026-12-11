@@ -220,7 +220,11 @@ def create_encrypted_backup(
         raise ValueError("SQLite source must be a regular file")
     if source == destination:
         raise ValueError("SQLite source and archive must be different files")
-    _destination_preflight(destination, source.stat().st_size + _HEADER_LIMIT + _TAG_BYTES + 4 + len(_MAGIC))
+    source_bytes = source.stat().st_size
+    wal_path = source.with_name(source.name + "-wal")
+    if wal_path.is_file():
+        source_bytes += wal_path.stat().st_size
+    _destination_preflight(destination, source_bytes + _HEADER_LIMIT + _TAG_BYTES + 4 + len(_MAGIC))
 
     with tempfile.TemporaryDirectory(prefix="glafira-backup-") as private_dir:
         snapshot_path = Path(private_dir) / "snapshot.sqlite3"
