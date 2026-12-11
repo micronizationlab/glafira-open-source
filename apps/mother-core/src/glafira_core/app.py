@@ -22,6 +22,7 @@ from cryptography.hazmat.primitives import hashes
 
 from .config import Settings, load_settings
 from .backup_key_store import BackupRecoveryKeyStore
+from .backup_api import create_backup_router
 from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
@@ -546,6 +547,7 @@ def create_app(
         return {"status": "ready", "tls": True}
 
     app.include_router(create_identity_router(setup_token_state))
+    app.include_router(create_backup_router())
     app.include_router(create_operation_router())
     app.include_router(create_shared_read_router())
 
