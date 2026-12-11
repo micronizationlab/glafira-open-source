@@ -165,7 +165,7 @@ jobs:
           cp -R apps/android/app/build/outputs/androidTest-results/connected "$RUNNER_TEMP/android-instrumentation-diagnostics/results" 2>/dev/null || true
 
       - name: Upload instrumentation diagnostics
-        if: failure()
+        if: ${{ failure() && steps.instrumentation-readiness.outputs.ready == 'true' }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Android-Instrumentation-Failure
