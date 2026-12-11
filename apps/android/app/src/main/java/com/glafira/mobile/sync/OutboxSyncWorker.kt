@@ -230,8 +230,12 @@ class OutboxSyncWorker(
         }
     }
 
-    private fun isAuthoritativeSessionFailure(error: Exception): Boolean =
-        (error as? OperationTransportException)?.httpStatus in setOf(401, 403, 409)
+    private fun isAuthoritativeSessionFailure(error: Exception): Boolean {
+        val transportError = error as? OperationTransportException ?: return false
+        return transportError.httpStatus == 401 ||
+            transportError.httpStatus == 403 ||
+            transportError.pairingChanged
+    }
 
     private fun isRetryableTransportFailure(error: Exception): Boolean {
         val transportError = error as? OperationTransportException ?: return false
