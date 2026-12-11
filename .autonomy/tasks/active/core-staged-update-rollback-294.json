@@ -10,13 +10,16 @@
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
     "apps/mother-desktop/src-tauri/src/main.rs",
     "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/backup_update.py",
+    "apps/mother-core/src/glafira_core/backup_api.py",
     "apps/mother-core/src/glafira_core/backup_update.py"
   ],
   "outputs": [
     "Failure-safe staged update transaction state machine",
     "Explicit confirm and rollback lifecycle",
     "Atomic non-secret update journal contract",
-    "Failure-injection tests for each transaction boundary"
+    "Failure-injection tests for each transaction boundary",
+    "Core API isolated restore-generation staging endpoint (Issue #295)"
   ],
   "acceptance_criteria": [
     "No candidate process/data mutation begins unless an owner-authorized verified pre-update checkpoint exists.",
@@ -50,7 +53,8 @@
   "priority": "P0",
   "dependencies": [
     "Issue #285",
-    "Issue #293"
+    "Issue #293",
+    "Issue #295"
   ],
   "spec_refs": [
     "docs/architecture/adr/0011-core-lite-profile.md",
