@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-backup-lifecycle-284",
+  "title": "Wire encrypted backup scheduler into Core Lite lifespan",
+  "module": "mother-core",
+  "goal": "Wire the existing Windows CurrentUser DPAPI recovery-key store and encrypted backup scheduler into the FastAPI Core Lite application lifespan only. Never create or export recovery material at startup. Start one scheduler only when a protected key already exists, load the key on demand, provide stable non-secret instance metadata and stop cleanly before shutdown. Missing/unsupported key storage or scheduler failure must not block unrelated Core Lite startup.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".autonomy/tasks/active/windows-dpapi-backup-key-store-282.json",
+    ".autonomy/tasks/active/scheduled-encrypted-backup-storage-governor-283.json",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/tests/test_core.py"
+  ],
+  "outputs": [
+    "Initialize the existing DPAPI key-store reference under the Core Lite data directory without creating a key",
+    "Start exactly one encrypted backup scheduler when an existing protected recovery key is configured",
+    "Expose only non-secret backup readiness state for missing/unsupported/failed cases",
+    "Stop the scheduler before Core Lite shutdown",
+    "Focused lifespan tests for configured key, missing key, DPAPI unavailable, scheduler start failure, duplicate start and shutdown"
+  ],
+  "acceptance_criteria": [
+    "Database initialization completes before scheduler startup.",
+    "Startup never calls recovery-key create, rotate or export operations.",
+    "On Windows, a configured DPAPI key is loaded on demand by the scheduler key provider and exactly one scheduler instance starts.",
+    "Missing key or unavailable DPAPI leaves automatic backup disabled and exposes only non-secret readiness state.",
+    "Unsupported platforms and scheduler startup failures do not block unrelated Core Lite startup.",
+    "A successfully started scheduler stops before application shutdown; stop errors do not mask shutdown.",
+    "Stable instance metadata contains no path or personal data.",
+    "Tests cover configured key, missing key, unsupported platform, DPAPI unavailable, scheduler start failure/false start, no implicit key creation and shutdown."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-backup-lifecycle-284.json",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_backup_lifecycle.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #282",
+    "PR #283"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_lifecycle.py' -v",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of the high-risk backup/recovery work in the current conversation."
+}
