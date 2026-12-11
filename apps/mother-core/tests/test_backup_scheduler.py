@@ -5,7 +5,7 @@ import sqlite3
 import tempfile
 import threading
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -156,6 +156,13 @@ class CoreLiteBackupSchedulerTests(unittest.TestCase):
             )
 
     def test_retention_removes_old_automatic_first_and_preserves_verified_point(self) -> None:
+        clock_value = [self.now]
+
+        def advancing_clock():
+            current = clock_value[0]
+            clock_value[0] = current + timedelta(seconds=1)
+            return current
+
         scheduler = self.make_scheduler(
             config=BackupSchedulerConfig(
                 automatic_retention=2,
@@ -163,7 +170,8 @@ class CoreLiteBackupSchedulerTests(unittest.TestCase):
                 minimum_free_bytes=0,
                 poll_interval_seconds=1,
                 retry_interval_seconds=60,
-            )
+            ),
+            clock=advancing_clock,
         )
         results = [scheduler.run_backup("automatic") for _ in range(3)]
         self.assertTrue(all(result.success for result in results))
