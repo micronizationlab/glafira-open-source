@@ -16,7 +16,6 @@ class OwnerContextStore(context: Context) {
         check(preferences.edit().putString(OWNER_ID, ownerId).commit()) {
             "Unable to persist authenticated owner context"
         }
-        com.glafira.mobile.sync.OutboxSyncScheduler.schedule(contextRef, ownerId)
     }
 
     fun clear() {
