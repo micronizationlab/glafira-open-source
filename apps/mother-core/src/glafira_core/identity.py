@@ -2089,19 +2089,20 @@ class IdentityStore:
             "scopes": scopes,
         }
 
-    def get_device_session(self, token: str) -> dict[str, Any] | None:
-        """Return the current session's non-secret metadata, if still authorized."""
+    def get_device_session_in_connection(
+        self, connection: sqlite3.Connection, token: str
+    ) -> dict[str, Any] | None:
+        """Read active session metadata using the caller's SQLite snapshot."""
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
             return None
-        with self.database.connection() as connection:
-            row = connection.execute(
-                """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at
-                   FROM device_sessions s
-                   JOIN trusted_devices d ON d.device_id=s.device_id
-                   WHERE s.token_hash=? AND s.revoked_at IS NULL
-                     AND d.status='trusted'""",
-                (_token_hash(token),),
-            ).fetchone()
+        row = connection.execute(
+            """SELECT s.session_id, s.device_id, s.scopes_json, s.expires_at
+               FROM device_sessions s
+               JOIN trusted_devices d ON d.device_id=s.device_id
+               WHERE s.token_hash=? AND s.revoked_at IS NULL
+                 AND d.status='trusted'""",
+            (_token_hash(token),),
+        ).fetchone()
         if row is None:
             return None
         now = _now()
@@ -2130,11 +2131,21 @@ class IdentityStore:
             "expires_in": max(1, int(remaining + 0.999)),
         }
 
-    def device_session_has_scope(self, token: str, required_scope: str) -> bool:
-        """Check the token's server-issued scope and live owner grant."""
-        if not isinstance(required_scope, str) or required_scope not in _DEVICE_SESSION_ALLOWED_SCOPES:
+    def get_device_session(self, token: str) -> dict[str, Any] | None:
+        """Return the current session's non-secret metadata, if still authorized."""
+        with self.database.connection() as connection:
+            return self.get_device_session_in_connection(connection, token)
+
+    def device_session_has_scope_in_connection(
+        self, connection: sqlite3.Connection, token: str, required_scope: str
+    ) -> bool:
+        """Check a session and its live owner grant in the caller's DB snapshot."""
+        if (
+            not isinstance(required_scope, str)
+            or required_scope not in _DEVICE_SESSION_ALLOWED_SCOPES
+        ):
             return False
-        session = self.get_device_session(token)
+        session = self.get_device_session_in_connection(connection, token)
         if not session or required_scope not in session["scopes"]:
             return False
         if required_scope in {"device:operations:write", "device:projects:read"}:
@@ -2143,13 +2154,20 @@ class IdentityStore:
                 if required_scope == "device:operations:write"
                 else "device_shared_read_grants"
             )
-            with self.database.connection() as connection:
-                grant = connection.execute(
-                    f"SELECT 1 FROM {table} WHERE device_id=? AND revoked_at IS NULL",
-                    (session["device_id"],),
-                ).fetchone()
+            grant = connection.execute(
+                f"SELECT 1 FROM {table} WHERE device_id=? AND revoked_at IS NULL",
+                (session["device_id"],),
+            ).fetchone()
             return grant is not None
         return True
+
+    def device_session_has_scope(self, token: str, required_scope: str) -> bool:
+        """Check the token's server-issued scope and live owner grant."""
+        with self.database.connection() as connection:
+            connection.execute("BEGIN")
+            return self.device_session_has_scope_in_connection(
+                connection, token, required_scope
+            )
 
     def revoke_device_session(self, token: str) -> bool:
         if not isinstance(token, str) or not _SESSION_TOKEN_RE.fullmatch(token):
