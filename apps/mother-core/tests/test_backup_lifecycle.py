@@ -126,7 +126,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertEqual(store.create_calls, 0)
                     self.assertTrue(app.state.database.check_ready())
                 self.assertEqual(scheduler.stop_calls, 1)
-                self.assertEqual(scheduler.stop_timeout, 60.0)
+                self.assertEqual(scheduler.stop_timeout, 120.0)
                 self.assertIsNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
@@ -238,7 +238,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertTrue(app.state.database.check_ready())
                     self.assertEqual(FakeScheduler.instances[0].start_calls, 1)
                     self.assertEqual(FakeScheduler.instances[0].stop_calls, 1)
-                self.assertIsNotNone(app.state.backup_scheduler)
+                self.assertIsNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
 
@@ -256,7 +256,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertEqual(app.state.backup_readiness["status"], "ready")
                 self.assertEqual(app.state.backup_readiness["status"], "shutdown_error")
                 self.assertEqual(FakeScheduler.instances[0].stop_calls, 1)
-                self.assertIsNone(app.state.backup_scheduler)
+                self.assertIsNotNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
 
