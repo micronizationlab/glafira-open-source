@@ -141,7 +141,7 @@ class BridgeCertificateStore:
     supervised Core restart or listener readiness check fails.
     """
 
-    def __init__(self, data_dir, *, _key_protector=None):
+    def __init__(self, data_dir, *, _key_protector=None, _key_verifier=None):
         from pathlib import Path
 
         self.root = Path(data_dir) / "bridge-tls"
@@ -149,6 +149,13 @@ class BridgeCertificateStore:
         self._key_protector = (
             _key_protector if _key_protector is not None
             else self._protect_private_key_with_windows_efs
+        )
+        # An injected protector is a test/platform seam; its verifier must be
+        # injected too, or explicitly bypassed for tests using a no-op protector.
+        self._key_verifier = (
+            _key_verifier if _key_verifier is not None
+            else (lambda _descriptor: None) if _key_protector is not None
+            else self._verify_open_key_file_is_encrypted
         )
 
     @staticmethod
@@ -398,8 +405,12 @@ class BridgeCertificateStore:
                     # Protect the empty file before opening the write handle.
                     self._key_protector(path)
                     descriptor = os.open(path, os.O_WRONLY)
-                    self._reject_reparse(path)
-                    self._verify_open_key_file_is_encrypted(descriptor)
+                    try:
+                        self._reject_reparse(path)
+                        self._key_verifier(descriptor)
+                    except Exception:
+                        os.close(descriptor)
+                        raise
                 else:
                     descriptor = os.open(path, os.O_WRONLY)
                 with os.fdopen(descriptor, "wb", closefd=True) as stream:

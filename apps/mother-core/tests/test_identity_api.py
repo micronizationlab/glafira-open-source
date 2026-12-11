@@ -4432,8 +4432,15 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             "_protect_private_key_with_windows_efs",
             new=staticmethod(lambda _path: None),
         )
+        verifier_patcher = patch.object(
+            BridgeCertificateStore,
+            "_verify_open_key_file_is_encrypted",
+            new=staticmethod(lambda _descriptor: None),
+        )
         efs_patcher.start()
+        verifier_patcher.start()
         self.addCleanup(efs_patcher.stop)
+        self.addCleanup(verifier_patcher.stop)
         secret = "w" * 48
         password = "a sufficiently long owner password"
         with self.client(secret) as client:
