@@ -5,7 +5,6 @@ The one-time key returned by create() is the only owner-visible plaintext copy.
 """
 from __future__ import annotations
 
-import base64
 import ctypes
 import hmac
 import json
