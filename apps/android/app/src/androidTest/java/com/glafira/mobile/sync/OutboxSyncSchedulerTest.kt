@@ -64,7 +64,7 @@ class OutboxSyncSchedulerTest {
         assertEquals(JobInfo.NETWORK_TYPE_ANY, jobs.single().networkType)
         assertEquals(ownerId, jobs.single().extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
         assertEquals(deviceId, jobs.single().extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA))
-        assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, jobs.single().initialBackoffPolicy)
+        assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, jobs.single().backoffPolicy)
     }
 
     @Test fun missingOwnerContextNeverSchedulesNetworkWork() {
