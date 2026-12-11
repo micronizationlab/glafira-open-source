@@ -120,6 +120,98 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun cancellationAfterFirstPostFailureSkipsStatusLookupAndRetry() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var stopped = false
+        val transport = FakeTransport(
+            submitResult = {
+                stopped = true
+                throw OperationTransportException("connection lost", retryable = true)
+            },
+            lookupResult = { null },
+        )
+
+        val summary = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            shouldStop = { stopped },
+        ).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(1, summary.attempted)
+        assertEquals(1, transport.submissions)
+        assertEquals(0, transport.lookups)
+        assertEquals(1, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun cancellationDuringStatusLookupPreventsRetryButKnownReceiptIsStillApplied() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var stopped = false
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("connection lost", retryable = true) },
+            lookupResult = {
+                stopped = true
+                null
+            },
+        )
+
+        val summary = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            shouldStop = { stopped },
+        ).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(1, summary.attempted)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(1, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun cancellationDuringStatusLookupDoesNotDiscardKnownDurableReceipt() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var stopped = false
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("connection lost", retryable = true) },
+            lookupResult = {
+                stopped = true
+                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+            },
+        )
+
+        val summary = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            shouldStop = { stopped },
+        ).runBatch()
+
+        assertEquals(1, summary.acknowledged)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
     fun durableCoreRejectionMovesEntryToVisibleQuarantine() {
         val now = 1_700_000_000_100L
         val store = store()

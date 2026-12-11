@@ -92,14 +92,22 @@ class OutboxSyncWorker(
             error
         }
 
-        // A POST may have committed before the connection failed. Always ask Core
-        // for its durable receipt before deciding whether another POST is safe.
+        // A stopped execution must not continue network reconciliation or retry
+        // after an uncertain POST. The durable row remains for the next execution.
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
+
+        // A POST may have committed before the connection failed. Ask Core for its
+        // durable receipt before deciding whether another POST is safe.
         val known = try {
             transport.lookup(operation)
         } catch (_: Exception) {
             return EntryOutcome(deferred = 1, attempted = 1)
         }
+        // A receipt already obtained is authoritative and may still be applied
+        // locally after cancellation. An absent receipt must never trigger a retry
+        // once this execution has been stopped.
         if (known != null) return applyReceipt(operation, known, attempted = 1)
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
 
         if (!isRetryableTransportFailure(firstFailure) || entry.attemptCount + 1 >= maxAttempts) {
             return EntryOutcome(deferred = 1, attempted = 1)
@@ -109,6 +117,7 @@ class OutboxSyncWorker(
             return EntryOutcome(deferred = 1, attempted = 1)
         }
 
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
             store.recordAttempt(operation.operationId, retryAt)
             try {
