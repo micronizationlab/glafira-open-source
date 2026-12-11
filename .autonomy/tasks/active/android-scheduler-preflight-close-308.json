@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-scheduler-preflight-close-308",
+  "title": "Make Android outbox scheduler preflight cleanup exception-safe",
+  "module": "android",
+  "goal": "Ensure every successfully created scheduler preflight runtime is closed exactly once and cleanup failures fail closed without escaping as uncaught exceptions or registering a background job.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncRuntime.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt"
+  ],
+  "outputs": [
+    "Exception-safe scheduler preflight cleanup",
+    "Focused instrumentation tests for validation and close failure combinations"
+  ],
+  "acceptance_criteria": [
+    "Runtime close is attempted exactly once after successful runtime creation, whether validation succeeds or throws.",
+    "Validation failure returns false and never registers a JobScheduler job, even if close also fails.",
+    "Close failure after successful validation returns false and never registers a JobScheduler job.",
+    "Successful validation and close preserve existing scheduling behavior.",
+    "Focused Android instrumentation tests cover validation failure plus close failure, validation success plus close failure, and normal success."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-scheduler-preflight-close-308.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    ".github/workflows/**",
+    "secrets/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Issue #308"
+  ],
+  "spec_refs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "Android APK build",
+    "Android instrumentation tests",
+    "PR Gate",
+    "DCO Check",
+    "Architecture contract checks"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}

@@ -34,13 +34,23 @@ object OutboxSyncScheduler {
         ) return true
 
         val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
+        var validated = false
+        var closed = false
         try {
             runtime.validateReady()
+            validated = true
         } catch (_: Exception) {
-            runtime.close()
-            return false
+            // A failed preflight must never register background network work.
+        } finally {
+            try {
+                runtime.close()
+                closed = true
+            } catch (_: Exception) {
+                // A cleanup failure is a failed preflight; do not leak it to callers
+                // or schedule work while runtime resources may still be held.
+            }
         }
-        runtime.close()
+        if (!validated || !closed) return false
 
         val extras = PersistableBundle().apply {
             putString(OWNER_ID_EXTRA, ownerId)
