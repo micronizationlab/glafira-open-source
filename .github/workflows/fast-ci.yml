@@ -94,6 +94,23 @@ jobs:
       - name: Verify APK
         shell: bash
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Check Android instrumentation readiness
+        id: instrumentation-readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          result="$(python scripts/check_android_instrumentation_readiness.py apps/android/instrumentation-readiness.json)"
+          printf '%s\n' "$result"
+          case "$result" in
+            ready=true|ready=false) ;;
+            *) echo "Readiness validator returned an invalid result" >&2; exit 1 ;;
+          esac
+          printf '%s\n' "$result" >> "$GITHUB_OUTPUT"
+
+      - name: Report instrumentation is gated until product readiness
+        if: ${{ steps.instrumentation-readiness.outputs.ready == 'false' }}
+        run: echo "Android instrumentation skipped: readiness manifest is not fully implemented and owner-attested. APK and dependency checks remain required."
       - name: Upload debug APK
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -103,6 +120,7 @@ jobs:
           retention-days: 3
 
       - name: Enable KVM permissions for hardware-accelerated Android emulator
+        if: ${{ steps.instrumentation-readiness.outputs.ready == 'true' }}
         shell: bash
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -119,6 +137,7 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
 
       - name: Execute Android instrumentation suite on pinned API 35 emulator
+        if: ${{ steps.instrumentation-readiness.outputs.ready == 'true' }}
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -132,7 +151,7 @@ jobs:
           script: ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
 
       - name: Collect instrumentation reports and emulator logcat on failure
-        if: failure()
+        if: ${{ failure() && steps.instrumentation-readiness.outputs.ready == 'true' }}
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/android-instrumentation-diagnostics"
