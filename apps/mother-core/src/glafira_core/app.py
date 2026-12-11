@@ -200,6 +200,13 @@ def create_app(
                 ) is not None
             )
             or (
+                request.method == "GET"
+                and re.fullmatch(
+                    r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                    request.url.path,
+                ) is not None
+            )
+            or (
                 request.method == "POST"
                 and request.url.path in {
                     "/bridge/v1/pairing/claim",
