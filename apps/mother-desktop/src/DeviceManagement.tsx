@@ -21,25 +21,35 @@ const errorLabel = (reason: unknown) => {
 export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshFailed, setRefreshFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const refresh = useCallback(async () => {
-    if (coreStatus !== "ready") { setDevices([]); return; }
+  const refresh = useCallback(async (): Promise<boolean> => {
+    if (coreStatus !== "ready") { setDevices([]); setRefreshFailed(false); return false; }
     setLoading(true); setError("");
     try {
       const page = await invoke<DevicePage>("owner_list_devices");
       if (!page || !Array.isArray(page.devices)) throw new Error("Core Lite вернул некорректный список устройств.");
       setDevices(page.devices);
-    } catch (reason) { setError(errorLabel(reason)); }
-    finally { setLoading(false); }
+      setRefreshFailed(false);
+      return true;
+    } catch (reason) {
+      setDevices([]);
+      setRefreshFailed(true);
+      setError(errorLabel(reason));
+      return false;
+    } finally { setLoading(false); }
   }, [coreStatus]);
   useEffect(() => { void refresh(); }, [refresh]);
 
   const execute = async (device: Device, operation: () => Promise<unknown>, success: string) => {
     setBusy(device.device_id); setError(""); setNotice("");
-    try { await operation(); setNotice(success); await refresh(); }
-    catch (reason) { setError(errorLabel(reason)); }
+    try {
+      await operation();
+      if (await refresh()) setNotice(success);
+      else setNotice("");
+    } catch (reason) { setError(errorLabel(reason)); }
     finally { setBusy(null); }
   };
 
@@ -53,6 +63,7 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
     {error && <p className="owner-auth-error" role="alert">{error}</p>}
     {notice && <p className="owner-auth-success" role="status">{notice}</p>}
     {coreStatus !== "ready" ? <p role="status">Core Lite недоступно. Управление устройствами закрыто.</p>
+      : refreshFailed ? <p role="alert">Не удалось получить актуальный список устройств. Управление временно недоступно.</p>
       : loading && devices.length === 0 ? <p role="status">Загрузка устройств из Core Lite…</p>
       : devices.length === 0 ? <p className="device-empty-state">Устройств пока нет. Создайте QR-код выше и отсканируйте его в GLAFIRA Android.</p>
       : <div className="device-list">{devices.map(device => {
@@ -72,7 +83,7 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
           {device.status === "trusted" && <>
             <div className="device-scope-controls">
               <label><input type="checkbox" checked={device.shared_read_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:projects:read", enabled: event.target.checked }), "Права чтения обновлены. Android должен обновить сессию.")}/> Чтение общих проектов и задач</label>
-              <label><input type="checkbox" checked={device.operations_write_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:operations:write", enabled: event.target.checked }), "Права изменения обновлены. Android должен обновить сессию.")}/> Создание и изменение проектов и задач</label>
+              <label><input type="checkbox" checked={device.operations_write_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:operations:write", enabled: event.target.checked }), "Права изменения обновлены. Android должен обновить сессию.")}/> Создание, изменение и удаление проектов и задач</label>
             </div>
             <div className="device-actions"><button type="button" className="device-pairing-cancel" disabled={isBusy} onClick={() => {
               if (window.confirm(`Отозвать доступ устройства «${device.device_name}»? Все активные сессии будут закрыты.`)) void execute(device, () => invoke("owner_revoke_device", { deviceId: device.device_id }), "Доступ отозван; активные сессии закрыты.");
