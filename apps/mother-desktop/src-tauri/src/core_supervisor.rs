@@ -903,7 +903,9 @@ pub fn request_core(
 }
 
 fn response_timeout_for(path: &str) -> Duration {
-    if path == "/auth/setup" || path.starts_with("/auth/login") || path == "/auth/sessions/recover"
+    if path == "/internal/backup/prepare-update" {
+        Duration::from_secs(600)
+    } else if path == "/auth/setup" || path.starts_with("/auth/login") || path == "/auth/sessions/recover"
     {
         Duration::from_secs(40)
     } else {
@@ -1558,6 +1560,22 @@ mod tests {
         thread,
         time::Duration,
     };
+
+    #[test]
+    fn pre_update_backup_gate_has_a_bounded_long_response_timeout() {
+        assert_eq!(
+            super::response_timeout_for("/internal/backup/prepare-update"),
+            Duration::from_secs(600)
+        );
+        assert_eq!(
+            super::response_timeout_for("/auth/login"),
+            Duration::from_secs(40)
+        );
+        assert_eq!(
+            super::response_timeout_for("/internal/backup/unknown"),
+            Duration::from_secs(4)
+        );
+    }
 
     #[test]
     fn explicit_bridge_environment_rejects_unsafe_restart_settings() {
