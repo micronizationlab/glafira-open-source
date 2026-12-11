@@ -126,7 +126,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertEqual(store.create_calls, 0)
                     self.assertTrue(app.state.database.check_ready())
                 self.assertEqual(scheduler.stop_calls, 1)
-                self.assertEqual(scheduler.stop_timeout, 120.0)
+                self.assertEqual(scheduler.stop_timeout, 60.0)
                 self.assertIsNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
