@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-project-task-read-journey-286",
+  "title": "Wire Android project and task reads to the authenticated Core Bridge",
+  "module": "android",
+  "goal": "Implement a minimal Compose read journey for authoritative Core Lite projects and tasks. Persist only non-secret Bridge URL and TLS pin metadata, use the enrolled Android Keystore identity to obtain short-lived device sessions, keep bearer tokens in memory, and mark retained data stale when Core is unavailable.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/identity/DeviceIdentityStore.kt"
+  ],
+  "outputs": [
+    "Persisted non-secret Bridge connection metadata",
+    "Short-lived signed device session client with in-memory token only",
+    "Typed allowlisted project/task read client",
+    "Android project/task list and detail view",
+    "Explicit current/offline-stale/access-denied UI state and focused tests"
+  ],
+  "acceptance_criteria": [
+    "Bridge base URL and TLS certificate pin persist as non-secret metadata; device private key remains in Android Keystore and session bearer token is never persisted.",
+    "Device session challenge is signed with the enrolled device key; the client requests no permissions beyond the existing per-device read grant.",
+    "All HTTP calls use the existing TLS-pinned transport; pin mismatch and cleartext downgrade fail closed.",
+    "Project/task list and detail DTOs include only Core allowlisted fields and distinguish 401, 403, 404 and transient failures.",
+    "In-memory data is marked stale on connection loss and is never presented as current until a successful Core refresh.",
+    "Tests cover challenge signing, session acquisition, pin mismatch, grant denial, expired session, authorized reads, offline transition and stale UI state."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-project-task-read-journey-286.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeConnectionStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/projects/SharedReadClient.kt",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeSessionClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/projects/SharedReadClientTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #281"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "gradlew :app:assembleDebug :app:assembleDebugAndroidTest",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized high-risk Stage 1 implementation and merge in the current conversation; no additional approval prompt is required."
+}
