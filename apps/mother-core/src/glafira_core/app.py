@@ -167,7 +167,7 @@ def _start_backup_scheduler(
         app.state.backup_scheduler = scheduler
         if scheduler.start() is not True:
             try:
-                stopped = scheduler.stop(timeout=120.0)
+                stopped = scheduler.stop(timeout=60.0)
             except Exception:
                 stopped = False
             if stopped is True:
@@ -187,7 +187,7 @@ def _start_backup_scheduler(
     except Exception:
         if scheduler is not None:
             try:
-                stopped = scheduler.stop(timeout=120.0)
+                stopped = scheduler.stop(timeout=60.0)
             except Exception:
                 stopped = False
             if stopped is True:
@@ -206,7 +206,7 @@ def _stop_backup_scheduler(app: FastAPI) -> None:
     if scheduler is None:
         return
     try:
-        stopped = scheduler.stop(timeout=120.0)
+        stopped = scheduler.stop(timeout=60.0)
         if stopped is True:
             app.state.backup_scheduler = None
             app.state.backup_readiness = {
