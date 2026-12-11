@@ -31,8 +31,8 @@ class OperationJournalTests(unittest.TestCase):
             "operation_id": "op-1",
             "idempotency_key": "idem-1",
             "owner_id": "owner-1",
-            "device_id": "device-1",
-            "session_id": "session-1",
+            "device_id": "device-0123456789ABCDEF",
+            "session_id": "s_ABCDEFGHIJKLMNOPQRSTUVWX",
             "domain": "notes",
             "aggregate_id": "note-1",
             "operation_type": "note.create",
@@ -52,6 +52,19 @@ class OperationJournalTests(unittest.TestCase):
                 for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
         self.assertTrue({"operation_log", "operation_tombstones", "owner_credentials", "auth_sessions", "device_operation_grants", "shared_entities"} <= tables)
+
+    def test_identity_generated_device_and_session_identifiers_are_accepted(self) -> None:
+        device_id = "_" + "A" * 22 + "-"
+        session_id = "s_" + "A" * 22 + "_-"
+        operation = self.record(device_id=device_id, session_id=session_id)
+        self.assertEqual(operation.device_id, device_id)
+        self.assertEqual(operation.session_id, session_id)
+
+    def test_invalid_device_or_session_reference_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "device_id"):
+            self.record(device_id="device-1")
+        with self.assertRaisesRegex(ValueError, "session_id"):
+            self.record(session_id="session-1")
 
     def test_pending_record_and_payload_hash(self) -> None:
         operation = self.record()
@@ -106,9 +119,9 @@ class OperationJournalTests(unittest.TestCase):
 
     def test_idempotent_retry_survives_session_renewal(self) -> None:
         first = self.record()
-        replay = self.record(session_id="session-renewed")
+        replay = self.record(session_id="s_ABCDEFGHIJKLMNOPQRSTUV_-")
         self.assertEqual(replay.operation_id, first.operation_id)
-        self.assertEqual(replay.session_id, "session-1")
+        self.assertEqual(replay.session_id, "s_ABCDEFGHIJKLMNOPQRSTUVWX")
 
     def test_operation_id_cannot_be_reassigned(self) -> None:
         self.record()
