@@ -12,7 +12,8 @@
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
     "apps/mother-core/tests/test_bridge_certificates.py",
     "apps/mother-core/src/glafira_core/config.py",
-    "apps/mother-core/tests/test_core.py"
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_bridge_transport.py"
   ],
   "outputs": [
     "Windows EFS-backed protection for newly staged Bridge private-key files",
@@ -31,7 +32,7 @@
     "The existing active_pair path contract remains compatible with Python SSL/Windows TLS because EFS transparently decrypts for the authorized owner process.",
     "Non-Windows production use fails closed unless a test-only injected protection callback is supplied; tests use an explicit fake callback and do not weaken production defaults.",
     "Focused tests cover EFS API success, already-encrypted detection, EFS failure, encryption-before-write ordering, legacy migration, repeated migration and preservation of the active generation.",
-    "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py and test_core.py change; no dependency, contract, API, UI, workflow or documentation changes.",
+    "Only the task JSON, bridge_certificates.py, config.py, test_bridge_certificates.py, test_bridge_transport.py and test_core.py change; no dependency, contract, API, UI, workflow or documentation changes.",
     "Core configuration migrates a managed legacy key before the existing TLS pair validator reads the key file during startup; unmanaged key paths are rejected rather than silently left in plaintext."
   ],
   "allowed_paths": [
@@ -39,7 +40,8 @@
     "apps/mother-core/src/glafira_core/bridge_certificates.py",
     "apps/mother-core/tests/test_bridge_certificates.py",
     "apps/mother-core/src/glafira_core/config.py",
-    "apps/mother-core/tests/test_core.py"
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_bridge_transport.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
