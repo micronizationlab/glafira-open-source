@@ -11,6 +11,8 @@ use std::path::PathBuf;
 pub struct VerifiedCheckpoint {
     pub backup_id: String,
     pub metrics_id: String,
+    pub kind: String,
+    pub restore_drill_verified: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -122,6 +124,9 @@ impl CoreUpdateTransaction {
             .map_err(|error| format!("pre_update_checkpoint_failed: {error}"))?;
         validate_backup_id(&checkpoint.backup_id)?;
         validate_backup_id(&checkpoint.metrics_id)?;
+        if checkpoint.kind != "pre_update" || !checkpoint.restore_drill_verified {
+            return Err("pre_update_restore_drill_not_verified".to_string());
+        }
 
         let candidate = backend.stage_candidate(&checkpoint)
             .map_err(|error| format!("candidate_staging_failed: {error}"))?;
@@ -140,7 +145,7 @@ impl CoreUpdateTransaction {
             previous_generation_id: candidate.previous_generation_id.clone(),
             candidate_generation_id: candidate.generation_id.clone(),
             candidate_sha256: candidate.candidate_sha256.clone(),
-            phase: UpdatePhase::CheckpointVerified,
+            phase: UpdatePhase::CandidateStaged,
             updated_at_epoch_millis: now_epoch_millis,
         };
         if let Err(error) = backend.persist_journal(&journal) {
@@ -165,14 +170,14 @@ impl CoreUpdateTransaction {
         }
         if let Err(error) = backend.stop_previous() {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis,
+                backend, &candidate, &mut journal, now_epoch_millis,
                 format!("previous_core_stop_failed: {error}"),
             );
         }
         journal.phase = UpdatePhase::PreviousStopped;
         if let Err(error) = persist_phase(backend, &mut journal, now_epoch_millis) {
             return rollback_after_failure(
-                backend, &candidate, &checkpoint, &mut journal, now_epoch_millis, error,
+                backend, &candidate, &mut journal, now_epoch_millis, error,
             );
         }
 
@@ -295,7 +300,6 @@ impl CoreUpdateTransaction {
 fn rollback_after_failure(
     backend: &mut impl CoreUpdateBackend,
     candidate: &CandidateGeneration,
-    checkpoint: &VerifiedCheckpoint,
     journal: &mut UpdateJournal,
     now_epoch_millis: u64,
     cause: String,
@@ -403,6 +407,8 @@ mod tests {
             VerifiedCheckpoint {
                 backup_id: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa".to_string(),
                 metrics_id: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb".to_string(),
+                kind: "pre_update".to_string(),
+                restore_drill_verified: true,
             }
         }
 
