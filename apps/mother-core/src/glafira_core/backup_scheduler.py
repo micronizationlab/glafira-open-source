@@ -186,13 +186,18 @@ class BackupScheduler:
                     }
                     if integrity is None or integrity[0] != "ok":
                         raise sqlite3.DatabaseError("restore drill integrity check failed")
-                    if user_version != restored.schema_version or "core_metadata" not in tables:
+                    if user_version != restored.schema_version:
                         raise sqlite3.DatabaseError("restore drill Core schema metadata is invalid")
-                    metadata = connection.execute(
-                        "SELECT value FROM core_metadata WHERE key = 'schema_version'"
-                    ).fetchone()
-                    if metadata is None or str(metadata[0]) != str(user_version):
-                        raise sqlite3.DatabaseError("restore drill Core schema version is inconsistent")
+                    if tables:
+                        if "core_metadata" not in tables:
+                            raise sqlite3.DatabaseError("restore drill Core metadata table is missing")
+                        metadata = connection.execute(
+                            "SELECT value FROM core_metadata WHERE key = 'schema_version'"
+                        ).fetchone()
+                        if metadata is None or str(metadata[0]) != str(user_version):
+                            raise sqlite3.DatabaseError("restore drill Core schema version is inconsistent")
+                    elif user_version != 0:
+                        raise sqlite3.DatabaseError("restore drill Core schema tables are missing")
                 finally:
                     connection.close()
                 if readiness_check is not None and readiness_check(restored_path) is not True:
