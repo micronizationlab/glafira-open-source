@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import types
+import uuid
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -12,8 +13,10 @@ from glafira_core.config import Settings
 
 
 class FakeKeyStore:
-    def __init__(self, _data_dir: Path, *, configured: bool = True) -> None:
+    def __init__(self, data_dir: Path, *, configured: bool = True) -> None:
         self.configured = configured
+        self.security_dir = data_dir / "security"
+        self.security_dir.mkdir(parents=True, exist_ok=True)
         self.create_calls = 0
         self.load_calls = 0
 
@@ -47,8 +50,9 @@ class FakeScheduler:
             raise self.__class__.start_error
         return self.__class__.start_result
 
-    def stop(self) -> bool:
+    def stop(self, timeout: float = 5.0) -> bool:
         self.stop_calls += 1
+        self.stop_timeout = timeout
         if self.__class__.stop_error is not None:
             raise self.__class__.stop_error
         return True
@@ -93,19 +97,37 @@ class BackupLifecycleTests(unittest.TestCase):
             async def exercise_lifespan():
                 async with app.router.lifespan_context(app):
                     self.assertEqual(app.state.backup_readiness, {
-                        "status": "ready", "key_configured": True, "scheduler_running": True
+                        "status": "ready", "key_configured": True, "rotation_pending": False,
+                        "scheduler_running": True
                     })
                     self.assertEqual(len(FakeScheduler.instances), 1)
                     scheduler = FakeScheduler.instances[0]
                     self.assertEqual(scheduler.start_calls, 1)
                     self.assertEqual(scheduler.kwargs["key_provider"](), "recovery-key-secret")
-                    self.assertRegex(scheduler.kwargs["source_instance_id"], r"^[a-f0-9]{32}$")
+                    instance_id = scheduler.kwargs["source_instance_id"]
+                    self.assertEqual(str(uuid.UUID(instance_id)), instance_id)
                     self.assertNotIn(str(self.data_dir), str(scheduler.kwargs))
                     self.assertEqual(scheduler.kwargs["application_version"], app.version)
+                    scheduler.kwargs["event_sink"](
+                        types.SimpleNamespace(
+                            event_type="backup_succeeded",
+                            occurred_at="2026-12-11T00:00:00Z",
+                            backup_id="backup-1",
+                            destination_id="primary",
+                            code=None,
+                            message=f"{self.data_dir} recovery-key-secret",
+                        )
+                    )
+                    self.assertEqual(app.state.backup_last_event["backup_id"], "backup-1")
+                    self.assertNotIn("message", app.state.backup_last_event)
+                    self.assertNotIn(str(self.data_dir), str(app.state.backup_last_event))
+                    self.assertNotIn("recovery-key-secret", str(app.state.backup_last_event))
+                    self.assertEqual(scheduler.kwargs["key_provider"](), "recovery-key-secret")
                     self.assertEqual(store.load_calls, 1)
                     self.assertEqual(store.create_calls, 0)
                     self.assertTrue(app.state.database.check_ready())
                 self.assertEqual(scheduler.stop_calls, 1)
+                self.assertEqual(scheduler.stop_timeout, 120.0)
                 self.assertIsNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
@@ -126,6 +148,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     })
                     self.assertEqual(FakeScheduler.instances, [])
                     self.assertEqual(store.create_calls, 0)
+                    self.assertFalse((store.security_dir / "core-instance-id").exists())
                 self.assertIsNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
@@ -158,6 +181,49 @@ class BackupLifecycleTests(unittest.TestCase):
             import asyncio
             asyncio.run(exercise_lifespan())
 
+    def test_instance_id_is_random_and_stable_across_application_restarts(self) -> None:
+        store = FakeKeyStore(self.data_dir)
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.object(core_app, "BackupRecoveryKeyStore", return_value=store),
+            self.install_fake_scheduler_module(),
+        ):
+            first_app = self.make_app()
+            async def first_lifespan():
+                async with first_app.router.lifespan_context(first_app):
+                    return FakeScheduler.instances[-1].kwargs["source_instance_id"]
+            import asyncio
+            first_id = asyncio.run(first_lifespan())
+
+            second_app = self.make_app()
+            async def second_lifespan():
+                async with second_app.router.lifespan_context(second_app):
+                    return FakeScheduler.instances[-1].kwargs["source_instance_id"]
+            second_id = asyncio.run(second_lifespan())
+
+        self.assertEqual(first_id, second_id)
+        self.assertEqual(str(uuid.UUID(first_id)), first_id)
+        self.assertEqual(len(FakeScheduler.instances), 2)
+
+    def test_corrupt_instance_metadata_disables_scheduler_without_regenerating_id(self) -> None:
+        store = FakeKeyStore(self.data_dir)
+        instance_path = store.security_dir / "core-instance-id"
+        instance_path.write_text("not-a-uuid", encoding="ascii")
+        with (
+            patch.object(sys, "platform", "win32"),
+            patch.object(core_app, "BackupRecoveryKeyStore", return_value=store),
+            self.install_fake_scheduler_module(),
+        ):
+            app = self.make_app()
+            async def exercise_lifespan():
+                async with app.router.lifespan_context(app):
+                    self.assertEqual(app.state.backup_readiness["status"], "unavailable")
+                    self.assertTrue(app.state.database.check_ready())
+                    self.assertEqual(FakeScheduler.instances, [])
+                self.assertEqual(instance_path.read_text(encoding="ascii"), "not-a-uuid")
+            import asyncio
+            asyncio.run(exercise_lifespan())
+
     def test_scheduler_start_failure_does_not_block_core_lite_startup(self) -> None:
         store = FakeKeyStore(self.data_dir)
         FakeScheduler.start_error = RuntimeError("scheduler failed")
@@ -173,7 +239,7 @@ class BackupLifecycleTests(unittest.TestCase):
                     self.assertTrue(app.state.database.check_ready())
                     self.assertEqual(FakeScheduler.instances[0].start_calls, 1)
                     self.assertEqual(FakeScheduler.instances[0].stop_calls, 1)
-                self.assertIsNone(app.state.backup_scheduler)
+                self.assertIsNotNone(app.state.backup_scheduler)
             import asyncio
             asyncio.run(exercise_lifespan())
 
