@@ -269,6 +269,11 @@ def _token_hash(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
+def _new_device_session_id() -> str:
+    """Generate a journal-safe, non-secret device session identifier."""
+    return "s_" + secrets.token_urlsafe(18)
+
+
 class IdentityError(Exception):
     """Expected identity-domain failure."""
 
@@ -1873,7 +1878,7 @@ class IdentityStore:
         ):
             raise IdentityDeviceSessionInvalidError("Device session challenge is invalid")
         token = secrets.token_urlsafe(32)
-        session_id = secrets.token_urlsafe(18)
+        session_id = _new_device_session_id()
         scopes = list(_DEVICE_SESSION_DEFAULT_SCOPES)
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -1963,7 +1968,7 @@ class IdentityStore:
         ):
             raise IdentityDeviceSessionInvalidError("Device session is invalid or expired")
         new_token = secrets.token_urlsafe(32)
-        new_session_id = secrets.token_urlsafe(18)
+        new_session_id = _new_device_session_id()
         token_hash = _token_hash(token)
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
