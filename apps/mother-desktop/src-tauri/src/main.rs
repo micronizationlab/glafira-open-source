@@ -5680,4 +5680,19 @@ mod tests {
         assert_eq!(tray_action("mode_server"), TrayAction::Ignore);
         assert_eq!(tray_action("unknown"), TrayAction::Ignore);
     }
+    #[test]
+    fn owner_shared_read_path_is_domain_and_identifier_allowlisted() {
+        assert_eq!(
+            super::owner_shared_read_path("projects", None).expect("project list path"),
+            "/owner/v1/projects"
+        );
+        assert_eq!(
+            super::owner_shared_read_path("tasks", Some("task-1")).expect("task detail path"),
+            "/owner/v1/tasks/task-1"
+        );
+        assert!(super::owner_shared_read_path("devices", None).is_err());
+        assert!(super::owner_shared_read_path("projects", Some("../secrets")).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some("")).is_err());
+    }
+
 }
