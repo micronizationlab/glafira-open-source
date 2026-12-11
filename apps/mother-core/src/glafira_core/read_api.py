@@ -26,12 +26,14 @@ def _bearer(authorization: str | None) -> str:
     return token
 
 
-def _authorize(request: Request, authorization: str | None) -> None:
+def _authorize(connection: sqlite3.Connection, request: Request, authorization: str | None) -> None:
     token = _bearer(authorization)
     identity = IdentityStore(request.app.state.database)
-    if identity.get_device_session(token) is None:
+    if identity.get_device_session_in_connection(connection, token) is None:
         raise HTTPException(status_code=401, detail="Device session is invalid or expired")
-    if not identity.device_session_has_scope(token, "device:projects:read"):
+    if not identity.device_session_has_scope_in_connection(
+        connection, token, "device:projects:read"
+    ):
         raise HTTPException(status_code=403, detail="Shared project and task read access is not granted")
 
 
@@ -113,11 +115,11 @@ def create_shared_read_router() -> APIRouter:
         cursor: str | None,
     ) -> dict:
         response.headers["Cache-Control"] = "no-store"
-        _authorize(request, authorization)
         after = _decode_cursor(cursor, domain)
         try:
             with request.app.state.database.connection() as connection:
                 connection.execute("BEGIN")
+                _authorize(connection, request, authorization)
                 if after is None:
                     rows = connection.execute(
                         """SELECT aggregate_id, version, payload_json, created_at, updated_at
@@ -159,11 +161,12 @@ def create_shared_read_router() -> APIRouter:
         authorization: str | None,
     ) -> dict:
         response.headers["Cache-Control"] = "no-store"
-        _authorize(request, authorization)
         if not _ID_RE.fullmatch(aggregate_id):
             raise HTTPException(status_code=404, detail="Shared item not found")
         try:
             with request.app.state.database.connection() as connection:
+                connection.execute("BEGIN")
+                _authorize(connection, request, authorization)
                 row = connection.execute(
                     """SELECT aggregate_id, version, payload_json, created_at, updated_at
                        FROM shared_entities WHERE domain=? AND aggregate_id=?""",
