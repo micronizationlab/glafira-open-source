@@ -39,7 +39,8 @@
     "apps/mother-desktop/src/App.tsx",
     "apps/mother-desktop/src-tauri/src/main.rs",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
-    "apps/mother-desktop/src-tauri/tests/**"
+    "apps/mother-desktop/src-tauri/tests/**",
+    "apps/mother-desktop/src/styles.css"
   ],
   "forbidden_paths": [
     "apps/android/**",
