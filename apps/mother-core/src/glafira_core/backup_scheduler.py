@@ -174,7 +174,8 @@ class BackupScheduler:
             with tempfile.TemporaryDirectory(prefix="glafira-restore-drill-") as temporary:
                 restored_path = Path(temporary) / "restored.sqlite3"
                 restored = restore_encrypted_backup(archive, restored_path, key)
-                with sqlite3.connect(restored_path) as connection:
+                connection = sqlite3.connect(restored_path)
+                try:
                     integrity = connection.execute("PRAGMA integrity_check").fetchone()
                     user_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
                     tables = {
@@ -192,6 +193,8 @@ class BackupScheduler:
                     ).fetchone()
                     if metadata is None or str(metadata[0]) != str(user_version):
                         raise sqlite3.DatabaseError("restore drill Core schema version is inconsistent")
+                finally:
+                    connection.close()
                 if readiness_check is not None and readiness_check(restored_path) is not True:
                     raise sqlite3.DatabaseError("restored Core database did not pass readiness checks")
                 restored_size = restored_path.stat().st_size
