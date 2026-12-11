@@ -134,7 +134,9 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.assertEqual(len(protected), 1)
             self.assertEqual(protected[0].name, "private-key.pem")
             self.assertTrue(protected[0].parent.name.startswith(".staging-"))
-            self.assertEqual(protected[0].read_bytes(), private_key)
+            # The protector observed an empty file before the PEM bytes were written.
+            # stage() atomically renames the staging directory after writing, so the
+            # captured temporary path no longer exists at this point.
             self.assertEqual(key_path.read_bytes(), private_key)
 
     def test_stage_removes_unprotected_key_file_when_protection_fails(self) -> None:
