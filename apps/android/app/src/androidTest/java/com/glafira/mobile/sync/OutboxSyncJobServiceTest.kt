@@ -5,6 +5,7 @@ import android.app.job.JobScheduler
 import android.content.ComponentName
 import android.content.Context
 import android.os.PersistableBundle
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -83,6 +84,47 @@ class OutboxSyncJobServiceTest {
             "replacement execution was lost or not rescheduled",
             scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID },
         )
+    }
+
+    @Test
+    fun transientRuntimeConstructionFailureRetainsPlatformRetry() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            throw java.io.IOException("temporary local runtime construction failure")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        assertTrue("transient construction failure did not retain the job", awaitPendingRetry())
+    }
+
+    @Test
+    fun runtimeCloseFailureStillCompletesAndRequestsRetry() {
+        val closeCalled = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() = Unit
+                override fun runBatch() = OutboxSyncSummary(0, 0, 0, 0, 0)
+                override fun close() {
+                    closeCalled.countDown()
+                    throw java.io.IOException("temporary runtime close failure")
+                }
+            }
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime was not closed", closeCalled.await(15, TimeUnit.SECONDS))
+        assertTrue("close failure skipped job completion/retry", awaitPendingRetry())
+    }
+
+    private fun awaitPendingRetry(): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + TimeUnit.SECONDS.toMillis(15)
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (scheduler.allPendingJobs.any { it.id == OutboxSyncScheduler.JOB_ID }) return true
+            SystemClock.sleep(50)
+        }
+        return false
     }
 
     private fun scheduleImmediateJob() {
