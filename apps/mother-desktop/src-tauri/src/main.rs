@@ -3006,10 +3006,12 @@ fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<St
     }
     let mut path = format!("/owner/v1/{domain}");
     if let Some(aggregate_id) = aggregate_id {
-        let valid = !aggregate_id.is_empty()
-            && aggregate_id.len() <= 128
-            && aggregate_id.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b':' | b'-')
+        let bytes = aggregate_id.as_bytes();
+        let valid = !bytes.is_empty()
+            && bytes.len() <= 128
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-')
             });
         if !valid {
             return Err("Invalid shared item identifier".to_string());
@@ -5692,6 +5694,7 @@ mod tests {
         );
         assert!(super::owner_shared_read_path("devices", None).is_err());
         assert!(super::owner_shared_read_path("projects", Some("../secrets")).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some("..")).is_err());
         assert!(super::owner_shared_read_path("tasks", Some("")).is_err());
     }
 
