@@ -54,11 +54,23 @@ class OperationJournalTests(unittest.TestCase):
         self.assertTrue({"operation_log", "operation_tombstones", "owner_credentials", "auth_sessions", "device_operation_grants", "shared_entities"} <= tables)
 
     def test_identity_generated_device_and_session_identifiers_are_accepted(self) -> None:
-        device_id = "_" + "A" * 22 + "-"
-        session_id = "s_" + "A" * 22 + "_-"
-        operation = self.record(device_id=device_id, session_id=session_id)
-        self.assertEqual(operation.device_id, device_id)
-        self.assertEqual(operation.session_id, session_id)
+        underscore_device = "_" + "A" * 23
+        underscore_session = "s_" + "A" * 22 + "_-"
+        underscore_operation = self.record(
+            device_id=underscore_device,
+            session_id=underscore_session,
+        )
+        self.assertEqual(underscore_operation.device_id, underscore_device)
+        self.assertEqual(underscore_operation.session_id, underscore_session)
+
+        hyphen_device = "-" + "B" * 23
+        hyphen_operation = self.record(
+            operation_id="op-hyphen",
+            idempotency_key="idem-hyphen",
+            device_id=hyphen_device,
+            session_id="s_" + "B" * 24,
+        )
+        self.assertEqual(hyphen_operation.device_id, hyphen_device)
 
     def test_invalid_device_or_session_reference_is_rejected(self) -> None:
         with self.assertRaisesRegex(ValueError, "device_id"):
