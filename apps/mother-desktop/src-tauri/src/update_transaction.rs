@@ -637,6 +637,58 @@ mod tests {
     }
 
     #[test]
+    fn interrupted_preconfirmation_phase_is_reconciled_to_previous_generation() {
+        let mut backend = FakeBackend { previous_running: false, candidate_running: true, ..Default::default() };
+        let mut journal = UpdateJournal {
+            schema_version: 1,
+            backup_id: FakeBackend::checkpoint().backup_id,
+            metrics_id: FakeBackend::checkpoint().metrics_id,
+            previous_generation_id: FakeBackend::candidate().previous_generation_id,
+            candidate_generation_id: FakeBackend::candidate().generation_id,
+            candidate_sha256: FakeBackend::candidate().candidate_sha256,
+            phase: UpdatePhase::CommittingActive,
+            updated_at_epoch_millis: 100,
+        };
+        CoreUpdateTransaction::recover_interrupted(
+            &mut backend,
+            &FakeBackend::candidate(),
+            &FakeBackend::checkpoint(),
+            &mut journal,
+            200,
+        ).unwrap();
+        assert_eq!(journal.phase, UpdatePhase::RolledBack);
+        assert!(backend.previous_running);
+        assert!(!backend.candidate_running);
+        assert!(backend.candidate_cleaned);
+        assert!(!backend.previous_cleaned);
+    }
+
+    #[test]
+    fn interrupted_pending_confirmation_waits_for_explicit_owner_decision() {
+        let mut backend = FakeBackend { previous_running: false, candidate_running: true, ..Default::default() };
+        let mut journal = UpdateJournal {
+            schema_version: 1,
+            backup_id: FakeBackend::checkpoint().backup_id,
+            metrics_id: FakeBackend::checkpoint().metrics_id,
+            previous_generation_id: FakeBackend::candidate().previous_generation_id,
+            candidate_generation_id: FakeBackend::candidate().generation_id,
+            candidate_sha256: FakeBackend::candidate().candidate_sha256,
+            phase: UpdatePhase::PendingConfirmation,
+            updated_at_epoch_millis: 100,
+        };
+        CoreUpdateTransaction::recover_interrupted(
+            &mut backend,
+            &FakeBackend::candidate(),
+            &FakeBackend::checkpoint(),
+            &mut journal,
+            200,
+        ).unwrap();
+        assert_eq!(journal.phase, UpdatePhase::PendingConfirmation);
+        assert!(backend.candidate_running);
+        assert!(!backend.events.contains(&"restore_previous"));
+    }
+
+    #[test]
     fn invalid_generation_or_digest_is_rejected_before_process_changes() {
         let mut backend = FakeBackend { previous_running: true, ..Default::default() };
         let mut candidate = FakeBackend::candidate();
