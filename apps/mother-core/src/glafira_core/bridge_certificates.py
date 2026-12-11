@@ -199,6 +199,19 @@ class BridgeCertificateStore:
         if not path.is_file():
             raise ValueError("Bridge TLS private-key file is unavailable")
 
+    @_serialized
+    def protect_generation_key_path(self, path) -> None:
+        """Protect a managed generation key before startup config reads it."""
+        from pathlib import Path
+
+        self._secure_directory()
+        key_path = Path(path)
+        generation = key_path.parent.name
+        _, expected_key_path = self._generation_paths(generation)
+        if key_path != expected_key_path:
+            raise ValueError("Bridge TLS key path is not a managed generation")
+        self._ensure_private_key_protected(expected_key_path)
+
     @staticmethod
     def _reject_reparse(path) -> None:
         try:
