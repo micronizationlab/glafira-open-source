@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.glafira.mobile.bridge.DeviceIdentityException
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -97,6 +98,37 @@ class OutboxSyncJobServiceTest {
         scheduleImmediateJob()
         assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
         assertTrue("transient construction failure did not retain the job", awaitPendingRetry())
+    }
+
+
+    @Test
+    fun unsupportedDeviceIdentityFinishesWithoutRetryOrCancellingReplacement() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            throw DeviceIdentityException.Unsupported("Ed25519 Keystore is not supported")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        SystemClock.sleep(2_000)
+        assertTrue(
+            "permanently unsupported identity was incorrectly rescheduled",
+            scheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID },
+        )
+    }
+
+    @Test
+    fun transientIdentityStorageFailureRetainsPlatformRetry() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            throw DeviceIdentityException.StorageFailure("temporary Keystore storage failure")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        assertTrue("transient identity storage failure did not retain retry", awaitPendingRetry())
     }
 
     @Test
