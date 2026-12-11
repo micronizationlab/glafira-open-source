@@ -131,7 +131,10 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             store = BridgeCertificateStore(Path(directory), _key_protector=protect)
             staged = store.stage(certificate, private_key, "192.0.2.10")
             key_path = store.root / staged.generation / "private-key.pem"
-            self.assertEqual(protected, [key_path])
+            self.assertEqual(len(protected), 1)
+            self.assertEqual(protected[0].name, "private-key.pem")
+            self.assertTrue(protected[0].parent.name.startswith(".staging-"))
+            self.assertEqual(protected[0].read_bytes(), private_key)
             self.assertEqual(key_path.read_bytes(), private_key)
 
     def test_stage_removes_unprotected_key_file_when_protection_fails(self) -> None:
