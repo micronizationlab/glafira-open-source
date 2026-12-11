@@ -53,8 +53,8 @@
     "Issue #293"
   ],
   "spec_refs": [
-    "docs/architecture/adr/0012-stage1-windows-core-lite.md",
-    "docs/architecture/adr/0014-stage1-backup-and-recovery.md"
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
   ],
   "required_checks": [
     "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
