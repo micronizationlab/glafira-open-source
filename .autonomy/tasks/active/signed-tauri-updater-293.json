@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "signed-tauri-updater-293",
+  "title": "Add signed Tauri updater with explicit owner-controlled installation",
+  "module": "mother-desktop",
+  "goal": "Add signed Windows Desktop update discovery and an explicit user-confirmed install path, with release-only signing and fail-closed metadata validation.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "apps/mother-desktop/src-tauri/capabilities/default.json",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/App.tsx"
+  ],
+  "outputs": [
+    "Tauri updater plugin registration and least-privilege capability",
+    "Explicit check/install UI with no automatic update installation",
+    "Tag-only signed Windows release workflow that keeps releases draft until metadata validation passes",
+    "Version-bound update metadata validation and fail-closed missing-key behavior"
+  ],
+  "acceptance_criteria": [
+    "Updater uses a repository-scoped Ed25519/minisign public verification key; private signing key and password are read only from GitHub Actions secrets.",
+    "Release workflow runs only for protected version tags, never for pull_request or ordinary branch pushes.",
+    "Release workflow validates tag/package version equality and non-empty signing material before building.",
+    "Release artifacts and latest.json are signed; metadata validation checks version, platform, URL origin and signature presence before a draft release is published.",
+    "Missing/mismatched key material fails closed and leaves the release unpublished.",
+    "Desktop checks for updates only after an explicit user action; installation requires a second explicit confirmation.",
+    "No update download/install occurs automatically at startup or while the app is in use.",
+    "No private key, password, filesystem path or owner data is logged or committed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/signed-tauri-updater-293.json",
+    ".github/workflows/tauri-release.yml",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "apps/mother-desktop/src-tauri/capabilities/default.json",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src/UpdaterControls.tsx",
+    "apps/mother-desktop/src/styles.css",
+    "scripts/validate_tauri_release_metadata.mjs"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/android/**",
+    "apps/server/**",
+    "apps/mother-core/**",
+    "contracts/**",
+    "schemas/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Tauri 2.13.0",
+    "Repository updater public-key variable and signing-key secrets"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0007-core-server-bridge-security-release-decisions.md"
+  ],
+  "required_checks": [
+    "npm run typecheck --prefix apps/mother-desktop",
+    "cargo check --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "explicit owner consent only",
+  "approval_reason": "Owner explicitly authorized all Stage 1 high-risk implementation and merge work in the current conversation."
+}
