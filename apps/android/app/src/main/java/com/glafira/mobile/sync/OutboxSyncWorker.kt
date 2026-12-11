@@ -14,6 +14,7 @@ class OutboxSyncWorker(
     private val ownerId: String,
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
+    private val shouldStop: () -> Boolean = { false },
 ) {
     init {
         require(ownerId.isNotBlank()) { "ownerId must not be blank" }
@@ -30,7 +31,7 @@ class OutboxSyncWorker(
         var attempted = 0
 
         for ((index, entry) in pending.withIndex()) {
-            if (Thread.currentThread().isInterrupted) {
+            if (isStopped()) {
                 deferred += pending.size - index + expired.size
                 break
             }
@@ -44,10 +45,10 @@ class OutboxSyncWorker(
             quarantined += outcome.quarantined
             deferred += outcome.deferred
         }
-        if (Thread.currentThread().isInterrupted) {
+        if (isStopped()) {
             deferred += expired.size
         } else for ((index, entry) in expired.withIndex()) {
-            if (Thread.currentThread().isInterrupted) {
+            if (isStopped()) {
                 deferred += expired.size - index
                 break
             }
@@ -68,6 +69,8 @@ class OutboxSyncWorker(
             deferred = deferred,
         )
     }
+
+    private fun isStopped(): Boolean = Thread.currentThread().isInterrupted || shouldStop()
 
     private fun deliver(entry: PendingOutboxEntry, now: Long): EntryOutcome {
         val operation = entry.operation
