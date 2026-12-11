@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-scheduled-encrypted-backups-284",
+  "title": "Schedule encrypted Core Lite backups and report recovery health",
+  "module": "mother-core",
+  "goal": "Add a deterministic, restart-safe UTC backup scheduler to Windows Core Lite. It must use the merged encrypted archive and CurrentUser DPAPI key store, verify each archive before retention, preserve the only verified recovery point, and expose non-secret backup health.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/app.py"
+  ],
+  "outputs": [
+    "BackupScheduler with injectable clock and deterministic daily UTC window",
+    "Durable non-secret backup catalog and health status",
+    "Lifecycle start/stop integration with Core Lite lifespan",
+    "Retention execution using the existing pure planner after authenticated verification",
+    "Focused scheduler and failure-path tests"
+  ],
+  "acceptance_criteria": [
+    "No automatic key generation: absent/corrupt DPAPI key store blocks scheduled backups and reports a safe state.",
+    "Automatic run is idempotent per UTC schedule window and remains safe across process restart.",
+    "Archive is authenticated and restored into an isolated temporary path with SQLite integrity/schema verification before catalog promotion or retention.",
+    "Destination preflight checks directory trust, writability and free space before writing; interrupted temporary artifacts are never promoted.",
+    "Use existing 14 automatic / 3-5 manual retention rules; automatic candidates are deleted only after a newer verified recovery point exists; manual candidates require owner review.",
+    "Catalog and health status contain no keys, tokens, plaintext database content or sensitive payloads.",
+    "Scheduler has bounded retry/backoff, one worker, clean stop/join behavior and no duplicate threads on app restart.",
+    "Tests cover due/not-due windows, duplicate invocation, missing/corrupt key, DPAPI failure, low disk, permission failure, interrupted backup, tampering, retention and shutdown."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-scheduled-encrypted-backups-284.json",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_backup_scheduler.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #280",
+    "PR #282"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_backup_scheduler.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -v",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized high-risk Stage 1 backup implementation and merge in the current conversation; no additional approval prompt is required."
+}
