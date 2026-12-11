@@ -129,6 +129,9 @@ class BridgeOperationClient(
                 response.fill(0)
             }
         } catch (error: OperationTransportException) {
+            if (error.httpStatus == 401 || error.httpStatus == 403) {
+                accessTokenProvider.invalidate()
+            }
             throw error
         } catch (error: SSLException) {
             throw OperationTransportException("Core Lite TLS identity verification failed", cause = error)
@@ -181,6 +184,9 @@ interface OperationTransport {
 
 fun interface DeviceSessionTokenProvider {
     fun accessToken(): String
+
+    /** Clear cached credentials after an authoritative server rejection. */
+    fun invalidate() = Unit
 }
 
 data class OperationReceipt(
