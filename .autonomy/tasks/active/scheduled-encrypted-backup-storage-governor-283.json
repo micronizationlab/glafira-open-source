@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "scheduled-encrypted-backup-storage-governor-283",
+  "title": "Scheduled encrypted backup and storage governor",
+  "module": "mother-core-backup",
+  "goal": "Implement an independently testable, single-flight Core Lite backup scheduler and local destination/storage governor using the existing encrypted archive and non-destructive retention APIs. Inject recovery-key access; do not persist or export keys or wire process startup in this task.",
+  "inputs": [
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
+  ],
+  "outputs": [
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/tests/test_backup_scheduler.py"
+  ],
+  "acceptance_criteria": [
+    "Automatic scheduling is based on local calendar day and configurable local time; manual and pre-update triggers are explicit.",
+    "Scheduler start/stop is idempotent, bounded, single-flight and cannot overlap backup jobs.",
+    "Primary destination is data_dir/backups; optional local destinations are validated and failures are reported without silently skipping copies.",
+    "Destination checks reject symlinks/reparse points and the live database directory, and verify write access and free-space reserve before writing.",
+    "Completed encrypted archives are independently restored to an isolated temporary file and checked for SQLite integrity/schema before a signed manifest marks them verified.",
+    "Manifest is versioned, non-secret and authenticated with a domain-separated key derived from the injected recovery key.",
+    "Retention uses the existing planner, preserves the only verified recovery point, deletes oldest automatic snapshots only, and requires explicit confirmation for manual cleanup.",
+    "Storage governor enforces configured total limit/free-space reserve and emits warning at configurable 85-90 percent usage.",
+    "Structured events are bounded and contain no recovery material, bearer tokens or private data.",
+    "Tests cover schedule triggers, concurrency/lifecycle, destinations, low space, corruption/wrong key, interrupted writes, manifest authentication, retention and recovery-point protection."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/scheduled-encrypted-backup-storage-governor-283.json",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/tests/test_backup_scheduler.py"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop",
+    "apps/android"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #280 encrypted backup archive",
+    "PR #282 Windows DPAPI recovery-key store"
+  ],
+  "spec_refs": [
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
+  ],
+  "required_checks": [
+    "Core Lite unit tests",
+    "DCO Check",
+    "Contract Compatibility",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of Issue #275 backup/recovery work; this task is a single scoped subtask of that authorization."
+}
