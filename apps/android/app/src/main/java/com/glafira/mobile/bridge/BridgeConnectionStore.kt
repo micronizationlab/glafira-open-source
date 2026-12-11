@@ -18,6 +18,7 @@ interface BridgeConnectionProvider {
 }
 
 class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
+    private val contextRef = context.applicationContext
     private val preferences = context.applicationContext.getSharedPreferences(
         PREFERENCES,
         Context.MODE_PRIVATE,
