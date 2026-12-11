@@ -275,9 +275,14 @@ def _prepare_database_migration_backup(
     connection = database._connect(readonly=True)
     try:
         current_version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+        table_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'"
+            ).fetchone()[0]
+        )
     finally:
         connection.close()
-    if current_version >= SCHEMA_VERSION:
+    if current_version >= SCHEMA_VERSION or (current_version == 0 and table_count == 0):
         return None
 
     try:
