@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "node24-actions-runtimes-298",
+  "title": "Upgrade pinned GitHub Actions to Node.js 24-compatible runtimes",
+  "module": "ci",
+  "goal": "Replace only outdated Node.js 20 GitHub Action revisions used by active repository workflows with verified Node.js 24-compatible immutable full-SHA revisions while preserving workflow behavior and security boundaries.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".github/workflows/"
+  ],
+  "outputs": [
+    "Node.js 24-compatible pinned action references in active workflows",
+    "Validated workflow syntax and PR Gate evidence"
+  ],
+  "acceptance_criteria": [
+    "Every external JavaScript action reference in active workflows uses a verified full commit SHA.",
+    "All actions whose previous revision used Node.js 20 are updated to verified Node.js 24-compatible revisions.",
+    "Composite and Docker actions are left unchanged unless their metadata proves a Node.js runtime issue.",
+    "Existing action inputs, outputs, permissions, triggers, concurrency and workflow semantics remain unchanged.",
+    "Node 24 runner compatibility is verified and PR Gate passes on the exact candidate SHA.",
+    "No runtime warning is suppressed and no unrelated action/dependency is refreshed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/node24-actions-runtimes-298.json",
+    ".github/workflows/accessibility-check.yml",
+    ".github/workflows/android-build.yml",
+    ".github/workflows/architecture-contract-check.yml",
+    ".github/workflows/check-licenses.yml",
+    ".github/workflows/contracts.yml",
+    ".github/workflows/dco-check.yml",
+    ".github/workflows/fast-ci.yml",
+    ".github/workflows/full-ci.yml",
+    ".github/workflows/mother-core-windows.yml",
+    ".github/workflows/pr-gate.yml",
+    ".github/workflows/review-event-relay.yml",
+    ".github/workflows/soft-ci.yml",
+    ".github/workflows/trusted-pr-policy-audit.yml"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "docs/**",
+    "secrets/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #298"
+  ],
+  "spec_refs": [
+    "CONTRIBUTING.md"
+  ],
+  "required_checks": [
+    "PR Gate",
+    "Fast CI",
+    "DCO Check",
+    "Contract Compatibility"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}
