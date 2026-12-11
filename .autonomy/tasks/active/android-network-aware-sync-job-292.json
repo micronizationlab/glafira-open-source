@@ -1,0 +1,91 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-network-aware-sync-job-292",
+  "title": "Schedule durable Android outbox sync with native JobScheduler",
+  "module": "android-sync",
+  "goal": "Wire the existing durable Android operation delivery worker into Android JobScheduler. Run only for a locally established owner context and a Bridge device previously issued the existing device:operations:write scope; revalidate a current server-issued session bound to the same pinned Bridge before every operation request. Preserve queued rows across interruption, revocation, process death and reboot.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/BridgeOperationClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeConnectionStore.kt"
+  ],
+  "outputs": [
+    "Stable unique JobScheduler job with network constraint, exponential platform backoff and persisted-across-reboot configuration",
+    "Local owner context and non-secret cached approval marker for the existing device:operations:write scope; no bearer token persistence",
+    "Proof-bound in-memory device-session provider whose Bridge URL and TLS pin are the exact pairing that issued the session",
+    "Bounded FIFO worker batch with cooperative cancellation and one total batch limit across pending and expired rows",
+    "Job cancellation on logout, pairing removal, local identity removal, or authoritative session/scope revocation",
+    "Tests for deduplication, constraints, persisted scheduling, cancellation, FIFO batch bound, interruption, missing owner/pairing/approval and session binding"
+  ],
+  "acceptance_criteria": [
+    "A single stable JobScheduler job is persisted across reboot, requires network connectivity, and uses bounded exponential backoff.",
+    "Duplicate app starts/resumes and repeated enqueue events replace the same job and cannot start concurrent batch runners.",
+    "Scheduling requires a local owner context, saved Bridge pairing, locally recorded prior server grant for device:operations:write, and pending outbox work.",
+    "Every job execution obtains or reuses only a current server-issued DeviceSession bound to the exact saved Bridge URL, device ID and TLS pin; no client-supplied scopes or persisted bearer tokens.",
+    "One job execution processes at most one bounded FIFO batch across unexpired and expired rows; it reschedules only when unacknowledged work remains.",
+    "onStopJob cooperatively cancels active transport and leaves every unacknowledged outbox row durable.",
+    "Network loss, process death and reboot do not delete or acknowledge rows without a verified durable Core receipt.",
+    "Logout, pairing removal, local device identity removal and authoritative 401/403 or missing write scope cancel future jobs without deleting queued operations.",
+    "No new Core routes, scopes, operation domains, cursor/tombstone semantics, WorkManager dependency, foreground service, wake lock or polling loop are added."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-network-aware-sync-job-292.json",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeConnectionStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/BridgeOperationClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/BridgeDeviceSessionTokenProvider.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/DeviceApprovalStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/LocalOwnerContextStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncJobService.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncWorker.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncWorkerTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/OutboxSyncSchedulerTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/sync/BridgeDeviceSessionTokenProviderTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/sync/BridgeOperationClientTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/notes/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #274 merged",
+    "PR #290 merged"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "gradlew :app:assembleDebug :app:assembleDebugAndroidTest",
+    "Core Lite tests not modified by this task",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized all Stage 1 high-risk sync/security implementation and merge in the current conversation; Issue #292 itself records that no additional approval prompt is required."
+}
