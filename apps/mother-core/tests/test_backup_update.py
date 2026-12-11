@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -156,9 +157,21 @@ class BackupUpdateTests(unittest.TestCase):
             directory = store.root / selected["generation"]
             return directory / "certificate.pem", directory / "private-key.pem"
 
+        def stage_bridge(store, certificate_pem, private_key_pem, bind_host):
+            staged_generation = "c" * 32
+            directory = store.root / staged_generation
+            directory.mkdir(parents=True)
+            (directory / "certificate.pem").write_bytes(certificate_pem)
+            (directory / "private-key.pem").write_bytes(private_key_pem)
+            return SimpleNamespace(generation=staged_generation)
+
+        def activate_bridge(store, generation, bind_host, bind_port):
+            store._atomic_manifest(generation, bind_host, bind_port)
+
         with (
             patch.object(BridgeCertificateStore, "active_pair", autospec=True, side_effect=active_pair),
-            patch.object(BridgeCertificateStore, "protect_generation_key_path", autospec=True) as protect_key,
+            patch.object(BridgeCertificateStore, "stage", autospec=True, side_effect=stage_bridge) as stage_key,
+            patch.object(BridgeCertificateStore, "activate", autospec=True, side_effect=activate_bridge) as activate_key,
         ):
             result = stage_verified_backup_generation(
                 self.scheduler, outcome.backup_id, self.key, self.data_dir
@@ -176,12 +189,18 @@ class BackupUpdateTests(unittest.TestCase):
                          "7a3e1a6b-3df1-4d62-91fd-12a9a83c9d4f")
         self.assertFalse((staged_security / "recovery-metrics.json").exists())
         self.assertFalse((staged_security / ".backup-key-abandoned.tmp").exists())
-        self.assertEqual(json.loads((staged_bridge / "active.json").read_text("utf-8")), configuration)
-        self.assertTrue((staged_bridge / active_generation / "certificate.pem").is_file())
-        self.assertTrue((staged_bridge / active_generation / "private-key.pem").is_file())
+        staged_configuration = json.loads((staged_bridge / "active.json").read_text("utf-8"))
+        self.assertEqual(staged_configuration["generation"], "c" * 32)
+        self.assertEqual(staged_configuration["bind_host"], configuration["bind_host"])
+        self.assertEqual(staged_configuration["bind_port"], configuration["bind_port"])
+        self.assertTrue((staged_bridge / ("c" * 32) / "certificate.pem").is_file())
+        self.assertTrue((staged_bridge / ("c" * 32) / "private-key.pem").is_file())
+        self.assertFalse((staged_bridge / active_generation).exists())
         self.assertFalse((staged_bridge / inactive_generation).exists())
-        protect_key.assert_called_once()
-        self.assertEqual(protect_key.call_args.args[1], staged_bridge / active_generation / "private-key.pem")
+        stage_key.assert_called_once()
+        activate_key.assert_called_once()
+        self.assertEqual(stage_key.call_args.args[2], b"active private key")
+        self.assertEqual(stage_key.call_args.args[3], configuration["bind_host"])
         self.assertTrue((generation / "owner-recovery-id.dpapi").is_file())
         self.assertTrue((generation / "backups" / (outcome.backup_id + ".glafira")).is_file())
         self.assertTrue((generation / "backups" / (outcome.backup_id + ".manifest.json")).is_file())
