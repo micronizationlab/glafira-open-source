@@ -1,0 +1,86 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "pre-update-backup-restore-gate-285",
+  "title": "Add verified pre-update backup gate and isolated restore drill",
+  "module": "mother-core-recovery",
+  "goal": "Before a Core Lite executable replacement or schema migration, require a usable Windows DPAPI recovery key and a verified encrypted recovery point. Produce a fresh pre-update snapshot when needed, restore it into a new isolated directory, verify AEAD/SQLite/schema/Core readiness, persist non-secret measured RPO/RTO results, and expose an owner-authenticated pre-update gate to the Windows supervisor. Preserve the live data directory until post-update readiness succeeds; never restore over the only source database.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "outputs": [
+    "Authenticated restore drill into a unique isolated temporary data directory with AEAD, SQLite integrity, schema and Core readiness checks",
+    "Tamper-evident non-secret restore report with actual RPO, RTO, archive size, schema version and outcome",
+    "Owner-authenticated Core pre-update endpoint that creates a fresh verified pre-update snapshot when needed and requires a successful restore drill",
+    "Windows supervisor command that invokes the pre-update gate through the existing process-identity check and owner session token",
+    "Pre-migration guard that prevents schema mutation if a required verified recovery point cannot be prepared",
+    "Rollback tests proving the original data directory is never overwritten and remains available after injected failures"
+  ],
+  "acceptance_criteria": [
+    "No update/migration proceeds when DPAPI is unavailable, the recovery key is missing, the archive cannot be authenticated, or restore verification fails.",
+    "A fresh pre-update encrypted SQLite snapshot is created and verified when no usable recovery point meets the policy.",
+    "Restore drills always use a newly created isolated directory; the live database and only recovery archive are never overwritten or deleted.",
+    "Restore verification checks AEAD authentication, archive/manifest hashes, SQLite integrity, schema version and Database.check_ready on the restored copy.",
+    "Actual snapshot/restore durations, archive/restored sizes, RPO and RTO are persisted without paths, owner data, tokens or recovery material.",
+    "Tauri invokes the gate only with the existing protected owner session token and supervised Core process identity proof.",
+    "The supervisor keeps prior data intact until the replacement Core process passes readiness; failures preserve the original data and report rollback state.",
+    "Tests cover clean restore, wrong key, tampering, interrupted snapshot, unavailable DPAPI, missing key, failed readiness, rollback, and no-overwrite guarantees."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/pre-update-backup-restore-gate-285.json",
+    "apps/mother-core/src/glafira_core/backup_scheduler.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/tests/test_backup_scheduler.py",
+    "apps/mother-core/tests/test_backup_api.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/backup_key_store.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/database.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #280",
+    "PR #282",
+    "PR #283",
+    "PR #284"
+  ],
+  "spec_refs": [
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
+  ],
+  "required_checks": [
+    "Core Lite unit tests",
+    "Mother Desktop Tauri native build",
+    "DCO Check",
+    "Contract Compatibility",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized implementation and merge of high-risk backup/recovery work in the current conversation."
+}
