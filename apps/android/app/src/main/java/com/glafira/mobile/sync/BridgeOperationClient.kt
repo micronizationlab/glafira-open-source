@@ -1,6 +1,10 @@
 package com.glafira.mobile.sync
 
+import com.glafira.mobile.bridge.BridgeConnection
+import com.glafira.mobile.bridge.BridgeConnectionProvider
+import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeTlsPinning
+import com.glafira.mobile.bridge.DeviceSession
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -19,22 +23,17 @@ import javax.net.ssl.HttpsURLConnection
  * VerifiedDurableAcknowledgement at the sync boundary.
  */
 class BridgeOperationClient(
-    private val endpoint: String,
-    private val certificateSha256: String,
-    private val accessTokenProvider: DeviceSessionTokenProvider,
+    private val connectionProvider: BridgeConnectionProvider,
+    private val sessionProvider: DeviceSessionTokenProvider,
     private val connectionFactory: (URL) -> HttpsURLConnection = { url ->
         url.openConnection() as HttpsURLConnection
     },
 ) : OperationTransport {
-    init {
-        val parsed = URL(endpoint)
-        require(parsed.protocol == "https" && parsed.host.isNotBlank()) {
-            "Bridge endpoint must be an HTTPS URL"
-        }
-        require(parsed.userInfo == null && parsed.query == null && parsed.ref == null) {
-            "Bridge endpoint must not contain credentials, query or fragment"
-        }
-        BridgeTlsPinning.parseSha256Fingerprint(certificateSha256)
+    @Volatile
+    private var activeConnection: HttpsURLConnection? = null
+
+    override fun cancel() {
+        activeConnection?.disconnect()
     }
 
     override fun submit(operation: OutboxOperation): OperationReceipt {
@@ -74,16 +73,47 @@ class BridgeOperationClient(
     }
 
     private fun request(method: String, path: String, body: String?): OperationReceipt {
-        val token = accessTokenProvider.accessToken()
+        val session = try {
+            sessionProvider.session()
+        } catch (error: BridgeHttpException) {
+            throw OperationTransportException(
+                "Core Lite device-session request failed (HTTP ${error.statusCode})",
+                httpStatus = error.statusCode,
+                retryable = error.statusCode == 0 || error.statusCode >= 500,
+                cause = error,
+            )
+        }
+        val bridge = session.bridgeConnection
+            ?: throw OperationTransportException("Device session is not bound to its issuing Bridge", httpStatus = 401)
+        if (DeviceApprovalStore.OPERATIONS_WRITE_SCOPE !in session.scopes) {
+            throw OperationTransportException("Owner approval for operation delivery is required", httpStatus = 403)
+        }
+        if (connectionProvider.load() != bridge) {
+            throw OperationTransportException("Bridge pairing changed; refusing to send a stale session", httpStatus = 409)
+        }
+        return connectionProvider.withCurrentConnection(bridge) {
+            requestBound(bridge, session, method, path, body)
+        }
+    }
+
+    private fun requestBound(
+        bridge: BridgeConnection,
+        session: DeviceSession,
+        method: String,
+        path: String,
+        body: String?,
+    ): OperationReceipt {
+        val token = session.accessToken
         require(token.isNotBlank() && !token.any(Char::isWhitespace)) {
             "A valid device session token is required"
         }
-        val url = URL(endpoint.trimEnd('/') + path)
+        val url = URL(bridge.bridgeUrl.trimEnd('/') + path)
         var connection: HttpsURLConnection? = null
         try {
             val active = connectionFactory(url)
             connection = active
-            BridgeTlsPinning.configure(active, certificateSha256)
+            activeConnection = active
+            BridgeTlsPinning.configure(active, bridge.certificateSha256)
             active.requestMethod = method
             active.connectTimeout = CONNECT_TIMEOUT_MILLIS
             active.readTimeout = READ_TIMEOUT_MILLIS
@@ -98,11 +128,14 @@ class BridgeOperationClient(
                 active.doOutput = true
                 active.setRequestProperty("Content-Type", "application/json; charset=utf-8")
                 active.setFixedLengthStreamingMode(bytes.size)
-                active.outputStream.use { output ->
-                    output.write(bytes)
-                    output.flush()
+                try {
+                    active.outputStream.use { output ->
+                        output.write(bytes)
+                        output.flush()
+                    }
+                } finally {
+                    bytes.fill(0)
                 }
-                bytes.fill(0)
             }
             val status = active.responseCode
             val stream = if (status in 200..299) active.inputStream else active.errorStream
@@ -131,7 +164,7 @@ class BridgeOperationClient(
         } catch (error: OperationTransportException) {
             if (error.httpStatus == 401 || error.httpStatus == 403) {
                 try {
-                    accessTokenProvider.invalidate()
+                    sessionProvider.invalidate()
                 } catch (_: Exception) {
                     // Preserve the authoritative HTTP failure if local cache clearing fails.
                 }
@@ -144,6 +177,7 @@ class BridgeOperationClient(
         } catch (error: Exception) {
             throw OperationTransportException("Core Lite request could not be completed", cause = error)
         } finally {
+            if (activeConnection === connection) activeConnection = null
             connection?.disconnect()
         }
     }
@@ -184,10 +218,11 @@ class BridgeOperationClient(
 interface OperationTransport {
     fun submit(operation: OutboxOperation): OperationReceipt
     fun lookup(operation: OutboxOperation): OperationReceipt?
+    fun cancel() = Unit
 }
 
 fun interface DeviceSessionTokenProvider {
-    fun accessToken(): String
+    fun session(): DeviceSession
 
     /** Clear cached credentials after an authoritative server rejection. */
     fun invalidate() = Unit
