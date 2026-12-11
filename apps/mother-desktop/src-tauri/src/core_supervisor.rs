@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "update_transaction.rs"]
+mod update_transaction;
+
 use hmac::{Hmac, Mac};
 use sha2::{Digest, Sha256};
 use std::{
