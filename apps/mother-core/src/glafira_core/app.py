@@ -32,10 +32,21 @@ from .read_api import create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
-    create_iddef _load_or_create_backup_instance_id(path: Path) -> str:
+    create_iddef _reject_backup_metadata_reparse_components(path: Path) -> None:
+    absolute = Path(os.path.abspath(path))
+    for component in reversed((absolute, *absolute.parents)):
+        try:
+            metadata = component.lstat()
+        except FileNotFoundError:
+            continue
+        if stat.S_ISLNK(metadata.st_mode) or bool(getattr(metadata, "st_file_attributes", 0) & 0x400):
+            raise ValueError("Backup instance metadata path is not trusted")
+
+
+def _load_or_create_backup_instance_id(path: Path) -> str:
     """Persist a random non-secret UUID without deriving it from the owner's path."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    BackupRecoveryKeyStore._reject_reparse_components(path)
+    _reject_backup_metadata_reparse_components(path)
     if path.exists():
         metadata = path.lstat()
         if (
@@ -68,7 +79,7 @@ from .identity_api import (
     except BaseException:
         path.unlink(missing_ok=True)
         raise
-    BackupRecoveryKeyStore._reject_reparse_components(path)
+    _reject_backup_metadata_reparse_components(path)
     return value
 
 
