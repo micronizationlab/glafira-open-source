@@ -35,7 +35,6 @@
   "allowed_paths": [
     ".autonomy/tasks/active/core-staged-update-rollback-294.json",
     "apps/mother-desktop/src-tauri/src/update_transaction.rs",
-    "apps/mother-desktop/src-tauri/src/main.rs",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
   ],
   "forbidden_paths": [
