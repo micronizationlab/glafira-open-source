@@ -50,6 +50,7 @@ class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
 
     fun clear() {
         check(preferences.edit().clear().commit()) { "Unable to clear Bridge connection metadata" }
+        com.glafira.mobile.sync.OutboxSyncScheduler.cancelOnPairingRemoval(context = contextRef)
     }
 
     private fun validateBridgeUrl(value: String) {
