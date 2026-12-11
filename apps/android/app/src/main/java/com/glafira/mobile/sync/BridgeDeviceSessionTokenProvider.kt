@@ -25,6 +25,7 @@ class BridgeDeviceSessionTokenProvider(
             ?: throw OperationTransportException(
                 "Android is not paired with an approved GLAFIRA Bridge",
                 httpStatus = 409,
+                pairingChanged = true,
             )
         cachedSession?.let { cached ->
             if (cached.bridgeConnection == currentConnection &&
