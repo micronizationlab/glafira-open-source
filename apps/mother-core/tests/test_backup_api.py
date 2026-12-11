@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi.testclient import TestClient
 
@@ -159,7 +159,7 @@ class BackupMigrationGuardTests(unittest.TestCase):
             self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 14)
 
     def test_non_windows_development_skips_windows_dpapi_migration_gate(self) -> None:
-        store_factory = unittest.mock.Mock(side_effect=AssertionError("DPAPI must not be called"))
+        store_factory = Mock(side_effect=AssertionError("DPAPI must not be called"))
         result = _prepare_database_migration_backup(
             self.data_dir,
             self.database,
