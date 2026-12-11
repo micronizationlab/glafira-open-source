@@ -96,7 +96,7 @@ class OutboxStoreTest {
             schemaVersion = 1,
             payload = payload,
             createdAtEpochMillis = 1_700_000_000_000L,
-            expiresAtEpochMillis = 1_700_000_000_001L,
+            expiresAtEpochMillis = 1_700_000_001_000L,
         )
     }
 
@@ -269,9 +269,10 @@ class OutboxStoreTest {
         assertFalse(oversized.isCoreLiteJournalCompatible)
 
         val store = OutboxStore(context, databaseName = databaseName())
-        assertThrows(IllegalArgumentException::class.java) {
+        val rejection = assertThrows(IllegalArgumentException::class.java) {
             insert(store, oversized)
         }
+        assertEquals("operation payload exceeds the Core Lite 64 KiB journal limit", rejection.message)
         assertEquals(0, store.pendingCount())
         store.close()
     }
