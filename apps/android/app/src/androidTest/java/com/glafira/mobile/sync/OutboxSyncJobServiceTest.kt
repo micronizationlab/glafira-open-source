@@ -39,30 +39,28 @@ class OutboxSyncJobServiceTest {
     fun stoppedExecutionCannotRemoveRestartedJobAndDeferredBatchIsRescheduled() {
         val firstStarted = CountDownLatch(1)
         val secondStarted = CountDownLatch(1)
-        val closed = CountDownLatch(2)
+        val firstClosed = CountDownLatch(1)
+        val secondClosed = CountDownLatch(1)
         val runs = AtomicInteger()
         OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            val runNumber = runs.incrementAndGet()
             object : OutboxSyncRuntime {
                 override fun validateReady() = Unit
 
                 override fun runBatch(): OutboxSyncSummary {
-                    when (runs.incrementAndGet()) {
-                        1 -> {
-                            firstStarted.countDown()
-                            // JobScheduler cancellation interrupts this wait. The old
-                            // execution must finish without removing the replacement.
-                            CountDownLatch(1).await()
-                            return OutboxSyncSummary(1, 0, 0, 0, 1)
-                        }
-                        else -> {
-                            secondStarted.countDown()
-                            return OutboxSyncSummary(1, 0, 0, 0, 1)
-                        }
+                    if (runNumber == 1) {
+                        firstStarted.countDown()
+                        // JobScheduler cancellation interrupts this wait. The old
+                        // execution must finish without removing the replacement.
+                        CountDownLatch(1).await()
+                    } else {
+                        secondStarted.countDown()
                     }
+                    return OutboxSyncSummary(1, 0, 0, 0, 1)
                 }
 
                 override fun close() {
-                    closed.countDown()
+                    if (runNumber == 1) firstClosed.countDown() else secondClosed.countDown()
                 }
             }
         }
@@ -72,11 +70,11 @@ class OutboxSyncJobServiceTest {
 
         // This invokes the real JobService.onStopJob callback for the running job.
         scheduler.cancel(OutboxSyncScheduler.JOB_ID)
-        assertTrue("stopped execution did not close its runtime", closed.await(1, TimeUnit.SECONDS).not())
+        assertTrue("stopped execution did not close its runtime", firstClosed.await(15, TimeUnit.SECONDS))
 
         scheduleImmediateJob()
         assertTrue("replacement JobService execution did not start", secondStarted.await(15, TimeUnit.SECONDS))
-        assertTrue("replacement runtime did not close", closed.await(15, TimeUnit.SECONDS))
+        assertTrue("replacement runtime did not close", secondClosed.await(15, TimeUnit.SECONDS))
         assertEquals(2, runs.get())
 
         // A deferred result is reported through jobFinished(params, true). The
