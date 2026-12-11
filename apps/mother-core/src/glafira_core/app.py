@@ -24,6 +24,7 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
 from .identity import IdentityStore
 from .operation_api import create_operation_router
+from .shared_read_api import create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -194,6 +195,13 @@ def create_app(
             or (
                 request.method == "GET"
                 and re.fullmatch(
+                    r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                    request.url.path,
+                ) is not None
+            )
+            or (
+                request.method == "GET"
+                and re.fullmatch(
                     r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
                     request.url.path,
                 ) is not None
@@ -221,6 +229,10 @@ def create_app(
                 request.method == "GET"
                 and (
                     request.url.path == "/bridge/v1/session"
+                    or re.fullmatch(
+                        r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                        request.url.path,
+                    ) is not None
                     or re.fullmatch(
                         r"/bridge/v1/operations/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}",
                         request.url.path,
@@ -334,5 +346,6 @@ def create_app(
 
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
+    app.include_router(create_shared_read_router())
 
     return app
