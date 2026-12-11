@@ -189,6 +189,56 @@ def _copy_staged_regular_file(source: Path, destination: Path, *, max_bytes: int
             os.close(output_descriptor)
 
 
+def _read_staged_regular_file(source: Path, *, max_bytes: int) -> bytes:
+    _reject_reparse_components(source)
+    try:
+        before = source.lstat()
+    except OSError as error:
+        raise BackupUpdateError("staged_source_unavailable") from error
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or stat.S_ISLNK(before.st_mode)
+        or before.st_nlink != 1
+        or bool(getattr(before, "st_file_attributes", 0) & 0x400)
+        or before.st_size < 0
+        or before.st_size > max_bytes
+    ):
+        raise BackupUpdateError("staged_source_untrusted")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = -1
+    try:
+        descriptor = os.open(source, flags)
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or opened.st_size != before.st_size
+            or opened.st_nlink != 1
+            or bool(getattr(opened, "st_file_attributes", 0) & 0x400)
+        ):
+            raise BackupUpdateError("staged_source_changed")
+        with os.fdopen(descriptor, "rb", closefd=True) as stream:
+            descriptor = -1
+            content = stream.read(max_bytes + 1)
+        after = source.lstat()
+        if (
+            len(content) != before.st_size
+            or len(content) > max_bytes
+            or after.st_size != before.st_size
+            or after.st_mtime_ns != before.st_mtime_ns
+            or stat.S_ISLNK(after.st_mode)
+            or bool(getattr(after, "st_file_attributes", 0) & 0x400)
+        ):
+            raise BackupUpdateError("staged_source_changed")
+        return content
+    except BackupUpdateError:
+        raise
+    except OSError as error:
+        raise BackupUpdateError("staged_source_unavailable") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
 def _copy_staged_security_state(source_data_dir: Path, destination_data_dir: Path) -> int:
     """Copy only the recovery key blob and stable Core instance identity."""
     source = source_data_dir / "security"
@@ -212,7 +262,7 @@ def _copy_staged_security_state(source_data_dir: Path, destination_data_dir: Pat
 
 
 def _copy_staged_bridge_state(source_data_dir: Path, destination_data_dir: Path) -> int:
-    """Copy only the active Bridge TLS generation and re-protect its private key."""
+    """Recreate only the active Bridge TLS pair through the EFS-protected store."""
     source_root = source_data_dir / "bridge-tls"
     if not os.path.lexists(source_root):
         return 0
@@ -231,53 +281,50 @@ def _copy_staged_bridge_state(source_data_dir: Path, destination_data_dir: Path)
     except Exception as error:
         raise BackupUpdateError("bridge_tls_state_invalid") from error
 
-    destination_root = destination_data_dir / "bridge-tls"
-    destination_root.mkdir(mode=0o700, exist_ok=False)
-    active_manifest = source_root / "active.json"
-    total = _copy_staged_regular_file(
-        active_manifest, destination_root / "active.json", max_bytes=1024
-    )
-    generation = configuration["generation"]
-    if generation is None:
+    target_store = BridgeCertificateStore(destination_data_dir)
+    if configuration["generation"] is None:
         try:
-            if BridgeCertificateStore(destination_data_dir).active_configuration() != configuration:
+            target_store.disable()
+            if target_store.active_configuration() != configuration:
                 raise BackupUpdateError("bridge_tls_manifest_mismatch")
         except BackupUpdateError:
             raise
         except Exception as error:
             raise BackupUpdateError("bridge_tls_state_invalid") from error
-        return total
+        return 0
 
     if source_pair is None:
         raise BackupUpdateError("bridge_tls_active_pair_missing")
     source_certificate, source_private_key = source_pair
-    source_generation = source_root / generation
-    _reject_reparse_components(source_generation)
-    if source_generation.is_symlink() or not source_generation.is_dir():
-        raise BackupUpdateError("bridge_tls_generation_untrusted")
-    target_generation = destination_root / generation
-    target_generation.mkdir(mode=0o700, exist_ok=False)
-    total += _copy_staged_regular_file(
-        source_certificate, target_generation / "certificate.pem", max_bytes=256 * 1024
-    )
-    target_private_key = target_generation / "private-key.pem"
-    total += _copy_staged_regular_file(
-        source_private_key, target_private_key, max_bytes=256 * 1024
-    )
-    if total > _MAX_STAGED_STATE_BYTES:
-        raise BackupUpdateError("staged_state_too_large")
     try:
-        target_store = BridgeCertificateStore(destination_data_dir)
-        target_store.protect_generation_key_path(target_private_key)
-        if target_store.active_configuration() != configuration:
-            raise BackupUpdateError("bridge_tls_manifest_mismatch")
-        if target_store.active_pair() is None:
-            raise BackupUpdateError("bridge_tls_active_pair_missing")
+        certificate_pem = _read_staged_regular_file(
+            source_certificate, max_bytes=256 * 1024
+        )
+        private_key_pem = _read_staged_regular_file(
+            source_private_key, max_bytes=256 * 1024
+        )
+        staged = target_store.stage(
+            certificate_pem, private_key_pem, configuration["bind_host"]
+        )
+        target_store.activate(
+            staged.generation,
+            configuration["bind_host"],
+            configuration["bind_port"],
+        )
+        restored_configuration = target_store.active_configuration()
+        if (
+            restored_configuration is None
+            or restored_configuration["generation"] != staged.generation
+            or restored_configuration["bind_host"] != configuration["bind_host"]
+            or restored_configuration["bind_port"] != configuration["bind_port"]
+            or target_store.active_pair() is None
+        ):
+            raise BackupUpdateError("bridge_tls_restore_verification_failed")
     except BackupUpdateError:
         raise
     except Exception as error:
         raise BackupUpdateError("bridge_tls_key_protection_failed") from error
-    return total
+    return len(certificate_pem) + len(private_key_pem)
 
 
 def stage_verified_backup_generation(
