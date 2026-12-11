@@ -127,9 +127,9 @@ function ServerOverview({ coreStatus }: { coreStatus: string }) {
       </article>
 
       <article className="panel service-card">
-        <div className="service-card-heading"><span className="panel-icon">✳</span><div><h3>Языковые модели</h3><span>Три выбранные серверные модели</span></div></div>
-        <div className="service-card-state"><StatusDot /><strong>Не проверены</strong></div>
-        <p>Наличие, версии, загрузка и готовность моделей пока не подтверждены.</p>
+        <div className="service-card-heading"><span className="panel-icon">✳</span><div><h3>Языковые модели</h3><span>Model Router · Stage 1</span></div></div>
+        <div className="service-card-state"><StatusDot /><strong>Работа без LLM поддерживается</strong></div>
+        <p>Core Lite работает без языковой модели. Локальный inference — необязательная функция и по умолчанию не настроен.</p>
       </article>
 
       <article className="panel service-card">
