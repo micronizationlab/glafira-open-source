@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-proof-bound-bridge-sessions-289",
+  "title": "Android proof-bound Bridge sessions and encrypted token storage",
+  "module": "android-bridge-auth",
+  "goal": "Persist the Core-issued device enrollment reference and implement proof-bound Bridge session acquisition with AES-GCM encrypted Android Keystore-backed bearer-token storage.",
+  "inputs": [
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeTlsPinning.kt",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "outputs": [
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceEnrollmentStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionTokenStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeSessionTokenStoreTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeSessionClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt"
+  ],
+  "acceptance_criteria": [
+    "Persist the server-issued device ID and pinned Bridge endpoint only after a successful pending pairing claim.",
+    "Acquire sessions only through the existing trusted-device challenge and exact server-provided signing_message, using the non-exportable Ed25519 device key.",
+    "Store bearer tokens only as AES-GCM ciphertext under a non-exportable Android Keystore AES key, with device ID as authenticated associated data.",
+    "Persist only ciphertext, IV, device ID and expiry metadata; never plaintext bearer tokens or private keys.",
+    "Expose a bounded access-token provider for later BridgeOperationClient integration; reissue after expiry using the existing challenge endpoint.",
+    "Logout clears local token ciphertext and best-effort revokes the server session without leaking token material.",
+    "Corrupt ciphertext, lost Keystore keys, device mismatch, untrusted device or revoked session fail closed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-proof-bound-bridge-sessions-289.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceEnrollmentStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionTokenStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeSessionTokenStoreTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeSessionClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core",
+    "apps/mother-desktop",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #274 Android durable sync",
+    "Core Lite proof-bound device-session routes already on main"
+  ],
+  "spec_refs": [
+    "docs/architecture/PHONE_SERVER_HYBRID_ARCHITECTURE.md",
+    "docs/architecture/AGENT_PERMISSION_MATRIX.md"
+  ],
+  "required_checks": [
+    "Android APK build",
+    "Android instrumentation tests",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized autonomous implementation and merge of Stage 1 security work; this is a scoped prerequisite of Issue #274."
+}

@@ -22,6 +22,7 @@ class BridgePairingClient(
         url.openConnection() as HttpsURLConnection
     },
     private val now: () -> Instant = { Instant.now() },
+    private val enrollmentStore: DeviceEnrollmentStore? = null,
 ) {
     fun claim(
         payload: PairingQrPayload,
@@ -108,6 +109,7 @@ class BridgePairingClient(
             if (!DEVICE_ID_PATTERN.matches(deviceId) || state != PENDING_STATUS) {
                 throw PairingClientException("Bridge did not confirm a pending device claim")
             }
+            enrollmentStore?.save(payload, deviceId)
             return PendingDeviceClaim(deviceId = deviceId)
         } catch (error: PairingClientException) {
             throw error

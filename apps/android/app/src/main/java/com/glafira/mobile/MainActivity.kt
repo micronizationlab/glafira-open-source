@@ -14,6 +14,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
+import com.glafira.mobile.bridge.DeviceEnrollmentStore
 import com.glafira.mobile.bridge.PairingQrPayload
 import com.google.zxing.integration.android.IntentIntegrator
 
@@ -135,7 +136,10 @@ class MainActivity : Activity() {
         pairingStatus.text = "Connecting securely…"
         Thread({
             try {
-                val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
+                val claim = BridgePairingClient(
+                    DeviceIdentityStore(this),
+                    enrollmentStore = DeviceEnrollmentStore(this),
+                ).claim(payload, name)
                 runOnUiThread {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {

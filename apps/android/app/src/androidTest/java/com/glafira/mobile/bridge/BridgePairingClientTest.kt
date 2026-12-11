@@ -1,5 +1,7 @@
 package com.glafira.mobile.bridge
 
+import android.content.Context
+import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +63,27 @@ class BridgePairingClientTest {
         assertEquals(identity.identity.publicKeyBase64, body.getString("public_key"))
         assertEquals(Base64.getEncoder().encodeToString(ByteArray(64) { 7 }), body.getString("signature"))
         assertTrue(connection.disconnected)
+    }
+
+    @Test
+    fun persistsServerIssuedDeviceIdOnlyAfterPendingClaimSucceeds() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val enrollment = DeviceEnrollmentStore(context)
+        enrollment.clear()
+        val connection = FakeHttpsConnection(
+            URL("https://192.168.1.20:9443/bridge/v1/pairing/claim"),
+            """{"device_id":"DDDDDDDDDDDDDDDDDDDDDDDD","status":"pending"}""",
+        )
+        val client = BridgePairingClient(
+            RecordingIdentity(),
+            { connection },
+            { now },
+            enrollment,
+        )
+        val result = client.claim(payload(), "Android")
+        assertEquals(result.deviceId, enrollment.load()?.deviceId)
+        assertEquals(payload().bridgeUrl, enrollment.load()?.bridgeUrl)
+        enrollment.clear()
     }
 
     @Test
