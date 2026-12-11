@@ -30,7 +30,7 @@ class OutboxStore(
         require(databaseName.isNotBlank() && '/' !in databaseName && '\\' !in databaseName) {
             "databaseName must be a non-empty file name"
         }
-        helper = OutboxDatabaseHelper(context.applicationContext, databaseName)
+        helper = OutboxDatabaseHelper(appContext, databaseName)
     }
 
     /**
@@ -52,6 +52,8 @@ class OutboxStore(
         val serializedSize = serialized.size.toLong()
         val fingerprint = sha256(serialized)
         val database = helper.writableDatabase
+        var inserted = false
+        var shouldSchedule = false
         database.beginTransaction()
         try {
             database.delete(
@@ -73,9 +75,8 @@ class OutboxStore(
                     throw OutboxConflictException("operation identity was reused with different content")
                 }
                 database.setTransactionSuccessful()
-                return false
-            }
-
+                shouldSchedule = true
+            } else {
             val currentUsage = currentSerializedUsage(database)
             if (!budget.canAdmit(currentUsage, serializedSize)) {
                 throw OutboxFullException(
@@ -92,10 +93,20 @@ class OutboxStore(
             database.insertOrThrow(IDENTITY_HISTORY_TABLE, null, history)
             database.insertOrThrow(TABLE, null, operationValues(operation, serializedSize, fingerprint))
             database.setTransactionSuccessful()
-            return true
+            inserted = true
+            shouldSchedule = true
+            }
         } finally {
             database.endTransaction()
         }
+        if (shouldSchedule && LocalOwnerContextStore(appContext).loadOwnerId() == operation.ownerId) {
+            try {
+                OutboxSyncScheduler(appContext).scheduleIfEligible()
+            } catch (_: Exception) {
+                // The durable row remains queued; app resume or a later enqueue retries scheduling.
+            }
+        }
+        return inserted
     }
 
     /**
@@ -476,6 +487,17 @@ class OutboxStore(
     /** Number of retained unacknowledged rows, including expired rows awaiting reconciliation. */
     fun pendingCount(): Int {
         helper.readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { cursor ->
+            check(cursor.moveToFirst())
+            return cursor.getInt(0)
+        }
+    }
+
+    fun pendingCount(ownerId: String): Int {
+        requireIdentifier("ownerId", ownerId)
+        helper.readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM $TABLE WHERE owner_id = ?",
+            arrayOf(ownerId),
+        ).use { cursor ->
             check(cursor.moveToFirst())
             return cursor.getInt(0)
         }
