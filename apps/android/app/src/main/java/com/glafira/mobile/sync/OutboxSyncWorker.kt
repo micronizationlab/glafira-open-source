@@ -44,7 +44,9 @@ class OutboxSyncWorker(
             quarantined += outcome.quarantined
             deferred += outcome.deferred
         }
-        if (!Thread.currentThread().isInterrupted) for ((index, entry) in expired.withIndex()) {
+        if (Thread.currentThread().isInterrupted) {
+            deferred += expired.size
+        } else for ((index, entry) in expired.withIndex()) {
             if (Thread.currentThread().isInterrupted) {
                 deferred += expired.size - index
                 break
