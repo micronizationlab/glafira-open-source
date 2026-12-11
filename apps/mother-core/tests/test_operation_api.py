@@ -193,6 +193,22 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(other_device_receipt.status_code, 404)
 
 
+
+    def test_receipt_lookup_requires_the_device_self_session_scope(self) -> None:
+        token = self.issue_session()
+        session = self.store.get_device_session(token)
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE device_sessions SET scopes_json=? WHERE session_id=?",
+                ("[]", session["session_id"]),
+            )
+
+        response = self.client.get(
+            "/bridge/v1/operations/unknown-operation",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 403)
+
     def test_pending_operation_replay_survives_device_session_renewal(self) -> None:
         self.store.set_device_operations_write(self.device_id, True, self.owner_token)
         old_token = self.issue_session()
