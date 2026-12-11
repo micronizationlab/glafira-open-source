@@ -177,6 +177,7 @@ def _acquire_verification_slot(
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise IdentityBusyError("Authentication capacity is temporarily exhausted")
+
         if _owner_cooldown_active(database):
             if time.monotonic() >= deadline:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
@@ -361,7 +362,8 @@ class IdentityStore:
         """Return a stable, non-secret identity for this local Desktop/Core pair."""
         with self.database.connection() as connection:
             # Existing identity reads must not acquire SQLite's writer lock.
-            existing = connection.execute(                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
+            existing = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='desktop_client_id'"
             ).fetchone()
             if existing is not None:
                 return str(existing["value"])
@@ -540,7 +542,8 @@ class IdentityStore:
     def _authenticate(
         self,
         password: str,
-        client_id: str | None = None,        request_id: str | None = None,
+        client_id: str | None = None,
+        request_id: str | None = None,
         login_generation: int | None = None,
     ) -> str | None:
         if not isinstance(password, str) or len(password) > 1024:
@@ -719,7 +722,8 @@ class IdentityStore:
                                 separators=(",", ":"),
                                 sort_keys=True,
                             )
-                            connection.execute(                                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
+                            connection.execute(
+                                """INSERT INTO core_metadata(key, value) VALUES (?, ?)
                                    ON CONFLICT(key) DO UPDATE SET value=excluded.value""",
                                 (pending_key, pending_value),
                             )
@@ -898,7 +902,8 @@ class IdentityStore:
             connection.execute("BEGIN IMMEDIATE")
             now_stamp = _stamp(_now())
             pending_row = connection.execute(
-                "SELECT value FROM core_metadata WHERE key=?",                (pending_key,),
+                "SELECT value FROM core_metadata WHERE key=?",
+                (pending_key,),
             ).fetchone()
             if pending_row is None:
                 committed_key = f"desktop_login_committed:{request_id}"
@@ -1077,7 +1082,8 @@ class IdentityStore:
                             current["locked_until"] and current["locked_until"] > now_stamp
                         )
                         if not valid:
-                            # Markers are short-lived and bounded. Prune expired                            # or malformed entries before reading this operation's
+                            # Markers are short-lived and bounded. Prune expired
+                            # or malformed entries before reading this operation's
                             # record. Live entries are never evicted at capacity.
                             marker_rows = connection.execute(
                                 "SELECT key, value FROM core_metadata WHERE key GLOB ?",
@@ -1256,7 +1262,8 @@ class IdentityStore:
                                     "completed_at": now_stamp,
                                     "expires_at": _stamp(now + timedelta(days=90)),
                                 },
-                                separators=(",", ":"),                                sort_keys=True,
+                                separators=(",", ":"),
+                                sort_keys=True,
                             )
                             connection.execute(
                                 "INSERT INTO core_metadata(key, value) VALUES (?, ?)",
@@ -1435,7 +1442,8 @@ class IdentityStore:
             remaining = deadline - time.monotonic()
             if remaining <= 0 or wait_seconds >= remaining:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
-            if wait_seconds:                time.sleep(wait_seconds)
+            if wait_seconds:
+                time.sleep(wait_seconds)
             if time.monotonic() >= deadline:
                 raise IdentityBusyError("Authentication capacity is temporarily exhausted")
             try:
@@ -1614,7 +1622,8 @@ class IdentityStore:
         if snapshot["consumed_at"] is not None:
             # A committed claim is immutable. Resolve an idempotent retry using
             # a read-only lookup so a lost-response replay cannot take SQLite's
-            # writer lock ahead of owner revocation or pairing cancellation.            with self.database.connection() as connection:
+            # writer lock ahead of owner revocation or pairing cancellation.
+            with self.database.connection() as connection:
                 existing = connection.execute(
                     """SELECT device_id, status, key_fingerprint
                        FROM trusted_devices WHERE device_id=?""",
@@ -1793,7 +1802,8 @@ class IdentityStore:
                 """INSERT INTO device_auth_challenges(
                        challenge_id, device_id, purpose, nonce, session_id,
                        created_at, expires_at
-                   ) VALUES (?, ?, 'issue', ?, NULL, ?, ?)""",                (
+                   ) VALUES (?, ?, 'issue', ?, NULL, ?, ?)""",
+                (
                     challenge_id, device_id, nonce, now_stamp,
                     _stamp(now + _DEVICE_AUTH_CHALLENGE_LIFETIME),
                 ),
@@ -1972,7 +1982,8 @@ class IdentityStore:
                               AS operations_write_enabled
                    FROM device_sessions s
                    JOIN trusted_devices d ON d.device_id=s.device_id
-                   WHERE s.token_hash=?""",                (token_hash,),
+                   WHERE s.token_hash=?""",
+                (token_hash,),
             ).fetchone()
             challenge = connection.execute(
                 """SELECT device_id, purpose, nonce, session_id, expires_at, consumed_at
@@ -2151,7 +2162,8 @@ class IdentityStore:
         owner_session_token: str,
         limit: int = 50,
         cursor: tuple[str, str] | None = None,
-    ) -> list[dict[str, Any]]:        """Return a bounded keyset page after revalidating the owner session."""
+    ) -> list[dict[str, Any]]:
+        """Return a bounded keyset page after revalidating the owner session."""
         if (
             not isinstance(limit, int) or isinstance(limit, bool)
             or not 1 <= limit <= 101
