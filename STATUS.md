@@ -2,7 +2,7 @@
 
 **Baseline:** v0.1 / Stage 1 local integration test build.
 **Architecture baseline:** owner-accepted ADR-0010–ADR-0016, 2026-12-06.
-**Status snapshot:** 2026-12-10, `main` at `9e4f6fa3de4a68639ac9d6cadec7ac13d0d8e810`.
+**Status snapshot:** 2026-12-11, `main` at `2451eba21be65d5f8e3d7cc20324988822f1cfa6`.
 **Meaning:** Active = in Stage 1 delivery scope, not proof implementation is complete. Parked = retained backlog, no Stage 1 implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
 ## Architecture consistency status
@@ -18,7 +18,7 @@ Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010 — a
 - **Windows Server Desktop:** Tauri 2 + React/TypeScript UI shell; supervises the separate Core Lite process. The renderer is not a business authority.
 - **Windows Core Lite:** Python 3.12 + FastAPI modular monolith; sole owner of the shared SQLite database, shared domain logic, policy checks, durable task/operation state and receipts.
 - **Android:** native Kotlin authenticated client. It owns only explicitly device-local data, owner-only credential material, local settings/drafts and a bounded durable outbox. Android never becomes a second shared Core.
-- **Bridge:** Core Lite contains owner-approved device claim/approval/revocation, Ed25519 proof-bound short-lived device sessions and an optional restricted TLS listener. The packaged Desktop supervisor on current `main` does not pass Bridge host/certificate/key configuration, so the shipped listener remains disabled; Android pairing client, protected key lifecycle and operation transport are not implemented.
+- **Bridge:** Core Lite contains owner-approved device claim/approval/revocation, Ed25519 proof-bound short-lived device sessions and an optional restricted TLS listener. The packaged Desktop supervisor forwards only explicit opt-in Bridge settings and coordinates controlled restart/readiness. Owner-controlled certificate provisioning/rotation/disable is implemented; managed private keys are protected at rest with Windows EFS. Bridge remains disabled by default. Android has Keystore-backed Ed25519 identity and a signed QR pairing-claim client, but full device-session lifecycle and network operation delivery/ACK/retry remain incomplete.
 - **Stage 1 model policy:** Model Router is mandatory; zero LLM adapters is the default valid configuration. Optional local llama.cpp inference is disabled by default and requires separate resource/license approval. No Ollama, server model, cloud API or model download is a Stage 1 prerequisite.
 - **Stage 1 persistence:** SQLite is the shared source of truth and is accessed only by Core Lite. PostgreSQL and Redis/Valkey are not Stage 1 dependencies.
 - **Stage 2:** full Mother Core + PostgreSQL + central identity/Bridge. Redis/Valkey may be ephemeral coordination only. Ollama/Qwen server inference is Stage 2 and remains capacity/provenance/license gated.
@@ -31,14 +31,14 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 | Area | Verified implementation | Still missing / not proven |
 |---|---|---|
 | Core Lite runtime | Python 3.12/FastAPI process, SQLite migrations, health/readiness, Windows process tests | Full shared product domains and production acceptance |
-| Durable task/operation foundation | SQLite-backed task/effect persistence, operation IDs/idempotency, receipts, quarantine and tombstones | Full dispatcher/agent executor and Android-facing Bridge API |
+| Durable task/operation foundation | SQLite-backed task/effect persistence, operation IDs/idempotency, receipts, quarantine and tombstones; owner-authorized Bridge intake for allowlisted shared projects/tasks | Full dispatcher/agent executor and Android network delivery/ACK/retry/cursor reconciliation |
 | Windows packaging | Packaged Core Lite executable and Server Desktop NSIS/MSI build in Windows CI | Physical owner-PC installation, upgrade and recovery acceptance |
-| Tauri process supervision | Starts packaged Core Lite, verifies readiness, bounded diagnostics, safe shutdown/reap and protected local auth handoff | Optional TLS Bridge is not enabled by the packaged launch path; updater rollback and complete backup/restore remain unproven |
-| Owner/device identity | Local owner setup/login/recovery; Core-side Ed25519 claim verification, owner approval/revocation, proof-bound short-lived device sessions and signed renewal; optional restricted TLS Bridge endpoints | Android protected signing-key lifecycle and signed client; packaged Bridge activation; scoped business-operation authorization and owner-PC end-to-end acceptance |
+| Tauri process supervision | Starts packaged Core Lite, verifies readiness, bounded diagnostics, safe shutdown/reap, protected local auth handoff, explicit opt-in Bridge configuration and controlled restart/readiness for certificate lifecycle | Crash watchdog/restart policy, graceful shutdown protocol, updater rollback and complete backup/restore remain unproven |
+| Owner/device identity | Local owner setup/login/recovery; Core-side Ed25519 claim verification, owner approval/revocation, proof-bound short-lived device sessions and signed renewal; Android Keystore-backed Ed25519 identity and signed QR pairing-claim client; owner-controlled Bridge certificate lifecycle and Windows EFS key-at-rest protection | Android session renewal/revocation UX, owner-facing Bridge configuration UI and owner-PC end-to-end acceptance |
 | Model Router | Provider-independent interface; deterministic Core works with zero adapters | No Stage 1 inference adapter or validated inference flow |
-| Android shell and local sync primitives | Kotlin shell; durable bounded SQLite outbox, immutable operation envelope/payload schema, side-effect-free pairing QR parser and TLS pinning primitive; reproducible debug + AndroidTest APK assembly | Current UI remains a counter/demo using classic Views; no camera scanner, protected key lifecycle, signed pairing/session client, network delivery, ACK/retry integration or physical-device acceptance |
+| Android shell and local sync primitives | Kotlin shell with device-local private-notes MVP; durable bounded SQLite outbox restricted to allowlisted shared project/task operations; private notes are explicitly excluded from sync; Keystore-backed Ed25519 identity and signed QR pairing-claim client; reproducible debug + AndroidTest APK assembly | Full product UI, session lifecycle, Android network delivery, automatic retry, verified durable ACK/status lookup, cursor/tombstone reconciliation, full resync and physical-device acceptance |
 | CI and governance | Scope-aware Fast/Full CI, architecture/policy checks, DCO and code-only worker task entrypoint | Physical-device test evidence and complete end-to-end product acceptance |
-| Backup & recovery | Core Lite SQLite snapshot/restore-to-new-path primitive using SQLite backup API, integrity checks, atomic no-overwrite publication and SHA-256 metadata | No encryption/key management, retention/scheduling, cloud copy, supervisor coordination or completed owner-PC restore drill; RPO/RTO are targets, not demonstrated guarantees |
+| Backup & recovery | Core Lite SQLite snapshot/restore-to-new-path primitive, integrity checks, atomic no-overwrite publication, SHA-256 metadata and non-destructive retention planner | Backup encryption/recovery-key lifecycle, automatic scheduling/storage integration, supervisor coordination and completed owner-PC restore drill remain missing; RPO/RTO are targets, not demonstrated guarantees |
 
 ## Workstream register
 
@@ -50,10 +50,10 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 | WS03 Memory & Knowledge | Active minimal | @micronizationlab; GLAFIRA coordinator | Implement shared/local data boundaries and retention on Core Lite SQLite | Full memory/knowledge product flow and deletion/restore evidence |
 | WS04 Workflow & Task Management | Active minimal | @micronizationlab; GLAFIRA coordinator | Extend durable SQLite task/operation lifecycle, retries, cancellation and receipts | Full dispatcher/executor and end-to-end client workflow |
 | WS05 Integration Hub | Active — one scenario | @micronizationlab; GLAFIRA coordinator | Maintain CI policy enforcement and typed integration boundaries | Verify each affected SHA; no bot review/test authority |
-| WS06 Identity & Security | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Complete Android protected identity, signed claim/session client, scoped authorization and end-to-end revocation/reconnect checks | Android key lifecycle and client flow; packaged Bridge remains disabled |
-| WS07 Device Bridge & Network | Active minimal | @micronizationlab; GLAFIRA coordinator | Enable the existing restricted TLS Bridge through an explicit secure Desktop certificate/configuration lifecycle, then implement Android client and operation transport | Optional listener exists but packaged supervisor does not configure it; Android client and end-to-end sync absent |
-| WS08 Data & Backup | Mandatory pre-production gate | @micronizationlab; GLAFIRA coordinator | Add encrypted owner-controlled backup/key lifecycle and supervised restore/rollback drill around the existing SQLite snapshot primitive | No encryption/key management, retention, scheduling or completed restore drill; RPO ≤24h / RTO ≤8h remain targets |
-| WS09 Client Applications & UI | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Android first real product flow; complete Server Desktop user journeys and administration UX | Android demo UI only; pairing/Bridge, shared sync and complete end-to-end user journeys remain incomplete |
+| WS06 Identity & Security | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Complete Android session lifecycle, scoped authorization and end-to-end revocation/reconnect checks | Pairing claim client and protected identity exist; session lifecycle and physical-device verification remain incomplete |
+| WS07 Device Bridge & Network | Active minimal | @micronizationlab; GLAFIRA coordinator | Integrate Android delivery/retry/verified ACK and cursor/tombstone reconciliation over the existing restricted Bridge | Packaged opt-in Bridge configuration, owner-controlled TLS certificate lifecycle, Android signed pairing client and Core task/project operation intake exist; end-to-end sync remains absent |
+| WS08 Data & Backup | Mandatory pre-production gate | @micronizationlab; GLAFIRA coordinator | Add encrypted owner-controlled backup/key lifecycle, automatic schedule/storage integration and supervised restore/rollback drill | Snapshot and non-destructive retention-planning primitives exist; encryption, key lifecycle, scheduling and measured restore drill remain missing; RPO ≤24h / RTO ≤8h remain targets |
+| WS09 Client Applications & UI | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Expand Android local notes/pairing into complete user journeys and connect shared project/task flows; complete Server Desktop administration UX | Private-notes MVP and pairing claim flow exist; full product UI, session lifecycle and end-to-end shared sync remain incomplete |
 | WS10 Voice & Multimodal | Parked | @micronizationlab | Preserve requirements for later | Outside Stage 1 |
 | WS11 Observability & Quality | Active Stage 1 | @micronizationlab; GLAFIRA coordinator | Keep scope-aware CI and privacy-safe diagnostics; collect real device evidence when product flows exist | No physical-device thermal/battery/performance matrix |
 | WS12 Deployment & Lifecycle | Active minimal — Windows Core Lite host | @micronizationlab; GLAFIRA coordinator | Maintain Core Lite packaging, Tauri supervision, install/upgrade/rollback and lifecycle | Owner-PC install and updater backup/restore acceptance remain incomplete |
@@ -64,11 +64,9 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 
 ## Current coding-worker assignment
 
-- **Active task contract:** [Android outbox budget policy](.autonomy/tasks/active/android-outbox-budget-policy-001.json).
-- **Scope:** two new Kotlin files only; implement the 1 MiB aggregate outbox admission policy and focused instrumentation tests.
-- **Worker permissions:** code-writing only, exact task paths and GLAFIRA-assigned branch. No bot tests, builds, review, CI analysis, PR creation or merge.
-- **Execution status:** task contract is published. Do not report a worker as started or completed until an assigned branch and returned code diff/SHA are evidenced.
-- **GLAFIRA owns:** branch creation, patch integration, all checks, PR lifecycle and merge.
+- **Execution status:** no external coding/test/fix runner is currently verified as executable through this repository connection. Published task contracts do not mean a bot has started work.
+- **Current execution:** GLAFIRA coordinator performs implementation, independent verification, CI analysis and PR lifecycle directly. No bot is claimed as assigned or running.
+- **Authority:** follows `AGENTS.md`; external bot comments are not work instructions or review gates.
 
 ## Stage 1 delivery order
 
@@ -76,9 +74,9 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 2. Implement Android's first real local product flow without introducing a second shared authority.
 3. Complete the protected Android device identity, QR camera scan, signed claim/session client and actual TLS-pinned Bridge client; existing parser/pinning/outbox code is only a primitive layer.
 4. Enable the restricted TLS listener in the packaged Desktop launch path with explicit certificate/key provisioning and keep owner/admin routes loopback-only.
-5. Integrate the existing bounded durable Android outbox with transport delivery/retry, verified durable receipt/ACK, status lookup and reauthorization; tombstones, quarantine and full resync remain outstanding.
+5. Integrate the existing bounded durable Android outbox with the Core task/project Bridge API: transport delivery/retry, verified durable receipt/ACK, status lookup and reauthorization; tombstones, cursor reconciliation and full resync remain outstanding.
 6. Integrate and verify the first shared end-to-end workflow: Android → authenticated Bridge → Core Lite → SQLite commit/receipt → Android ACK.
-7. Add encrypted backup/key lifecycle and complete supervised backup/restore and updater rollback drills before real user data or release claims.
+7. Add encrypted backup/recovery-key lifecycle, automatic scheduling/storage integration and complete supervised backup/restore and updater rollback drills before real user data or release claims.
 8. Validate physical-device lifecycle and Windows owner-PC install/recovery.
 9. Only after Stage 1 acceptance, plan Stage 2 Mother Core/PostgreSQL migration and server model activation.
 
@@ -96,4 +94,4 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 - **Bot:** only code-writing workers may receive explicit task contracts; bots never test, review, analyze CI, create PRs or merge. GLAFIRA owns all verification and repository lifecycle.
 - **Scope:** WS13–WS16 / RRS remain frozen until v1.0 and explicit owner-approved scope reopening.
 
-**Last reconciled:** 2026-12-08. Update this register when main, scope, task assignment or implementation evidence changes.
+**Last reconciled:** 2026-12-11. Update this register when main, scope, task assignment or implementation evidence changes.
