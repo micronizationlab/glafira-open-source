@@ -312,7 +312,7 @@ impl CoreUpdateTransaction {
                 journal.phase = UpdatePhase::RollingBack;
                 journal.updated_at_epoch_millis = now_epoch_millis;
                 backend
-            .persist_journal(journal)
+                    .persist_journal(journal)
                     .map_err(|error| format!("recovery_journal_failed: {error}"))?;
                 backend.stop_candidate(candidate);
                 backend.restore_previous(candidate).map_err(|error| {
@@ -322,7 +322,7 @@ impl CoreUpdateTransaction {
                 })?;
                 journal.phase = UpdatePhase::RolledBack;
                 backend
-            .persist_journal(journal)
+                    .persist_journal(journal)
                     .map_err(|error| format!("recovery_rollback_journal_failed: {error}"))?;
                 backend.cleanup_candidate(candidate);
                 Ok(())
@@ -428,7 +428,7 @@ fn persist_phase(
 ) -> Result<(), String> {
     journal.updated_at_epoch_millis = now_epoch_millis;
     backend
-                    .persist_journal(journal)
+        .persist_journal(journal)
         .map_err(|error| format!("update_journal_failed: {error}"))
 }
 
@@ -461,7 +461,8 @@ fn validate_generation_id(value: &str) -> Result<(), String> {
     if value.len() != 32
         || !value
             .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
         return Err("update_generation_id_invalid".to_string());
     }
     Ok(())
@@ -475,7 +476,8 @@ fn validate_sha256(value: &str) -> Result<(), String> {
     if value.len() != 64
         || !value
             .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)) {
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    {
         return Err("candidate_digest_invalid".to_string());
     }
     Ok(())
