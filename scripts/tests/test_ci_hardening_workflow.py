@@ -23,7 +23,7 @@ class CIHardeningWorkflowTests(unittest.TestCase):
         self.assertIn("retention-days: 90", self.fast)
 
     def test_full_android_consumes_baseline_and_recovers_after_artifact_expiry(self):
-        self.assertIn("actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093", self.android_full)
+        self.assertIn("actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131", self.android_full)
         self.assertIn("continue-on-error: true", self.android_full)
         self.assertIn("id: download-fast-baseline", self.android_full)
         self.assertIn("id: android-baseline", self.android_full)
