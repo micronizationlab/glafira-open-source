@@ -1408,6 +1408,39 @@ def create_identity_router(
             **grant_result,
         }
 
+    @router.post("/devices/{device_id}/projects-read")
+    async def set_device_shared_read(
+        device_id: str,
+        body: DeviceOperationAccessBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Explicitly grant or revoke shared project/task reads for one trusted device."""
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_OWNER_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            grant_result = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR,
+                _store(request).set_device_shared_read,
+                device_id,
+                body.enabled,
+                owner_token,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        return {
+            "device_id": device_id,
+            "scope": "device:projects:read",
+            **grant_result,
+        }
+
     @router.post("/devices/{device_id}/revoke")
     async def revoke_device(
         device_id: str,

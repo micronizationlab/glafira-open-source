@@ -1,0 +1,84 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-authenticated-project-task-read-276",
+  "title": "Implement scoped authenticated Core Lite project and task read APIs",
+  "module": "mother-core",
+  "goal": "Add the minimum authenticated read surface for owner-visible shared project/task lists and details. Reuse the existing trusted-device session model and add a narrowly scoped server-issued read capability with a live owner-controlled per-device grant. Expose only allowlisted project/task fields from Core Lite authority, with bounded pagination, no-store responses and uniform not-found behavior. Do not widen write permissions or introduce new sync/cursor semantics.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/shared_entities.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "outputs": [
+    "Owner-controlled per-device read grant and revocation with session invalidation",
+    "Authenticated bounded project/task list and detail endpoints",
+    "Strict allowlisted response models and pagination cursors",
+    "API tests for authentication, authorization, filtering, pagination and revocation"
+  ],
+  "acceptance_criteria": [
+    "New and existing trusted devices have no shared-data read capability unless the owner explicitly grants it per device.",
+    "Read requests require a current trusted-device session, a server-issued read scope and a live owner-controlled grant checked on each request.",
+    "Only project/task allowlisted fields are returned; credentials, private notes, session data, unrelated owner data and internal database fields are never serialized.",
+    "List requests are bounded and use stable keyset pagination; invalid cursors and malformed identifiers fail closed.",
+    "Detail lookup returns the same not-found response for missing and unauthorized resources to avoid cross-owner/device existence leaks.",
+    "Responses use Cache-Control no-store and errors/logs do not echo tokens or sensitive payloads.",
+    "Revoking read access prevents already-issued sessions from reading immediately; tests cover the revocation race and expired/revoked sessions.",
+    "Existing operations:write grants and write endpoint semantics remain unchanged; no generic database export or sync cursor endpoint is added."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-authenticated-project-task-read-276.json",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/shared_entities.py",
+    "apps/mother-core/src/glafira_core/read_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_shared_entities.py",
+    "apps/mother-core/tests/test_read_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_operations.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/server/**",
+    "apps/production/**",
+    ".github/**",
+    "AGENTS.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_read_api.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_device_sessions.py' -v",
+    "python scripts/validate_architecture_contracts.py"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly approved implementation and merge of Issue #276; authenticated data-access boundaries remain high-risk owner-reserved paths."
+}
