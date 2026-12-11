@@ -774,13 +774,15 @@ impl CoreSupervisor {
         if hash_update_candidate(&candidate_executable)? != expected_sha256 {
             return Err("Core Lite candidate digest verification failed".to_string());
         }
-        let previous_data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
         self.shutdown();
 
-        if hash_update_candidate(&candidate_executable)? != expected_sha256 {
+        let digest_matches = hash_update_candidate(&candidate_executable)
+            .map(|digest| digest == expected_sha256)
+            .unwrap_or(false);
+        if !digest_matches {
             return match Self::start_ready(
                 &previous_executable,
                 &previous_data_dir,
