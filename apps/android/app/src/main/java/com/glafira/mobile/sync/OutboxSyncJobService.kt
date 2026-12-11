@@ -6,6 +6,7 @@ import android.content.Context
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.FutureTask
 
 class OutboxSyncJobService : JobService() {
     private val executor = Executors.newSingleThreadExecutor { runnable ->
@@ -18,7 +19,7 @@ class OutboxSyncJobService : JobService() {
         val ownerId = params.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA) ?: return false
         val deviceId = params.extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA) ?: return false
         val factory = OutboxSyncRuntimeRegistry.factory ?: return false
-        val future = executor.submit {
+        val future = FutureTask<Void> {
             var reschedule = false
             val runtime = try {
                 factory.create(applicationContext, ownerId, deviceId)
@@ -39,12 +40,14 @@ class OutboxSyncJobService : JobService() {
                 running.remove(params.jobId)
                 jobFinished(params, reschedule)
             }
+            null
         }
         val prior = running.putIfAbsent(params.jobId, future)
         if (prior != null) {
             future.cancel(true)
             return false
         }
+        executor.execute(future)
         return true
     }
 
