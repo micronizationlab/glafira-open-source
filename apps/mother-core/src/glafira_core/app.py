@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import ipaddress
 import os
-import stat
-import uuid
 import re
+import stat
 import sys
 import threading
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -99,8 +99,6 @@ def _start_backup_scheduler(
     scheduler_factory=None,
 ) -> None:
     """Start automatic backups only when a Windows-protected key already exists."""
-    import sys
-
     app.state.backup_scheduler = None
     app.state.backup_key_store = None
     app.state.backup_last_event = None
