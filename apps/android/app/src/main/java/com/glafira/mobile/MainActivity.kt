@@ -17,6 +17,9 @@ import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
+import com.glafira.mobile.sync.DeviceApprovalStore
+import com.glafira.mobile.sync.LocalOwnerContextStore
+import com.glafira.mobile.sync.OutboxSyncScheduler
 import com.glafira.mobile.bridge.PairingQrPayload
 import com.glafira.mobile.projects.SharedReadClient
 import com.glafira.mobile.projects.SharedReadFreshness
@@ -42,6 +45,29 @@ class MainActivity : Activity() {
         bridgeConnectionStore = BridgeConnectionStore(this)
         renderList()
     }
+
+    override fun onResume() {
+        super.onResume()
+        OutboxSyncScheduler(this).scheduleIfEligible()
+    }
+
+    private fun createBridgeSessionClient(): BridgeSessionClient =
+        BridgeSessionClient(
+            identity = DeviceIdentityStore(this),
+            connectionStore = bridgeConnectionStore,
+            onSessionIssued = { session ->
+                val connection = session.bridgeConnection
+                if (connection != null) {
+                    try {
+                        DeviceApprovalStore(this).recordSession(connection, session.scopes)
+                        OutboxSyncScheduler(this).scheduleIfEligible()
+                    } catch (_: Exception) {
+                        DeviceApprovalStore(this).clear()
+                        OutboxSyncScheduler.cancel(this)
+                    }
+                }
+            },
+        )
 
     override fun onDestroy() {
         sharedReadGeneration += 1
@@ -161,6 +187,8 @@ class MainActivity : Activity() {
         if (pairingInProgress) return
         val name = pairingDeviceName.text.toString()
         pairingInProgress = true
+        OutboxSyncScheduler.cancel(this)
+        DeviceApprovalStore(this).clear()
         sharedReadGeneration += 1
         sharedReadInProgress = false
         sharedReadClient = null
