@@ -3087,6 +3087,93 @@ async fn owner_shared_read(
     .map_err(|_| "Core shared-data worker failed".to_string())?
 }
 
+#[derive(Debug, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct PreUpdateRecoveryReport {
+    status: String,
+    backup_id: String,
+    created_at: String,
+    restore_report_id: String,
+    verified: bool,
+    restore_verified: bool,
+    schema_version: u64,
+    archive_size_bytes: u64,
+    restored_size_bytes: u64,
+    restore_duration_ms: u64,
+    rpo_seconds: u64,
+    rto_seconds: u64,
+}
+
+fn parse_pre_update_recovery_report(
+    response: CoreHttpResponse,
+) -> Result<PreUpdateRecoveryReport, String> {
+    if response.status != 200 {
+        return Err("Core Lite could not prepare a verified pre-update recovery point; update is blocked".to_string());
+    }
+    let report: PreUpdateRecoveryReport = serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid pre-update recovery report".to_string())?;
+    let valid_id = |value: &str| {
+        value.len() == 32
+            && value
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    };
+    if report.status != "ready"
+        || !valid_id(&report.backup_id)
+        || !valid_id(&report.restore_report_id)
+        || report.created_at.is_empty()
+        || report.created_at.len() > 64
+        || !report.verified
+        || !report.restore_verified
+        || report.schema_version == 0
+        || report.archive_size_bytes == 0
+        || report.restored_size_bytes == 0
+    {
+        return Err("Core Lite did not confirm a verified pre-update recovery point; update is blocked".to_string());
+    }
+    Ok(report)
+}
+
+#[tauri::command]
+async fn owner_prepare_core_update(app: tauri::AppHandle) -> Result<PreUpdateRecoveryReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let token = owner_bridge_session_token(&state)?;
+        let response = core_request(
+            &state,
+            "POST",
+            "/internal/backup/prepare-update",
+            None,
+            Some(token.as_bytes()),
+            Some(b"{}"),
+        )?;
+        if response.status == 401 {
+            clear_owner_session(&state);
+            return Err("owner_session_expired: sign in again before preparing an update".to_string());
+        }
+        parse_pre_update_recovery_report(response)
+    })
+    .await
+    .map_err(|_| "Pre-update recovery gate worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -3896,7 +3983,8 @@ fn main() {
             owner_bridge_tls_rotate,
             owner_bridge_tls_disable,
             owner_logout,
-            owner_shared_read
+            owner_shared_read,
+            owner_prepare_core_update
         ])
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
@@ -3967,6 +4055,62 @@ mod tests {
         assert!(!super::should_attempt_core_recovery(
             true, false, false, &attempted
         ));
+    }
+
+    #[test]
+    fn pre_update_recovery_report_requires_verified_backup_and_restore() {
+        let body = serde_json::json!({
+            "status": "ready",
+            "backup_id": "a".repeat(32),
+            "created_at": "2026-12-11T02:00:00Z",
+            "restore_report_id": "b".repeat(32),
+            "verified": true,
+            "restore_verified": true,
+            "schema_version": 15,
+            "archive_size_bytes": 4096,
+            "restored_size_bytes": 8192,
+            "restore_duration_ms": 125,
+            "rpo_seconds": 30,
+            "rto_seconds": 0
+        });
+        let report = super::parse_pre_update_recovery_report(CoreHttpResponse {
+            status: 200,
+            body: body.to_string().into_bytes(),
+        }).expect("verified recovery report");
+        assert_eq!(report.backup_id, "a".repeat(32));
+        assert!(report.restore_verified);
+    }
+
+    #[test]
+    fn pre_update_recovery_report_rejects_unverified_or_malformed_result() {
+        let mut body = serde_json::json!({
+            "status": "ready",
+            "backup_id": "a".repeat(32),
+            "created_at": "2026-12-11T02:00:00Z",
+            "restore_report_id": "b".repeat(32),
+            "verified": true,
+            "restore_verified": false,
+            "schema_version": 15,
+            "archive_size_bytes": 4096,
+            "restored_size_bytes": 8192,
+            "restore_duration_ms": 125,
+            "rpo_seconds": 30,
+            "rto_seconds": 0
+        });
+        assert!(super::parse_pre_update_recovery_report(CoreHttpResponse {
+            status: 200,
+            body: body.to_string().into_bytes(),
+        }).is_err());
+        body["restore_verified"] = serde_json::Value::Bool(true);
+        body["backup_id"] = serde_json::Value::String("../outside".to_string());
+        assert!(super::parse_pre_update_recovery_report(CoreHttpResponse {
+            status: 200,
+            body: body.to_string().into_bytes(),
+        }).is_err());
+        assert!(super::parse_pre_update_recovery_report(CoreHttpResponse {
+            status: 503,
+            body: b"{}".to_vec(),
+        }).is_err());
     }
 
     #[test]
