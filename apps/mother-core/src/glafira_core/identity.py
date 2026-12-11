@@ -59,7 +59,12 @@ _MAX_ACTIVE_DEVICE_SESSIONS_PER_DEVICE = 5
 # Pairing grants only read-only self-session access. The owner may separately
 # grant task/project writes through the audited per-device capability record.
 _DEVICE_SESSION_DEFAULT_SCOPES = ("device:session:self",)
-_DEVICE_SESSION_ALLOWED_SCOPES = frozenset((*_DEVICE_SESSION_DEFAULT_SCOPES, "device:operations:write"))
+_DEVICE_SESSION_ALLOWED_SCOPES = frozenset((
+    *_DEVICE_SESSION_DEFAULT_SCOPES,
+    "device:operations:write",
+    "device:projects:read",
+    "device:tasks:read",
+))
 _DEVICE_CHALLENGE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{24,64}$")
 
 
@@ -1915,6 +1920,12 @@ class IdentityStore:
             )
             if bool(challenge["operations_write_enabled"]):
                 scopes.append("device:operations:write")
+            read_grants = connection.execute(
+                """SELECT domain FROM device_data_read_grants
+                   WHERE device_id=? AND revoked_at IS NULL ORDER BY domain""",
+                (challenge["device_id"],),
+            ).fetchall()
+            scopes.extend(f"device:{row['domain']}:read" for row in read_grants)
             active_count = int(connection.execute(
                 """SELECT COUNT(*) FROM device_sessions
                    WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
@@ -2025,9 +2036,24 @@ class IdentityStore:
                 raise IdentityDeviceSessionInvalidError("Device session scopes are invalid")
             # Renewal preserves only the existing server-granted scopes; it never
             # accepts a client-supplied scope list or widens an existing grant.
+            active_read_grants = {
+                str(row["domain"])
+                for row in connection.execute(
+                    """SELECT domain FROM device_data_read_grants
+                       WHERE device_id=? AND revoked_at IS NULL""",
+                    (current["device_id"],),
+                ).fetchall()
+            }
             scopes = [
                 scope for scope in existing_scopes
-                if scope != "device:operations:write" or bool(current["operations_write_enabled"])
+                if (
+                    scope != "device:operations:write"
+                    or bool(current["operations_write_enabled"])
+                )
+                and (
+                    scope not in {"device:projects:read", "device:tasks:read"}
+                    or scope.split(":")[1] in active_read_grants
+                )
             ]
             expires_at = _stamp(now + _DEVICE_SESSION_LIFETIME)
             # Insert the replacement first so the self-referencing
@@ -2128,6 +2154,15 @@ class IdentityStore:
                     """SELECT 1 FROM device_operation_grants
                        WHERE device_id=? AND revoked_at IS NULL""",
                     (session["device_id"],),
+                ).fetchone()
+            return grant is not None
+        if required_scope in {"device:projects:read", "device:tasks:read"}:
+            domain = required_scope.split(":")[1]
+            with self.database.connection() as connection:
+                grant = connection.execute(
+                    """SELECT 1 FROM device_data_read_grants
+                       WHERE device_id=? AND domain=? AND revoked_at IS NULL""",
+                    (session["device_id"], domain),
                 ).fetchone()
             return grant is not None
         return True
@@ -2277,6 +2312,63 @@ class IdentityStore:
                 """INSERT INTO device_operation_grant_events(device_id, action, actor, occurred_at)
                    VALUES (?, ?, 'owner', ?)""",
                 (device_id, action, occurred_at),
+            )
+            return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
+
+    def set_device_data_read(
+        self, device_id: str, domain: str, enabled: bool, owner_session_token: str
+    ) -> dict[str, bool]:
+        """Grant or revoke one read-only shared-data domain for a trusted device."""
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        if domain not in {"projects", "tasks"}:
+            raise ValueError("domain must be projects or tasks")
+        if not isinstance(enabled, bool):
+            raise ValueError("enabled must be a boolean")
+        with self.database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            occurred_at = _stamp()
+            self._require_active_owner_session(connection, owner_session_token, occurred_at)
+            device = connection.execute(
+                "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
+            ).fetchone()
+            if device is None or device["status"] != "trusted":
+                raise IdentityError("Device must be trusted before granting data read access")
+            current = connection.execute(
+                """SELECT revoked_at FROM device_data_read_grants
+                   WHERE device_id=? AND domain=?""",
+                (device_id, domain),
+            ).fetchone()
+            is_enabled = current is not None and current["revoked_at"] is None
+            if is_enabled == enabled:
+                return {"enabled": is_enabled, "sessions_invalidated": False}
+            if enabled:
+                connection.execute(
+                    """INSERT INTO device_data_read_grants(
+                           device_id, domain, granted_at, revoked_at
+                       ) VALUES (?, ?, ?, NULL)
+                       ON CONFLICT(device_id, domain) DO UPDATE SET
+                           granted_at=excluded.granted_at, revoked_at=NULL""",
+                    (device_id, domain, occurred_at),
+                )
+                action = "granted"
+            else:
+                connection.execute(
+                    """UPDATE device_data_read_grants SET revoked_at=?
+                       WHERE device_id=? AND domain=? AND revoked_at IS NULL""",
+                    (occurred_at, device_id, domain),
+                )
+                action = "revoked"
+            invalidated = connection.execute(
+                """UPDATE device_sessions SET revoked_at=?
+                   WHERE device_id=? AND revoked_at IS NULL AND expires_at > ?""",
+                (occurred_at, device_id, occurred_at),
+            ).rowcount
+            connection.execute(
+                """INSERT INTO device_data_read_grant_events(
+                       device_id, domain, action, actor, occurred_at
+                   ) VALUES (?, ?, ?, 'owner', ?)""",
+                (device_id, domain, action, occurred_at),
             )
             return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
