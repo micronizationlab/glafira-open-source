@@ -72,6 +72,19 @@ class BackupRecoveryKeyStoreTests(unittest.TestCase):
         self.assertEqual(self.store.load_current_key(), pending)
         self.assertEqual(self.store.status()["rotation_pending"], False)
 
+    def test_interrupted_rotation_write_preserves_existing_store(self) -> None:
+        current = self.store.create()
+        pending = generate_recovery_key()
+        with patch("glafira_core.backup_key_store.os.replace", side_effect=OSError("disk full")):
+            with self.assertRaises(RecoveryKeyStoreError):
+                self.store.begin_rotation(pending)
+        self.assertEqual(self.store.load_current_key(), current)
+        self.assertEqual(self.store.status()["rotation_pending"], False)
+        self.assertEqual(
+            [path.name for path in self.store.security_dir.iterdir()],
+            [self.store.path.name],
+        )
+
     def test_wrong_pending_key_does_not_change_current_key(self) -> None:
         current = self.store.create()
         pending = generate_recovery_key()
