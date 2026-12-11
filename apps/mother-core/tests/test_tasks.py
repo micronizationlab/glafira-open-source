@@ -1105,7 +1105,7 @@ class TaskRepositoryTests(unittest.TestCase):
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "14",
+                "15",
             )
             self.assertIsNotNone(
                 connection.execute(
