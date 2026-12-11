@@ -524,6 +524,35 @@ class OutboxStoreTest {
     }
 
     @Test
+    fun staleFullSnapshotCannotRewindCommittedEntitiesTombstonesOrCursor() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val initial = SharedEntitySnapshot(
+            "tasks", "task-current", 1L, """{"title":"initial"}""", "2026-12-11T00:00:00Z", 1L,
+        )
+        store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(initial), emptyList(), 1L))
+
+        val latest = SharedEntitySnapshot(
+            "tasks", "task-current", 2L, """{"title":"latest"}""", "2026-12-11T00:00:02Z", 3L,
+        )
+        val deletion = SharedEntityTombstone("projects", "project-deleted", 1L, 2L)
+        store.applyIncrementalSyncBatch(IncrementalSyncBatch(listOf(latest), listOf(deletion), 3L))
+
+        val staleEntity = SharedEntitySnapshot(
+            "tasks", "task-stale", 1L, """{"title":"stale"}""", "2026-12-11T00:00:01Z", 1L,
+        )
+        val staleTombstone = SharedEntityTombstone("projects", "project-old-delete", 1L, 2L)
+        assertThrows(IllegalArgumentException::class.java) {
+            store.applyFullSyncSnapshot(FullSyncSnapshot(listOf(staleEntity), listOf(staleTombstone), 2L))
+        }
+
+        assertEquals(3L, store.syncCursor())
+        assertEquals(listOf("task-current"), store.cachedEntities().map { it.aggregateId })
+        assertEquals("""{"title":"latest"}""", store.cachedEntities().single().payloadJson)
+        assertEquals(listOf("project-deleted"), store.cachedTombstones().map { it.aggregateId })
+        store.close()
+    }
+
+    @Test
     fun incrementalBatchAppliesTombstonesAndRejectsStaleCursorReplay() {
         val store = OutboxStore(context, databaseName = databaseName())
         val original = SharedEntitySnapshot(
