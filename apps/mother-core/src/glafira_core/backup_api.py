@@ -42,6 +42,9 @@ def create_backup_router() -> APIRouter:
                 outcome.backup_id,
                 readiness_check=lambda restored_path: Database(restored_path).check_ready(),
             )
+            storage = await run_in_threadpool(scheduler.storage_status)
+            if storage.over_limit:
+                raise RuntimeError("Backup storage is over its configured limit")
         except Exception as error:
             request.app.state.backup_last_event = {
                 "event_type": "pre_update_recovery_blocked",
