@@ -156,8 +156,8 @@ public class AndroidSmokeInstrumentationTest {
                 .getPackageInfo(appContext().getPackageName(), PackageManager.GET_PERMISSIONS);
             String[] permissions = packageInfo.requestedPermissions == null
                 ? new String[0] : packageInfo.requestedPermissions;
-            assertTrue("Private notes MVP must not request Internet permission",
-                !java.util.Arrays.asList(permissions).contains("android.permission.INTERNET"));
+            assertTrue("Bridge transport must declare Internet permission",
+                java.util.Arrays.asList(permissions).contains("android.permission.INTERNET"));
         } catch (PackageManager.NameNotFoundException error) {
             throw new AssertionError("Target application package could not be inspected", error);
         }
