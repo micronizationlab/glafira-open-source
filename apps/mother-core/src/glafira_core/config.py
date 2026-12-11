@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .bridge_certificates import validate_certificate_pair
+from .bridge_certificates import BridgeCertificateStore, validate_certificate_pair
 
 
 DEFAULT_ALLOWED_ORIGINS = (
@@ -134,6 +134,23 @@ def load_settings() -> Settings:
     if host != "127.0.0.1":
         raise ValueError("GLAFIRA_CORE_HOST must remain 127.0.0.1")
 
+    raw_data_dir = os.getenv("GLAFIRA_DATA_DIR")
+    if raw_data_dir is not None and not raw_data_dir.strip():
+        raise ValueError("GLAFIRA_DATA_DIR must not be empty")
+
+    if raw_data_dir is not None:
+        data_dir = Path(raw_data_dir).expanduser()
+    else:
+        local_appdata = os.getenv("LOCALAPPDATA", "").strip()
+        if local_appdata:
+            data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
+        elif os.name == "nt":
+            data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
+        else:
+            data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
+    if not data_dir.is_absolute():
+        raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
+
     raw_bridge_host = os.getenv("GLAFIRA_BRIDGE_HOST", "").strip()
     bridge_host: str | None = None
     if raw_bridge_host:
@@ -164,8 +181,9 @@ def load_settings() -> Settings:
                 raise ValueError("Bridge listener requires TLS certificate and private key")
             if not tls_cert_file.is_absolute() or not tls_key_file.is_absolute():
                 raise ValueError("Bridge TLS certificate and private key paths must be absolute")
+            BridgeCertificateStore(data_dir).protect_generation_key_path(tls_key_file)
             _validate_tls_pair(tls_cert_file, tls_key_file, bridge_host)
-        except ValueError:
+        except (ValueError, OSError):
             # Keep the loopback Core control plane available so the owner can
             # replace an expired or damaged Bridge generation. Never start the
             # Bridge with an invalid or partial TLS configuration.
@@ -193,22 +211,6 @@ def load_settings() -> Settings:
     if not 0 <= port <= 65535:
         raise ValueError("GLAFIRA_CORE_PORT must be between 0 and 65535")
 
-    raw_data_dir = os.getenv("GLAFIRA_DATA_DIR")
-    if raw_data_dir is not None and not raw_data_dir.strip():
-        raise ValueError("GLAFIRA_DATA_DIR must not be empty")
-
-    if raw_data_dir is not None:
-        data_dir = Path(raw_data_dir).expanduser()
-    else:
-        local_appdata = os.getenv("LOCALAPPDATA", "").strip()
-        if local_appdata:
-            data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
-        elif os.name == "nt":
-            data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
-        else:
-            data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
-    if not data_dir.is_absolute():
-        raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
 
     return Settings(
         profile=profile,

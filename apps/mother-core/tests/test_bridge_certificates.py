@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import ctypes
+
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,6 +13,18 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from cryptography.x509.oid import NameOID
 
 from glafira_core.bridge_certificates import BridgeCertificateStore, validate_certificate_pair
+
+
+class _TestKeyProtector:
+    """Explicit no-op stand-in for transparent Windows EFS in unit tests."""
+
+    def __call__(self, path: Path) -> None:
+        if not path.is_file():
+            raise AssertionError("key protector must receive an existing file")
+
+
+def make_test_store(data_dir):
+    return BridgeCertificateStore(data_dir, _key_protector=_TestKeyProtector())
 
 
 def make_pair(
@@ -52,6 +66,216 @@ def make_pair(
 
 
 class BridgeCertificateValidationTests(unittest.TestCase):
+    def test_windows_efs_encrypts_plain_file_and_verifies_encrypted_attribute(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.side_effect = [0x20, 0x4020]
+            advapi32 = MagicMock()
+            advapi32.EncryptFileW.return_value = 1
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+            advapi32.EncryptFileW.assert_called_once_with(str(path))
+            self.assertEqual(kernel32.GetFileAttributesW.call_count, 2)
+
+    def test_windows_efs_skips_already_encrypted_file(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"encrypted by EFS")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.return_value = 0x4020
+            advapi32 = MagicMock()
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                    BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+            advapi32.EncryptFileW.assert_not_called()
+            self.assertEqual(kernel32.GetFileAttributesW.call_count, 1)
+
+    def test_windows_efs_failure_is_fail_closed(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock, patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "private-key.pem"
+            path.write_bytes(b"")
+            kernel32 = MagicMock()
+            kernel32.GetFileAttributesW.return_value = 0x20
+            advapi32 = MagicMock()
+            advapi32.EncryptFileW.return_value = 0
+            with patch("glafira_core.bridge_certificates.os.name", "nt"):
+                with patch("ctypes.WinDLL", create=True, side_effect=[kernel32, advapi32]):
+                    with self.assertRaisesRegex(ValueError, "could not protect"):
+                        BridgeCertificateStore._protect_private_key_with_windows_efs(path)
+
+    def test_open_key_descriptor_accepts_efs_encrypted_file_on_windows(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with (
+            patch("glafira_core.bridge_certificates.os.name", "nt"),
+            patch(
+                "glafira_core.bridge_certificates.os.fstat",
+                return_value=SimpleNamespace(st_file_attributes=0x4000),
+            ),
+        ):
+            BridgeCertificateStore._verify_open_key_file_is_encrypted(123)
+
+    def test_open_key_descriptor_rejects_unencrypted_file_on_windows(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        with (
+            patch("glafira_core.bridge_certificates.os.name", "nt"),
+            patch(
+                "glafira_core.bridge_certificates.os.fstat",
+                return_value=SimpleNamespace(st_file_attributes=0x20),
+            ),
+        ):
+            with self.assertRaisesRegex(ValueError, "not encrypted"):
+                BridgeCertificateStore._verify_open_key_file_is_encrypted(123)
+
+    def test_stage_protects_empty_key_file_before_writing_private_bytes(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        def protect(path: Path) -> None:
+            self.assertEqual(path.read_bytes(), b"")
+            protected.append(path)
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory), _key_protector=protect)
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            self.assertEqual(len(protected), 1)
+            self.assertEqual(protected[0].name, "private-key.pem")
+            self.assertTrue(protected[0].parent.name.startswith(".staging-"))
+            # The protector observed an empty file before the PEM bytes were written.
+            # stage() atomically renames the staging directory after writing, so the
+            # captured temporary path no longer exists at this point.
+            self.assertEqual(key_path.read_bytes(), private_key)
+
+    def test_stage_removes_unprotected_key_file_when_protection_fails(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+
+        def fail_protection(path: Path) -> None:
+            raise ValueError("EFS unavailable")
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory), _key_protector=fail_protection)
+            with self.assertRaisesRegex(ValueError, "EFS unavailable"):
+                store.stage(certificate, private_key, "192.0.2.10")
+            self.assertFalse(list(store.root.glob("*/private-key.pem")))
+            self.assertFalse(list(store.root.glob(".staging-*")))
+
+    def test_legacy_hard_link_is_rejected_before_key_protection(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if not hasattr(os, "link"):
+            self.skipTest("hard links are unavailable")
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            external_link = Path(directory) / "external-key-link.pem"
+            os.link(key_path, external_link)
+            store._key_protector = lambda path: protected.append(path)
+            with self.assertRaisesRegex(ValueError, "private regular file"):
+                store._ensure_private_key_protected(key_path)
+            self.assertEqual(protected, [])
+            self.assertEqual(external_link.read_bytes(), private_key)
+
+    def test_managed_key_path_requires_same_file_identity(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            _, key_path = store._generation_paths(staged.generation)
+            with patch("glafira_core.bridge_certificates.os.path.samefile", return_value=False):
+                with self.assertRaisesRegex(ValueError, "not a managed generation"):
+                    store.protect_generation_key_path(key_path)
+
+    def test_default_protection_fails_closed_off_windows(self) -> None:
+        import os
+        import tempfile
+        from pathlib import Path
+
+        if os.name == "nt":
+            self.skipTest("Windows uses the native EFS provider")
+        certificate, private_key = make_pair()
+        with tempfile.TemporaryDirectory() as directory:
+            store = BridgeCertificateStore(Path(directory))
+            with self.assertRaisesRegex(ValueError, "Windows EFS is required"):
+                store.stage(certificate, private_key, "192.0.2.10")
+            self.assertFalse(list(store.root.glob("*/private-key.pem")))
+            self.assertFalse(list(store.root.glob(".staging-*")))
+
+    def test_active_pair_migrates_legacy_plaintext_key_before_exposing_path(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            store.activate(staged.generation, "192.0.2.10", 8765)
+            previous_configuration = store.active_configuration()
+            key_path = store.root / staged.generation / "private-key.pem"
+            key_path.write_bytes(private_key)  # Simulate a pre-EFS generation.
+            store._key_protector = lambda path: protected.append(path)
+            active = store.active_pair()
+            self.assertEqual(active[1], key_path)
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(key_path.read_bytes(), private_key)
+            self.assertEqual(store.active_configuration(), previous_configuration)
+
+    def test_activate_migrates_legacy_plaintext_key_before_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        certificate, private_key = make_pair()
+        protected: list[Path] = []
+
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            key_path = store.root / staged.generation / "private-key.pem"
+            key_path.write_bytes(private_key)
+            store._key_protector = lambda path: protected.append(path)
+            metadata = store.activate(staged.generation, "192.0.2.10", 8765)
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(
+                metadata.sha256_fingerprint,
+                validate_certificate_pair(certificate, private_key, "192.0.2.10").sha256_fingerprint,
+            )
+
     def test_accepts_matching_ip_san_and_returns_non_secret_metadata(self) -> None:
         certificate, private_key = make_pair()
         result = validate_certificate_pair(certificate, private_key, "192.0.2.10")
@@ -128,7 +352,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             metadata = store.provision(certificate, private_key, "192.0.2.10", 8765)
             active = store.active_pair()
             self.assertIsNotNone(active)
@@ -150,7 +374,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
         first_certificate, first_key = make_pair()
         second_certificate, second_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(first_certificate, first_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             staged = store.stage(second_certificate, second_key, "192.0.2.10")
@@ -174,7 +398,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
         first_certificate, first_key = make_pair()
         second_certificate, second_key = make_pair(host="192.0.2.11")
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(first_certificate, first_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             staged = store.stage(second_certificate, second_key, "192.0.2.11")
@@ -188,7 +412,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             with self.assertRaisesRegex(ValueError, "unavailable"):
@@ -201,7 +425,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             with self.assertRaises(ValueError):
@@ -214,7 +438,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             with self.assertRaises(ValueError):
@@ -227,7 +451,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
             self.assertIsNotNone(previous)
@@ -272,7 +496,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             actual_parent.mkdir()
             redirected_parent = root / "redirected"
             redirected_parent.symlink_to(actual_parent, target_is_directory=True)
-            store = BridgeCertificateStore(redirected_parent / "data")
+            store = make_test_store(redirected_parent / "data")
             certificate, private_key = make_pair()
             with self.assertRaises(ValueError):
                 store.provision(certificate, private_key, "192.0.2.10", 8765)
@@ -287,7 +511,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             self.skipTest("symlink creation may require elevated Windows privileges")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            store = BridgeCertificateStore(root)
+            store = make_test_store(root)
             store.root.mkdir(mode=0o700)
             target = root / "outside.json"
             target.write_text('{"generation":null}', encoding="utf-8")
@@ -299,7 +523,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
     def test_active_manifest_persists_listener_host_and_port_for_desktop_restart(self) -> None:
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             staged = store.stage(certificate, private_key, "192.0.2.10")
             store.activate(staged.generation, "192.0.2.10", 8765)
 
@@ -320,7 +544,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
     def test_active_manifest_rejects_legacy_generation_only_schema(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store._secure_directory()
             (store.root / "active.json").write_text(
                 '{"generation":null}',
@@ -329,6 +553,33 @@ class BridgeCertificateValidationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "schema"):
                 store.active_configuration()
 
+    def test_restore_migrates_legacy_plaintext_key_before_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        first_certificate, first_key = make_pair()
+        second_certificate, second_key = make_pair()
+        protected: list[Path] = []
+        with tempfile.TemporaryDirectory() as directory:
+            store = make_test_store(Path(directory))
+            first = store.stage(first_certificate, first_key, "192.0.2.10")
+            store.activate(first.generation, "192.0.2.10", 8765)
+            second = store.stage(second_certificate, second_key, "192.0.2.10")
+            store.activate(second.generation, "192.0.2.10", 8765)
+            key_path = store.root / first.generation / "private-key.pem"
+            key_path.write_bytes(first_key)
+            store._key_protector = lambda path: protected.append(path)
+
+            restored = store.restore(first.generation, "192.0.2.10", 8765)
+
+            self.assertEqual(protected, [key_path])
+            self.assertEqual(key_path.read_bytes(), first_key)
+            self.assertEqual(store.active_generation(), first.generation)
+            self.assertEqual(
+                restored.sha256_fingerprint,
+                validate_certificate_pair(first_certificate, first_key, "192.0.2.10").sha256_fingerprint,
+            )
+
     def test_restore_switches_back_to_previous_valid_generation(self) -> None:
         import tempfile
         from pathlib import Path
@@ -336,7 +587,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
         first_certificate, first_key = make_pair()
         second_certificate, second_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             first = store.stage(first_certificate, first_key, "192.0.2.10")
             store.activate(first.generation, "192.0.2.10", 8765)
             second = store.stage(second_certificate, second_key, "192.0.2.10")
@@ -357,7 +608,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
 
@@ -372,7 +623,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
 
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             store.provision(certificate, private_key, "192.0.2.10", 8765)
             previous = store.active_pair()
 
@@ -385,7 +636,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
     def test_owner_can_retire_active_reference_when_generation_material_is_missing(self) -> None:
         certificate, private_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             staged = store.stage(certificate, private_key, "192.0.2.10")
             store.activate(staged.generation, "192.0.2.10", 8765)
             certificate_path, private_key_path = store._generation_paths(staged.generation)
@@ -403,7 +654,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
     def test_retire_generation_rejects_symlinked_generation_directory(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            store = BridgeCertificateStore(root / "store")
+            store = make_test_store(root / "store")
             store._secure_directory()
             generation = "c" * 32
             target = root / "outside-generation"
@@ -427,7 +678,7 @@ class BridgeCertificateValidationTests(unittest.TestCase):
         first_certificate, first_key = make_pair()
         second_certificate, second_key = make_pair()
         with tempfile.TemporaryDirectory() as directory:
-            store = BridgeCertificateStore(Path(directory))
+            store = make_test_store(Path(directory))
             first = store.stage(first_certificate, first_key, "192.0.2.10")
             store.activate(first.generation, "192.0.2.10", 8765)
             second = store.stage(second_certificate, second_key, "192.0.2.10")

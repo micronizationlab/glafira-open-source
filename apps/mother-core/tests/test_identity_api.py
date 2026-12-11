@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from glafira_core.app import create_app
+from glafira_core.bridge_certificates import BridgeCertificateStore
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import IdentityBusyError, IdentityError, IdentitySessionLimitError, IdentityStore
@@ -4425,6 +4426,21 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 )
 
     def test_bridge_tls_owner_api_stages_activates_disables_and_retires_generations(self) -> None:
+        # API lifecycle tests run on non-Windows CI; explicitly inject a test-only EFS stand-in.
+        efs_patcher = patch.object(
+            BridgeCertificateStore,
+            "_protect_private_key_with_windows_efs",
+            new=staticmethod(lambda _path: None),
+        )
+        verifier_patcher = patch.object(
+            BridgeCertificateStore,
+            "_verify_open_key_file_is_encrypted",
+            new=staticmethod(lambda _descriptor: None),
+        )
+        efs_patcher.start()
+        verifier_patcher.start()
+        self.addCleanup(efs_patcher.stop)
+        self.addCleanup(verifier_patcher.stop)
         secret = "w" * 48
         password = "a sufficiently long owner password"
         with self.client(secret) as client:

@@ -74,12 +74,20 @@ class BridgeListenerConfigurationTests(unittest.TestCase):
             cert = root / "bridge.crt"
             key = root / "bridge.key"
             write_tls_pair(cert, key)
+            from glafira_core.bridge_certificates import BridgeCertificateStore
+            data_dir = root / "data"
+            store = BridgeCertificateStore(data_dir, _key_protector=lambda _path: None)
+            staged = store.stage(cert.read_bytes(), key.read_bytes(), "192.0.2.10")
+            cert, key = store._generation_paths(staged.generation)
             with patch.dict(os.environ, {
                 "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
                 "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert),
                 "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key),
-                "GLAFIRA_DATA_DIR": str(root / "data"),
-            }, clear=True):
+                "GLAFIRA_DATA_DIR": str(data_dir),
+            }, clear=True), patch.object(
+                BridgeCertificateStore, "_protect_private_key_with_windows_efs",
+                new=staticmethod(lambda _path: None),
+            ):
                 settings = load_settings()
             self.assertEqual(settings.host, "127.0.0.1")
             self.assertEqual(settings.bridge_host, "192.0.2.10")

@@ -156,6 +156,106 @@ class SettingsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "must not be empty"):
                 load_settings()
 
+    def test_load_settings_migrates_managed_bridge_key_before_tls_validation(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from glafira_core.bridge_certificates import BridgeCertificateStore
+        from glafira_core import config
+
+        with tempfile.TemporaryDirectory() as directory:
+            data_dir = Path(directory)
+            from datetime import datetime, timedelta, timezone
+            from cryptography import x509
+            from cryptography.hazmat.primitives import hashes, serialization
+            from cryptography.hazmat.primitives.asymmetric import ec
+            from cryptography.x509.oid import NameOID
+
+            private_key_object = ec.generate_private_key(ec.SECP256R1())
+            now = datetime.now(timezone.utc)
+            subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Bridge test")])
+            certificate_object = (
+                x509.CertificateBuilder()
+                .subject_name(subject)
+                .issuer_name(subject)
+                .public_key(private_key_object.public_key())
+                .serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(minutes=1))
+                .not_valid_after(now + timedelta(days=1))
+                .add_extension(
+                    x509.SubjectAlternativeName([x509.IPAddress(__import__("ipaddress").ip_address("192.0.2.10"))]),
+                    critical=False,
+                )
+                .sign(private_key_object, hashes.SHA256())
+            )
+            certificate = certificate_object.public_bytes(serialization.Encoding.PEM)
+            private_key = private_key_object.private_bytes(
+                serialization.Encoding.PEM,
+                serialization.PrivateFormat.PKCS8,
+                serialization.NoEncryption(),
+            )
+            store = BridgeCertificateStore(data_dir, _key_protector=lambda _path: None)
+            staged = store.stage(certificate, private_key, "192.0.2.10")
+            cert_path, key_path = store._generation_paths(staged.generation)
+            key_path.write_bytes(private_key)  # Simulate a pre-migration generation.
+            protected: list[Path] = []
+
+            def protect(path: Path) -> None:
+                protected.append(path)
+
+            def validate(cert_file: Path, key_file: Path, host: str) -> None:
+                self.assertEqual(protected, [key_path])
+                self.assertEqual(cert_file, cert_path)
+                self.assertEqual(key_file, key_path)
+                self.assertEqual(host, "192.0.2.10")
+
+            with (
+                patch.object(BridgeCertificateStore, "_protect_private_key_with_windows_efs", new=staticmethod(protect)),
+                patch.object(config, "_validate_tls_pair", side_effect=validate),
+                patch.dict(os.environ, {
+                    "GLAFIRA_CORE_PROFILE": "local",
+                    "GLAFIRA_CORE_HOST": "127.0.0.1",
+                    "GLAFIRA_CORE_PORT": "0",
+                    "GLAFIRA_DATA_DIR": str(data_dir),
+                    "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                    "GLAFIRA_BRIDGE_PORT": "8765",
+                    "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(cert_path),
+                    "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(key_path),
+                }),
+            ):
+                settings = load_settings()
+
+            self.assertEqual(settings.tls_key_file, key_path)
+            self.assertEqual(protected, [key_path])
+
+    def test_bridge_storage_oserror_disables_bridge_without_aborting_core(self) -> None:
+        import tempfile
+        from pathlib import Path
+        from glafira_core.bridge_certificates import BridgeCertificateStore
+
+        with tempfile.TemporaryDirectory() as directory:
+            with (
+                patch.object(
+                    BridgeCertificateStore,
+                    "protect_generation_key_path",
+                    side_effect=OSError("storage unavailable"),
+                ),
+                patch.dict(os.environ, {
+                    "GLAFIRA_CORE_PROFILE": "local",
+                    "GLAFIRA_CORE_HOST": "127.0.0.1",
+                    "GLAFIRA_CORE_PORT": "0",
+                    "GLAFIRA_DATA_DIR": str(Path(directory)),
+                    "GLAFIRA_BRIDGE_HOST": "192.0.2.10",
+                    "GLAFIRA_BRIDGE_PORT": "8765",
+                    "GLAFIRA_BRIDGE_TLS_CERT_FILE": str(Path(directory) / "certificate.pem"),
+                    "GLAFIRA_BRIDGE_TLS_KEY_FILE": str(Path(directory) / "private-key.pem"),
+                }),
+            ):
+                settings = load_settings()
+
+        self.assertIsNone(settings.bridge_host)
+        self.assertIsNone(settings.tls_key_file)
+        self.assertIn("Bridge is disabled", settings.bridge_tls_error)
+
     def test_empty_localappdata_uses_home_fallback(self) -> None:
         with patch.dict(
             os.environ,
