@@ -117,3 +117,75 @@ class SQLiteSnapshotTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class EncryptedSQLiteSnapshotTests(SQLiteSnapshotTests):
+    def setUp(self) -> None:
+        super().setUp()
+        from glafira_core.backup import generate_recovery_key
+        self.recovery_key = generate_recovery_key()
+
+    def test_encrypted_backup_contains_no_plaintext_and_restores_exact_data(self) -> None:
+        from glafira_core.backup import create_encrypted_sqlite_backup, restore_encrypted_sqlite_backup
+
+        backup = self.root / "encrypted" / "daily.glbackup"
+        backup.parent.mkdir()
+        result = create_encrypted_sqlite_backup(self.source, backup, self.recovery_key)
+
+        self.assertEqual(result.schema_version, 13)
+        self.assertEqual(result.size_bytes, backup.stat().st_size)
+        self.assertEqual(hashlib.sha256(backup.read_bytes()).hexdigest(), result.sha256)
+        self.assertNotIn(b"preserve me", backup.read_bytes())
+
+        restored_dir = self.root / "restored"
+        restored_dir.mkdir()
+        restored = restored_dir / "core.sqlite3"
+        restored_result = restore_encrypted_sqlite_backup(backup, restored, self.recovery_key)
+        self.assertEqual(restored_result.schema_version, 13)
+        with closing(sqlite3.connect(restored)) as connection:
+            self.assertEqual(connection.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+            self.assertEqual(
+                connection.execute("SELECT value FROM records WHERE record_id='one'").fetchone()[0],
+                "preserve me",
+            )
+
+    def test_wrong_recovery_key_fails_without_publishing_restore(self) -> None:
+        from glafira_core.backup import create_encrypted_sqlite_backup, generate_recovery_key, restore_encrypted_sqlite_backup
+
+        backup = self.root / "backup.glbackup"
+        create_encrypted_sqlite_backup(self.source, backup, self.recovery_key)
+        destination = self.root / "wrong-key.sqlite3"
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            restore_encrypted_sqlite_backup(backup, destination, generate_recovery_key())
+        self.assertFalse(destination.exists())
+
+    def test_tampered_archive_fails_authentication_without_partial_restore(self) -> None:
+        from glafira_core.backup import create_encrypted_sqlite_backup, restore_encrypted_sqlite_backup
+
+        backup = self.root / "tampered.glbackup"
+        create_encrypted_sqlite_backup(self.source, backup, self.recovery_key)
+        data = bytearray(backup.read_bytes())
+        data[-1] ^= 0x01
+        backup.write_bytes(data)
+        destination = self.root / "tampered-restore.sqlite3"
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            restore_encrypted_sqlite_backup(backup, destination, self.recovery_key)
+        self.assertFalse(destination.exists())
+
+    def test_encrypted_backup_refuses_existing_destination(self) -> None:
+        from glafira_core.backup import create_encrypted_sqlite_backup
+
+        destination = self.root / "existing.glbackup"
+        destination.write_bytes(b"keep")
+        with self.assertRaises(FileExistsError):
+            create_encrypted_sqlite_backup(self.source, destination, self.recovery_key)
+        self.assertEqual(destination.read_bytes(), b"keep")
+
+    def test_recovery_key_is_random_and_has_expected_encoded_length(self) -> None:
+        from glafira_core.backup import generate_recovery_key
+
+        first = generate_recovery_key()
+        second = generate_recovery_key()
+        self.assertEqual(len(first), 43)
+        self.assertNotEqual(first, second)
