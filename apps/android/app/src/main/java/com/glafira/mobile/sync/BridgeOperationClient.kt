@@ -91,8 +91,17 @@ class BridgeOperationClient(
         if (connectionProvider.load() != bridge) {
             throw OperationTransportException("Bridge pairing changed; refusing to send a stale session", httpStatus = 409)
         }
-        return connectionProvider.withCurrentConnection(bridge) {
-            requestBound(bridge, session, method, path, body)
+        return try {
+            connectionProvider.withCurrentConnection(bridge) {
+                requestBound(bridge, session, method, path, body)
+            }
+        } catch (error: BridgeHttpException) {
+            throw OperationTransportException(
+                "Bridge pairing changed; refusing a stale operation session",
+                httpStatus = error.statusCode,
+                pairingChanged = true,
+                cause = error,
+            )
         }
     }
 
@@ -240,5 +249,6 @@ class OperationTransportException(
     message: String,
     val httpStatus: Int? = null,
     val retryable: Boolean = false,
+    val pairingChanged: Boolean = false,
     cause: Throwable? = null,
 ) : Exception(message, cause)
