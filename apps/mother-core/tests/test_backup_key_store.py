@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from glafira_core import backup_key_store
 from glafira_core.backup_key_store import (
     BackupRecoveryKeyStore,
     RecoveryKeyStoreError,
@@ -79,6 +80,18 @@ class BackupRecoveryKeyStoreTests(unittest.TestCase):
             self.store.commit_rotation(generate_recovery_key(), ["archive-1"])
         self.assertEqual(self.store.load_current_key(), current)
         self.assertEqual(self.store.load_rotation_keys(), (current, pending))
+
+    def test_interrupted_atomic_rotation_write_preserves_current_key_and_cleans_temp(self) -> None:
+        current = self.store.create()
+        pending = generate_recovery_key()
+        with patch.object(
+            backup_key_store.os, "replace", side_effect=OSError("simulated interrupted write")
+        ):
+            with self.assertRaises(RecoveryKeyStoreError):
+                self.store.begin_rotation(pending)
+        self.assertEqual(self.store.load_current_key(), current)
+        self.assertEqual(self.store.load_rotation_keys(), (current, None))
+        self.assertEqual(list(self.store.security_dir.glob(".backup-key-*.tmp")), [])
 
     def test_corrupt_or_unknown_store_fails_closed(self) -> None:
         self.store.security_dir.mkdir(parents=True)
