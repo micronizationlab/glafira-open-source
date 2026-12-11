@@ -16,16 +16,17 @@ from glafira_core.encrypted_backup import generate_recovery_key
 
 
 def _test_protect(value: bytes) -> bytes:
-    return b"TEST-DPAPI:" + value
+    return b"TEST-DPAPI:" + bytes(byte ^ 0xA5 for byte in value)
 
 
 def _test_unprotect(value: bytes) -> bytes:
     prefix = b"TEST-DPAPI:"
     if not value.startswith(prefix):
         raise OSError("test unprotect failed")
-    return value[len(prefix):]
+    return bytes(byte ^ 0xA5 for byte in value[len(prefix):])
 
 
+@unittest.skipUnless(os.name == "nt", "Windows DPAPI-backed store")
 class BackupRecoveryKeyStoreTests(unittest.TestCase):
     def setUp(self) -> None:
         self.directory = tempfile.TemporaryDirectory()
