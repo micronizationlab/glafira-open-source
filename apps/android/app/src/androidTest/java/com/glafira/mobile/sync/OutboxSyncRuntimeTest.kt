@@ -115,6 +115,35 @@ class OutboxSyncRuntimeTest {
     }
 
     @Test
+    fun operationWriteSessionDoesNotRequireSharedReadGrant() {
+        val pairing = bridgeStore.load() ?: throw AssertionError("pairing setup failed")
+        val fakeSessionClient = object : BridgeReadTransport {
+            override fun issueSession(): DeviceSession = DeviceSession(
+                accessToken = "W".repeat(43),
+                expiresAt = Instant.now().plusSeconds(900),
+                scopes = setOf("device:session:self", "device:operations:write"),
+                bridgeConnection = pairing,
+            )
+
+            override fun getJson(path: String, session: DeviceSession): String =
+                throw AssertionError("read transport is not used by this validation test")
+        }
+        val runtime = AndroidOutboxSyncRuntime(
+            context = context,
+            ownerId = ownerId,
+            expectedDeviceId = deviceId,
+            sessionClientFactory = { _: DeviceIdentityProvider, _: BridgeConnectionProvider ->
+                fakeSessionClient
+            },
+        )
+        try {
+            runtime.validateReady()
+        } finally {
+            runtime.close()
+        }
+    }
+
+    @Test
     fun pairingReplacementAfterSessionIssueCannotRetargetAnExistingTransport() {
         val originalPairing = bridgeStore.load() ?: throw AssertionError("pairing setup failed")
         val issueCalls = AtomicInteger()
