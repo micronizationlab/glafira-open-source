@@ -5,6 +5,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.Principal
@@ -42,6 +43,7 @@ class BridgeOperationClientTest {
         override fun getResponseCode(): Int = status
         override fun getErrorStream() = ByteArrayInputStream(ByteArray(0))
         override fun getInputStream() = ByteArrayInputStream(body)
+        override fun getOutputStream() = ByteArrayOutputStream()
         override fun getCipherSuite(): String = "TLS_AES_128_GCM_SHA256"
         override fun getLocalCertificates(): Array<Certificate>? = null
         override fun getServerCertificates(): Array<Certificate> = emptyArray()
