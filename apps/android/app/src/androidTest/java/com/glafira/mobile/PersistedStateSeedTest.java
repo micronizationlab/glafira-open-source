@@ -24,14 +24,23 @@ public class PersistedStateSeedTest {
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         InstrumentationRegistry.getInstrumentation().startActivitySync(launch);
         UiDevice device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        device.waitForIdle();
         assertNotNull("Application did not render before seeding", device.wait(Until.findObject(By.desc("GLAFIRA READY")), 10000));
-        UiObject2 create = device.wait(Until.findObject(By.text("New note")), 5000);
-        assertNotNull("New note control was not rendered", create); create.click();
+        UiObject2 create = device.wait(Until.findObject(By.res(PACKAGE, "newNoteButton")), 5000);
+        assertNotNull("New note control was not rendered", create);
+        create.click();
+        device.waitForIdle();
         UiObject2 title = device.wait(Until.findObject(By.res(PACKAGE, "noteTitleInput")), 5000);
-        assertNotNull("Note title input was not rendered", title); title.setText("Persisted private note");
-        device.findObject(By.res(PACKAGE, "noteBodyInput")).setText("Seeded before external force-stop.");
-        device.findObject(By.text("Save note")).click();
+        assertNotNull("Note title input was not rendered", title);
+        title.setText("Persisted private note");
+        UiObject2 body = device.wait(Until.findObject(By.res(PACKAGE, "noteBodyInput")), 5000);
+        assertNotNull("Note body input was not rendered", body);
+        body.setText("Seeded before external force-stop.");
+        UiObject2 save = device.wait(Until.findObject(By.res(PACKAGE, "saveNoteButton")), 5000);
+        assertNotNull("Save note control was not rendered", save);
+        save.click();
+        device.waitForIdle();
         assertNotNull("Private note was not persisted before host force-stop",
-            device.wait(Until.findObject(By.textContains("Persisted private note")), 5000));
+            device.wait(Until.findObject(By.desc("Private note: Persisted private note")), 5000));
     }
 }

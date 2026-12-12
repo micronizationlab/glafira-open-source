@@ -1,0 +1,76 @@
+package com.glafira.mobile.sync
+
+import android.app.job.JobInfo
+import android.app.job.JobScheduler
+import android.content.ComponentName
+import android.content.Context
+import android.os.PersistableBundle
+import com.glafira.mobile.bridge.BridgeConnectionStore
+import com.glafira.mobile.bridge.OwnerContextStore
+
+object OutboxSyncScheduler {
+    const val JOB_ID = 0x474C41
+    const val OWNER_ID_EXTRA = "glafira.sync.owner_id"
+    const val DEVICE_ID_EXTRA = "glafira.sync.device_id"
+    private const val BACKOFF_MILLIS = 30_000L
+
+    /**
+     * Must be called from a background thread after owner authentication. A fresh
+     * proof-bound Bridge session with the write scope is verified before scheduling.
+     */
+    fun schedule(context: Context, ownerId: String): Boolean {
+        val app = context.applicationContext
+        require(ownerId.isNotBlank() && ownerId.length <= 128)
+        if (OwnerContextStore(app).currentOwnerId() != ownerId) return false
+        val bridge = BridgeConnectionStore(app).load() ?: return false
+        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
+        var validated = false
+        var closed = false
+        try {
+            runtime.validateReady()
+            validated = true
+        } catch (_: Exception) {
+            // A failed preflight must never register background network work.
+        } finally {
+            try {
+                runtime.close()
+                closed = true
+            } catch (_: Exception) {
+                // A cleanup failure is a failed preflight; do not leak it to callers
+                // or schedule work while runtime resources may still be held.
+            }
+        }
+        if (!validated || !closed) return false
+
+        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
+        if (existing != null &&
+            existing.isPersisted &&
+            existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
+            existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
+            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
+            existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
+        ) return true
+
+        val extras = PersistableBundle().apply {
+            putString(OWNER_ID_EXTRA, ownerId)
+            putString(DEVICE_ID_EXTRA, bridge.deviceId)
+        }
+        val job = JobInfo.Builder(JOB_ID, ComponentName(app, OutboxSyncJobService::class.java))
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+            .setBackoffCriteria(BACKOFF_MILLIS, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setPersisted(true)
+            .setExtras(extras)
+            .build()
+        return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
+    }
+
+    fun cancel(context: Context) {
+        val scheduler = context.applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        scheduler.cancel(JOB_ID)
+    }
+
+    fun cancelOnLogout(context: Context) = cancel(context)
+    fun cancelOnPairingRemoval(context: Context) = cancel(context)
+    fun cancelOnDeviceRevocation(context: Context) = cancel(context)
+}

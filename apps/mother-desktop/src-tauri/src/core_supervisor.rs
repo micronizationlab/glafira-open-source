@@ -362,7 +362,7 @@ impl BridgeEnvironment {
 }
 
 fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<PathBuf, String> {
-    for component in path.ancestors().rev() {
+    for component in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
         let metadata = fs::symlink_metadata(component)
             .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
         if metadata.file_type().is_symlink() {

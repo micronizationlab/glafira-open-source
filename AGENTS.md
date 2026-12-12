@@ -61,6 +61,20 @@
 - Перед активацией каждой роли GLAFIRA доказывает, что для неё есть реальный доступный runner/бот. При отсутствии backend задача остаётся в `tasks/pending-backend/`, а не в `tasks/active/`.
 - GLAFIRA сама проводит финальную проверку, создаёт PR, выполняет CI, merge и релиз. Боты не комментируют PR GLAFIRA.
 
+
+## Human collaborator workstream — @vkharkov (Stage 2 only)
+
+- Governing assignment: [Issue #320 — Mother Core / PostgreSQL migration blueprint](https://github.com/micronizationlab/glafira-open-source/issues/320).
+- Workstream: prepare an evidence-backed, implementation-ready Stage 2 migration blueprint from Core Lite/SQLite/local identity/Bridge adapters to full Mother Core/PostgreSQL/central identity. The assignment is deliberately substantial and milestone-based; the full scope and reporting contract live in Issue #320.
+- **Only allowed repository path:** `docs/architecture/stage-2/**`. The collaborator may create and maintain documents only in this subtree.
+- **Forbidden:** all application/source/test code, contracts/schemas/API, dependencies, CI/workflows, `.autonomy/**`, `AGENTS.md`, `CONTRIBUTING.md`, accepted ADRs, governance/spec files, Stage 1 active paths, releases and infrastructure configuration. No production infrastructure, migrations, secrets, private data or external service provisioning.
+- This is a human contributor assignment, not activation of a coding/test bot. The disabled bot execution backends described above remain disabled. Do not claim a bot has started or that CI is an assigned worker.
+- The collaborator works independently in a fork if repository write permission is unavailable. Current permission lookup reports `read`; do not push to the upstream repository or request elevated access implicitly. The collaborator reports the fork URL, branch and exact 40-character commit SHA on Issue #320 at each milestone.
+- Required reports: start confirmation and base SHA; one report per milestone with files, commit SHA, evidence reviewed, unresolved decisions and next step; final handoff with complete changed paths, checks, risks and explicit request for coordinator review.
+- The collaborator must not create a pull request, merge, edit this file, change accepted ADRs, or inspect/modify/comment on GLAFIRA coordinator PRs. The repository owner/coordinator independently reviews the handoff and exclusively controls PR creation, CI, acceptance and merge.
+- No concurrent writers: only this collaborator may write within the assigned Stage 2 documentation subtree during this assignment. GLAFIRA's Stage 1 code/CI/security work remains on disjoint paths and proceeds independently.
+- The assignment is research/design only. It does not approve Stage 2 implementation, dependency selection, breaking contracts, identity/security policy changes or production infrastructure. Those require separate owner decisions and independent PRs.
+
 ## Обязательные approval gates
 Следующие изменения требуют `human_approval: yes` и не могут быть смержены автоматически:
 - token ledger, payments, VPN entitlement;

@@ -32,13 +32,13 @@ jobs:
       PYTHONPATH: ${{ github.workspace }}\apps\mother-core\src
     steps:
       - name: Checkout exact candidate without persisting credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Python 3.12.10
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12.10"
 
@@ -79,7 +79,7 @@ jobs:
         run: .\scripts\package_windows.ps1
 
       - name: Upload frozen Core Lite executable
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Core-Lite-windows-x64
           path: apps/mother-core/dist/GLAFIRA-Core-Lite/
@@ -93,18 +93,18 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Checkout exact candidate without persisting credentials
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
 
       - name: Download the tested Core Lite runtime
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
           name: GLAFIRA-Core-Lite-windows-x64
           path: apps/mother-desktop/src-tauri/resources/core-lite
@@ -114,7 +114,7 @@ jobs:
         run: .\apps\mother-desktop\scripts\generate_windows_icon.ps1
 
       - name: Set up Node.js 22.12.0
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22.12.0"
 
@@ -188,7 +188,7 @@ jobs:
 
       - name: Upload generated Desktop lockfiles for CI inspection
         if: always() && (hashFiles('apps/mother-desktop/package-lock.json') != '' || hashFiles('apps/mother-desktop/src-tauri/Cargo.lock') != '')
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Desktop-Lockfiles
           path: |
@@ -198,7 +198,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Windows Desktop installers
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Server-Desktop-windows-x64
           path: |

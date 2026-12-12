@@ -1,9 +1,11 @@
 """Fail-closed pre-update recovery checks and isolated restore drills."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import stat
 import tempfile
@@ -111,6 +113,387 @@ def find_verified_backup(scheduler: Any, backup_id: str) -> tuple[dict[str, Any]
     if archive.is_symlink() or not archive.is_file():
         raise BackupUpdateError("backup_archive_unavailable")
     return manifest, archive
+
+
+
+
+_MAX_STAGED_ARCHIVE_BYTES = 8 * 1024 * 1024 * 1024
+_MAX_STAGED_STATE_BYTES = 64 * 1024 * 1024
+_MAX_STAGED_STATE_FILE_BYTES = 8 * 1024 * 1024
+_MAX_STAGED_MANIFEST_BYTES = 64 * 1024
+_STAGE_RESERVE_BYTES = 32 * 1024 * 1024
+
+
+def _copy_staged_regular_file(source: Path, destination: Path, *, max_bytes: int) -> int:
+    _reject_reparse_components(source)
+    try:
+        before = source.lstat()
+    except OSError as error:
+        raise BackupUpdateError("staged_source_unavailable") from error
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or stat.S_ISLNK(before.st_mode)
+        or bool(getattr(before, "st_file_attributes", 0) & 0x400)
+        or before.st_size < 0
+        or before.st_size > max_bytes
+    ):
+        raise BackupUpdateError("staged_source_untrusted")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    _reject_reparse_components(destination.parent)
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = -1
+    output_descriptor = -1
+    try:
+        descriptor = os.open(source, flags)
+        opened = os.fstat(descriptor)
+        if not stat.S_ISREG(opened.st_mode) or opened.st_size != before.st_size:
+            raise BackupUpdateError("staged_source_changed")
+        if bool(getattr(opened, "st_file_attributes", 0) & 0x400):
+            raise BackupUpdateError("staged_source_untrusted")
+        output_descriptor = os.open(
+            destination,
+            os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0),
+            0o600,
+        )
+        copied = 0
+        with os.fdopen(descriptor, "rb", closefd=True) as incoming:
+            descriptor = -1
+            with os.fdopen(output_descriptor, "wb", closefd=True) as outgoing:
+                output_descriptor = -1
+                while True:
+                    chunk = incoming.read(64 * 1024)
+                    if not chunk:
+                        break
+                    copied += len(chunk)
+                    if copied > max_bytes or copied > before.st_size:
+                        raise BackupUpdateError("staged_source_too_large")
+                    outgoing.write(chunk)
+                outgoing.flush()
+                os.fsync(outgoing.fileno())
+        after = source.lstat()
+        if copied != before.st_size or (
+            after.st_size != before.st_size
+            or after.st_mtime_ns != before.st_mtime_ns
+            or stat.S_ISLNK(after.st_mode)
+            or bool(getattr(after, "st_file_attributes", 0) & 0x400)
+        ):
+            raise BackupUpdateError("staged_source_changed")
+        return copied
+    except Exception:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if output_descriptor >= 0:
+            os.close(output_descriptor)
+
+
+def _read_staged_regular_file(source: Path, *, max_bytes: int) -> bytes:
+    _reject_reparse_components(source)
+    try:
+        before = source.lstat()
+    except OSError as error:
+        raise BackupUpdateError("staged_source_unavailable") from error
+    if (
+        not stat.S_ISREG(before.st_mode)
+        or stat.S_ISLNK(before.st_mode)
+        or before.st_nlink != 1
+        or bool(getattr(before, "st_file_attributes", 0) & 0x400)
+        or before.st_size < 0
+        or before.st_size > max_bytes
+    ):
+        raise BackupUpdateError("staged_source_untrusted")
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    descriptor = -1
+    try:
+        descriptor = os.open(source, flags)
+        opened = os.fstat(descriptor)
+        if (
+            not stat.S_ISREG(opened.st_mode)
+            or opened.st_size != before.st_size
+            or opened.st_nlink != 1
+            or bool(getattr(opened, "st_file_attributes", 0) & 0x400)
+        ):
+            raise BackupUpdateError("staged_source_changed")
+        with os.fdopen(descriptor, "rb", closefd=True) as stream:
+            descriptor = -1
+            content = stream.read(max_bytes + 1)
+        after = source.lstat()
+        if (
+            len(content) != before.st_size
+            or len(content) > max_bytes
+            or after.st_size != before.st_size
+            or after.st_mtime_ns != before.st_mtime_ns
+            or stat.S_ISLNK(after.st_mode)
+            or bool(getattr(after, "st_file_attributes", 0) & 0x400)
+        ):
+            raise BackupUpdateError("staged_source_changed")
+        return content
+    except BackupUpdateError:
+        raise
+    except OSError as error:
+        raise BackupUpdateError("staged_source_unavailable") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+
+
+def _copy_staged_security_state(source_data_dir: Path, destination_data_dir: Path) -> int:
+    """Copy only the recovery key blob and stable Core instance identity."""
+    source = source_data_dir / "security"
+    _reject_reparse_components(source)
+    if source.is_symlink() or not source.is_dir():
+        raise BackupUpdateError("staged_state_unavailable")
+    destination = destination_data_dir / "security"
+    destination.mkdir(mode=0o700, exist_ok=False)
+    total = 0
+    for name, limit in (
+        ("backup-recovery-key.dpapi", _MAX_STAGED_STATE_FILE_BYTES),
+        ("core-instance-id", 64),
+    ):
+        item = source / name
+        if not os.path.lexists(item):
+            continue
+        total += _copy_staged_regular_file(item, destination / name, max_bytes=limit)
+        if total > _MAX_STAGED_STATE_BYTES:
+            raise BackupUpdateError("staged_state_too_large")
+    return total
+
+
+def _copy_staged_bridge_state(source_data_dir: Path, destination_data_dir: Path) -> int:
+    """Recreate only the active Bridge TLS pair through the EFS-protected store."""
+    source_root = source_data_dir / "bridge-tls"
+    if not os.path.lexists(source_root):
+        return 0
+    _reject_reparse_components(source_root)
+    if source_root.is_symlink() or not source_root.is_dir():
+        raise BackupUpdateError("staged_state_untrusted")
+
+    from .bridge_certificates import BridgeCertificateStore
+
+    try:
+        source_store = BridgeCertificateStore(source_data_dir)
+        configuration = source_store.active_configuration()
+        if configuration is None:
+            return 0
+        source_pair = source_store.active_pair()
+    except Exception as error:
+        raise BackupUpdateError("bridge_tls_state_invalid") from error
+
+    target_store = BridgeCertificateStore(destination_data_dir)
+    if configuration["generation"] is None:
+        try:
+            target_store.disable()
+            if target_store.active_configuration() != configuration:
+                raise BackupUpdateError("bridge_tls_manifest_mismatch")
+        except BackupUpdateError:
+            raise
+        except Exception as error:
+            raise BackupUpdateError("bridge_tls_state_invalid") from error
+        return 0
+
+    if source_pair is None:
+        raise BackupUpdateError("bridge_tls_active_pair_missing")
+    source_certificate, source_private_key = source_pair
+    try:
+        certificate_pem = _read_staged_regular_file(
+            source_certificate, max_bytes=256 * 1024
+        )
+        private_key_pem = _read_staged_regular_file(
+            source_private_key, max_bytes=256 * 1024
+        )
+        staged = target_store.stage(
+            certificate_pem, private_key_pem, configuration["bind_host"]
+        )
+        target_store.activate(
+            staged.generation,
+            configuration["bind_host"],
+            configuration["bind_port"],
+        )
+        restored_configuration = target_store.active_configuration()
+        if (
+            restored_configuration is None
+            or restored_configuration["generation"] != staged.generation
+            or restored_configuration["bind_host"] != configuration["bind_host"]
+            or restored_configuration["bind_port"] != configuration["bind_port"]
+            or target_store.active_pair() is None
+        ):
+            raise BackupUpdateError("bridge_tls_restore_verification_failed")
+    except BackupUpdateError:
+        raise
+    except Exception as error:
+        raise BackupUpdateError("bridge_tls_key_protection_failed") from error
+    return len(certificate_pem) + len(private_key_pem)
+
+
+def stage_verified_backup_generation(
+    scheduler: Any,
+    backup_id: str,
+    recovery_key: str,
+    data_dir: str | Path,
+) -> dict[str, Any]:
+    """Serialize staging against backup creation and retention pruning."""
+    run_lock = getattr(scheduler, "_run_lock", None)
+    if run_lock is None or not run_lock.acquire(blocking=False):
+        raise BackupUpdateError("backup_busy")
+    try:
+        return _stage_verified_backup_generation_locked(
+            scheduler, backup_id, recovery_key, data_dir
+        )
+    finally:
+        run_lock.release()
+
+
+def _stage_verified_backup_generation_locked(
+    scheduler: Any,
+    backup_id: str,
+    recovery_key: str,
+    data_dir: str | Path,
+) -> dict[str, Any]:
+    """Materialize one verified pre-update backup into an isolated opaque generation."""
+
+    if not isinstance(backup_id, str) or not _BACKUP_ID_PATTERN.fullmatch(backup_id):
+        raise BackupUpdateError("backup_id_invalid")
+    if not isinstance(recovery_key, str) or not recovery_key:
+        raise BackupUpdateError("recovery_key_unavailable")
+    manifest, archive = find_verified_backup(scheduler, backup_id)
+    if manifest.get("kind") != "pre_update" or manifest.get("verified") is not True:
+        raise BackupUpdateError("pre_update_snapshot_not_verified")
+    if manifest.get("schema_version") != SCHEMA_VERSION:
+        raise BackupUpdateError("schema_version_mismatch")
+
+    root = Path(data_dir)
+    if not root.is_absolute():
+        raise BackupUpdateError("active_data_directory_invalid")
+    _reject_reparse_components(root)
+    if root.is_symlink() or not root.is_dir():
+        raise BackupUpdateError("active_data_directory_untrusted")
+    parent = root.parent / (root.name + "-generations")
+    _reject_reparse_components(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    _reject_reparse_components(parent)
+    if parent.is_symlink() or not parent.is_dir():
+        raise BackupUpdateError("generation_parent_untrusted")
+    resolved_root = root.resolve()
+    resolved_parent = parent.resolve()
+    if resolved_parent == resolved_root or resolved_root in resolved_parent.parents:
+        raise BackupUpdateError("generation_parent_overlaps_active_data")
+
+    manifest_path = archive.with_name(backup_id + ".manifest.json")
+    _reject_reparse_components(manifest_path)
+    try:
+        archive_size = archive.stat().st_size
+        manifest_size = manifest_path.stat().st_size
+        plaintext_size = manifest.get("plaintext_size_bytes")
+    except OSError as error:
+        raise BackupUpdateError("verified_backup_unavailable") from error
+    if (
+        archive_size <= 0
+        or archive_size > _MAX_STAGED_ARCHIVE_BYTES
+        or manifest_size <= 0
+        or manifest_size > _MAX_STAGED_MANIFEST_BYTES
+        or manifest.get("archive_size_bytes") != archive_size
+        or type(plaintext_size) is not int
+        or plaintext_size <= 0
+        or plaintext_size > 2**50
+    ):
+        raise BackupUpdateError("verified_backup_size_invalid")
+    if shutil.disk_usage(parent).free < (
+        archive_size + manifest_size + plaintext_size + _MAX_STAGED_STATE_BYTES + _STAGE_RESERVE_BYTES
+    ):
+        raise BackupUpdateError("insufficient_staging_space")
+
+    generation_id = uuid.uuid4().hex
+    final_directory = parent / generation_id
+    if os.path.lexists(final_directory):
+        raise BackupUpdateError("generation_id_collision")
+    temporary_directory = Path(
+        tempfile.mkdtemp(prefix="." + generation_id + "-", dir=parent)
+    )
+    try:
+        state_bytes = _copy_staged_security_state(root, temporary_directory)
+        state_bytes += _copy_staged_bridge_state(root, temporary_directory)
+
+        owner_recovery_marker = root / "owner-recovery-id.dpapi"
+        if os.path.lexists(owner_recovery_marker):
+            state_bytes += _copy_staged_regular_file(
+                owner_recovery_marker,
+                temporary_directory / "owner-recovery-id.dpapi",
+                max_bytes=_MAX_STAGED_STATE_FILE_BYTES,
+            )
+        if state_bytes > _MAX_STAGED_STATE_BYTES:
+            raise BackupUpdateError("staged_state_too_large")
+
+        backups_directory = temporary_directory / "backups"
+        backups_directory.mkdir(mode=0o700)
+        staged_archive = backups_directory / (backup_id + ".glafira")
+        _copy_staged_regular_file(
+            archive,
+            staged_archive,
+            max_bytes=_MAX_STAGED_ARCHIVE_BYTES,
+        )
+        staged_manifest = backups_directory / (backup_id + ".manifest.json")
+        _copy_staged_regular_file(
+            manifest_path,
+            staged_manifest,
+            max_bytes=_MAX_STAGED_MANIFEST_BYTES,
+        )
+        try:
+            copied_manifest = json.loads(staged_manifest.read_text("utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            raise BackupUpdateError("staged_manifest_invalid") from error
+        copied_manifest.pop("authentication", None)
+        if copied_manifest != manifest:
+            raise BackupUpdateError("staged_manifest_changed")
+        expected_archive_hash = manifest.get("archive_sha256")
+        if (
+            not isinstance(expected_archive_hash, str)
+            or not re.fullmatch(r"[0-9a-f]{64}", expected_archive_hash)
+        ):
+            raise BackupUpdateError("backup_manifest_invalid")
+        digest = hashlib.sha256()
+        with staged_archive.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() != expected_archive_hash:
+            raise BackupUpdateError("staged_archive_digest_mismatch")
+
+        restored_database = temporary_directory / "mother-core.sqlite3"
+        try:
+            snapshot = restore_encrypted_backup(staged_archive, restored_database, recovery_key)
+        except Exception as error:
+            raise BackupUpdateError("staged_restore_archive_invalid") from error
+        invariants = verify_restored_database(restored_database)
+        if snapshot.schema_version != SCHEMA_VERSION:
+            raise BackupUpdateError("schema_version_mismatch")
+        if snapshot.size_bytes != plaintext_size:
+            raise BackupUpdateError("restore_size_mismatch")
+
+        _reject_reparse_components(temporary_directory)
+        if temporary_directory.is_symlink() or not temporary_directory.is_dir():
+            raise BackupUpdateError("staged_generation_untrusted")
+        if os.path.lexists(final_directory):
+            raise BackupUpdateError("generation_id_collision")
+        os.rename(temporary_directory, final_directory)
+        return {
+            "status": "staged",
+            "generation_id": generation_id,
+            "backup_id": backup_id,
+            "verified": True,
+            "schema_version": int(invariants["schema_version"]),
+            "required_table_count": int(invariants["required_table_count"]),
+            "database_size_bytes": int(snapshot.size_bytes),
+            "archive_size_bytes": int(archive_size),
+        }
+    except Exception as error:
+        try:
+            _reject_reparse_components(temporary_directory)
+            if os.path.lexists(temporary_directory) and not temporary_directory.is_symlink():
+                shutil.rmtree(temporary_directory)
+        except Exception as cleanup_error:
+            raise BackupUpdateError("staging_cleanup_failed") from cleanup_error
+        raise error
 
 
 def verify_restored_database(path: str | Path) -> dict[str, int | str]:

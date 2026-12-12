@@ -2999,7 +2999,6 @@ async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, Str
     .map_err(|_| "Core pairing worker failed".to_string())?
 }
 
-
 fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<String, String> {
     if !matches!(domain, "projects" | "tasks") {
         return Err("Unsupported shared-data domain".to_string());
@@ -3021,7 +3020,6 @@ fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<St
     }
     Ok(path)
 }
-
 
 #[tauri::command]
 async fn owner_shared_read(
@@ -3060,14 +3058,7 @@ async fn owner_shared_read(
             };
             unprotect_session_token(token)?
         };
-        let response = core_request(
-            &state,
-            "GET",
-            &path,
-            None,
-            Some(token.as_bytes()),
-            None,
-        )?;
+        let response = core_request(&state, "GET", &path, None, Some(token.as_bytes()), None)?;
         if response.status == 401 {
             clear_owner_session(&state);
             return Err("owner_session_expired: sign in again to view shared data".to_string());
@@ -5697,5 +5688,4 @@ mod tests {
         assert!(super::owner_shared_read_path("tasks", Some("..")).is_err());
         assert!(super::owner_shared_read_path("tasks", Some("")).is_err());
     }
-
 }

@@ -14,6 +14,7 @@ class OutboxSyncWorker(
     private val ownerId: String,
     private val clock: () -> Long = System::currentTimeMillis,
     private val maxAttempts: Int = DEFAULT_MAX_ATTEMPTS,
+    private val shouldStop: () -> Boolean = { false },
 ) {
     init {
         require(ownerId.isNotBlank()) { "ownerId must not be blank" }
@@ -29,7 +30,11 @@ class OutboxSyncWorker(
         var deferred = 0
         var attempted = 0
 
-        for (entry in pending) {
+        for ((index, entry) in pending.withIndex()) {
+            if (isStopped()) {
+                deferred += pending.size - index
+                break
+            }
             val outcome = try {
                 deliver(entry, now)
             } catch (_: Exception) {
@@ -40,7 +45,13 @@ class OutboxSyncWorker(
             quarantined += outcome.quarantined
             deferred += outcome.deferred
         }
-        for (entry in expired) {
+        if (isStopped()) {
+            deferred += expired.size
+        } else for ((index, entry) in expired.withIndex()) {
+            if (isStopped()) {
+                deferred += expired.size - index
+                break
+            }
             val outcome = try {
                 reconcileExpired(entry)
             } catch (_: Exception) {
@@ -59,16 +70,33 @@ class OutboxSyncWorker(
         )
     }
 
+    private fun isStopped(): Boolean = Thread.currentThread().isInterrupted || shouldStop()
+
     private fun deliver(entry: PendingOutboxEntry, now: Long): EntryOutcome {
         val operation = entry.operation
+        // A previous execution may have stopped after an uncertain POST. Resolve
+        // that outcome before any later execution is allowed to submit again.
+        if (entry.attemptCount > 0) {
+            val known = try {
+                transport.lookup(operation)
+            } catch (_: Exception) {
+                return EntryOutcome(deferred = 1)
+            }
+            if (known != null && known.status != "pending") return applyReceipt(operation, known)
+            if (isStopped()) return EntryOutcome(deferred = 1)
+        }
+        val retryNow = clock()
+        if (retryNow >= operation.expiresAtEpochMillis) {
+            return reconcileExpired(entry)
+        }
         if (entry.attemptCount >= maxAttempts ||
-            !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, now)
+            !backoffElapsed(entry.lastAttemptAtEpochMillis, entry.attemptCount, retryNow)
         ) {
-            return reconcile(entry)
+            return EntryOutcome(deferred = 1)
         }
 
         try {
-            store.recordAttempt(operation.operationId, now)
+            store.recordAttempt(operation.operationId, retryNow)
         } catch (_: Exception) {
             // No network write is allowed until the attempt is durably recorded.
             return reconcile(entry)
@@ -79,23 +107,32 @@ class OutboxSyncWorker(
             error
         }
 
-        // A POST may have committed before the connection failed. Always ask Core
-        // for its durable receipt before deciding whether another POST is safe.
+        // A stopped execution must not continue network reconciliation or retry
+        // after an uncertain POST. The durable row remains for the next execution.
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
+
+        // A POST may have committed before the connection failed. Ask Core for its
+        // durable receipt before deciding whether another POST is safe.
         val known = try {
             transport.lookup(operation)
         } catch (_: Exception) {
             return EntryOutcome(deferred = 1, attempted = 1)
         }
+        // A receipt already obtained is authoritative and may still be applied
+        // locally after cancellation. An absent receipt must never trigger a retry
+        // once this execution has been stopped.
         if (known != null) return applyReceipt(operation, known, attempted = 1)
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
 
         if (!isRetryableTransportFailure(firstFailure) || entry.attemptCount + 1 >= maxAttempts) {
             return EntryOutcome(deferred = 1, attempted = 1)
         }
         val retryAt = clock()
         if (retryAt >= operation.expiresAtEpochMillis) {
-            return EntryOutcome(deferred = 1, attempted = 1)
+            return reconcileExpired(entry).copy(attempted = 1)
         }
 
+        if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
             store.recordAttempt(operation.operationId, retryAt)
             try {

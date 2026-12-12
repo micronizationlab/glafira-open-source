@@ -1,4 +1,4 @@
-"""Local owner-authenticated pre-update and restore-drill endpoints."""
+"""Local owner-authenticated pre-update, restore-drill and staged-generation endpoints."""
 from __future__ import annotations
 
 from typing import Any
@@ -12,6 +12,7 @@ from .backup_update import (
     load_recovery_metrics,
     persist_recovery_metrics,
     run_restore_drill,
+    stage_verified_backup_generation,
 )
 from .read_api import _authorize_owner
 
@@ -19,6 +20,11 @@ router = APIRouter()
 
 
 class RestoreDrillRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    backup_id: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
+
+
+class StageRestoreGenerationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     backup_id: str = Field(min_length=32, max_length=32, pattern=r"^[0-9a-f]{32}$")
 
@@ -168,6 +174,51 @@ def restore_drill(
     except Exception as error:
         raise HTTPException(
             status_code=503, detail={"code": "restore_drill_failed"}
+        ) from error
+    finally:
+        recovery_key = None
+
+
+@router.post("/owner/v1/backup/stage-restore")
+def stage_restore_generation(
+    payload: StageRestoreGenerationRequest,
+    request: Request,
+    response: Response,
+    authorization: str | None = Header(default=None),
+) -> dict[str, Any]:
+    """Stage a verified pre-update archive without mutating the active Core data."""
+    _authorize(request, authorization)
+    _set_no_store(response)
+    scheduler, key_store, data_dir = _backup_components(request)
+    recovery_key: str | None = None
+    try:
+        manifest, _archive = find_verified_backup(scheduler, payload.backup_id)
+        if manifest.get("kind") != "pre_update" or manifest.get("verified") is not True:
+            raise BackupUpdateError("pre_update_snapshot_not_verified")
+        recovery_key = key_store.load_current_key()
+        if not isinstance(recovery_key, str) or not recovery_key:
+            raise BackupUpdateError("recovery_key_unavailable")
+        return stage_verified_backup_generation(
+            scheduler=scheduler,
+            backup_id=payload.backup_id,
+            recovery_key=recovery_key,
+            data_dir=data_dir,
+        )
+    except FileNotFoundError as error:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "verified_backup_not_found"},
+        ) from error
+    except BackupUpdateError as error:
+        status_code = 409 if error.code == "backup_busy" else 503
+        raise HTTPException(
+            status_code=status_code,
+            detail={"code": error.code},
+        ) from error
+    except Exception as error:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "staged_restore_failed"},
         ) from error
     finally:
         recovery_key = None
