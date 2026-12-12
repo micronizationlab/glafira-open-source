@@ -21,9 +21,11 @@ public class PersistedStateVerifyTest {
         assertNotNull("Launcher activity is not registered for " + PACKAGE, launch);
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
         InstrumentationRegistry.getInstrumentation().startActivitySync(launch);
+        device.waitForIdle();
         assertNotNull("Application did not render after external force-stop",
             device.wait(Until.findObject(By.desc("GLAFIRA READY")), 10000));
+        device.waitForIdle();
         assertNotNull("Device-local private note was not restored after external force-stop",
-            device.wait(Until.findObject(By.textContains("Persisted private note")), 5000));
+            device.wait(Until.findObject(By.desc("Private note: Persisted private note")), 5000));
     }
 }

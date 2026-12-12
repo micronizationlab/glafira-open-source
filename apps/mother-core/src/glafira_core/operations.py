@@ -17,6 +17,8 @@ from .operation_schemas import validate_operation_payload
 MAX_OPERATION_PAYLOAD_BYTES = 64 * 1024
 IDEMPOTENCY_HORIZON_DAYS = 90
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
+_DEVICE_REFERENCE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
+_DEVICE_SESSION_REFERENCE = re.compile(r"^s_[A-Za-z0-9_-]{24}$")
 _SECRET_KEY_PARTS = (
     "password", "passwd", "secret", "token", "apikey", "privatekey",
     "credential", "authorization", "bearer", "recovery", "mnemonic",
@@ -71,6 +73,13 @@ def _stamp(value: datetime) -> str:
 def _identifier(value: str, field: str) -> str:
     if not isinstance(value, str) or not _IDENTIFIER.fullmatch(value):
         raise ValueError(f"{field} must be a safe identifier of at most 128 characters")
+    return value
+
+
+def _device_reference(value: str, field: str) -> str:
+    pattern = _DEVICE_REFERENCE if field == "device_id" else _DEVICE_SESSION_REFERENCE
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise ValueError(f"{field} does not match the trusted-device identity format")
     return value
 
 
@@ -192,10 +201,12 @@ class OperationJournal:
             key: _identifier(value, key)
             for key, value in {
                 "operation_id": operation_id, "idempotency_key": idempotency_key,
-                "owner_id": owner_id, "device_id": device_id, "session_id": session_id,
-                "domain": domain, "aggregate_id": aggregate_id, "operation_type": operation_type,
+                "owner_id": owner_id, "domain": domain, "aggregate_id": aggregate_id,
+                "operation_type": operation_type,
             }.items()
         }
+        fields["device_id"] = _device_reference(device_id, "device_id")
+        fields["session_id"] = _device_reference(session_id, "session_id")
         if causal_parent_id is not None:
             causal_parent_id = _identifier(causal_parent_id, "causal_parent_id")
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version < 1:

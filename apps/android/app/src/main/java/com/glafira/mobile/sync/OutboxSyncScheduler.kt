@@ -24,6 +24,25 @@ object OutboxSyncScheduler {
         if (OwnerContextStore(app).currentOwnerId() != ownerId) return false
         val bridge = BridgeConnectionStore(app).load() ?: return false
         val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
+        var validated = false
+        var closed = false
+        try {
+            runtime.validateReady()
+            validated = true
+        } catch (_: Exception) {
+            // A failed preflight must never register background network work.
+        } finally {
+            try {
+                runtime.close()
+                closed = true
+            } catch (_: Exception) {
+                // A cleanup failure is a failed preflight; do not leak it to callers
+                // or schedule work while runtime resources may still be held.
+            }
+        }
+        if (!validated || !closed) return false
+
         val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
         if (existing != null &&
             existing.isPersisted &&
@@ -32,15 +51,6 @@ object OutboxSyncScheduler {
             existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
             existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
         ) return true
-
-        val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
-        try {
-            runtime.validateReady()
-        } catch (_: Exception) {
-            runtime.close()
-            return false
-        }
-        runtime.close()
 
         val extras = PersistableBundle().apply {
             putString(OWNER_ID_EXTRA, ownerId)
