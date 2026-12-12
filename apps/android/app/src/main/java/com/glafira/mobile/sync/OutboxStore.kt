@@ -328,6 +328,21 @@ class OutboxStore(
     }
 
     /** Current durable server cursor, committed atomically with the local entity cache. */
+    fun syncOpaqueCursor(domain: String): String? {
+        val column = when (domain) {
+            "projects" -> "projects_cursor"
+            "tasks" -> "tasks_cursor"
+            else -> throw IllegalArgumentException("unsupported sync domain")
+        }
+        return helper.readableDatabase.rawQuery(
+            "SELECT $column FROM sync_metadata WHERE singleton_id = 1",
+            null,
+        ).use { cursor ->
+            check(cursor.moveToFirst()) { "sync cursor metadata is missing" }
+            cursor.getString(0)
+        }
+    }
+
     fun syncCursor(): Long = helper.readableDatabase.rawQuery(
         "SELECT cursor FROM sync_metadata WHERE singleton_id = 1",
         null,
@@ -340,10 +355,11 @@ class OutboxStore(
      * Applies an incremental authoritative batch and advances its cursor in one
      * SQLite transaction. Tombstones dominate older entity updates.
      */
-    fun applyIncrementalSyncBatch(batch: IncrementalSyncBatch) {
+    fun applyIncrementalSyncBatch(batch: IncrementalSyncBatch, opaqueCursors: Map<String, String> = emptyMap()) {
         require(batch.nextCursor >= 0L) { "nextCursor must be non-negative" }
         batch.entities.forEach { validateEntitySnapshot(it) }
         batch.tombstones.forEach { validateTombstone(it) }
+        validateOpaqueCursors(opaqueCursors)
         val identities = HashSet<String>()
         batch.entities.forEach { require(identities.add("${it.domain}:${it.aggregateId}")) { "duplicate entity in sync batch" } }
         batch.tombstones.forEach { require(identities.add("${it.domain}:${it.aggregateId}")) { "entity and tombstone overlap in sync batch" } }
@@ -386,6 +402,7 @@ class OutboxStore(
                 }
             }
             writeSyncCursor(database, batch.nextCursor)
+            writeOpaqueCursors(database, opaqueCursors)
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()
@@ -400,6 +417,10 @@ class OutboxStore(
         require(snapshot.cursor >= 0L) { "snapshot cursor must be non-negative" }
         snapshot.entities.forEach { validateEntitySnapshot(it) }
         snapshot.tombstones.forEach { validateTombstone(it) }
+        validateOpaqueCursors(snapshot.opaqueCursors)
+        require(snapshot.opaqueCursors.isEmpty() || snapshot.opaqueCursors.keys == setOf("projects", "tasks")) {
+            "full snapshot must provide cursors for both shared domains"
+        }
         val identities = HashSet<String>()
         snapshot.entities.forEach {
             require(it.syncSequence <= snapshot.cursor) { "snapshot entity is newer than its cursor" }
@@ -422,6 +443,7 @@ class OutboxStore(
             snapshot.entities.forEach { writeEntity(database, it) }
             snapshot.tombstones.forEach { writeTombstone(database, it) }
             writeSyncCursor(database, snapshot.cursor)
+            writeOpaqueCursors(database, snapshot.opaqueCursors)
             database.setTransactionSuccessful()
         } finally {
             database.endTransaction()
@@ -471,6 +493,29 @@ class OutboxStore(
             check(cursor.moveToFirst()) { "sync cursor metadata is missing" }
             cursor.getLong(0)
         }
+
+    private fun writeOpaqueCursors(database: SQLiteDatabase, cursors: Map<String, String>) {
+        cursors.forEach { (domain, opaqueCursor) ->
+            val column = when (domain) {
+                "projects" -> "projects_cursor"
+                "tasks" -> "tasks_cursor"
+                else -> throw IllegalArgumentException("unsupported sync domain")
+            }
+            val values = ContentValues().apply { put(column, opaqueCursor) }
+            check(database.update("sync_metadata", values, "singleton_id = 1", null) == 1) {
+                "sync cursor metadata is missing"
+            }
+        }
+    }
+
+    private fun validateOpaqueCursors(cursors: Map<String, String>) {
+        require(cursors.keys.all { it == "projects" || it == "tasks" }) {
+            "opaque cursor map contains an unsupported domain"
+        }
+        require(cursors.values.all { it.isNotBlank() && it.length <= 512 }) {
+            "opaque cursors must be non-blank and at most 512 characters"
+        }
+    }
 
     private fun writeSyncCursor(database: SQLiteDatabase, cursor: Long) {
         val values = ContentValues().apply { put("cursor", cursor) }
@@ -736,6 +781,10 @@ class OutboxStore(
             if (oldVersion < 6 && newVersion >= 6) {
                 createSyncTables(database)
             }
+            if (oldVersion >= 6 && oldVersion < 7 && newVersion >= 7) {
+                database.execSQL("ALTER TABLE $SYNC_METADATA_TABLE ADD COLUMN projects_cursor TEXT")
+                database.execSQL("ALTER TABLE $SYNC_METADATA_TABLE ADD COLUMN tasks_cursor TEXT")
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
@@ -748,7 +797,7 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = 7
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
@@ -807,7 +856,9 @@ class OutboxStore(
             database.execSQL(
                 """CREATE TABLE $SYNC_METADATA_TABLE (
                     singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
-                    cursor INTEGER NOT NULL CHECK (cursor >= 0)
+                    cursor INTEGER NOT NULL CHECK (cursor >= 0),
+                    projects_cursor TEXT,
+                    tasks_cursor TEXT
                 )""",
             )
             database.execSQL("INSERT INTO $SYNC_METADATA_TABLE(singleton_id, cursor) VALUES (1, 0)")
@@ -949,6 +1000,7 @@ data class FullSyncSnapshot(
     val entities: List<SharedEntitySnapshot>,
     val tombstones: List<SharedEntityTombstone>,
     val cursor: Long,
+    val opaqueCursors: Map<String, String> = emptyMap(),
 )
 
 /** One pending row plus durable retry metadata. */
