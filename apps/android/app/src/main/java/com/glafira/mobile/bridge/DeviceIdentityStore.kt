@@ -267,15 +267,16 @@ private fun hasUnsupportedAndroidKeystoreCause(error: Throwable): Boolean {
     repeat(8) {
         val cause = current ?: return false
         if (cause is AndroidKeyStoreException) {
-            val code = cause.numericErrorCode
-            if (code == AndroidKeyStoreException.ERROR_UNIMPLEMENTED ||
-                code == AndroidKeyStoreException.ERROR_INCORRECT_USAGE
-            ) return true
+            if (isUnsupportedAndroidKeystoreErrorCode(cause.numericErrorCode)) return true
         }
         current = cause.cause
     }
     return false
 }
+
+internal fun isUnsupportedAndroidKeystoreErrorCode(code: Int): Boolean =
+    code == AndroidKeyStoreException.ERROR_UNIMPLEMENTED ||
+        code == AndroidKeyStoreException.ERROR_INCORRECT_USAGE
 
 
 /** API 33/34 Android Keystore lacks the dedicated Ed25519 JCA generator. */

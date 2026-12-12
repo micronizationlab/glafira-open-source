@@ -1,5 +1,7 @@
 package com.glafira.mobile.bridge
 
+import android.security.KeyStoreException as AndroidKeyStoreException
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.InvalidKeyException
@@ -24,6 +26,13 @@ class DeviceIdentityFailureClassificationTest {
             transientKeystoreFailure = true,
         )
         assertTrue(classified is DeviceIdentityException.StorageFailure)
+    }
+
+    @Test
+    fun unsupportedKeystoreErrorCodesAreNotRetryable() {
+        assertTrue(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_UNIMPLEMENTED))
+        assertTrue(isUnsupportedAndroidKeyStoreErrorCode(AndroidKeyStoreException.ERROR_INCORRECT_USAGE))
+        assertFalse(isUnsupportedAndroidKeyStoreErrorCode(AndroidKeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR))
     }
 
     @Test
