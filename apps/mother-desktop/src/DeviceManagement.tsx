@@ -1,12 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
-
-type Device = {
-  device_id: string; device_name: string; key_fingerprint: string;
-  status: "pending" | "trusted" | "revoked"; created_at: string;
-  last_seen_at: string | null; operations_write_enabled: boolean; shared_read_enabled: boolean;
-};
-type DevicePage = { devices: Device[]; next_cursor?: string };
+import {
+  fetchAllDevices,
+  formatDeviceId,
+  type Device,
+  type DevicePage,
+} from "./device-management";
 const dateLabel = (value: string | null) => {
   if (!value) return "—";
   const date = new Date(value);
@@ -29,9 +28,10 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
     if (coreStatus !== "ready") { setDevices([]); setRefreshFailed(false); return false; }
     setLoading(true); setError("");
     try {
-      const page = await invoke<DevicePage>("owner_list_devices");
-      if (!page || !Array.isArray(page.devices)) throw new Error("Core Lite вернул некорректный список устройств.");
-      setDevices(page.devices);
+      const inventory = await fetchAllDevices(({ limit, cursor }) =>
+        invoke<DevicePage>("owner_list_devices", { limit, cursor: cursor ?? null })
+      );
+      setDevices(inventory);
       setRefreshFailed(false);
       return true;
     } catch (reason) {
@@ -74,6 +74,7 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
             <span className={`device-status device-status-${device.status}`}>{device.status === "pending" ? "Ожидает подтверждения" : device.status === "trusted" ? "Доверенное" : "Доступ отозван"}</span>
           </div><span className="device-created">Добавлено: {dateLabel(device.created_at)}</span></div>
           <dl className="device-metadata">
+            <div><dt>ID устройства</dt><dd className="device-id-value">{formatDeviceId(device.device_id)}</dd></div>
             <div><dt>Отпечаток ключа</dt><dd>{device.key_fingerprint}</dd></div>
             <div><dt>Последняя активность</dt><dd>{dateLabel(device.last_seen_at)}</dd></div>
           </dl>

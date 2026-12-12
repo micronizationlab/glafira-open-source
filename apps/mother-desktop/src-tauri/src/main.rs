@@ -3012,6 +3012,26 @@ fn owner_device_id_path(device_id: &str, suffix: &str) -> Result<String, String>
     Ok(format!("/devices/{device_id}/{suffix}"))
 }
 
+fn owner_device_list_path(limit: u32, cursor: Option<&str>) -> Result<String, String> {
+    if !(1..=100).contains(&limit) {
+        return Err("Invalid device page limit".to_string());
+    }
+    let mut path = format!("/devices?limit={limit}");
+    if let Some(cursor) = cursor {
+        if cursor.is_empty()
+            || cursor.len() > 512
+            || !cursor.bytes().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
+            })
+        {
+            return Err("Invalid device cursor".to_string());
+        }
+        path.push_str("&cursor=");
+        path.push_str(cursor);
+    }
+    Ok(path)
+}
+
 fn owner_device_admin_request(
     state: &CoreState,
     method: &str,
@@ -3061,12 +3081,17 @@ fn owner_device_admin_request(
 }
 
 #[tauri::command]
-async fn owner_list_devices(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+async fn owner_list_devices(
+    app: tauri::AppHandle,
+    limit: u32,
+    cursor: Option<String>,
+) -> Result<serde_json::Value, String> {
+    let path = owner_device_list_path(limit, cursor.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         owner_device_admin_request(
             &app.state::<Arc<CoreState>>(),
             "GET",
-            "/devices?limit=100",
+            &path,
             None,
         )
     })
@@ -4057,7 +4082,7 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        generate_random_secret, owner_device_id_path, parse_cancelled_pairings,
+        generate_random_secret, owner_device_id_path, owner_device_list_path, parse_cancelled_pairings,
         parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
         protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
         Secret, TrayAction,
@@ -4100,6 +4125,23 @@ mod tests {
         assert!(owner_device_id_path("../other", "approve").is_err());
         assert!(owner_device_id_path("device/id", "revoke").is_err());
         assert!(owner_device_id_path("", "approve").is_err());
+    }
+
+    #[test]
+    fn owner_device_list_path_bounds_limit_and_forwards_only_opaque_safe_cursors() {
+        assert_eq!(
+            owner_device_list_path(100, None).unwrap(),
+            "/devices?limit=100"
+        );
+        assert_eq!(
+            owner_device_list_path(50, Some("opaque_cursor_0123-AB")).unwrap(),
+            "/devices?limit=50&cursor=opaque_cursor_0123-AB"
+        );
+        assert!(owner_device_list_path(0, None).is_err());
+        assert!(owner_device_list_path(101, None).is_err());
+        assert!(owner_device_list_path(50, Some("bad/cursor")).is_err());
+        assert!(owner_device_list_path(50, Some("")).is_err());
+        assert!(owner_device_list_path(50, Some(&"a".repeat(513))).is_err());
     }
 
     #[test]

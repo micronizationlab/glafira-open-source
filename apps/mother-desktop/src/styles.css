@@ -423,3 +423,9 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
 .device-scope-controls input { margin-top:.2rem; }
 .device-actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:.9rem; }
 .device-empty-state { padding:1rem 0; color:var(--muted,#69756d); }
+
+.device-id-value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
