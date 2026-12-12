@@ -56,12 +56,20 @@ class DeviceIdentityStore(
                 )
             }
 
-            val generator = KeyPairGenerator.getInstance(EC_ALGORITHM, keyStoreProvider)
-            val parameters = KeyGenParameterSpec.Builder(
+            // Android 13/14 Keystore providers expose Ed25519 through the EC
+            // generator and the ed25519 curve name. Android 15 adds a dedicated
+            // Ed25519 generator; select by platform API rather than assuming it
+            // exists on every device that satisfies the Android 13 minimum.
+            val generatorAlgorithm = ed25519KeyGenerationAlgorithm(Build.VERSION.SDK_INT)
+            val generator = KeyPairGenerator.getInstance(generatorAlgorithm, keyStoreProvider)
+            val parametersBuilder = KeyGenParameterSpec.Builder(
                 KEY_ALIAS,
                 KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
-            ).setAlgorithmParameterSpec(ECGenParameterSpec(ED25519_CURVE))
-                .setDigests(KeyProperties.DIGEST_NONE).build()
+            ).setDigests(KeyProperties.DIGEST_NONE)
+            if (generatorAlgorithm == EC_ALGORITHM) {
+                parametersBuilder.setAlgorithmParameterSpec(ECGenParameterSpec(ED25519_CURVE))
+            }
+            val parameters = parametersBuilder.build()
             generator.initialize(parameters)
             val pair = generator.generateKeyPair()
             if (pair.private.encoded != null) {
@@ -171,3 +179,8 @@ class DeviceIdentityStore(
         )
     }
 }
+
+
+/** API 33/34 Android Keystore lacks the dedicated Ed25519 JCA generator. */
+internal fun ed25519KeyGenerationAlgorithm(sdkInt: Int): String =
+    if (sdkInt >= 35) "Ed25519" else "EC"
