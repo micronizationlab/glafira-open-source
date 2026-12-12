@@ -337,7 +337,9 @@ class SharedDataSyncWorker(
     }
 
     private fun applySnapshot(): SharedDataSyncSummary {
-        store.applyFullSyncSnapshot(transport.snapshot())
+        val expectedCursor = store.syncCursor()
+        val snapshot = transport.snapshot()
+        store.applyAuthoritativeResyncSnapshot(snapshot, expectedCursor)
         return SharedDataSyncSummary(appliedChanges = 0, deferred = 0, snapshotApplied = true)
     }
 
