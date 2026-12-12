@@ -39,9 +39,24 @@ class OutboxSyncWorkerTest {
             expiresAtEpochMillis = now + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
         )
 
+    private fun receipt(
+        operation: OutboxOperation,
+        status: String = "applied",
+        committedAt: String? = "2026-12-11T00:00:00Z",
+        failureCode: String? = null,
+        fingerprint: String? = operation.coreRequestFingerprintSha256(),
+    ) = OperationReceipt(
+        operationId = operation.operationId,
+        idempotencyKey = operation.idempotencyKey,
+        requestFingerprintSha256 = fingerprint,
+        status = status,
+        committedAt = committedAt,
+        failureCode = failureCode,
+    )
+
     private class FakeTransport(
         var submitResult: () -> OperationReceipt = {
-            OperationReceipt("sync-op-001", "sync-idem-001", "applied", "2026-12-11T00:00:00Z", null)
+            OperationReceipt("sync-op-001", "sync-idem-001", "9e57b6bc61ba8d64ec719da10ea097cb4bd750a1e5240bd3bd7dfed9ca614755", "applied", "2026-12-11T00:00:00Z", null)
         },
         var lookupResult: () -> OperationReceipt? = { null },
     ) : OperationTransport {
@@ -84,7 +99,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = { throw OperationTransportException("connection lost", retryable = true) },
             lookupResult = {
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
         )
 
@@ -93,6 +108,41 @@ class OutboxSyncWorkerTest {
         assertEquals(1, transport.submissions)
         assertEquals(1, transport.lookups)
         assertEquals(0, store.pendingCount())
+        store.close()
+    }
+
+    @Test
+    fun oldAppliedReceiptCannotAcknowledgeReusedOperationIdentityWithDifferentContent() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val oldOperation = operation()
+        val newOperation = OutboxOperation.create(
+            operationId = oldOperation.operationId,
+            idempotencyKey = oldOperation.idempotencyKey,
+            ownerId = oldOperation.ownerId,
+            deviceId = oldOperation.deviceId,
+            sessionId = oldOperation.sessionId,
+            domain = oldOperation.domain,
+            aggregateId = oldOperation.aggregateId,
+            operationType = oldOperation.operationType,
+            schemaVersion = oldOperation.schemaVersion,
+            payload = """{"title":"different content"}""".toByteArray(StandardCharsets.UTF_8),
+            baseVersion = oldOperation.baseVersion,
+            deviceSequence = oldOperation.deviceSequence,
+            createdAtEpochMillis = now,
+            expiresAtEpochMillis = now + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
+        )
+        store.insert(newOperation, now)
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("identity conflict", httpStatus = 409) },
+            lookupResult = { receipt(oldOperation) },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, newOperation.ownerId, { now }).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(0, summary.acknowledged)
+        assertEquals(1, store.pendingCount())
         store.close()
     }
 
@@ -106,7 +156,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = {
                 if (postCount++ == 0) throw OperationTransportException("connection lost", retryable = true)
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = { null },
         )
@@ -165,7 +215,7 @@ class OutboxSyncWorkerTest {
                     stopped = true
                     throw OperationTransportException("connection lost", retryable = true)
                 }
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = { null },
         )
@@ -210,12 +260,12 @@ class OutboxSyncWorkerTest {
             submitResult = {
                 submissions += 1
                 if (submissions == 1) throw OperationTransportException("connection lost", retryable = true)
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = {
                 lookups += 1
                 if (lookups == 1) null
-                else OperationReceipt(operation.operationId, operation.idempotencyKey, "pending", null, null)
+                else receipt(operation, status = "pending", committedAt = null)
             },
         )
 
@@ -354,7 +404,7 @@ class OutboxSyncWorkerTest {
             store = store,
             transport = FakeTransport(
                 submitResult = {
-                    OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                    receipt(operation)
                 },
                 lookupResult = { null },
             ),
@@ -409,7 +459,7 @@ class OutboxSyncWorkerTest {
             submitResult = { throw OperationTransportException("connection lost", retryable = true) },
             lookupResult = {
                 stopped = true
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
         )
 
@@ -437,7 +487,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = { throw OperationTransportException("terminal conflict", httpStatus = 409) },
             lookupResult = {
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "quarantined", null, "permission_revoked")
+                receipt(operation, status = "quarantined", committedAt = null, failureCode = "permission_revoked")
             },
         )
 
@@ -515,7 +565,7 @@ class OutboxSyncWorkerTest {
         store.insert(operation, now)
         val transport = FakeTransport(
             submitResult = {
-                OperationReceipt(operation.operationId, "different-idempotency-key", "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation).copy(idempotencyKey = "different-idempotency-key")
             },
         )
 

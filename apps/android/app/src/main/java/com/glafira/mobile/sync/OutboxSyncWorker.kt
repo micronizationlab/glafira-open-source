@@ -200,6 +200,11 @@ class OutboxSyncWorker(
         ) {
             return EntryOutcome(deferred = 1, attempted = attempted)
         }
+        val expectedFingerprint = operation.coreRequestFingerprintSha256()
+            ?: return EntryOutcome(deferred = 1, attempted = attempted)
+        if (receipt.requestFingerprintSha256 != expectedFingerprint) {
+            return EntryOutcome(deferred = 1, attempted = attempted)
+        }
         return when (receipt.status) {
             "applied" -> {
                 if (receipt.committedAt.isNullOrBlank()) {

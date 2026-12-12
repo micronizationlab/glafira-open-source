@@ -134,11 +134,13 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(accepted.status_code, 200, accepted.text)
         self.assertEqual(accepted.json()["status"], "applied")
         self.assertEqual(accepted.json()["result"]["version"], 1)
+        self.assertRegex(accepted.json()["request_fingerprint"], r"^[0-9a-f]{64}$")
 
         replay = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
         self.assertEqual(replay.status_code, 200, replay.text)
         self.assertEqual(replay.json()["operation_id"], accepted.json()["operation_id"])
         self.assertEqual(replay.json()["committed_at"], accepted.json()["committed_at"])
+        self.assertEqual(replay.json()["request_fingerprint"], accepted.json()["request_fingerprint"])
 
         task_operation = {
             "operation_id": "task-create-api-1",
@@ -183,6 +185,7 @@ class SharedOperationApiTests(unittest.TestCase):
         )
         self.assertEqual(receipt.status_code, 200)
         self.assertEqual(receipt.json()["status"], "applied")
+        self.assertEqual(receipt.json()["request_fingerprint"], accepted.json()["request_fingerprint"])
         self.assertNotIn("payload", receipt.json())
 
         other_token = self.issue_other_device_session()

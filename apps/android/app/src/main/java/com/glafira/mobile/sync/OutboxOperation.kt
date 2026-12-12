@@ -41,6 +41,9 @@ class OutboxOperation private constructor(
     val isCoreLiteJournalCompatible: Boolean
         get() = isCoreLiteJournalPayloadCompatible(payloadBytes.size)
 
+    /** SHA-256 of the canonical immutable request fields used by Core Lite's journal. */
+    internal fun coreRequestFingerprintSha256(): String? = coreRequestFingerprintSha256(this)
+
     /** SHA-256 of the exact canonical payload bytes, in lowercase hexadecimal. */
     val payloadHashSha256: String = sha256(payloadBytes)
 
@@ -365,6 +368,28 @@ class OutboxOperation private constructor(
             val exponentDigits = kotlin.math.abs(exponent).toString().padStart(2, '0')
             val negative = if (decimal.signum() < 0) "-" else ""
             return "$negative$mantissa" + "e$sign$exponentDigits"
+        }
+
+        internal fun coreRequestFingerprintSha256(operation: OutboxOperation): String? {
+            val baseVersion = operation.baseVersion ?: return null
+            val deviceSequence = operation.deviceSequence ?: return null
+            val canonical = buildString {
+                append('{')
+                append("\"aggregate_id\":").append(quoteJsonString(operation.aggregateId)).append(',')
+                append("\"base_version\":").append(baseVersion).append(',')
+                append("\"causal_parent_id\":").append(operation.causationId?.let(::quoteJsonString) ?: "null").append(',')
+                append("\"device_id\":").append(quoteJsonString(operation.deviceId)).append(',')
+                append("\"device_sequence\":").append(deviceSequence).append(',')
+                append("\"domain\":").append(quoteJsonString(operation.domain)).append(',')
+                append("\"idempotency_key\":").append(quoteJsonString(operation.idempotencyKey)).append(',')
+                append("\"operation_id\":").append(quoteJsonString(operation.operationId)).append(',')
+                append("\"operation_type\":").append(quoteJsonString(operation.operationType)).append(',')
+                append("\"owner_id\":").append(quoteJsonString(operation.ownerId)).append(',')
+                append("\"payload\":").append(String(operation.payloadBytes, StandardCharsets.UTF_8)).append(',')
+                append("\"schema_version\":").append(operation.schemaVersion)
+                append('}')
+            }
+            return sha256(canonical.toByteArray(StandardCharsets.UTF_8))
         }
 
         private fun sha256(value: ByteArray): String {
