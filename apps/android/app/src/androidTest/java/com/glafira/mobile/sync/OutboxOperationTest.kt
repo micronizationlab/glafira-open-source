@@ -73,7 +73,7 @@ class OutboxOperationTest {
             operationId = "sync-op-001",
             idempotencyKey = "sync-idem-001",
             ownerId = "owner-001",
-            deviceId = "device-001",
+            deviceId = "device-0123456789ABCDEF",
             sessionId = "session-001",
             domain = "tasks",
             aggregateId = "task-001",
@@ -86,7 +86,7 @@ class OutboxOperationTest {
             expiresAtEpochMillis = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
         )
         assertEquals(
-            "9e57b6bc61ba8d64ec719da10ea097cb4bd750a1e5240bd3bd7dfed9ca614755",
+            "6531b6352cb8c4ea41233f320315d7e3dc4cace14799875f06d671501990297f",
             operation.coreRequestFingerprintSha256(),
         )
     }
