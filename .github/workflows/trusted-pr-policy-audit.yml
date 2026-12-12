@@ -44,6 +44,7 @@ jobs:
       base_sha: ${{ steps.resolve.outputs.base_sha }}
       head_sha: ${{ steps.resolve.outputs.head_sha }}
       merge_sha: ${{ steps.resolve.outputs.merge_sha }}
+      merged: ${{ steps.resolve.outputs.merged }}
       trusted_sha: ${{ steps.resolve.outputs.trusted_sha }}
     steps:
       - name: Resolve and verify latest PR context before checkout
@@ -90,6 +91,7 @@ jobs:
           base_ref="$(jq -r '.base.ref' <<<"$pr")"
           head_sha="$(jq -r '.head.sha' <<<"$pr")"
           merge_sha="$(jq -r '.merge_commit_sha // empty' <<<"$pr")"
+          merged="$(jq -r '.merged // false' <<<"$pr")"
           [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]
           [[ "$merge_sha" =~ ^[0-9a-f]{40}$ ]]
           # Export the verified PR identity before live-base resolution so the
@@ -99,7 +101,12 @@ jobs:
             echo "base_ref=$base_ref"
             echo "head_sha=$head_sha"
             echo "merge_sha=$merge_sha"
+            echo "merged=$merged"
           } >> "$GITHUB_OUTPUT"
+          if [[ "$merged" == "true" ]]; then
+            echo "PR #$pr_number is already merged; no live PR merge ref remains, so post-merge audit is skipped."
+            exit 0
+          fi
           if [[ "$base_ref" != "main" ]]; then
             echo "Unsupported PR target '$base_ref'; trusted policy audit is skipped."
             exit 0
@@ -123,6 +130,7 @@ jobs:
       cancel-in-progress: false
     if: >-
       !cancelled() &&
+      needs.resolve.outputs.merged != 'true' &&
       needs.resolve.outputs.base_ref == 'main' &&
       needs.resolve.outputs.pr_number != '' &&
       needs.resolve.outputs.head_sha != '' &&
