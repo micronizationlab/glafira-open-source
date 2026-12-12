@@ -8,18 +8,30 @@ import java.util.concurrent.Future
 import java.util.concurrent.FutureTask
 
 class OutboxSyncJobService : JobService() {
+    companion object {
+        private val lifecycleLock = Any()
+        private val running = ConcurrentHashMap<Int, RunningExecution>()
+
+        internal fun hasReusableExecution(jobId: Int, ownerId: String, deviceId: String): Boolean =
+            synchronized(lifecycleLock) {
+                val execution = running[jobId] ?: return@synchronized false
+                execution.ownerId == ownerId &&
+                    execution.deviceId == deviceId &&
+                    !execution.stopped &&
+                    !execution.permanentFailure
+            }
+    }
+
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "glafira-outbox-jobscheduler").apply { isDaemon = true }
     }
-    private val lifecycleLock = Any()
-    private val running = ConcurrentHashMap<Int, RunningExecution>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (params.jobId != OutboxSyncScheduler.JOB_ID) return false
         val ownerId = params.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA) ?: return false
         val deviceId = params.extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA) ?: return false
         val factory = OutboxSyncRuntimeRegistry.factory ?: return false
-        val execution = RunningExecution()
+        val execution = RunningExecution(ownerId, deviceId)
         val future = FutureTask<Void> {
             var reschedule = false
             var permanentlyUnsupported = false
@@ -29,18 +41,19 @@ class OutboxSyncJobService : JobService() {
                     factory.create(applicationContext, ownerId, deviceId)
                 } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
                     permanentlyUnsupported = true
+                    execution.permanentFailure = true
                     null
-                } catch (error: SecurityException) {
-                    OutboxSyncScheduler.cancel(applicationContext)
+                } catch (_: SecurityException) {
+                    // Terminal state belongs to this execution; never cancel the shared job ID.
+                    execution.permanentFailure = true
                     null
-                } catch (error: IllegalStateException) {
-                    // Missing owner/pairing state is permanent until the owner explicitly
-                    // restores the local context; do not keep a persisted job retrying it.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                } catch (_: IllegalStateException) {
+                    // Missing owner/pairing state is permanent until explicit owner recovery.
+                    execution.permanentFailure = true
                     null
-                } catch (error: IllegalArgumentException) {
+                } catch (_: IllegalArgumentException) {
                     // A changed or malformed owner/device context must fail closed.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    execution.permanentFailure = true
                     null
                 } catch (_: Exception) {
                     // Runtime construction can fail transiently (for example, while the
@@ -50,20 +63,26 @@ class OutboxSyncJobService : JobService() {
                 }
                 if (runtime != null) {
                     reschedule = runtime.runBatch().deferred > 0
+                    execution.permanentFailure = runtime.isPermanentFailure()
+                    if (execution.permanentFailure) reschedule = false
                 } else if (!reschedule && !permanentlyUnsupported) {
-                    // A factory that explicitly declines to create a runtime represents
-                    // unavailable owner/device state, not a transient batch failure.
-                    OutboxSyncScheduler.cancel(applicationContext)
+                    // A factory that declines to create a runtime is terminal for this
+                    // execution. jobFinished(false) completes it without global cancellation.
+                    execution.permanentFailure = true
                 }
             } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
                 permanentlyUnsupported = true
+                execution.permanentFailure = true
                 reschedule = false
-            } catch (error: SecurityException) {
-                OutboxSyncScheduler.cancel(applicationContext)
-            } catch (error: IllegalStateException) {
-                OutboxSyncScheduler.cancel(applicationContext)
-            } catch (error: IllegalArgumentException) {
-                OutboxSyncScheduler.cancel(applicationContext)
+            } catch (_: SecurityException) {
+                execution.permanentFailure = true
+                reschedule = false
+            } catch (_: IllegalStateException) {
+                execution.permanentFailure = true
+                reschedule = false
+            } catch (_: IllegalArgumentException) {
+                execution.permanentFailure = true
+                reschedule = false
             } catch (_: Exception) {
                 // A failed batch cannot prove that all durable rows were acknowledged.
                 // Retain the persisted job and let JobScheduler apply its bounded backoff.
@@ -74,7 +93,7 @@ class OutboxSyncJobService : JobService() {
                 } catch (_: Exception) {
                     // Closing a runtime must never strand the service lifecycle. A retry
                     // is safe because the outbox only removes rows after durable receipts.
-                    if (!permanentlyUnsupported) reschedule = true
+                    if (!permanentlyUnsupported && !execution.permanentFailure) reschedule = true
                 } finally {
                     synchronized(lifecycleLock) {
                         if (running[params.jobId] === execution) {
@@ -100,13 +119,13 @@ class OutboxSyncJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        synchronized(lifecycleLock) {
-            val execution = running[params.jobId] ?: return true
+        return synchronized(lifecycleLock) {
+            val execution = running[params.jobId] ?: return@synchronized false
             execution.stopped = true
             running.remove(params.jobId, execution)
             execution.future?.cancel(true)
+            !execution.permanentFailure
         }
-        return true
     }
 
     override fun onDestroy() {
@@ -121,9 +140,15 @@ class OutboxSyncJobService : JobService() {
         super.onDestroy()
     }
 
-    private class RunningExecution {
+    private class RunningExecution(
+        val ownerId: String,
+        val deviceId: String,
+    ) {
         @Volatile
         var stopped: Boolean = false
+
+        @Volatile
+        var permanentFailure: Boolean = false
 
         @Volatile
         var future: Future<*>? = null

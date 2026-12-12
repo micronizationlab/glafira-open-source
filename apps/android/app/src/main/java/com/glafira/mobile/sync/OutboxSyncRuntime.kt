@@ -12,6 +12,10 @@ import java.time.Instant
 interface OutboxSyncRuntime {
     fun runBatch(): OutboxSyncSummary
     fun validateReady()
+
+    /** True when the current execution must stop until explicit owner recovery. */
+    fun isPermanentFailure(): Boolean = false
+
     fun close()
 }
 
@@ -37,6 +41,7 @@ class AndroidOutboxSyncRuntime(
     private val sessionLock = Any()
     @Volatile private var session: DeviceSession? = null
     @Volatile private var rejected = false
+    @Volatile private var permanentFailure = false
 
     private val tokenProvider = object : DeviceSessionTokenProvider {
         override fun accessToken(): String = synchronized(sessionLock) {
@@ -96,7 +101,8 @@ class AndroidOutboxSyncRuntime(
             validateReady()
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401 || error.statusCode == 403) {
-                OutboxSyncScheduler.cancel(appContext)
+                permanentFailure = true
+                /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                 return OutboxSyncSummary(0, 0, 0, 0, 0)
             }
             val pending = outbox.pendingCount()
@@ -105,16 +111,20 @@ class AndroidOutboxSyncRuntime(
             }
             throw error
         } catch (error: SecurityException) {
-            OutboxSyncScheduler.cancel(appContext)
+            permanentFailure = true
+            /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
         val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
         if (rejected) {
-            OutboxSyncScheduler.cancel(appContext)
+            permanentFailure = true
+            /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return summary.copy(deferred = 0)
         }
         return summary
     }
+
+    override fun isPermanentFailure(): Boolean = permanentFailure
 
     override fun close() {
         outbox.close()
