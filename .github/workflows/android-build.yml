@@ -85,12 +85,12 @@ jobs:
       - name: Generate candidate locks and build APKs on clean non-PR runs
         if: github.event_name != 'pull_request' || steps.android-baseline.outputs.available != 'true'
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Build APKs using Fast CI verified dependency baseline
         if: github.event_name == 'pull_request' && steps.android-baseline.outputs.available == 'true'
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enforce reviewed Gradle dependency baseline before publishing
         run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
