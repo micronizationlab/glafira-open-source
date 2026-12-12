@@ -1,6 +1,7 @@
 package com.glafira.mobile.sync
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
@@ -152,6 +153,44 @@ class SharedDataSyncWorkerTest {
         assertTrue(store.cachedTombstones().isEmpty())
         assertEquals("p3", store.syncOpaqueCursor("projects"))
         assertEquals("t3", store.syncOpaqueCursor("tasks"))
+    }
+
+    @Test
+    fun incrementalCacheAndOpaqueCursorCommitOrRollbackTogether() {
+        store.applyFullSyncSnapshot(
+            FullSyncSnapshot(
+                entities = emptyList(),
+                tombstones = emptyList(),
+                cursor = 1L,
+                opaqueCursors = mapOf("projects" to "p1", "tasks" to "t1"),
+            ),
+        )
+        val database = context.openOrCreateDatabase(databaseName, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_shared_entity_insert
+               BEFORE INSERT ON shared_entity_cache
+               BEGIN SELECT RAISE(ABORT, 'forced incremental failure'); END""",
+        )
+        database.close()
+
+        try {
+            store.applyIncrementalSyncBatch(
+                IncrementalSyncBatch(
+                    entities = listOf(entity("projects", "project-2", 2L)),
+                    tombstones = emptyList(),
+                    nextCursor = 2L,
+                ),
+                opaqueCursors = mapOf("projects" to "p2"),
+            )
+            throw AssertionError("expected the injected cache write failure")
+        } catch (_: SQLiteException) {
+            // Cache, numeric cursor and opaque cursor must roll back together.
+        }
+
+        assertEquals(1L, store.syncCursor())
+        assertEquals("p1", store.syncOpaqueCursor("projects"))
+        assertEquals("t1", store.syncOpaqueCursor("tasks"))
+        assertTrue(store.cachedEntities().isEmpty())
     }
 
     @Test
