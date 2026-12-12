@@ -142,7 +142,20 @@ class OutboxStore(
     fun recordAttempt(
         operationId: String,
         attemptedAtEpochMillis: Long = System.currentTimeMillis(),
-    ): RetryMetadata {
+    ): RetryMetadata =
+        recordAttemptIfActive(operationId, attemptedAtEpochMillis) { true }
+            ?: error("unconditional outbox attempt was unexpectedly cancelled")
+
+    /**
+     * Persists an attempt only if the worker is still active immediately before
+     * the transaction commits. Returning null rolls back the reservation, so a
+     * cancellation observed during SQLite persistence cannot consume a retry slot.
+     */
+    fun recordAttemptIfActive(
+        operationId: String,
+        attemptedAtEpochMillis: Long = System.currentTimeMillis(),
+        shouldContinue: () -> Boolean,
+    ): RetryMetadata? {
         requireIdentifier("operationId", operationId)
         require(attemptedAtEpochMillis > 0L) { "attemptedAtEpochMillis must be positive" }
         val database = helper.writableDatabase
@@ -174,8 +187,51 @@ class OutboxStore(
                 arrayOf(operationId, row.first.toString()),
             )
             check(updated == 1) { "outbox attempt metadata changed unexpectedly" }
+            if (!shouldContinue()) return null
             database.setTransactionSuccessful()
             return RetryMetadata(nextCount, attemptedAtEpochMillis)
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /**
+     * Releases a retry slot if cancellation is observed after persistence but
+     * before the corresponding network request starts. A compare-and-set check
+     * prevents cleanup from overwriting newer retry metadata.
+     */
+    fun rollbackUnstartedAttempt(
+        operationId: String,
+        recorded: RetryMetadata,
+        previousAttemptCount: Int,
+        previousLastAttemptAtEpochMillis: Long?,
+    ): Boolean {
+        requireIdentifier("operationId", operationId)
+        require(previousAttemptCount >= 0) { "previousAttemptCount must not be negative" }
+        require(recorded.attemptCount == previousAttemptCount + 1) {
+            "recorded attempt must immediately follow previous attempt"
+        }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("attempt_count", previousAttemptCount)
+                if (previousLastAttemptAtEpochMillis == null) putNull("last_attempt_at_epoch_millis")
+                else put("last_attempt_at_epoch_millis", previousLastAttemptAtEpochMillis)
+            }
+            val updated = database.update(
+                TABLE,
+                values,
+                "operation_id = ? AND attempt_count = ? AND last_attempt_at_epoch_millis = ?",
+                arrayOf(
+                    operationId,
+                    recorded.attemptCount.toString(),
+                    recorded.lastAttemptAtEpochMillis.toString(),
+                ),
+            )
+            if (updated != 1) return false
+            database.setTransactionSuccessful()
+            return true
         } finally {
             database.endTransaction()
         }

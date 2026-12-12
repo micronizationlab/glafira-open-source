@@ -95,7 +95,7 @@ class OutboxSyncWorker(
             return EntryOutcome(deferred = 1)
         }
 
-        try {
+        val firstAttempt = try {
             store.recordAttempt(operation.operationId, retryNow)
         } catch (_: Exception) {
             // No network write is allowed until the attempt is durably recorded.
@@ -134,7 +134,21 @@ class OutboxSyncWorker(
 
         if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
-            store.recordAttempt(operation.operationId, retryAt)
+            val retryAttempt = store.recordAttemptIfActive(
+                operation.operationId,
+                retryAt,
+                shouldContinue = { !isStopped() },
+            ) ?: return EntryOutcome(deferred = 1, attempted = 1)
+            // Cancellation can also arrive just after the transaction commits.
+            if (isStopped()) {
+                store.rollbackUnstartedAttempt(
+                    operationId = operation.operationId,
+                    recorded = retryAttempt,
+                    previousAttemptCount = firstAttempt.attemptCount,
+                    previousLastAttemptAtEpochMillis = firstAttempt.lastAttemptAtEpochMillis,
+                )
+                return EntryOutcome(deferred = 1, attempted = 1)
+            }
             try {
                 applyReceipt(operation, transport.submit(operation), attempted = 2)
             } catch (_: Exception) {
