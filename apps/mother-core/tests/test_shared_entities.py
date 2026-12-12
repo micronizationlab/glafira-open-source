@@ -254,7 +254,7 @@ class SharedEntityOperationTests(unittest.TestCase):
         self.assertEqual([row["sequence"] for row in rows], [2, 3])
         self.assertEqual(floor, 2)
 
-    def test_new_delete_reclaims_tombstones_past_idempotency_horizon(self) -> None:
+    def test_new_delete_preserves_tombstones_past_idempotency_horizon(self) -> None:
         with self.database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_tombstones(
@@ -277,7 +277,7 @@ class SharedEntityOperationTests(unittest.TestCase):
             current = connection.execute(
                 "SELECT 1 FROM operation_tombstones WHERE aggregate_id='project-1'"
             ).fetchone()
-        self.assertIsNone(old)
+        self.assertIsNotNone(old)
         self.assertIsNotNone(current)
 
     def test_task_cannot_reference_missing_project(self) -> None:

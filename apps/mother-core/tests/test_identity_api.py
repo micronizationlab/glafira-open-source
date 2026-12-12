@@ -3368,6 +3368,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             connection.execute("DROP TRIGGER device_session_events_no_delete")
             connection.execute("DROP TRIGGER device_operation_grant_events_no_update")
             connection.execute("DROP TRIGGER device_operation_grant_events_no_delete")
+            connection.execute("DROP INDEX idx_operation_tombstones_created_at")
             for table in (
                 "device_operation_grant_events",
                 "device_operation_grants",

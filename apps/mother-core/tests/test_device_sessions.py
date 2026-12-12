@@ -292,6 +292,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
             connection.execute("DROP TABLE device_sessions")
             connection.execute("DROP TABLE shared_change_log")
             connection.execute("DROP TABLE shared_change_feed_metadata")
+            connection.execute("DROP INDEX idx_operation_tombstones_created_at")
             connection.execute(
                 "UPDATE core_metadata SET value='12' WHERE key='schema_version'"
             )
