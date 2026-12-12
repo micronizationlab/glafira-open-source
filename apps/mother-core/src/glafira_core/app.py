@@ -404,10 +404,14 @@ def create_app(
             )
             or (
                 request.method == "GET"
-                and re.fullmatch(
-                    r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
-                    request.url.path,
-                ) is not None
+                and (
+                    re.fullmatch(
+                        r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
+                        request.url.path,
+                    ) is not None
+                    or re.fullmatch(r"/bridge/v1/changes/(?:projects|tasks)", request.url.path) is not None
+                    or request.url.path == "/bridge/v1/snapshot"
+                )
             )
             or (
                 request.method == "POST"
@@ -440,6 +444,8 @@ def create_app(
                         r"/bridge/v1/(?:projects|tasks)(?:/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})?",
                         request.url.path,
                     ) is not None
+                    or re.fullmatch(r"/bridge/v1/changes/(?:projects|tasks)", request.url.path) is not None
+                    or request.url.path == "/bridge/v1/snapshot"
                 )
             )
             or (

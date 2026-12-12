@@ -278,7 +278,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v15_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v16_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
@@ -290,6 +290,8 @@ class DeviceSessionStoreTests(unittest.TestCase):
             connection.execute("DROP TABLE device_session_events")
             connection.execute("DROP TABLE device_auth_challenges")
             connection.execute("DROP TABLE device_sessions")
+            connection.execute("DROP TABLE shared_change_log")
+            connection.execute("DROP TABLE shared_change_feed_metadata")
             connection.execute(
                 "UPDATE core_metadata SET value='12' WHERE key='schema_version'"
             )
@@ -297,11 +299,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 15)
+        self.assertEqual(SCHEMA_VERSION, 16)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 15
+                connection.execute("PRAGMA user_version").fetchone()[0], 16
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",

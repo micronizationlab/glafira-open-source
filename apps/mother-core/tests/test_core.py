@@ -44,6 +44,47 @@ class DatabaseTests(unittest.TestCase):
                     1,
                 )
 
+    def test_schema_v16_migration_adds_change_feed_without_losing_shared_state(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mother.sqlite3"
+            database = Database(path)
+            database.initialize()
+            with database.connection() as connection:
+                connection.execute(
+                    """INSERT INTO shared_entities(
+                           domain, aggregate_id, version, payload_json, created_at, updated_at
+                       ) VALUES ('projects', 'project-existing', 2, '{"name":"Existing"}',
+                                 '2026-01-01T00:00:00Z', '2026-01-02T00:00:00Z')"""
+                )
+                connection.execute(
+                    """INSERT INTO operation_tombstones(
+                           domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+                       ) VALUES ('tasks', 'task-deleted', 'operation-delete', 3, 7,
+                                 '2026-01-03T00:00:00Z')"""
+                )
+                connection.execute("DROP TABLE shared_change_log")
+                connection.execute("DROP TABLE shared_change_feed_metadata")
+                connection.execute(
+                    "UPDATE core_metadata SET value='15' WHERE key='schema_version'"
+                )
+                connection.execute("PRAGMA user_version = 15")
+
+            database.initialize()
+
+            with database.connection() as connection:
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 16)
+                self.assertIsNotNone(connection.execute(
+                    "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
+                ).fetchone())
+                self.assertIsNotNone(connection.execute(
+                    "SELECT 1 FROM operation_tombstones WHERE aggregate_id='task-deleted'"
+                ).fetchone())
+                self.assertEqual(connection.execute(
+                    "SELECT retained_floor_sequence FROM shared_change_feed_metadata WHERE singleton_id=1"
+                ).fetchone()[0], 1)
+                self.assertEqual(connection.execute(
+                    "SELECT COUNT(*) FROM shared_change_log"
+                ).fetchone()[0], 0)
     def test_newer_schema_fails_closed_without_changing_journal_mode(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"

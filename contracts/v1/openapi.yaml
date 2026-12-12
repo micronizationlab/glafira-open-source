@@ -103,6 +103,137 @@ paths:
           description: Scoped capability manifest.
         '403':
           description: Agent capability access denied.
+  /bridge/v1/changes/{domain}:
+    get:
+      operationId: listBridgeChanges
+      summary: Read a bounded, authorized page of durable shared changes
+      description: >
+        Cursors are opaque and bound to the requested domain. A cursor pins a
+        global sequence watermark until its page window is complete. The final
+        page also returns a cursor, which the client persists before requesting
+        the next window. An initial request without a cursor, a cursor below the retained floor or a
+        cursor ahead of a restored Core watermark requires a full snapshot; the
+        server returns HTTP 410.
+        The current device session and owner shared-read grant are revalidated
+        on every request.
+      parameters:
+        - name: domain
+          in: path
+          required: true
+          description: Shared aggregate domain.
+          schema:
+            type: string
+            enum: [projects, tasks]
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque domain-bound cursor returned by this endpoint or the full snapshot.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of changes in this page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 100
+      responses:
+        '200':
+          description: A deterministic page within one fixed sequence watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeChangePage'
+        '422':
+          description: Query parameter validation failed, including a limit outside 1..500.
+        '400':
+          description: Malformed, wrong-domain or otherwise invalid cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '404':
+          description: Unknown shared change domain.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '410':
+          description: Cursor expired or ahead of a restored Core watermark; perform a full snapshot.
+          headers:
+            X-GLAFIRA-Resync:
+              description: Indicates that a full snapshot is required.
+              schema:
+                type: string
+                const: required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Local Core database is temporarily busy or the feed is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+  /bridge/v1/snapshot:
+    get:
+      operationId: getBridgeFullSnapshot
+      summary: Read a bounded atomic full-resync snapshot
+      description: >
+        Returns live projects, live tasks, durable tombstones and matching
+        per-domain cursors from one SQLite read transaction. The snapshot is
+        bounded to 5,000 live records and an estimated 4 MiB total response,
+        including tombstones. Tombstones are retained for at least the 90-day
+        operation idempotency horizon. An oversized snapshot fails as a whole;
+        no partial baseline is returned.
+        The current device session and owner shared-read grant are revalidated.
+      responses:
+        '200':
+          description: Complete snapshot and cursors at one global sequence watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeSnapshot'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '413':
+          description: Full snapshot exceeds the bounded record or payload limit.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Local Core database is temporarily busy or the feed is unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
   /health/live:
     get:
       operationId: motherCoreLiveness
@@ -180,6 +311,186 @@ paths:
                     enum: [Local access only, Origin not allowed]
 components:
   schemas:
+    CoreError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    BridgeProjectRecord:
+      type: object
+      required: [id, version, created_at, updated_at, name]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        description:
+          type: string
+    BridgeTaskRecord:
+      type: object
+      required: [id, version, created_at, updated_at, title]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        project_id:
+          type: [string, 'null']
+        status:
+          type: string
+        due_at:
+          type: [string, 'null']
+        labels:
+          type: array
+          items:
+            type: string
+    BridgeProjectChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeProjectRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: projects
+            type:
+              type: string
+              const: upsert
+    BridgeTaskChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeTaskRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: tasks
+            type:
+              type: string
+              const: upsert
+    BridgeDeleteChange:
+      type: object
+      required: [sequence, domain, id, version, type, deleted_at]
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          const: delete
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeChangePage:
+      type: object
+      required: [items, limit, next_cursor, window_watermark, retained_floor_sequence, complete]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BridgeProjectChange'
+              - $ref: '#/components/schemas/BridgeTaskChange'
+              - $ref: '#/components/schemas/BridgeDeleteChange'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+        next_cursor:
+          type: string
+          maxLength: 512
+        window_watermark:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        complete:
+          type: boolean
+    BridgeTombstone:
+      type: object
+      required: [domain, id, version, deleted_at]
+      properties:
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeCursorSet:
+      type: object
+      required: [projects, tasks]
+      properties:
+        projects:
+          type: string
+          maxLength: 512
+        tasks:
+          type: string
+          maxLength: 512
+    BridgeSnapshot:
+      type: object
+      required: [projects, tasks, tombstones, watermark_sequence, retained_floor_sequence, cursors]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeProjectRecord'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTaskRecord'
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTombstone'
+        watermark_sequence:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        cursors:
+          $ref: '#/components/schemas/BridgeCursorSet'
     EffectState:
       type: string
       description: >

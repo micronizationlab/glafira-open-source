@@ -45,6 +45,8 @@ _REQUIRED_TABLES = frozenset(
         "device_operation_grants",
         "device_operation_grant_events",
         "shared_entities",
+        "shared_change_log",
+        "shared_change_feed_metadata",
         "device_shared_read_grants",
         "device_shared_read_grant_events",
     }
@@ -531,6 +533,28 @@ def verify_restored_database(path: str | Path) -> dict[str, int | str]:
         }
         if not _REQUIRED_TABLES.issubset(tables):
             raise BackupUpdateError("required_core_tables_missing")
+        feed_metadata = connection.execute(
+            """SELECT retained_floor_sequence, retained_event_count,
+                      retained_payload_bytes, baseline_required
+               FROM shared_change_feed_metadata WHERE singleton_id=1"""
+        ).fetchone()
+        if (
+            feed_metadata is None
+            or int(feed_metadata[0]) < 1
+            or int(feed_metadata[1]) < 0
+            or int(feed_metadata[2]) < 0
+            or int(feed_metadata[3]) not in (0, 1)
+        ):
+            raise BackupUpdateError("change_feed_metadata_invalid")
+        feed_counts = connection.execute(
+            """SELECT COUNT(*), COALESCE(SUM(length(CAST(payload_json AS BLOB))), 0)
+               FROM shared_change_log"""
+        ).fetchone()
+        if (
+            int(feed_counts[0]) != int(feed_metadata[1])
+            or int(feed_counts[1]) != int(feed_metadata[2])
+        ):
+            raise BackupUpdateError("change_feed_metadata_mismatch")
         violations = connection.execute("PRAGMA foreign_key_check").fetchall()
         if violations:
             raise BackupUpdateError("foreign_key_integrity_failed")

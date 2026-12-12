@@ -8,6 +8,76 @@ from typing import Any
 
 from .operations import OperationConflict, OperationJournal, OperationRecord
 
+_CHANGE_LOG_RETENTION_LIMIT = 10_000
+_CHANGE_LOG_RETENTION_BYTES = 16 * 1024 * 1024
+_PROJECT_PUBLIC_FIELDS = frozenset({"name", "description"})
+_TASK_PUBLIC_FIELDS = frozenset({"title", "description", "project_id", "status", "due_at", "labels"})
+
+
+def _append_shared_change(
+    connection: sqlite3.Connection,
+    *,
+    domain: str,
+    aggregate_id: str,
+    change_type: str,
+    version: int,
+    payload: dict[str, Any],
+    created_at: str,
+    updated_at: str,
+) -> int:
+    """Append one immutable change and compact only a contiguous old prefix."""
+    allowed = _PROJECT_PUBLIC_FIELDS if domain == "projects" else _TASK_PUBLIC_FIELDS
+    public_payload = {key: value for key, value in payload.items() if key in allowed}
+    payload_json = json.dumps(
+        public_payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    )
+    inserted = connection.execute(
+        """INSERT INTO shared_change_log(
+               domain, aggregate_id, change_type, version, payload_json,
+               created_at, updated_at, occurred_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+        (domain, aggregate_id, change_type, version, payload_json,
+         created_at, updated_at, _stamp()),
+    )
+    payload_bytes = len(payload_json.encode("utf-8"))
+    metadata = connection.execute(
+        """SELECT retained_floor_sequence, retained_event_count, retained_payload_bytes
+           FROM shared_change_feed_metadata WHERE singleton_id=1"""
+    ).fetchone()
+    if metadata is None:
+        raise RuntimeError("shared change-feed metadata is missing")
+    retained_count = int(metadata["retained_event_count"]) + 1
+    retained_bytes = int(metadata["retained_payload_bytes"]) + payload_bytes
+    floor = int(metadata["retained_floor_sequence"])
+    if retained_count > _CHANGE_LOG_RETENTION_LIMIT or retained_bytes > _CHANGE_LOG_RETENTION_BYTES:
+        evict_count = 0
+        evict_bytes = 0
+        cutoff: int | None = None
+        for row in connection.execute(
+            """SELECT sequence, length(CAST(payload_json AS BLOB)) AS payload_bytes
+               FROM shared_change_log ORDER BY sequence"""
+        ):
+            if (
+                retained_count - evict_count <= _CHANGE_LOG_RETENTION_LIMIT
+                and retained_bytes - evict_bytes <= _CHANGE_LOG_RETENTION_BYTES
+            ):
+                break
+            cutoff = int(row["sequence"])
+            evict_count += 1
+            evict_bytes += int(row["payload_bytes"])
+        if cutoff is not None:
+            connection.execute("DELETE FROM shared_change_log WHERE sequence<=?", (cutoff,))
+            retained_count -= evict_count
+            retained_bytes -= evict_bytes
+            floor = max(floor, cutoff + 1)
+    connection.execute(
+        """UPDATE shared_change_feed_metadata
+           SET retained_floor_sequence=?, retained_event_count=?, retained_payload_bytes=?
+           WHERE singleton_id=1""",
+        (floor, retained_count, retained_bytes),
+    )
+    return int(inserted.lastrowid)
+
 
 def _stamp() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
@@ -58,6 +128,16 @@ def apply_shared_entity_operation(
                 now,
             ),
         )
+        _append_shared_change(
+            connection,
+            domain=operation.domain,
+            aggregate_id=operation.aggregate_id,
+            change_type="upsert",
+            version=1,
+            payload=payload,
+            created_at=now,
+            updated_at=now,
+        )
         return {"domain": operation.domain, "aggregate_id": operation.aggregate_id, "version": 1}
 
     if existing is None or int(existing["version"]) != operation.base_version:
@@ -85,6 +165,16 @@ def apply_shared_entity_operation(
                 operation.base_version,
             ),
         )
+        _append_shared_change(
+            connection,
+            domain=operation.domain,
+            aggregate_id=operation.aggregate_id,
+            change_type="upsert",
+            version=next_version,
+            payload=payload,
+            created_at=str(existing["created_at"]),
+            updated_at=now,
+        )
         return {
             "domain": operation.domain,
             "aggregate_id": operation.aggregate_id,
@@ -106,6 +196,40 @@ def apply_shared_entity_operation(
             (operation.domain, operation.aggregate_id, operation.base_version),
         )
         OperationJournal.add_tombstone(connection, operation)
+        redacted_bytes = int(connection.execute(
+            """SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))-2), 0)
+               FROM shared_change_log
+               WHERE domain=? AND aggregate_id=? AND change_type='upsert'""",
+            (operation.domain, operation.aggregate_id),
+        ).fetchone()[0])
+        # Erase deleted entity payloads, but never rewrite historical event
+        # types or sequence numbers. Cursors that could observe redacted
+        # upserts are invalidated by advancing the global retained floor below.
+        connection.execute(
+            """UPDATE shared_change_feed_metadata
+               SET retained_payload_bytes=MAX(0, retained_payload_bytes-?)
+               WHERE singleton_id=1""",
+            (redacted_bytes,),
+        )
+        delete_sequence = _append_shared_change(
+            connection,
+            domain=operation.domain,
+            aggregate_id=operation.aggregate_id,
+            change_type="delete",
+            version=operation.base_version + 1,
+            payload={},
+            created_at=str(existing["created_at"]),
+            updated_at=now,
+        )
+        # Any cursor whose page window could include the redacted history must
+        # restart from a full snapshot. A snapshot taken after this commit
+        # starts exactly at delete_sequence and remains valid.
+        connection.execute(
+            """UPDATE shared_change_feed_metadata
+               SET retained_floor_sequence=MAX(retained_floor_sequence, ?)
+               WHERE singleton_id=1""",
+            (delete_sequence + 1,),
+        )
         return {
             "domain": operation.domain,
             "aggregate_id": operation.aggregate_id,

@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 15
+SCHEMA_VERSION = 16
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -561,6 +561,53 @@ class Database:
 
 
     @staticmethod
+    def _migrate_v15_to_v16(connection: sqlite3.Connection) -> None:
+        """Add the durable, globally ordered Bridge change feed."""
+        connection.execute(
+            """CREATE TABLE shared_change_log (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                change_type TEXT NOT NULL CHECK (change_type IN ('upsert', 'delete')),
+                version INTEGER NOT NULL CHECK (version >= 1),
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                occurred_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_shared_change_log_domain_sequence "
+            "ON shared_change_log(domain, sequence)"
+        )
+        connection.execute(
+            "CREATE INDEX idx_operation_tombstones_created_at "
+            "ON operation_tombstones(created_at)"
+        )
+        connection.execute(
+            """CREATE TABLE shared_change_feed_metadata (
+                singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
+                retained_floor_sequence INTEGER NOT NULL CHECK (retained_floor_sequence >= 1),
+                retained_event_count INTEGER NOT NULL DEFAULT 0 CHECK (retained_event_count >= 0),
+                retained_payload_bytes INTEGER NOT NULL DEFAULT 0 CHECK (retained_payload_bytes >= 0),
+                baseline_required INTEGER NOT NULL DEFAULT 1 CHECK (baseline_required IN (0, 1))
+            )"""
+        )
+        # Every installation takes one atomic snapshot before consuming a new
+        # feed, including upgraded databases whose pre-v16 state has no events.
+        connection.execute(
+            """INSERT INTO shared_change_feed_metadata(
+                   singleton_id, retained_floor_sequence, retained_event_count,
+                   retained_payload_bytes, baseline_required
+               ) VALUES (1, 1, 0, 0, 1)"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "16"),
+        )
+        connection.execute("PRAGMA user_version = 16")
+
+    @staticmethod
     def _migrate_v14_to_v15(connection: sqlite3.Connection) -> None:
         """Add a separate owner-controlled per-device shared-data read grant."""
         connection.execute(
@@ -696,6 +743,10 @@ class Database:
                         current_version = 14
                     if current_version == 14:
                         self._migrate_v14_to_v15(connection)
+                        current_version = 15
+                    if current_version == 15:
+                        self._migrate_v15_to_v16(connection)
+                        current_version = 16
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

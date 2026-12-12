@@ -44,14 +44,18 @@ class OperationJournalTests(unittest.TestCase):
         values.update(overrides)
         return self.journal.record(**values)
 
-    def test_schema_v15(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 15)
+    def test_schema_v16(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, 16)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
                 for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
             }
-        self.assertTrue({"operation_log", "operation_tombstones", "owner_credentials", "auth_sessions", "device_operation_grants", "shared_entities"} <= tables)
+        self.assertTrue({
+            "operation_log", "operation_tombstones", "owner_credentials", "auth_sessions",
+            "device_operation_grants", "shared_entities", "shared_change_log",
+            "shared_change_feed_metadata",
+        } <= tables)
 
     def test_identity_generated_device_and_session_identifiers_are_accepted(self) -> None:
         underscore_device = "_" + "A" * 23
