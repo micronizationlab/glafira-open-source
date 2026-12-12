@@ -414,6 +414,24 @@ class OutboxStore(
      * entity or tombstone from the previous snapshot can survive a successful commit.
      */
     fun applyFullSyncSnapshot(snapshot: FullSyncSnapshot) {
+        applyFullSyncSnapshotInternal(snapshot, expectedCurrentCursor = null, allowRewind = false)
+    }
+
+    /**
+     * Applies a full snapshot only after the caller observed a server-directed
+     * resync condition (or has no persisted opaque cursor yet). The expected
+     * local cursor fences a delayed snapshot from overwriting newer local work.
+     */
+    fun applyAuthoritativeResyncSnapshot(snapshot: FullSyncSnapshot, expectedCurrentCursor: Long) {
+        require(expectedCurrentCursor >= 0L)
+        applyFullSyncSnapshotInternal(snapshot, expectedCurrentCursor, allowRewind = true)
+    }
+
+    private fun applyFullSyncSnapshotInternal(
+        snapshot: FullSyncSnapshot,
+        expectedCurrentCursor: Long?,
+        allowRewind: Boolean,
+    ) {
         require(snapshot.cursor >= 0L) { "snapshot cursor must be non-negative" }
         snapshot.entities.forEach { validateEntitySnapshot(it) }
         snapshot.tombstones.forEach { validateTombstone(it) }
@@ -424,19 +442,26 @@ class OutboxStore(
         val identities = HashSet<String>()
         snapshot.entities.forEach {
             require(it.syncSequence <= snapshot.cursor) { "snapshot entity is newer than its cursor" }
-            require(identities.add("${it.domain}:${it.aggregateId}")) { "duplicate entity in full snapshot" }
+            require(identities.add("${it.domain}:${it.aggregateId}") { "duplicate entity in full snapshot" }
         }
         snapshot.tombstones.forEach {
             require(it.syncSequence <= snapshot.cursor) { "snapshot tombstone is newer than its cursor" }
-            require(identities.add("${it.domain}:${it.aggregateId}")) { "entity and tombstone overlap in full snapshot" }
+            require(identities.add("${it.domain}:${it.aggregateId}") { "entity and tombstone overlap in full snapshot" }
         }
 
         val database = helper.writableDatabase
         database.beginTransaction()
         try {
             val currentCursor = readSyncCursor(database)
-            require(snapshot.cursor >= currentCursor) {
-                "full sync snapshot cursor cannot move backwards"
+            if (expectedCurrentCursor != null) {
+                require(currentCursor == expectedCurrentCursor) {
+                    "local sync cursor changed while the authoritative snapshot was in flight"
+                }
+            }
+            if (!allowRewind) {
+                require(snapshot.cursor >= currentCursor) {
+                    "full sync snapshot cursor cannot move backwards"
+                }
             }
             database.delete(ENTITY_CACHE_TABLE, null, null)
             database.delete(TOMBSTONE_CACHE_TABLE, null, null)
