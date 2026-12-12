@@ -15,7 +15,7 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
 
     def _is_exact_legacy_base(self):
         # One-time bridge for PR #136: its CI merge commit has this exact
-        # main parent. Any later base revision must enforce manual-only mode.
+        # main parent. Any later base revision must enforce read-only audit mode.
         event_path = os.environ.get("GITHUB_EVENT_PATH")
         if event_path and Path(event_path).is_file():
             event = json.loads(Path(event_path).read_text(encoding="utf-8"))
@@ -45,7 +45,7 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         self.assertNotIn("contents: write", resolve_job)
 
         # Transitional compatibility: PR #136 must pass on main before the
-        # manual-only workflow PR lands. Once manual-only behavior is present,
+        # manual-only workflow PR lands. Once read-only audit behavior is present,
         # validate the complete audit job rather than a substring spanning jobs.
         if self._is_exact_legacy_base():
             # Only the known pre-fix main base is allowed to use legacy mode.
@@ -74,9 +74,9 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
             self.assertIn("gh api --method PUT", merge_step)
             self.assertIn("merge_method=squash", merge_step)
         else:
-            # Manual-only mode must reject merge commands anywhere in the
+            # Read-only audit mode must reject merge commands anywhere in the
             # workflow, including later steps/jobs and CLI/API alternatives.
-            self.assertIn("human owner", source)
+            self.assertIn("separate owner decision", source)
             self.assertNotIn("gh api --method PUT", source)
             self.assertNotIn("gh pr merge", source)
             self.assertNotIn("merge_method=squash", source)
@@ -101,13 +101,21 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         self.assertIn("select(.head.sha == $sha)", source)
         self.assertIn('test "$actual_head" = "$EXPECTED_HEAD_SHA"', source)
 
-    def test_owner_approval_is_limited_to_explicit_reserved_paths(self):
-        policy = (ROOT / ".github" / "ai-policy.json").read_text(encoding="utf-8")
-        self.assertIn('"owner_required_paths"', policy)
-        self.assertNotIn('"require_human_for_high_risk": true', policy.lower())
+    def test_stage1_policy_has_no_per_sha_owner_attestation_and_enables_auto_merge(self):
+        policy = json.loads((ROOT / ".github" / "ai-policy.json").read_text(encoding="utf-8"))
+        self.assertTrue(policy["scenario"]["auto_merge"])
+        self.assertTrue(policy["pr"]["auto_merge_enabled"])
+        self.assertNotIn("owner_required_paths", policy["review"])
         evaluator = (ROOT / "scripts" / "bots" / "pr_audit.py").read_text(encoding="utf-8")
-        self.assertIn("owner_required_paths", evaluator)
-        self.assertIn("exact-head owner approval", evaluator)
+        self.assertNotIn("owner-approve", evaluator)
+        self.assertNotIn("owner_required_paths", evaluator)
+
+    def test_policy_workflow_is_read_only_and_does_not_require_owner_comments(self):
+        source = self._workflow()
+        self.assertIn("pull-requests: read", source)
+        self.assertIn("statuses: write", source)
+        self.assertNotIn("owner-approve", source)
+
 
 
 if __name__ == "__main__":

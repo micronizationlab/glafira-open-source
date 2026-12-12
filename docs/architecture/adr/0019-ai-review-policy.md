@@ -19,7 +19,7 @@ Adopt a bounded delta-review policy:
 - Pre-existing findings and findings with uncertain origin are non-blocking for the current PR; GLAFIRA records them as technical debt and may recommend a separate issue.
 - Only reproducible new regressions, newly introduced or worsened contract violations, newly introduced or worsened security weaknesses, and failed required deterministic gates may block.
 - Duplicate findings prefer stable finding IDs; fallback fingerprints use normalized rule, path, semantic anchor, and canonical title so line shifts or wording changes do not reopen the same issue.
-- This review procedure never overrides owner approval, DCO, security, contract, or other repository policy gates.
+- This review procedure never overrides DCO, trusted policy audit, required CI, or the Stage 1 scope boundary. Standing owner delegation covers eligible Stage 1 security/device-trust and additive contract work without a separate per-PR or per-SHA attestation; changes outside that scope require a new owner decision.
 
 ## Alternatives
 
@@ -43,7 +43,7 @@ Adopt a bounded delta-review policy:
 - `AGENTS.md` requires GLAFIRA to apply the policy and keeps bots restricted to code authoring.
 - The policy spec defines evidence for new vs pre-existing findings and explicitly prevents unchanged-code findings from blocking.
 - Security and contract gates remain blocking for violations introduced or worsened by the current diff.
-- No auto-merge is enabled for security, contracts, or production infrastructure.
+- GitHub Auto-merge is permitted for eligible Stage 1 changes, including security/device-trust and additive contract work, after required checks pass. Production infrastructure and other work outside Stage 1 remain excluded until separately authorized.
 
 ## Revisit
 

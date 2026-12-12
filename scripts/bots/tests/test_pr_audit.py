@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from unittest.mock import patch
 
-from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, has_owner_approval, has_owner_size_exception, publish_commit_status, _safe_markdown_path, verify_merge_commit
+from scripts.bots.pr_audit import changed_paths_and_patch_lines, evaluate, has_human_approval, publish_commit_status, _safe_markdown_path, verify_merge_commit
 
 POLICY = {
     "paths": {
@@ -28,18 +28,6 @@ def review(review_id, state="APPROVED", login="reviewer", account_type="User",
         "author_association": association,
         "commit_id": commit_id,
         "submitted_at": submitted_at or f"2026-12-0{review_id}T10:00:00Z",
-    }
-
-
-def owner_comment(comment_id, body, login="micronizationlab", account_type="User",
-                  association="OWNER", created_at=None):
-    return {
-        "id": comment_id,
-        "body": body,
-        "user": {"login": login, "type": account_type},
-        "author_association": association,
-        "created_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
-        "updated_at": created_at or f"2026-12-0{comment_id}T10:00:00Z",
     }
 
 
@@ -71,7 +59,6 @@ class PrAuditTests(unittest.TestCase):
         result = evaluate(POLICY, ["apps/android/app/build.gradle"], [])
         self.assertFalse(result["blocked"])
         self.assertEqual(result["risk"], "high")
-        self.assertFalse(result["owner_required"])
 
     def test_other_human_collaborator_approval_on_current_head_allows_high_risk(self):
         approvals = self.approvals([review(1)])
@@ -96,16 +83,6 @@ class PrAuditTests(unittest.TestCase):
     def test_unknown_account_type_fails_closed(self):
         self.assertEqual(self.approvals([review(1, account_type=None)]), [])
 
-    def test_owner_approval_for_old_head_does_not_authorize_new_head(self):
-        old_sha = "b" * 40
-        old_head_comment = owner_comment(1, f"/owner-approve {old_sha}")
-        self.assertFalse(has_owner_approval([old_head_comment], "micronizationlab", HEAD, "micronizationlab", now=NOW))
-        owner_policy = {
-            **POLICY,
-            "review": {"owner_required_paths": ["apps/android/**"]},
-        }
-        self.assertTrue(evaluate(owner_policy, ["apps/android/app/build.gradle"], [], owner_approval=False)["blocked"])
-
     def test_latest_changes_requested_overrides_approval(self):
         reviews = [
             review(1, state="APPROVED", submitted_at="2026-12-01T10:00:00Z"),
@@ -126,68 +103,6 @@ class PrAuditTests(unittest.TestCase):
             review(2, state="DISMISSED", submitted_at="2026-12-02T10:00:00Z"),
         ]
         self.assertEqual(self.approvals(reviews), [])
-
-    def test_repository_owner_can_attest_to_exact_current_head(self):
-        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_repository_owner_can_approve_a_contributor_pr_on_exact_head(self):
-        comments = [
-            owner_comment(1, f"/owner-approve {HEAD}"),
-            owner_comment(2, f"/size-exception {HEAD}"),
-        ]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "external-contributor", now=NOW))
-        non_owner = [owner_comment(3, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR")]
-        self.assertFalse(has_owner_approval(non_owner, "micronizationlab", HEAD, "external-contributor", now=NOW))
-
-    def test_owner_attestation_for_old_head_does_not_authorize_new_head(self):
-        comments = [owner_comment(1, f"/owner-approve {'b' * 40}")]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_owner_can_authorize_size_exception_for_exact_current_head(self):
-        comments = [owner_comment(1, f"/size-exception {HEAD}")]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", "b" * 40, "micronizationlab", now=NOW))
-
-    def test_non_owner_bot_or_edited_comment_cannot_authorize_size_exception(self):
-        comments = [
-            owner_comment(1, f"/size-exception {HEAD}", login="reviewer", association="COLLABORATOR"),
-            owner_comment(2, f"/size-exception {HEAD}", account_type="Bot"),
-        ]
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-        edited = [owner_comment(3, f"/size-exception {HEAD}")]
-        edited[0]["updated_at"] = "2026-12-04T11:00:00Z"
-        self.assertFalse(has_owner_size_exception(edited, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_size_exception_is_not_expired_for_unchanged_head(self):
-        comments = [owner_comment(1, f"/size-exception {HEAD}", created_at="2026-11-01T10:00:00Z")]
-        self.assertTrue(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_organization_owner_association_can_authorize_size_exception(self):
-        comments = [owner_comment(1, f"/size-exception {HEAD}", login="human-org-owner")]
-        self.assertTrue(has_owner_size_exception(
-            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
-            pr_author_association="OWNER",
-        ))
-
-    def test_organization_owner_can_attest_to_exact_head(self):
-        comments = [owner_comment(1, f"/owner-approve {HEAD}", login="human-org-owner")]
-        self.assertTrue(has_owner_approval(
-            comments, "org-slug", HEAD, "human-org-owner", now=NOW,
-            pr_author_association="OWNER",
-        ))
-
-    def test_deleted_exception_comment_does_not_leave_authorization(self):
-        comments = []
-        self.assertFalse(has_owner_size_exception(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_non_owner_or_bot_cannot_issue_owner_attestation(self):
-        comments = [
-            owner_comment(1, f"/owner-approve {HEAD}", login="reviewer", association="COLLABORATOR"),
-            owner_comment(2, f"/owner-approve {HEAD}", account_type="Bot"),
-        ]
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_forbidden_path_always_blocks(self):
         result = evaluate(POLICY, ["infra/secrets/production.env"], [])
@@ -262,31 +177,6 @@ class PrAuditTests(unittest.TestCase):
         self.assertTrue(matches_pattern("secrets/readme.md", "**/secrets/**"))
         self.assertTrue(matches_pattern("docs/secrets/readme.md", "**/secrets/**"))
         self.assertFalse(matches_pattern("docs/applicationsecrets/readme.md", "**/secrets/**"))
-
-    def test_owner_reserved_paths_require_exact_head_owner_approval(self):
-        policy = {
-            "paths": {"forbidden": [], "high_risk": ["scripts/bots/**"], "low_risk_auto_merge": []},
-            "review": {"owner_required_paths": ["scripts/bots/**"]},
-        }
-        self.assertTrue(evaluate(policy, ["scripts/bots/pr_audit.py"], [])["blocked"])
-        approved = evaluate(policy, ["scripts/bots/pr_audit.py"], [], owner_approval=True)
-        self.assertFalse(approved["blocked"])
-        self.assertTrue(approved["owner_required"])
-
-    def test_edited_owner_attestation_is_rejected(self):
-        comments = [owner_comment(1, f"/owner-approve {HEAD}")]
-        comments[0]["updated_at"] = "2026-12-04T11:00:00Z"
-        self.assertFalse(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_new_immutable_owner_grant_is_accepted(self):
-        comments = [
-            owner_comment(2, f"/owner-approve {HEAD}", created_at="2026-12-02T10:00:00Z"),
-        ]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
-
-    def test_owner_attestation_does_not_expire_for_unchanged_head(self):
-        comments = [owner_comment(1, f"/owner-approve {HEAD}", created_at="2026-11-20T10:00:00Z")]
-        self.assertTrue(has_owner_approval(comments, "micronizationlab", HEAD, "micronizationlab", now=NOW))
 
     def test_merge_commit_must_have_exact_base_and_head_parents(self):
         merge = "c" * 40

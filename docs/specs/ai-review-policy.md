@@ -28,7 +28,7 @@ The machine-readable policy is `.github/ai-policy.json` under `ai_review`. This 
 | Uncertain origin | GLAFIRA cannot prove whether the current diff caused the finding | Non-blocking pending verification |
 | Style / preference | No correctness, contract, or security impact | Suggestion only |
 
-Pre-existing findings remain non-blocking only when evidence shows the current diff neither caused, worsened, nor newly exposed the defect. A defect newly exposed by a changed call path, configuration, permission, or data flow is attributable to the current diff and may block when reproducible. Existing security and contract approval gates are not waived: newly introduced, worsened, or newly exposed violations remain blocking and retain their owner-approval requirements.
+Pre-existing findings remain non-blocking only when evidence shows the current diff neither caused, worsened, nor newly exposed the defect. A defect newly exposed by a changed call path, configuration, permission, or data flow is attributable to the current diff and may block when reproducible. Newly introduced, worsened, or newly exposed security and contract violations remain blocking when supported by reproducible evidence. For work within the approved Stage 1 scope, these technical gates do not create a separate owner-approval or per-SHA attestation requirement. A new owner decision is required only when the task crosses the Stage 1 boundary or changes an accepted decision that has not been delegated.
 
 ## Pre-existing findings and technical debt
 
@@ -57,7 +57,7 @@ Only these findings may block a PR:
 - security weaknesses introduced or worsened by the current diff;
 - failed required deterministic checks or existing repository policy gates.
 
-This procedure does not override DCO, trusted policy audit, owner approval, required CI, or the approval gates for security, contracts, backup keys, token ledger, payments, VPN entitlement, and production infrastructure. No auto-merge is permitted for security, contracts, or production infrastructure.
+This procedure does not override DCO, trusted policy audit, required CI, or the Stage 1 scope boundary. Eligible Stage 1 changes, including security/device-trust work and additive contract changes, may use GitHub Auto-merge after all required checks pass. Changes outside Stage 1, including production infrastructure, token ledger, payments, VPN entitlement, and breaking contract or identity decisions not already approved, require a separate owner decision and must not enter Auto-merge before that decision.
 
 ## GLAFIRA review record format
 
