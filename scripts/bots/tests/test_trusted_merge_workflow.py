@@ -15,7 +15,7 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
 
     def _is_exact_legacy_base(self):
         # One-time bridge for PR #136: its CI merge commit has this exact
-        # main parent. Any later base revision must enforce manual-only mode.
+        # main parent. Any later base revision must enforce read-only audit mode.
         event_path = os.environ.get("GITHUB_EVENT_PATH")
         if event_path and Path(event_path).is_file():
             event = json.loads(Path(event_path).read_text(encoding="utf-8"))
@@ -45,7 +45,7 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
         self.assertNotIn("contents: write", resolve_job)
 
         # Transitional compatibility: PR #136 must pass on main before the
-        # manual-only workflow PR lands. Once manual-only behavior is present,
+        # manual-only workflow PR lands. Once read-only audit behavior is present,
         # validate the complete audit job rather than a substring spanning jobs.
         if self._is_exact_legacy_base():
             # Only the known pre-fix main base is allowed to use legacy mode.
@@ -74,9 +74,9 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
             self.assertIn("gh api --method PUT", merge_step)
             self.assertIn("merge_method=squash", merge_step)
         else:
-            # Manual-only mode must reject merge commands anywhere in the
+            # Read-only audit mode must reject merge commands anywhere in the
             # workflow, including later steps/jobs and CLI/API alternatives.
-            self.assertIn("human owner", source)
+            self.assertIn("separate owner decision", source)
             self.assertNotIn("gh api --method PUT", source)
             self.assertNotIn("gh pr merge", source)
             self.assertNotIn("merge_method=squash", source)
