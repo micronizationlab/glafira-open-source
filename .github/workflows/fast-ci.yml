@@ -45,7 +45,7 @@ jobs:
     if: ${{ inputs.run_android }}
     name: Android APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - name: Checkout exact triggering revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -73,7 +73,14 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-33;google_apis;x86_64"
+      - name: Create pinned Android 13 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          AVDMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager"
+          echo "no" | "$AVDMANAGER" create avd --force --name glafira-api33 --package "system-images;android-33;google_apis;x86_64" --device pixel_2
+          "${ANDROID_HOME}/emulator/emulator" -accel-check
       - name: Build debug APK and candidate dependency metadata
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
@@ -94,6 +101,56 @@ jobs:
       - name: Run Android JVM unit tests after dependency verification
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+      - name: Start Android 13 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          ADB="${ANDROID_HOME}/platform-tools/adb"
+          EMULATOR="${ANDROID_HOME}/emulator/emulator"
+          nohup "$EMULATOR" -avd glafira-api33 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -accel on > "$RUNNER_TEMP/glafira-emulator.log" 2>&1 < /dev/null &
+          timeout 180s "$ADB" wait-for-device
+          booted=false
+          for attempt in $(seq 1 60); do
+            if [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" == "1" ]]; then
+              booted=true
+              break
+            fi
+            sleep 5
+          done
+          if [[ "$booted" != "true" ]]; then
+            cat "$RUNNER_TEMP/glafira-emulator.log"
+            echo "Android emulator did not finish booting within 5 minutes."
+            exit 1
+          fi
+          "$ADB" shell input keyevent 82
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
+      - name: Execute Android instrumentation tests on API 33
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace connectedDebugAndroidTest
+      - name: Capture Android instrumentation diagnostics on failure
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/glafira-android-instrumentation"
+          "${ANDROID_HOME}/platform-tools/adb" logcat -d -t 12000 -v threadtime > "$RUNNER_TEMP/glafira-android-instrumentation/logcat.txt" || true
+          "${ANDROID_HOME}/platform-tools/adb" shell getprop > "$RUNNER_TEMP/glafira-android-instrumentation/device-properties.txt" || true
+      - name: Upload Android instrumentation diagnostics
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Android-Instrumentation-Failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/android/app/build/reports/androidTests/connected/
+            apps/android/app/build/outputs/androidTest-results/connected/
+            ${{ runner.temp }}/glafira-android-instrumentation/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Stop Android emulator
+        if: always()
+        shell: bash
+        run: timeout 30s "${ANDROID_HOME}/platform-tools/adb" emu kill || true
       - name: Verify APK
         shell: bash
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
