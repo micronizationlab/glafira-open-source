@@ -18,7 +18,11 @@ class CIHardeningWorkflowTests(unittest.TestCase):
     def test_fast_android_metadata_generation_is_not_cache_dependent(self):
         self.assertNotIn("actions/cache@", self.fast)
         self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.fast)
-        self.assertIn("Upload generated Android dependency baseline for Full CI", self.fast)
+        verify = self.fast.index("Verify reviewed Gradle dependency fingerprints before tests")
+        upload = self.fast.index("Upload verified Android dependency baseline for Full CI")
+        tests = self.fast.index("Run Android JVM unit tests after dependency verification")
+        self.assertLess(verify, upload)
+        self.assertLess(upload, tests)
         self.assertIn("name: GLAFIRA-Android-Gradle-Lock-Baseline", self.fast)
         self.assertIn("retention-days: 90", self.fast)
 

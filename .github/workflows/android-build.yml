@@ -92,8 +92,12 @@ jobs:
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Enforce reviewed Gradle dependency baseline before publishing
+      - name: Enforce reviewed Gradle dependency baseline before tests and publishing
         run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+
+      - name: Run Android JVM unit tests after dependency verification
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
       - name: Preserve dependency-verification diagnostics on Android build failure
         if: failure()
@@ -106,8 +110,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      - name: Upload generated Gradle dependency lock metadata for review
-        if: always()
+      - name: Upload verified Gradle dependency lock metadata for review
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Android-Gradle-Locks
