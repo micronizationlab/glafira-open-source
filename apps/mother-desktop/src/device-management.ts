@@ -90,6 +90,6 @@ export async function fetchAllDevices(
 }
 
 /** Keep the device identifier exact so the owner can match Android's pairing screen. */
-export function formatDeviceId(deviceId: string): string {
-  return deviceId;
+export function deviceIdDisplay(deviceId: string): { label: string; value: string } {
+  return { label: "ID устройства", value: deviceId };
 }

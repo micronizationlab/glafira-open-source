@@ -4,7 +4,7 @@ import {
   DEVICE_PAGE_SIZE,
   MAX_DEVICE_PAGES,
   fetchAllDevices,
-  formatDeviceId,
+  deviceIdDisplay,
   type Device,
   type DevicePage,
   type DevicePageRequest,
@@ -98,7 +98,22 @@ test("rejects an inventory that exceeds the documented page bound", async () => 
   assert.equal(calls, MAX_DEVICE_PAGES);
 });
 
-test("preserves the exact Android pairing device identifier for owner confirmation", () => {
+test("renders the exact Android pairing device identifier in the owner label", () => {
   const id = "device_android_0123456789";
-  assert.equal(formatDeviceId(id), id);
+  assert.deepEqual(deviceIdDisplay(id), { label: "ID устройства", value: id });
+});
+
+test("rejects malformed pages and pages larger than the Core Lite page bound", async () => {
+  await assert.rejects(
+    fetchAllDevices(async () => ({ devices: "not-an-array" as unknown as Device[], next_cursor: null })),
+    /invalid device inventory page/,
+  );
+  const oversizedPage = Array.from(
+    { length: DEVICE_PAGE_SIZE + 1 },
+    (_, index) => device(`device-${index}`),
+  );
+  await assert.rejects(
+    fetchAllDevices(async () => ({ devices: oversizedPage })),
+    /invalid device inventory page/,
+  );
 });

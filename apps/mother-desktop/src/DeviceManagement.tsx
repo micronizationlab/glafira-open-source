@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import {
   fetchAllDevices,
-  formatDeviceId,
+  deviceIdDisplay,
   type Device,
   type DevicePage,
 } from "./device-management";
@@ -74,7 +74,7 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
             <span className={`device-status device-status-${device.status}`}>{device.status === "pending" ? "Ожидает подтверждения" : device.status === "trusted" ? "Доверенное" : "Доступ отозван"}</span>
           </div><span className="device-created">Добавлено: {dateLabel(device.created_at)}</span></div>
           <dl className="device-metadata">
-            <div><dt>ID устройства</dt><dd className="device-id-value">{formatDeviceId(device.device_id)}</dd></div>
+            <div><dt>{deviceIdDisplay(device.device_id).label}</dt><dd className="device-id-value">{deviceIdDisplay(device.device_id).value}</dd></div>
             <div><dt>Отпечаток ключа</dt><dd>{device.key_fingerprint}</dd></div>
             <div><dt>Последняя активность</dt><dd>{dateLabel(device.last_seen_at)}</dd></div>
           </dl>
