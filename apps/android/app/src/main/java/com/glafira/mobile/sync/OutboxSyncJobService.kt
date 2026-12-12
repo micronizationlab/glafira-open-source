@@ -22,10 +22,14 @@ class OutboxSyncJobService : JobService() {
         val execution = RunningExecution()
         val future = FutureTask<Void> {
             var reschedule = false
+            var permanentlyUnsupported = false
             var runtime: OutboxSyncRuntime? = null
             try {
                 runtime = try {
                     factory.create(applicationContext, ownerId, deviceId)
+                } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
+                    permanentlyUnsupported = true
+                    null
                 } catch (error: SecurityException) {
                     OutboxSyncScheduler.cancel(applicationContext)
                     null
@@ -46,11 +50,14 @@ class OutboxSyncJobService : JobService() {
                 }
                 if (runtime != null) {
                     reschedule = runtime.runBatch().deferred > 0
-                } else if (!reschedule) {
+                } else if (!reschedule && !permanentlyUnsupported) {
                     // A factory that explicitly declines to create a runtime represents
                     // unavailable owner/device state, not a transient batch failure.
                     OutboxSyncScheduler.cancel(applicationContext)
                 }
+            } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
+                permanentlyUnsupported = true
+                reschedule = false
             } catch (error: SecurityException) {
                 OutboxSyncScheduler.cancel(applicationContext)
             } catch (error: IllegalStateException) {
@@ -67,7 +74,7 @@ class OutboxSyncJobService : JobService() {
                 } catch (_: Exception) {
                     // Closing a runtime must never strand the service lifecycle. A retry
                     // is safe because the outbox only removes rows after durable receipts.
-                    reschedule = true
+                    if (!permanentlyUnsupported) reschedule = true
                 } finally {
                     synchronized(lifecycleLock) {
                         if (running[params.jobId] === execution) {

@@ -7,6 +7,7 @@ import android.content.Context
 import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.glafira.mobile.bridge.DeviceIdentityException
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -97,6 +98,41 @@ class OutboxSyncJobServiceTest {
         scheduleImmediateJob()
         assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
         assertTrue("transient construction failure did not retain the job", awaitPendingRetry())
+    }
+
+
+    @Test
+    fun unsupportedIdentityDoesNotCancelAReplacementJob() {
+        val attempted = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            release.await(15, TimeUnit.SECONDS)
+            throw DeviceIdentityException.Unsupported("Ed25519 Keystore is not supported")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        // Replace the scheduled work while the old execution is still in flight.
+        scheduleImmediateJob()
+        release.countDown()
+        assertTrue(
+            "stale unsupported execution cancelled the replacement job",
+            awaitPendingRetry(),
+        )
+    }
+
+    @Test
+    fun transientIdentityStorageFailureRetainsPlatformRetry() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            throw DeviceIdentityException.StorageFailure("temporary Keystore storage failure")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        assertTrue("transient identity storage failure did not retain retry", awaitPendingRetry())
     }
 
     @Test
