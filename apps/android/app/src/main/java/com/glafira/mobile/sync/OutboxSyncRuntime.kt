@@ -51,7 +51,7 @@ class AndroidOutboxSyncRuntime(
     @Volatile private var rejected = false
     @Volatile private var permanentFailure = false
 
-    private fun sessionFor(requiredScope: String): DeviceSession = synchronized(sessionLock) {
+    private fun activeSession(): DeviceSession = synchronized(sessionLock) {
         check(!rejected) { "Bridge session was rejected; explicit owner refresh is required" }
         val connection = connectionStore.load()
             ?: throw IllegalStateException("Bridge pairing is missing")
@@ -67,11 +67,15 @@ class AndroidOutboxSyncRuntime(
             }
             session = issued
         }
-        if (requiredScope !in active.scopes) {
-            throw SecurityException("Owner has not granted the required device scope")
-        }
         active
     }
+
+    private fun sessionFor(requiredScope: String): DeviceSession =
+        activeSession().also { active ->
+            if (requiredScope !in active.scopes) {
+                throw SecurityException("Owner has not granted the required device scope")
+            }
+        }
 
     private fun invalidateSession() {
         synchronized(sessionLock) {
@@ -90,9 +94,12 @@ class AndroidOutboxSyncRuntime(
         override fun invalidate() = invalidateSession()
     }
 
-    private fun hasOperationWriteScope(): Boolean = synchronized(sessionLock) {
-        !rejected && session?.scopes?.contains("device:operations:write") == true
+    private fun hasScope(scope: String): Boolean = synchronized(sessionLock) {
+        !rejected && session?.scopes?.contains(scope) == true
     }
+
+    private fun hasOperationWriteScope(): Boolean = hasScope("device:operations:write")
+    private fun hasSharedReadScope(): Boolean = hasScope("device:projects:read")
 
     private val outbox = OutboxStore(appContext)
     private val worker = OutboxSyncWorker(
@@ -126,7 +133,10 @@ class AndroidOutboxSyncRuntime(
         val connection = connectionStore.load() ?: throw IllegalStateException("Bridge pairing is missing")
         check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
-        readTokenProvider.accessToken()
+        activeSession()
+        if (!hasSharedReadScope() && !hasOperationWriteScope()) {
+            throw SecurityException("Owner has not granted a shared-read or operation-write device scope")
+        }
     }
 
     override fun runBatch(): OutboxSyncSummary {
@@ -148,15 +158,19 @@ class AndroidOutboxSyncRuntime(
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
-        val inbound = try {
-            sharedDataSyncWorker.runBatch()
-        } catch (error: ChangeFeedTransportException) {
-            if (error.httpStatus == 401 || error.httpStatus == 403 || error.httpStatus == 413) {
-                permanentFailure = true
-                /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
-                return OutboxSyncSummary(0, 0, 0, 0, 0)
+        val inbound = if (hasSharedReadScope()) {
+            try {
+                sharedDataSyncWorker.runBatch()
+            } catch (error: ChangeFeedTransportException) {
+                if (error.httpStatus == 401 || error.httpStatus == 403 || error.httpStatus == 413) {
+                    permanentFailure = true
+                    /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
+                    return OutboxSyncSummary(0, 0, 0, 0, 0)
+                }
+                SharedDataSyncSummary(appliedChanges = 0, deferred = 1)
             }
-            SharedDataSyncSummary(appliedChanges = 0, deferred = 1)
+        } else {
+            SharedDataSyncSummary(appliedChanges = 0, deferred = 0)
         }
         if (rejected) {
             permanentFailure = true
