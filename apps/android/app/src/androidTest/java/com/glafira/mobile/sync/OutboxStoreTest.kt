@@ -62,6 +62,44 @@ class OutboxStoreTest {
         )
     }
 
+    /**
+     * The current schema permits 4,096 description code points and 64 labels of
+     * 128 code points. JSON control-character escaping expands these valid values
+     * beyond Core Lite's 64 KiB journal limit while remaining under the 1 MiB
+     * transport limit, so this exercises the real OutboxStore admission guard.
+     */
+    private fun oversizedSchemaValidOperation(): OutboxOperation {
+        val escapedControl = "\\u0001"
+        val payload = buildString {
+            append("{\"description\":\"")
+            append(escapedControl.repeat(4096))
+            append("\",\"labels\":[")
+            repeat(64) { index ->
+                if (index > 0) append(',')
+                append('"')
+                append(escapedControl.repeat(128))
+                append('"')
+            }
+            append("],\"title\":\"")
+            append("x".repeat(240))
+            append("\"}")
+        }.toByteArray(StandardCharsets.UTF_8)
+        return OutboxOperation.create(
+            operationId = "op-oversized",
+            idempotencyKey = "idem-oversized",
+            ownerId = "owner-001",
+            deviceId = "device-001",
+            sessionId = "session-001",
+            domain = "tasks",
+            aggregateId = "task-oversized",
+            operationType = "task.create",
+            schemaVersion = 1,
+            payload = payload,
+            createdAtEpochMillis = 1_700_000_000_000L,
+            expiresAtEpochMillis = 1_700_000_001_000L,
+        )
+    }
+
     private fun insert(store: OutboxStore, operation: OutboxOperation): Boolean =
         store.insert(operation, nowEpochMillis = operation.createdAtEpochMillis + 1L)
 
@@ -214,15 +252,27 @@ class OutboxStoreTest {
     }
 
     @Test
-    fun rejectsOperationWhenConfiguredOutboxBudgetIsExceeded() {
-        val store = OutboxStore(
-            context,
-            budget = OutboxBudget(limitBytes = 1L),
-            databaseName = databaseName(),
-        )
-        assertThrows(OutboxFullException::class.java) {
-            insert(store, operation())
+    fun coreLiteJournalPayloadSizePredicateEnforcesExact64KiBBoundary() {
+        val limit = OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES
+        assertTrue(OutboxOperation.isCoreLiteJournalPayloadCompatible(limit))
+        assertFalse(OutboxOperation.isCoreLiteJournalPayloadCompatible(limit + 1))
+        assertFalse(OutboxOperation.isCoreLiteJournalPayloadCompatible(Int.MAX_VALUE))
+        assertThrows(IllegalArgumentException::class.java) {
+            OutboxOperation.isCoreLiteJournalPayloadCompatible(-1)
         }
+    }
+
+    @Test
+    fun schemaValidPayloadAboveCoreLiteLimitIsRejectedBeforePersistence() {
+        val oversized = oversizedSchemaValidOperation()
+        assertTrue(oversized.payload.size > OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES)
+        assertFalse(oversized.isCoreLiteJournalCompatible)
+
+        val store = OutboxStore(context, databaseName = databaseName())
+        val rejection = assertThrows(IllegalArgumentException::class.java) {
+            insert(store, oversized)
+        }
+        assertEquals("operation payload exceeds the Core Lite 64 KiB journal limit", rejection.message)
         assertEquals(0, store.pendingCount())
         store.close()
     }

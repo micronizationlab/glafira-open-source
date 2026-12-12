@@ -39,7 +39,7 @@ class OutboxOperation private constructor(
 
     /** Core Lite currently accepts at most 64 KiB per journal payload. */
     val isCoreLiteJournalCompatible: Boolean
-        get() = payloadBytes.size <= MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES
+        get() = isCoreLiteJournalPayloadCompatible(payloadBytes.size)
 
     /** SHA-256 of the exact canonical payload bytes, in lowercase hexadecimal. */
     val payloadHashSha256: String = sha256(payloadBytes)
@@ -48,6 +48,12 @@ class OutboxOperation private constructor(
         const val MAX_INLINE_PAYLOAD_BYTES: Int = 1024 * 1024
         const val MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES: Int = 64 * 1024
         const val IDEMPOTENCY_HORIZON_MILLIS: Long = 90L * 24L * 60L * 60L * 1000L
+
+        /** Shared boundary predicate for the Core Lite journal payload limit. */
+        internal fun isCoreLiteJournalPayloadCompatible(payloadSizeBytes: Int): Boolean {
+            require(payloadSizeBytes >= 0) { "payload size must not be negative" }
+            return payloadSizeBytes <= MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES
+        }
 
         private val IDENTIFIER = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         private val SECRET_KEY_PARTS = listOf(
