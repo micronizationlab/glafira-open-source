@@ -3020,9 +3020,9 @@ fn owner_device_list_path(limit: u32, cursor: Option<&str>) -> Result<String, St
     if let Some(cursor) = cursor {
         if cursor.is_empty()
             || cursor.len() > 512
-            || !cursor.bytes().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')
-            })
+            || !cursor
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
         {
             return Err("Invalid device cursor".to_string());
         }
@@ -3088,12 +3088,7 @@ async fn owner_list_devices(
 ) -> Result<serde_json::Value, String> {
     let path = owner_device_list_path(limit, cursor.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
-        owner_device_admin_request(
-            &app.state::<Arc<CoreState>>(),
-            "GET",
-            &path,
-            None,
-        )
+        owner_device_admin_request(&app.state::<Arc<CoreState>>(), "GET", &path, None)
     })
     .await
     .map_err(|_| "Core device-list worker failed".to_string())?
@@ -4082,10 +4077,10 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        generate_random_secret, owner_device_id_path, owner_device_list_path, parse_cancelled_pairings,
-        parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
-        protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
-        Secret, TrayAction,
+        generate_random_secret, owner_device_id_path, owner_device_list_path,
+        parse_cancelled_pairings, parse_owner_initialized, parse_owner_pairing_challenge,
+        password_request_body, protect_session_token, tray_action, CoreHttpResponse, CoreState,
+        ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
