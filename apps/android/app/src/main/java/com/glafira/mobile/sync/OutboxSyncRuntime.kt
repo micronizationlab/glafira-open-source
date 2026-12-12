@@ -162,7 +162,7 @@ class AndroidOutboxSyncRuntime(
             try {
                 sharedDataSyncWorker.runBatch()
             } catch (error: ChangeFeedTransportException) {
-                if (error.httpStatus == 401 || error.httpStatus == 403 || error.httpStatus == 413) {
+                if (!error.retryable) {
                     permanentFailure = true
                     /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                     return OutboxSyncSummary(0, 0, 0, 0, 0)
