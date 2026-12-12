@@ -286,6 +286,44 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun cancellationDuringSecondAttemptPersistencePreventsRetryPost() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        val transport = FakeTransport(
+            submitResult = {
+                throw OperationTransportException("connection lost", retryable = true)
+            },
+            lookupResult = { null },
+        )
+
+        val summary = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            shouldStop = {
+                // The first attempt is already durable before its POST. Signal
+                // cancellation only after the second attempt has been persisted.
+                store.listPending(operation.ownerId, 10, now)
+                    .singleOrNull()?.attemptCount == 2
+            },
+        ).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(1, summary.attempted)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(1, store.pendingCount())
+        assertEquals(
+            2,
+            store.listPending(operation.ownerId, 10, now).single().attemptCount,
+        )
+        store.close()
+    }
+
+    @Test
     fun cancellationDuringStatusLookupPreventsRetryButKnownReceiptIsStillApplied() {
         val now = 1_700_000_000_100L
         val store = store()

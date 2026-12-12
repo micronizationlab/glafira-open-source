@@ -135,6 +135,10 @@ class OutboxSyncWorker(
         if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
             store.recordAttempt(operation.operationId, retryAt)
+            // Cancellation may arrive while the durable retry-attempt write is in
+            // progress. Keep the attempt recorded, but never start a new POST after
+            // the worker has been stopped.
+            if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
             try {
                 applyReceipt(operation, transport.submit(operation), attempted = 2)
             } catch (_: Exception) {
