@@ -33,13 +33,20 @@ jobs:
           while IFS= read -r commit; do
             [[ -z "$commit" ]] && continue
             author="$(git show -s --format='%an <%ae>' "$commit")"
-            author_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.author.login // ""')"
+            author_login=""
+            # GitHub's commit-author lookup is best-effort. If the API is
+            # unavailable, fall back to the signed-off trailer rather than
+            # failing the entire required job on a metadata lookup.
+            if ! author_login="$(gh api "repos/$GITHUB_REPOSITORY/commits/$commit" --jq '.author.login // ""' 2>/dev/null)"; then
+              echo "::warning title=DCO author lookup unavailable::Using the required matching DCO trailer for $commit."
+              author_login=""
+            fi
             if [[ "$author_login" == "$REPOSITORY_OWNER" && "$PR_AUTHOR" == "$REPOSITORY_OWNER" ]]; then
               echo "Owner-authored commit exempt from external-contributor DCO: $commit"
               continue
             fi
             message="$(git show -s --format=%B "$commit")"
-            if ! grep -Fxiq "Signed-off-by: $author" <<< "$message"; then
+            if ! git interpret-trailers --parse <<< "$message" | grep -Fxiq "Signed-off-by: $author"; then
               echo "::error title=DCO sign-off missing::$commit ($author) has no matching Signed-off-by trailer. Create the commit with git commit -s."
               missing=1
             fi
