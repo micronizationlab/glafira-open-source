@@ -91,6 +91,7 @@ def _receipt(record) -> dict:
     return {
         "operation_id": record.operation_id,
         "idempotency_key": record.idempotency_key,
+        "request_fingerprint": record.request_fingerprint,
         "domain": record.domain,
         "aggregate_id": record.aggregate_id,
         "status": record.status,
