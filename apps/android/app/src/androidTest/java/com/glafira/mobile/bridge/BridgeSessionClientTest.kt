@@ -12,6 +12,10 @@ import java.security.cert.Certificate
 import java.time.Instant
 import java.util.ArrayDeque
 import java.util.Base64
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 
 private class FakeBridgeIdentity : DeviceIdentityProvider {
@@ -32,13 +36,17 @@ private class FakeBridgeConnection(
     url: URL,
     private val status: Int,
     private val responseBody: String,
+    private val onResponse: (() -> Unit)? = null,
 ) : HttpsURLConnection(url) {
     val requestBody = ByteArrayOutputStream()
 
     override fun connect() = Unit
     override fun disconnect() = Unit
     override fun usingProxy() = false
-    override fun getResponseCode(): Int = status
+    override fun getResponseCode(): Int {
+        onResponse?.invoke()
+        return status
+    }
     override fun getInputStream() = ByteArrayInputStream(responseBody.toByteArray(Charsets.UTF_8))
     override fun getOutputStream() = requestBody
     override fun getCipherSuite(): String = "TLS_TEST"
@@ -177,6 +185,77 @@ class BridgeSessionClientTest {
             connectionFactory = { url -> FakeBridgeConnection(url, 201, replies.removeFirst()) },
         )
         client.issueSession()
+    }
+
+    @Test
+    fun pairingRemovalDuringChallengeRequestDiscardsIssuedSession() {
+        assertPairingChangeDuringSessionIssue(changeAtRequest = 1, replacement = null)
+    }
+
+    @Test
+    fun pairingReplacementDuringSessionResponseDiscardsIssuedSession() {
+        assertPairingChangeDuringSessionIssue(
+            changeAtRequest = 2,
+            replacement = bridgeConnection.copy(
+                bridgeUrl = "https://replacement-bridge.example.test:9443",
+                certificateSha256 = "sha256:" + "cd".repeat(32),
+            ),
+        )
+    }
+
+    private fun assertPairingChangeDuringSessionIssue(
+        changeAtRequest: Int,
+        replacement: BridgeConnection?,
+    ) {
+        val currentBridge = AtomicReference<BridgeConnection?>(bridgeConnection)
+        val responseEntered = CountDownLatch(1)
+        val releaseResponse = CountDownLatch(1)
+        val requestCount = AtomicInteger()
+        val failure = AtomicReference<Throwable?>()
+        val provider = object : BridgeConnectionProvider {
+            override fun load() = currentBridge.get()
+        }
+        val replies = ArrayDeque(
+            listOf(
+                """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|challenge","expires_in":60}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","scopes":["device:session:self","device:operations:write"]}""",
+            )
+        )
+        val client = BridgeSessionClient(
+            identity = FakeBridgeIdentity(),
+            connectionStore = provider,
+            connectionFactory = { url ->
+                val request = requestCount.incrementAndGet()
+                FakeBridgeConnection(url, 201, replies.removeFirst()) {
+                    if (request == changeAtRequest) {
+                        responseEntered.countDown()
+                        check(releaseResponse.await(5, TimeUnit.SECONDS)) {
+                            "test did not release the in-flight Bridge response"
+                        }
+                    }
+                }
+            },
+        )
+        val worker = Thread {
+            try {
+                client.issueSession()
+                failure.set(AssertionError("Expected pairing-change rejection"))
+            } catch (error: Throwable) {
+                failure.set(error)
+            }
+        }
+
+        worker.start()
+        assertTrue("Bridge request did not reach the blocked response", responseEntered.await(5, TimeUnit.SECONDS))
+        currentBridge.set(replacement)
+        releaseResponse.countDown()
+        worker.join(5_000)
+
+        assertFalse("session issuance thread did not finish", worker.isAlive)
+        val error = failure.get()
+        assertTrue("expected BridgeHttpException but got $error", error is BridgeHttpException)
+        assertEquals(409, (error as BridgeHttpException).statusCode)
+        assertEquals(changeAtRequest, requestCount.get())
     }
 
     @Test

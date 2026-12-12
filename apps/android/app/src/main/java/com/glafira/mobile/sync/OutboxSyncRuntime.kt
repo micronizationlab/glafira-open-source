@@ -3,6 +3,9 @@ package com.glafira.mobile.sync
 import android.content.Context
 import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeSessionClient
+import com.glafira.mobile.bridge.BridgeReadTransport
+import com.glafira.mobile.bridge.BridgeConnectionProvider
+import com.glafira.mobile.bridge.DeviceIdentityProvider
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.DeviceIdentityStore
 import com.glafira.mobile.bridge.DeviceSession
@@ -32,12 +35,17 @@ class AndroidOutboxSyncRuntime(
     context: Context,
     private val ownerId: String,
     private val expectedDeviceId: String,
+    private val sessionClientFactory: (DeviceIdentityProvider, BridgeConnectionProvider) -> BridgeReadTransport =
+        { deviceIdentity, connectionProvider -> BridgeSessionClient(deviceIdentity, connectionProvider) },
 ) : OutboxSyncRuntime {
     private val appContext = context.applicationContext
     private val ownerContext = OwnerContextStore(appContext)
     private val connectionStore = BridgeConnectionStore(appContext)
     private val identity = DeviceIdentityStore(appContext)
-    private val sessionClient = BridgeSessionClient(identity, connectionStore)
+    // The HTTP transport is bound to this exact pairing for its whole lifetime.
+    private val transportConnection = connectionStore.load()
+        ?: throw IllegalStateException("Bridge pairing is missing")
+    private val sessionClient = sessionClientFactory(identity, connectionStore)
     private val sessionLock = Any()
     @Volatile private var session: DeviceSession? = null
     @Volatile private var rejected = false
@@ -48,12 +56,18 @@ class AndroidOutboxSyncRuntime(
             check(!rejected) { "Bridge session was rejected; explicit owner refresh is required" }
             val connection = connectionStore.load()
                 ?: throw IllegalStateException("Bridge pairing is missing")
+            check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
             require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed; background sync cancelled" }
             require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context changed; background sync cancelled" }
             val current = session
             val active = if (current != null && current.expiresAt.isAfter(Instant.now().plusSeconds(30)) &&
                 current.bridgeConnection == connection
-            ) current else sessionClient.issueSession().also { session = it }
+            ) current else sessionClient.issueSession().also { issued ->
+                check(connectionStore.load() == connection && issued.bridgeConnection == transportConnection) {
+                    "Bridge pairing changed during device-session issuance"
+                }
+                session = issued
+            }
             if ("device:operations:write" !in active.scopes) {
                 rejected = true
                 session = null
@@ -79,8 +93,7 @@ class AndroidOutboxSyncRuntime(
     )
 
     private fun lazyTransport(): OperationTransport {
-        val connection = connectionStore.load()
-            ?: throw IllegalStateException("Bridge pairing is missing")
+        val connection = transportConnection
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
         return BridgeOperationClient(
             endpoint = connection.bridgeUrl,
@@ -92,6 +105,7 @@ class AndroidOutboxSyncRuntime(
     override fun validateReady() {
         require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context is missing or changed" }
         val connection = connectionStore.load() ?: throw IllegalStateException("Bridge pairing is missing")
+        check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
         tokenProvider.accessToken()
     }
