@@ -206,6 +206,11 @@ def apply_shared_entity_operation(
         # types or sequence numbers. Cursors that could observe redacted
         # upserts are invalidated by advancing the global retained floor below.
         connection.execute(
+            """UPDATE shared_change_log SET payload_json='{}'
+               WHERE domain=? AND aggregate_id=? AND change_type='upsert'""",
+            (operation.domain, operation.aggregate_id),
+        )
+        connection.execute(
             """UPDATE shared_change_feed_metadata
                SET retained_payload_bytes=MAX(0, retained_payload_bytes-?)
                WHERE singleton_id=1""",

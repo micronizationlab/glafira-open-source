@@ -213,7 +213,7 @@ class SharedEntityOperationTests(unittest.TestCase):
                    FROM shared_change_log ORDER BY sequence"""
             ).fetchall()
         self.assertEqual([row["sequence"] for row in rows], [1, 2, 3])
-        self.assertEqual([row["change_type"] for row in rows], ["delete", "delete", "delete"])
+        self.assertEqual([row["change_type"] for row in rows], ["upsert", "upsert", "delete"])
         self.assertEqual([row["version"] for row in rows], [1, 2, 3])
         self.assertEqual([json.loads(row["payload_json"]) for row in rows], [{}, {}, {}])
         with self.database.connection() as connection:
