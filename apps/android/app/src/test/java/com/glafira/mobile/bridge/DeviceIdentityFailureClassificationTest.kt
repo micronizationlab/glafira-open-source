@@ -5,9 +5,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.InvalidKeyException
-import java.security.UnrecoverableKeyException
-import java.security.ProviderException
 import java.security.KeyStoreException
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 
 class DeviceIdentityFailureClassificationTest {
     @Test
@@ -31,12 +31,12 @@ class DeviceIdentityFailureClassificationTest {
     @Test
     fun unsupportedKeystoreErrorCodesAreNotRetryable() {
         assertTrue(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_UNIMPLEMENTED))
-        assertTrue(isUnsupportedAndroidKeyStoreErrorCode(AndroidKeyStoreException.ERROR_INCORRECT_USAGE))
+        assertTrue(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_INCORRECT_USAGE))
         assertFalse(isUnsupportedAndroidKeyStoreErrorCode(AndroidKeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR))
     }
 
     @Test
-    fun providerWrappedUnsupportedKeystoreFailureIsNotRetryable() {
+    fun unsupportedProviderFailureMapsToUnsupported() {
         val error = ProviderException("Keystore provider rejected Ed25519", KeyStoreException("unsupported algorithm"))
         val classified = classifyDeviceSigningFailure(
             error,

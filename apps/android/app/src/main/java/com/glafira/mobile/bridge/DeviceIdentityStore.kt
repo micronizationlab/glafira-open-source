@@ -117,10 +117,7 @@ class DeviceIdentityStore(
         } catch (error: UnrecoverableKeyException) {
             throw classifyDeviceSigningFailure(error)
         } catch (error: Exception) {
-            throw DeviceIdentityException.StorageFailure(
-                "Unable to access or persist the Android Keystore device identity",
-                error,
-            )
+            throw classifyDeviceSigningFailure(error)
         }
     }
 
