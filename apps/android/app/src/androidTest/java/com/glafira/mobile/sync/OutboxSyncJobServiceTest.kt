@@ -164,6 +164,44 @@ class OutboxSyncJobServiceTest {
     }
 
     @Test
+    fun reEnrollmentRequiredDuringRuntimeConstructionDoesNotReschedule() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            attempted.countDown()
+            throw DeviceIdentityException.ReEnrollmentRequired("owner re-enrollment required")
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime factory was not called", attempted.await(15, TimeUnit.SECONDS))
+        assertTrue(
+            "permanent re-enrollment state was incorrectly rescheduled",
+            awaitNoPendingJob(),
+        )
+    }
+
+    @Test
+    fun reEnrollmentRequiredDuringBatchDoesNotReschedule() {
+        val attempted = CountDownLatch(1)
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() = Unit
+                override fun runBatch(): OutboxSyncSummary {
+                    attempted.countDown()
+                    throw DeviceIdentityException.ReEnrollmentRequired("owner re-enrollment required")
+                }
+                override fun close() = Unit
+            }
+        }
+
+        scheduleImmediateJob()
+        assertTrue("runtime batch was not called", attempted.await(15, TimeUnit.SECONDS))
+        assertTrue(
+            "permanent re-enrollment state from batch was incorrectly rescheduled",
+            awaitNoPendingJob(),
+        )
+    }
+
+    @Test
     fun transientRuntimeConstructionFailureRetainsPlatformRetry() {
         val attempted = CountDownLatch(1)
         OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
