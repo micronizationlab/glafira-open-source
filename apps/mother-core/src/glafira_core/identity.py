@@ -2232,20 +2232,32 @@ class IdentityStore:
             self._require_active_owner_session(connection, owner_session_token, _stamp())
             if cursor is None:
                 rows = connection.execute(
-                    """SELECT device_id, device_name, key_fingerprint, status, created_at,
-                              approved_at, revoked_at, last_seen_at
-                       FROM trusted_devices
-                       ORDER BY created_at, device_id
+                    """SELECT d.device_id, d.device_name, d.key_fingerprint, d.status, d.created_at,
+                              d.approved_at, d.revoked_at, d.last_seen_at,
+                              EXISTS(SELECT 1 FROM device_operation_grants g
+                                     WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                                  AS operations_write_enabled,
+                              EXISTS(SELECT 1 FROM device_shared_read_grants g
+                                     WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                                  AS shared_read_enabled
+                       FROM trusted_devices d
+                       ORDER BY d.created_at, d.device_id
                        LIMIT ?""",
                     (limit,),
                 ).fetchall()
             else:
                 rows = connection.execute(
-                    """SELECT device_id, device_name, key_fingerprint, status, created_at,
-                              approved_at, revoked_at, last_seen_at
-                       FROM trusted_devices
-                       WHERE created_at > ? OR (created_at = ? AND device_id > ?)
-                       ORDER BY created_at, device_id
+                    """SELECT d.device_id, d.device_name, d.key_fingerprint, d.status, d.created_at,
+                              d.approved_at, d.revoked_at, d.last_seen_at,
+                              EXISTS(SELECT 1 FROM device_operation_grants g
+                                     WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                                  AS operations_write_enabled,
+                              EXISTS(SELECT 1 FROM device_shared_read_grants g
+                                     WHERE g.device_id=d.device_id AND g.revoked_at IS NULL)
+                                  AS shared_read_enabled
+                       FROM trusted_devices d
+                       WHERE d.created_at > ? OR (d.created_at = ? AND d.device_id > ?)
+                       ORDER BY d.created_at, d.device_id
                        LIMIT ?""",
                     (cursor[0], cursor[0], cursor[1], limit),
                 ).fetchall()

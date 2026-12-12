@@ -55,6 +55,24 @@ class DeviceSessionStoreTests(unittest.TestCase):
         ).decode("ascii")
         return self.store.issue_device_session(challenge["challenge_id"], signature)
 
+    def test_owner_device_inventory_includes_live_permission_grants(self) -> None:
+        page = self.store.list_devices(self.owner_token)
+        self.assertEqual(len(page), 1)
+        self.assertFalse(page[0]["operations_write_enabled"])
+        self.assertFalse(page[0]["shared_read_enabled"])
+
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_shared_read(self.device_id, True, self.owner_token)
+        page = self.store.list_devices(self.owner_token)
+        self.assertTrue(page[0]["operations_write_enabled"])
+        self.assertTrue(page[0]["shared_read_enabled"])
+
+        self.store.set_device_operations_write(self.device_id, False, self.owner_token)
+        self.store.set_device_shared_read(self.device_id, False, self.owner_token)
+        page = self.store.list_devices(self.owner_token)
+        self.assertFalse(page[0]["operations_write_enabled"])
+        self.assertFalse(page[0]["shared_read_enabled"])
+
     def test_only_owner_approved_devices_can_request_session_challenges(self) -> None:
         pairing = self.store.start_pairing(self.owner_token)
         another_key = Ed25519PrivateKey.generate()

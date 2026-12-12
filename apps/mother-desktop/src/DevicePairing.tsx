@@ -173,7 +173,7 @@ export function DevicePairingScreen() {
           <div className="device-pairing-details">
             <strong>QR-код для защищённого Android-сопряжения</strong>
             <p>Срок действия: {formatRemaining(remainingSeconds)}</p>
-            <p>Сканирование внутри приложения GLAFIRA Android подключается следующим этапом.</p>
+            <p>Откройте GLAFIRA Android, выберите сопряжение устройства и отсканируйте этот код.</p>
             <p className="device-pairing-endpoint">{challenge.bridge_url}</p>
             <p className="device-pairing-fingerprint">
               TLS pin: {challenge.certificate_sha256}
