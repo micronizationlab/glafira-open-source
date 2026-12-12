@@ -92,6 +92,15 @@ class AndroidOutboxSyncRuntime(
         shouldStop = { rejected },
     )
 
+    private val sharedDataSyncWorker = SharedDataSyncWorker(
+        store = outbox,
+        transport = BridgeChangeFeedClient(
+            endpoint = transportConnection.bridgeUrl,
+            certificateSha256 = transportConnection.certificateSha256,
+            accessTokenProvider = tokenProvider,
+        ),
+    )
+
     private fun lazyTransport(): OperationTransport {
         val connection = transportConnection
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
@@ -129,13 +138,27 @@ class AndroidOutboxSyncRuntime(
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
+        val inbound = try {
+            sharedDataSyncWorker.runBatch()
+        } catch (error: ChangeFeedTransportException) {
+            if (error.httpStatus == 401 || error.httpStatus == 403 || error.httpStatus == 413) {
+                permanentFailure = true
+                /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
+                return OutboxSyncSummary(0, 0, 0, 0, 0)
+            }
+            SharedDataSyncSummary(appliedChanges = 0, deferred = 1)
+        }
+        if (rejected) {
+            permanentFailure = true
+            return OutboxSyncSummary(0, 0, 0, 0, 0)
+        }
         val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
         if (rejected) {
             permanentFailure = true
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return summary.copy(deferred = 0)
         }
-        return summary
+        return summary.copy(deferred = summary.deferred + inbound.deferred)
     }
 
     override fun isPermanentFailure(): Boolean = permanentFailure
