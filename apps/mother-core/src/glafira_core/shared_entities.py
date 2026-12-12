@@ -196,12 +196,15 @@ def apply_shared_entity_operation(
             (operation.domain, operation.aggregate_id, operation.base_version),
         )
         OperationJournal.add_tombstone(connection, operation)
-        redacted_bytes = int(connection.execute(
-            """SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))-2), 0)
+        redacted_stats = connection.execute(
+            """SELECT COALESCE(SUM(length(CAST(payload_json AS BLOB))-2), 0) AS redacted_bytes,
+                      COALESCE(MAX(sequence), 0) AS last_redacted_sequence
                FROM shared_change_log
                WHERE domain=? AND aggregate_id=? AND change_type='upsert'""",
             (operation.domain, operation.aggregate_id),
-        ).fetchone()[0])
+        ).fetchone()
+        redacted_bytes = int(redacted_stats["redacted_bytes"])
+        last_redacted_sequence = int(redacted_stats["last_redacted_sequence"])
         # Erase deleted entity payloads, but never rewrite historical event
         # types or sequence numbers. Cursors that could observe redacted
         # upserts are invalidated by advancing the global retained floor below.
@@ -226,14 +229,14 @@ def apply_shared_entity_operation(
             created_at=str(existing["created_at"]),
             updated_at=now,
         )
-        # Any cursor whose page window could include the redacted history must
-        # restart from a full snapshot. A snapshot taken after this commit
-        # starts exactly at delete_sequence and remains valid.
+        # Invalidate only cursors that predate the last redacted upsert.
+        # A cursor immediately before this delete must still be able to read
+        # the delete event incrementally instead of being forced to resnapshot.
         connection.execute(
             """UPDATE shared_change_feed_metadata
                SET retained_floor_sequence=MAX(retained_floor_sequence, ?)
                WHERE singleton_id=1""",
-            (delete_sequence + 1,),
+            (last_redacted_sequence + 1,),
         )
         return {
             "domain": operation.domain,
