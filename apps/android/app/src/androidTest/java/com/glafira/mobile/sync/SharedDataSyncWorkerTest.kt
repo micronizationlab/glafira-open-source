@@ -19,6 +19,7 @@ class SharedDataSyncWorkerTest {
     private class FakeFeed : SharedChangeFeedTransport {
         val pages = mutableMapOf<Pair<String, String>, BridgeChangePage>()
         var snapshotResult: FullSyncSnapshot? = null
+        var beforeSnapshot: (() -> Unit)? = null
         val resyncDomains = mutableSetOf<String>()
 
         override fun changes(domain: String, cursor: String): BridgeChangePage {
@@ -26,8 +27,10 @@ class SharedDataSyncWorkerTest {
             return pages[domain to cursor] ?: throw AssertionError("unexpected cursor $domain/$cursor")
         }
 
-        override fun snapshot(): FullSyncSnapshot =
-            snapshotResult ?: throw AssertionError("unexpected full snapshot request")
+        override fun snapshot(): FullSyncSnapshot {
+            beforeSnapshot?.invoke()
+            return snapshotResult ?: throw AssertionError("unexpected full snapshot request")
+        }
     }
 
     @Before
@@ -149,6 +152,62 @@ class SharedDataSyncWorkerTest {
         assertTrue(store.cachedTombstones().isEmpty())
         assertEquals("p3", store.syncOpaqueCursor("projects"))
         assertEquals("t3", store.syncOpaqueCursor("tasks"))
+    }
+
+    @Test
+    fun serverDirectedResyncCanRewindButDelayedSnapshotCannotOverwriteNewerLocalState() {
+        store.applyFullSyncSnapshot(
+            FullSyncSnapshot(
+                entities = listOf(entity("projects", "project-before", 5L)),
+                tombstones = emptyList(),
+                cursor = 5L,
+            ),
+        )
+        val feed = FakeFeed().apply {
+            resyncDomains += "projects"
+            snapshotResult = FullSyncSnapshot(
+                entities = listOf(entity("projects", "project-restored", 3L)),
+                tombstones = emptyList(),
+                cursor = 3L,
+                opaqueCursors = mapOf("projects" to "p3", "tasks" to "t3"),
+            )
+        }
+        val worker = SharedDataSyncWorker(store, feed)
+
+        worker.runBatch()
+        assertEquals(3L, store.syncCursor())
+        assertEquals(listOf("project-restored"), store.cachedEntities().map { it.aggregateId })
+
+        store.applyFullSyncSnapshot(
+            FullSyncSnapshot(
+                entities = listOf(entity("projects", "project-newer", 5L)),
+                tombstones = emptyList(),
+                cursor = 5L,
+            ),
+        )
+        feed.beforeSnapshot = {
+            store.applyFullSyncSnapshot(
+                FullSyncSnapshot(
+                    entities = listOf(entity("projects", "project-concurrent", 6L)),
+                    tombstones = emptyList(),
+                    cursor = 6L,
+                ),
+            )
+        }
+        feed.snapshotResult = FullSyncSnapshot(
+            entities = listOf(entity("projects", "project-stale-response", 4L)),
+            tombstones = emptyList(),
+            cursor = 4L,
+            opaqueCursors = mapOf("projects" to "p4", "tasks" to "t4"),
+        )
+        try {
+            worker.runBatch()
+            throw AssertionError("a delayed resync snapshot must not overwrite newer local state")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message.orEmpty().contains("changed while the authoritative snapshot was in flight"))
+        }
+        assertEquals(6L, store.syncCursor())
+        assertEquals(listOf("project-concurrent"), store.cachedEntities().map { it.aggregateId })
     }
 
     private fun upsert(domain: String, id: String, sequence: Long, payload: String) =
