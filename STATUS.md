@@ -2,12 +2,12 @@
 
 **Baseline:** v0.1 / Stage 1 local integration test build.
 **Architecture baseline:** owner-accepted ADR-0010–ADR-0016, 2026-12-06.
-**Status snapshot:** 2026-12-11, `main` at `e5abc45026cdc83c95957e436b8e742dac751d52`.
+**Status snapshot:** 2026-12-12, `main` at `9349b45fbbcaecf88862a30569333a0cf4036086`.
 **Meaning:** Active = in Stage 1 delivery scope, not proof implementation is complete. Parked = retained backlog, no Stage 1 implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
 ## Architecture consistency status
 
-**Current topology is reconciled with ADR-0010–ADR-0016.** Stage 1 is Windows Server Desktop + separate Python 3.12/FastAPI Core Lite + SQLite, with Android as an authenticated client. Core Lite is the sole Stage 1 shared-data authority. Stage 2 migrates shared persistence/identity/transport adapters to full Mother Core and PostgreSQL.
+**Current topology is reconciled with ADR-0010–ADR-0016.** Stage 1 is Windows Desktop + separate Python 3.12/FastAPI Core Lite + SQLite, with Android as an authenticated client. Core Lite is the sole Stage 1 shared-data authority. Stage 2 migrates shared persistence/identity/transport adapters to full Mother Core and PostgreSQL.
 
 The older server-hosted Mother/PostgreSQL/Ollama Stage 1 wording in ADR-0007 and earlier summaries is historical and superseded where it conflicts with ADR-0010–ADR-0016. The owner-operated Windows computer is the Stage 1 host; a separate rented server is not required. Documentation acceptance does not prove implementation or release readiness.
 
@@ -15,7 +15,7 @@ Normative sources: [ADR index](docs/architecture/adr/README.md), [ADR-0010 — a
 
 ## Selected Stage 1 baseline
 
-- **Windows Server Desktop:** Tauri 2 + React/TypeScript UI shell; supervises the separate Core Lite process. The renderer is not a business authority.
+- **Windows Desktop:** Tauri 2 + React/TypeScript UI shell; supervises the separate Core Lite process. The renderer is not a business authority.
 - **Windows Core Lite:** Python 3.12 + FastAPI modular monolith; sole owner of the shared SQLite database, shared domain logic, policy checks, durable task/operation state and receipts.
 - **Android:** native Kotlin authenticated client. It owns only explicitly device-local data, owner-only credential material, local settings/drafts and a bounded durable outbox. Android never becomes a second shared Core.
 - **Bridge:** Core Lite contains owner-approved device claim/approval/revocation, Ed25519 proof-bound short-lived device sessions and an optional restricted TLS listener. The packaged Desktop supervisor forwards only explicit opt-in Bridge settings and coordinates controlled restart/readiness. Owner-controlled certificate provisioning/rotation/disable is implemented; managed private keys are protected at rest with Windows EFS. Bridge remains disabled by default. Android has Keystore-backed Ed25519 identity, a signed QR pairing-claim client, proof-bound session issuance and a scoped operation-delivery path with bounded retries and durable receipt reconciliation. Full owner-facing session renewal/revocation UX, cursor/tombstone reconciliation and full resynchronization remain incomplete.
@@ -94,4 +94,4 @@ See [docs/IMPLEMENTATION_REGISTER.md](docs/IMPLEMENTATION_REGISTER.md) for the d
 - **Bot:** only code-writing workers may receive explicit task contracts; bots never test, review, analyze CI, create PRs or merge. GLAFIRA owns all verification and repository lifecycle.
 - **Scope:** WS13–WS16 / RRS remain frozen until v1.0 and explicit owner-approved scope reopening.
 
-**Last reconciled:** 2026-12-11 against `main` base `e5abc45026cdc83c95957e436b8e742dac751d52`. Update this register when main, scope, task assignment or implementation evidence changes.
+**Last reconciled:** 2026-12-12 against `main` base `9349b45fbbcaecf88862a30569333a0cf4036086`. Update this register when main, scope, task assignment or implementation evidence changes.
