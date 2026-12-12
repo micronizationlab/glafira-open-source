@@ -71,18 +71,18 @@ class OutboxStoreTest {
     private fun oversizedSchemaValidOperation(): OutboxOperation {
         val escapedControl = "\\u0001"
         val payload = buildString {
-            append("{\\\"description\\\":\\\"")
+            append("{\"description\":\"")
             append(escapedControl.repeat(4096))
-            append("\\\",\\\"labels\\\":[")
+            append("\",\"labels\":[")
             repeat(64) { index ->
                 if (index > 0) append(',')
                 append('"')
                 append(escapedControl.repeat(128))
                 append('"')
             }
-            append("],\\\"title\\\":\\\"")
+            append("],\"title\":\"")
             append("x".repeat(240))
-            append("\\\"}")
+            append("\"}")
         }.toByteArray(StandardCharsets.UTF_8)
         return OutboxOperation.create(
             operationId = "op-oversized",
