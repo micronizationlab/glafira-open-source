@@ -125,6 +125,7 @@ class BridgeSessionClient(
         require(challenge.deviceId == bridge.deviceId && challenge.purpose == "issue") {
             "Bridge returned a challenge for a different device or purpose"
         }
+        requireCurrentPairing(bridge)
         val signingBytes = challenge.signingMessage.toByteArray(StandardCharsets.UTF_8)
         val signature = try {
             identity.sign(signingBytes)
@@ -144,6 +145,7 @@ class BridgeSessionClient(
         } finally {
             signature.fill(0)
         }
+        requireCurrentPairing(bridge)
         val issuedAt = now()
         val parsedSession = try {
             parser.parseSession(
@@ -155,12 +157,20 @@ class BridgeSessionClient(
         require(parsedSession.deviceId == bridge.deviceId && parsedSession.tokenType == "Bearer") {
             "Bridge issued a session for a different device or token type"
         }
+        requireCurrentPairing(bridge)
         return DeviceSession(
             accessToken = parsedSession.accessToken,
             expiresAt = issuedAt.plusSeconds(parsedSession.expiresInSeconds.toLong()),
             scopes = parsedSession.scopes,
             bridgeConnection = bridge,
         )
+    }
+
+    private fun requireCurrentPairing(expected: BridgeConnection) {
+        val current = connectionStore.load()
+        if (current != expected) {
+            throw BridgeHttpException(409, "Bridge pairing changed during device-session issuance")
+        }
     }
 
     override fun getJson(path: String, session: DeviceSession): String {
