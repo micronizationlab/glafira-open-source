@@ -44,7 +44,7 @@ class DatabaseTests(unittest.TestCase):
                     1,
                 )
 
-    def test_schema_v16_migration_adds_change_feed_without_losing_shared_state(self) -> None:
+    def test_schema_v17_migration_adds_change_feed_without_losing_shared_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
             database = Database(path)
@@ -73,7 +73,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 16)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 17)
                 self.assertIsNotNone(connection.execute(
                     "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
                 ).fetchone())

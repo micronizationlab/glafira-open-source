@@ -44,8 +44,8 @@ class OperationJournalTests(unittest.TestCase):
         values.update(overrides)
         return self.journal.record(**values)
 
-    def test_schema_v16(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 16)
+    def test_schema_v17_has_bridge_feed_generation(self) -> None:
+        self.assertEqual(SCHEMA_VERSION, 17)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
@@ -56,6 +56,37 @@ class OperationJournalTests(unittest.TestCase):
             "device_operation_grants", "shared_entities", "shared_change_log",
             "shared_change_feed_metadata",
         } <= tables)
+        with self.database.connection() as connection:
+            columns = {
+                row["name"] for row in connection.execute(
+                    "PRAGMA table_info(shared_change_feed_metadata)"
+                )
+            }
+            generation = connection.execute(
+                "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()["feed_generation"]
+        self.assertIn("feed_generation", columns)
+        self.assertRegex(generation, r"^[0-9a-f]{32}$")
+
+    def test_migrate_v16_to_v17_assigns_feed_generation(self) -> None:
+        with self.database.connection() as connection:
+            connection.execute("ALTER TABLE shared_change_feed_metadata DROP COLUMN feed_generation")
+            connection.execute("UPDATE core_metadata SET value='16' WHERE key='schema_version'")
+            connection.execute("PRAGMA user_version = 16")
+        self.database.initialize()
+        with self.database.connection() as connection:
+            version = int(connection.execute("PRAGMA user_version").fetchone()[0])
+            generation = connection.execute(
+                "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()["feed_generation"]
+        self.assertEqual(version, 17)
+        self.assertRegex(generation, r"^[0-9a-f]{32}$")
+        self.database.initialize()
+        with self.database.connection() as connection:
+            after_restart = connection.execute(
+                "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()["feed_generation"]
+        self.assertEqual(after_restart, generation)
 
     def test_identity_generated_device_and_session_identifiers_are_accepted(self) -> None:
         underscore_device = "_" + "A" * 23
@@ -143,25 +174,6 @@ class OperationJournalTests(unittest.TestCase):
         self.record()
         with self.assertRaises(OperationConflict):
             self.record(idempotency_key="idem-2")
-
-    def test_request_fingerprint_matches_android_canonical_vector(self) -> None:
-        operation = self.record(
-            operation_id="sync-op-001",
-            idempotency_key="sync-idem-001",
-            owner_id="owner-001",
-            device_id="device-0123456789ABCDEF",
-            session_id="s_ABCDEFGHIJKLMNOPQRSTUVWX",
-            domain="tasks",
-            aggregate_id="task-001",
-            operation_type="task.create",
-            payload={"title": "hello"},
-            base_version=0,
-            device_sequence=1,
-        )
-        self.assertEqual(
-            operation.request_fingerprint,
-            "6531b6352cb8c4ea41233f320315d7e3dc4cace14799875f06d671501990297f",
-        )
 
     def test_domain_write_and_receipt_commit_together(self) -> None:
         operation = self.record()

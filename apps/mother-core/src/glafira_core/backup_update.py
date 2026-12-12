@@ -25,6 +25,7 @@ _METRICS_VERSION = 1
 _MAX_METRICS_BYTES = 64 * 1024
 _MAX_METRICS_RECORDS = 20
 _BACKUP_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
+_FEED_GENERATION_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 _METRICS_WRITE_LOCK = threading.Lock()
 _REQUIRED_TABLES = frozenset(
     {
@@ -466,6 +467,9 @@ def _stage_verified_backup_generation_locked(
             snapshot = restore_encrypted_backup(staged_archive, restored_database, recovery_key)
         except Exception as error:
             raise BackupUpdateError("staged_restore_archive_invalid") from error
+        # Rotate before this staged database can be activated; sequence numbers
+        # may be reused by the restored backup and old Bridge cursors must fail closed.
+        _rotate_staged_change_feed_generation(restored_database)
         invariants = verify_restored_database(restored_database)
         if snapshot.schema_version != SCHEMA_VERSION:
             raise BackupUpdateError("schema_version_mismatch")
@@ -496,6 +500,39 @@ def _stage_verified_backup_generation_locked(
         except Exception as cleanup_error:
             raise BackupUpdateError("staging_cleanup_failed") from cleanup_error
         raise error
+
+
+def _rotate_staged_change_feed_generation(database_path: Path) -> str:
+    """Invalidate all cursors from the source database before a staged restore can start."""
+    connection = sqlite3.connect(database_path, timeout=5.0)
+    try:
+        connection.execute("BEGIN IMMEDIATE")
+        row = connection.execute(
+            "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+        ).fetchone()
+        if row is None or not isinstance(row[0], str) or not _FEED_GENERATION_PATTERN.fullmatch(row[0]):
+            raise BackupUpdateError("change_feed_generation_invalid")
+        generation = uuid.uuid4().hex
+        if generation == row[0]:
+            generation = uuid.uuid4().hex
+        updated = connection.execute(
+            """UPDATE shared_change_feed_metadata
+               SET feed_generation=?, baseline_required=1
+               WHERE singleton_id=1""",
+            (generation,),
+        )
+        if updated.rowcount != 1:
+            raise BackupUpdateError("change_feed_generation_rotation_failed")
+        connection.commit()
+        return generation
+    except BackupUpdateError:
+        connection.rollback()
+        raise
+    except sqlite3.Error as error:
+        connection.rollback()
+        raise BackupUpdateError("change_feed_generation_rotation_failed") from error
+    finally:
+        connection.close()
 
 
 def verify_restored_database(path: str | Path) -> dict[str, int | str]:
@@ -535,7 +572,7 @@ def verify_restored_database(path: str | Path) -> dict[str, int | str]:
             raise BackupUpdateError("required_core_tables_missing")
         feed_metadata = connection.execute(
             """SELECT retained_floor_sequence, retained_event_count,
-                      retained_payload_bytes, baseline_required
+                      retained_payload_bytes, baseline_required, feed_generation
                FROM shared_change_feed_metadata WHERE singleton_id=1"""
         ).fetchone()
         if (
@@ -544,6 +581,8 @@ def verify_restored_database(path: str | Path) -> dict[str, int | str]:
             or int(feed_metadata[1]) < 0
             or int(feed_metadata[2]) < 0
             or int(feed_metadata[3]) not in (0, 1)
+            or not isinstance(feed_metadata[4], str)
+            or not _FEED_GENERATION_PATTERN.fullmatch(feed_metadata[4])
         ):
             raise BackupUpdateError("change_feed_metadata_invalid")
         feed_counts = connection.execute(

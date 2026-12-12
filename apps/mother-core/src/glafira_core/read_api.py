@@ -13,7 +13,8 @@ from .identity import IdentityStore
 
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _CURSOR_LIMIT = 512
-_CHANGE_CURSOR_VERSION = 1
+_CHANGE_CURSOR_VERSION = 2
+_FEED_GENERATION_RE = re.compile(r"^[0-9a-f]{32}$")
 _MAX_CHANGE_PAGE_SIZE = 500
 _MAX_SNAPSHOT_RECORDS = 5_000
 _MAX_SNAPSHOT_PAYLOAD_BYTES = 4 * 1024 * 1024
@@ -82,15 +83,19 @@ def _decode_cursor(value: str | None, domain: str) -> tuple[str, str] | None:
         raise HTTPException(status_code=400, detail="Invalid page cursor") from error
 
 
-def _encode_change_cursor(domain: str, after_sequence: int, through_sequence: int) -> str:
+def _encode_change_cursor(
+    domain: str, feed_generation: str, after_sequence: int, through_sequence: int
+) -> str:
     payload = json.dumps(
-        [_CHANGE_CURSOR_VERSION, domain, after_sequence, through_sequence],
+        [_CHANGE_CURSOR_VERSION, domain, feed_generation, after_sequence, through_sequence],
         separators=(",", ":"),
     ).encode("utf-8")
     return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
 
 
-def _decode_change_cursor(value: str | None, domain: str) -> tuple[int, int] | None:
+def _decode_change_cursor(
+    value: str | None, domain: str
+) -> tuple[str | None, int, int] | None:
     if value is None:
         return None
     if (
@@ -103,16 +108,28 @@ def _decode_change_cursor(value: str | None, domain: str) -> tuple[int, int] | N
         padded = value + "=" * (-len(value) % 4)
         decoded = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
         payload = json.loads(decoded.decode("utf-8"))
+        if not isinstance(payload, list) or len(payload) < 2 or payload[1] != domain:
+            raise ValueError
+        version = payload[0]
+        if isinstance(version, bool):
+            raise ValueError
+        if version == 1 and len(payload) == 4:
+            generation: str | None = None
+            after_sequence, through_sequence = payload[2], payload[3]
+        elif version == _CHANGE_CURSOR_VERSION and len(payload) == 5:
+            generation = payload[2]
+            after_sequence, through_sequence = payload[3], payload[4]
+            if not isinstance(generation, str) or not _FEED_GENERATION_RE.fullmatch(generation):
+                raise ValueError
+        else:
+            raise ValueError
         if (
-            not isinstance(payload, list) or len(payload) != 4
-            or isinstance(payload[0], bool) or payload[0] != _CHANGE_CURSOR_VERSION
-            or payload[1] != domain
-            or isinstance(payload[2], bool) or not isinstance(payload[2], int) or payload[2] < 0
-            or isinstance(payload[3], bool) or not isinstance(payload[3], int) or payload[3] < 0
-            or payload[2] > payload[3]
+            isinstance(after_sequence, bool) or not isinstance(after_sequence, int) or after_sequence < 0
+            or isinstance(through_sequence, bool) or not isinstance(through_sequence, int)
+            or through_sequence < 0 or after_sequence > through_sequence
         ):
             raise ValueError
-        return payload[2], payload[3]
+        return generation, after_sequence, through_sequence
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise HTTPException(status_code=400, detail="Invalid change cursor") from error
 
@@ -259,12 +276,15 @@ def create_shared_read_router() -> APIRouter:
                 connection.execute("BEGIN")
                 _authorize(connection, request, authorization)
                 metadata = connection.execute(
-                    """SELECT retained_floor_sequence, baseline_required
+                    """SELECT retained_floor_sequence, baseline_required, feed_generation
                        FROM shared_change_feed_metadata WHERE singleton_id=1"""
                 ).fetchone()
                 if metadata is None:
                     raise HTTPException(status_code=503, detail="Shared change feed is unavailable")
                 retained_floor = int(metadata["retained_floor_sequence"])
+                feed_generation = str(metadata["feed_generation"])
+                if not _FEED_GENERATION_RE.fullmatch(feed_generation):
+                    raise HTTPException(status_code=503, detail="Shared change feed generation is unavailable")
                 max_sequence = int(connection.execute(
                     "SELECT COALESCE(MAX(sequence), 0) FROM shared_change_log"
                 ).fetchone()[0])
@@ -278,7 +298,13 @@ def create_shared_read_router() -> APIRouter:
                     after_sequence = 0
                     through_sequence = max_sequence
                 else:
-                    after_sequence, through_sequence = decoded_cursor
+                    cursor_generation, after_sequence, through_sequence = decoded_cursor
+                    if cursor_generation is None or cursor_generation != feed_generation:
+                        raise HTTPException(
+                            status_code=410,
+                            detail="Change cursor belongs to a previous Core generation; request a full snapshot",
+                            headers={"X-GLAFIRA-Resync": "required"},
+                        )
                     if through_sequence > max_sequence:
                         raise HTTPException(
                             status_code=410,
@@ -334,7 +360,9 @@ def create_shared_read_router() -> APIRouter:
         return {
             "items": items,
             "limit": limit,
-            "next_cursor": _encode_change_cursor(domain, next_after, through_sequence),
+            "next_cursor": _encode_change_cursor(
+                domain, feed_generation, next_after, through_sequence
+            ),
             "window_watermark": through_sequence,
             "retained_floor_sequence": retained_floor,
             "complete": not has_more,
@@ -356,12 +384,15 @@ def create_shared_read_router() -> APIRouter:
                     "SELECT COALESCE(MAX(sequence), 0) FROM shared_change_log"
                 ).fetchone()[0])
                 metadata = connection.execute(
-                    """SELECT retained_floor_sequence
+                    """SELECT retained_floor_sequence, feed_generation
                        FROM shared_change_feed_metadata WHERE singleton_id=1"""
                 ).fetchone()
                 if metadata is None:
                     raise HTTPException(status_code=503, detail="Shared change feed is unavailable")
                 retained_floor = int(metadata["retained_floor_sequence"])
+                feed_generation = str(metadata["feed_generation"])
+                if not _FEED_GENERATION_RE.fullmatch(feed_generation):
+                    raise HTTPException(status_code=503, detail="Shared change feed generation is unavailable")
                 live_stats = connection.execute(
                     """SELECT COUNT(*) AS record_count,
                               COALESCE(SUM(length(CAST(payload_json AS BLOB))), 0) AS payload_bytes
@@ -433,8 +464,12 @@ def create_shared_read_router() -> APIRouter:
             "watermark_sequence": watermark,
             "retained_floor_sequence": retained_floor,
             "cursors": {
-                "projects": _encode_change_cursor("projects", watermark, watermark),
-                "tasks": _encode_change_cursor("tasks", watermark, watermark),
+                "projects": _encode_change_cursor(
+                    "projects", feed_generation, watermark, watermark
+                ),
+                "tasks": _encode_change_cursor(
+                    "tasks", feed_generation, watermark, watermark
+                ),
             },
         }
 
