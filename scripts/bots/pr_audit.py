@@ -286,8 +286,8 @@ def main():
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
     # Size budgets are advisory: they surface unusually large changes without
-    # reintroducing a per-PR owner command. Forbidden and owner-reserved paths
-    # remain hard gates, and all required CI/review rules still apply.
+    # reintroducing a per-PR owner command. Forbidden paths remain hard gates,
+    # and all required CI/review rules still apply.
     report = {
         "scenario": "pr-policy-audit",
         "repository": repository,
