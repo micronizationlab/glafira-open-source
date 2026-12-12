@@ -112,6 +112,41 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun oldAppliedReceiptCannotAcknowledgeReusedOperationIdentityWithDifferentContent() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val oldOperation = operation()
+        val newOperation = OutboxOperation.create(
+            operationId = oldOperation.operationId,
+            idempotencyKey = oldOperation.idempotencyKey,
+            ownerId = oldOperation.ownerId,
+            deviceId = oldOperation.deviceId,
+            sessionId = oldOperation.sessionId,
+            domain = oldOperation.domain,
+            aggregateId = oldOperation.aggregateId,
+            operationType = oldOperation.operationType,
+            schemaVersion = oldOperation.schemaVersion,
+            payload = """{"title":"different content"}""".toByteArray(StandardCharsets.UTF_8),
+            baseVersion = oldOperation.baseVersion,
+            deviceSequence = oldOperation.deviceSequence,
+            createdAtEpochMillis = now,
+            expiresAtEpochMillis = now + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
+        )
+        store.insert(newOperation, now)
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("identity conflict", httpStatus = 409) },
+            lookupResult = { receipt(oldOperation) },
+        )
+
+        val summary = OutboxSyncWorker(store, transport, newOperation.ownerId, { now }).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(0, summary.acknowledged)
+        assertEquals(1, store.pendingCount())
+        store.close()
+    }
+
+    @Test
     fun absentStatusAfterLostResponseAllowsOnlyOneSameIdentityRetry() {
         val now = 1_700_000_000_100L
         val store = store()
