@@ -182,6 +182,48 @@ class OutboxStore(
     }
 
     /**
+     * Releases a retry slot if cancellation is observed after persistence but
+     * before the corresponding network request starts. A compare-and-set check
+     * prevents cleanup from overwriting newer retry metadata.
+     */
+    fun rollbackUnstartedAttempt(
+        operationId: String,
+        recorded: RetryMetadata,
+        previousAttemptCount: Int,
+        previousLastAttemptAtEpochMillis: Long?,
+    ): Boolean {
+        requireIdentifier("operationId", operationId)
+        require(previousAttemptCount >= 0) { "previousAttemptCount must not be negative" }
+        require(recorded.attemptCount == previousAttemptCount + 1) {
+            "recorded attempt must immediately follow previous attempt"
+        }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put("attempt_count", previousAttemptCount)
+                if (previousLastAttemptAtEpochMillis == null) putNull("last_attempt_at_epoch_millis")
+                else put("last_attempt_at_epoch_millis", previousLastAttemptAtEpochMillis)
+            }
+            val updated = database.update(
+                TABLE,
+                values,
+                "operation_id = ? AND attempt_count = ? AND last_attempt_at_epoch_millis = ?",
+                arrayOf(
+                    operationId,
+                    recorded.attemptCount.toString(),
+                    recorded.lastAttemptAtEpochMillis.toString(),
+                ),
+            )
+            if (updated != 1) return false
+            database.setTransactionSuccessful()
+            return true
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /**
      * Deletes exactly the row named by a verified durable receipt. Unknown or mismatched
      * acknowledgements return false and leave every row untouched.
      */
