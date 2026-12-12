@@ -17,9 +17,9 @@ if str(CORE_SOURCE) not in sys.path:
 TEST_GROUPS = (
     ("scripts/tests", "test_*.py"),
     ("scripts/bots/tests", "test_*.py"),
-    ("tests", "test_design_token_validation.py"),
-    # Include every Mother Core test module so new Core regressions cannot bypass PR Gate.
     ("apps/mother-core/tests", "test_*.py"),
+    ("tests", "test_design_token_validation.py"),
+    ("qualification/bot-coding-challenge", "test_*.py"),
 )
 
 
