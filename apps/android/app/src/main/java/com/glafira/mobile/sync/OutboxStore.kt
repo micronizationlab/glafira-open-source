@@ -881,7 +881,7 @@ class OutboxStore(
                     domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
                     aggregate_id TEXT NOT NULL,
                     version INTEGER NOT NULL CHECK (version >= 1),
-                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
                     PRIMARY KEY(domain, aggregate_id)
                 )""",
             )
