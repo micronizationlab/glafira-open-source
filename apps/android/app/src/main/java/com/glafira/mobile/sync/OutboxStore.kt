@@ -442,11 +442,11 @@ class OutboxStore(
         val identities = HashSet<String>()
         snapshot.entities.forEach {
             require(it.syncSequence <= snapshot.cursor) { "snapshot entity is newer than its cursor" }
-            require(identities.add("${it.domain}:${it.aggregateId}") { "duplicate entity in full snapshot" }
+            require(identities.add("${it.domain}:${it.aggregateId}")) { "duplicate entity in full snapshot" }
         }
         snapshot.tombstones.forEach {
             require(it.syncSequence <= snapshot.cursor) { "snapshot tombstone is newer than its cursor" }
-            require(identities.add("${it.domain}:${it.aggregateId}") { "entity and tombstone overlap in full snapshot" }
+            require(identities.add("${it.domain}:${it.aggregateId}")) { "entity and tombstone overlap in full snapshot" }
         }
 
         val database = helper.writableDatabase
