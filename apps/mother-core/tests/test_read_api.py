@@ -298,6 +298,59 @@ class SharedReadApiTests(unittest.TestCase):
         )
         self.assertEqual(invalid.status_code, 400)
 
+    def test_change_feed_delivers_delete_event_from_immediately_prior_cursor(self) -> None:
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.insert_change(
+            domain="projects", aggregate_id="project-history",
+            payload={"name": "Before"}, occurred_at="2026-01-01T00:00:00Z",
+        )
+        self.insert_change(
+            domain="projects", aggregate_id="project-history",
+            payload={"name": "Updated"}, version=2, occurred_at="2026-01-02T00:00:00Z",
+        )
+        self.insert_change(
+            domain="tasks", aggregate_id="unrelated-task",
+            payload={"title": "Interleaved"}, occurred_at="2026-01-03T00:00:00Z",
+        )
+        delete_sequence = self.insert_change(
+            domain="projects", aggregate_id="project-history",
+            change_type="delete", version=3, occurred_at="2026-01-04T00:00:00Z",
+        )
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """UPDATE shared_change_log SET payload_json='{}'
+                   WHERE domain='projects' AND aggregate_id='project-history'
+                     AND change_type='upsert'"""
+            )
+            connection.execute(
+                """UPDATE shared_change_feed_metadata SET retained_floor_sequence=3
+                   WHERE singleton_id=1"""
+            )
+
+        caught_up_cursor = read_api._encode_change_cursor("projects", 2, delete_sequence)
+        delivered = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={caught_up_cursor}", headers=headers
+        )
+        self.assertEqual(delivered.status_code, 200, delivered.text)
+        self.assertEqual(delivered.json()["items"], [{
+            "sequence": delete_sequence,
+            "domain": "projects",
+            "id": "project-history",
+            "version": 3,
+            "type": "delete",
+            "deleted_at": "2026-01-04T00:00:00Z",
+        }])
+
+        stale_cursor = read_api._encode_change_cursor("projects", 1, delete_sequence)
+        stale = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={stale_cursor}", headers=headers
+        )
+        self.assertEqual(stale.status_code, 410)
+        self.assertEqual(stale.headers.get("x-glafira-resync"), "required")
+
     def test_full_snapshot_includes_live_rows_tombstones_and_matching_cursors(self) -> None:
         from glafira_core import read_api
 
