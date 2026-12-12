@@ -42,6 +42,7 @@ class OperationNotReplayable(RuntimeError):
 class OperationRecord:
     operation_id: str
     idempotency_key: str
+    request_fingerprint: str
     owner_id: str
     device_id: str
     session_id: str
@@ -123,6 +124,7 @@ def _record(row: sqlite3.Row) -> OperationRecord:
     return OperationRecord(
         operation_id=row["operation_id"],
         idempotency_key=row["idempotency_key"],
+        request_fingerprint=row["request_fingerprint"],
         owner_id=row["owner_id"],
         device_id=row["device_id"],
         session_id=row["session_id"],

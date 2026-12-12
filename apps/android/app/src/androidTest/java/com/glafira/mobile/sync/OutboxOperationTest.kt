@@ -68,6 +68,30 @@ class OutboxOperationTest {
     }
 
     @Test
+    fun coreRequestFingerprintMatchesTheServerCanonicalFingerprintVector() {
+        val operation = OutboxOperation.create(
+            operationId = "sync-op-001",
+            idempotencyKey = "sync-idem-001",
+            ownerId = "owner-001",
+            deviceId = "device-0123456789ABCDEF",
+            sessionId = "session-001",
+            domain = "tasks",
+            aggregateId = "task-001",
+            operationType = "task.create",
+            schemaVersion = 1,
+            payload = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8),
+            baseVersion = 0L,
+            deviceSequence = 1L,
+            createdAtEpochMillis = createdAt,
+            expiresAtEpochMillis = createdAt + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
+        )
+        assertEquals(
+            "6531b6352cb8c4ea41233f320315d7e3dc4cace14799875f06d671501990297f",
+            operation.coreRequestFingerprintSha256(),
+        )
+    }
+
+    @Test
     fun payloadIsDefensivelyCopiedOnInputAndOutput() {
         val source = """{"title":"before"}""".toByteArray(StandardCharsets.UTF_8)
         val accepted = operation(source)
