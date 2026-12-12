@@ -119,15 +119,13 @@ class OutboxSyncJobService : JobService() {
     }
 
     override fun onStopJob(params: JobParameters): Boolean {
-        var shouldRetry = true
-        synchronized(lifecycleLock) {
-            val execution = running[params.jobId] ?: return true
+        return synchronized(lifecycleLock) {
+            val execution = running[params.jobId] ?: return@synchronized false
             execution.stopped = true
-            shouldRetry = !execution.permanentFailure
             running.remove(params.jobId, execution)
             execution.future?.cancel(true)
+            !execution.permanentFailure
         }
-        return shouldRetry
     }
 
     override fun onDestroy() {
