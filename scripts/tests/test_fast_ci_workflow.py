@@ -19,11 +19,13 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         cls.android_full = ANDROID_FULL.read_text(encoding="utf-8")
 
     def test_android_fast_build_checks_reviewed_gradle_metadata(self):
-        self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
+        self.assertIn("--write-locks --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
+        self.assertIn(":app:testDebugUnitTest", self.fast)
+        self.assertIn(":app:testDebugUnitTest", self.android_full)
         self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.fast)
         self.assertIn("Upload generated Android dependency baseline for Full CI", self.fast)
         self.assertIn("if: always()", self.fast[self.fast.index("Upload generated Android dependency baseline for Full CI"):])
-        self.assertIn("--write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
+        self.assertIn("--write-locks --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest", self.android_full)
         self.assertIn("if: always()", self.android_full[self.android_full.index("Upload generated Gradle dependency lock metadata for review"):])
         self.assertIn("Restore Full CI Gradle dependency cache", self.android_full)
         self.assertIn("Download Fast CI verified Gradle dependency baseline", self.android_full)
