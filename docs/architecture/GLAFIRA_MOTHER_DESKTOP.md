@@ -1,3 +1,24 @@
+# HISTORICAL SPECIFICATION — SUPERSEDED FOR STAGE 1
+
+> **Status: superseded where it conflicts with the accepted Stage 1 architecture.**
+>
+> This document preserves the 2026-12-05 server-hosted Mother / Server Desktop proposal as historical design context. It is **not** the current Stage 1 implementation specification.
+>
+> The owner-accepted ADR-0010–ADR-0016 and the current `STATUS.md` define Stage 1 as:
+> - Windows Desktop: Tauri 2 + React/TypeScript shell;
+> - Windows Core Lite: separate Python 3.12 / FastAPI process and the sole Stage 1 shared-data authority;
+> - SQLite: owned exclusively by Core Lite;
+> - Android: authenticated client of Core Lite through the approved Bridge;
+> - no rented server, PostgreSQL, Redis/Valkey, cloud Mother, or server-hosted LLM is required for Stage 1.
+>
+> Therefore, statements below that require a server-hosted Mother in Stage 1, prohibit a local Windows Core Lite, or describe Android and Desktop as clients of a remote Stage 1 Mother are obsolete and must not be used to guide Stage 1 implementation. Stage 2 server architecture remains deferred and must follow its own accepted ADRs and scope.
+>
+> For current implementation status, consult `STATUS.md` and `docs/IMPLEMENTATION_REGISTER.md`. For normative architecture, consult `docs/architecture/adr/0010-stage1-authority-model.md` through `0016-stage1-owner-authentication-cryptography.md`.
+>
+> This notice does not approve new infrastructure, dependencies, external data transfer, or changes to accepted identity/security decisions.
+
+---
+
 # GLAFIRA Server Desktop — product and engineering specification
 
 > **OWNER-APPROVED TOPOLOGY — 2026-12-05.** Stage 1 has exactly two user-facing applications: **GLAFIRA Android** and **GLAFIRA Server Desktop**. The **GLAFIRA Mother main Core runs on the server**, together with the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. These are server runtime infrastructure, not a third application and not a local sidecar hosted by this desktop client.
