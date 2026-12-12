@@ -76,7 +76,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
       - name: Build debug APK and candidate dependency metadata
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Upload generated Android dependency baseline for Full CI
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
