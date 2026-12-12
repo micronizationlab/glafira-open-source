@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.Principal
@@ -12,8 +14,8 @@ import javax.net.ssl.HttpsURLConnection
 
 class BridgeOperationClientTest {
     private val operation = OutboxOperation.create(
-        operationId = "sync-op-001",
-        idempotencyKey = "sync-idem-001",
+        operationId = "task-create-1",
+        idempotencyKey = "task-idempotency-1",
         ownerId = "owner-001",
         deviceId = "device-001",
         sessionId = "session-001",
@@ -21,7 +23,7 @@ class BridgeOperationClientTest {
         aggregateId = "task-001",
         operationType = "task.create",
         schemaVersion = 1,
-        payload = """{"title":"hello"}""".toByteArray(StandardCharsets.UTF_8),
+        payload = """{"title":"Ship Core"}""".toByteArray(StandardCharsets.UTF_8),
         baseVersion = 0L,
         deviceSequence = 1L,
         createdAtEpochMillis = 1_700_000_000_000L,
@@ -39,6 +41,7 @@ class BridgeOperationClientTest {
         override fun disconnect() = Unit
         override fun usingProxy(): Boolean = false
         override fun getResponseCode(): Int = status
+        override fun getOutputStream(): OutputStream = ByteArrayOutputStream()
         override fun getErrorStream() = ByteArrayInputStream(ByteArray(0))
         override fun getCipherSuite(): String = "TLS_AES_128_GCM_SHA256"
         override fun getLocalCertificates(): Array<Certificate>? = null

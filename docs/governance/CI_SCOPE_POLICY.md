@@ -17,7 +17,7 @@
 | `docs/design/tokens.json` | Структура design tokens и WCAG; без сборок приложений |
 | `docs/design/**` (прочие файлы) | Проверки design и provenance; без сборок приложений |
 | `docs/dependencies/**` | Проверка dependency/asset provenance; без сборок приложений |
-| `apps/android/**`, Android Gradle toolchain | Android APK и проверка dependency fingerprints |
+| `apps/android/**`, Android Gradle toolchain | JVM-only `:app:testDebugUnitTest`, Android APK/AndroidTest APK assembly и проверка dependency fingerprints; без запуска эмулятора |
 | `apps/mother-core/**` | Core Lite dependencies, unit tests и wheel |
 | `apps/mother-desktop/**` | Desktop tests, frontend build, Tauri compile и Rust unit tests |
 | `contracts/**`, `schemas/**`, `api/**` | Все затронутые клиенты и проверки совместимости |
