@@ -13,6 +13,10 @@ from .identity import IdentityStore
 
 _ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _CURSOR_LIMIT = 512
+_CHANGE_CURSOR_VERSION = 1
+_MAX_CHANGE_PAGE_SIZE = 500
+_MAX_SNAPSHOT_RECORDS = 5_000
+_MAX_SNAPSHOT_PAYLOAD_BYTES = 4 * 1024 * 1024
 _PROJECT_FIELDS = frozenset({"name", "description"})
 _TASK_FIELDS = frozenset({"title", "description", "project_id", "status", "due_at", "labels"})
 
@@ -76,6 +80,41 @@ def _decode_cursor(value: str | None, domain: str) -> tuple[str, str] | None:
         return payload[1], payload[2]
     except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
         raise HTTPException(status_code=400, detail="Invalid page cursor") from error
+
+
+def _encode_change_cursor(domain: str, after_sequence: int, through_sequence: int) -> str:
+    payload = json.dumps(
+        [_CHANGE_CURSOR_VERSION, domain, after_sequence, through_sequence],
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_change_cursor(value: str | None, domain: str) -> tuple[int, int] | None:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, str) or not value or len(value) > _CURSOR_LIMIT
+        or any(character not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+               for character in value)
+    ):
+        raise HTTPException(status_code=400, detail="Invalid change cursor")
+    try:
+        padded = value + "=" * (-len(value) % 4)
+        decoded = base64.b64decode(padded.encode("ascii"), altchars=b"-_", validate=True)
+        payload = json.loads(decoded.decode("utf-8"))
+        if (
+            not isinstance(payload, list) or len(payload) != 4
+            or isinstance(payload[0], bool) or payload[0] != _CHANGE_CURSOR_VERSION
+            or payload[1] != domain
+            or isinstance(payload[2], bool) or not isinstance(payload[2], int) or payload[2] < 0
+            or isinstance(payload[3], bool) or not isinstance(payload[3], int) or payload[3] < 0
+            or payload[2] > payload[3]
+        ):
+            raise ValueError
+        return payload[2], payload[3]
+    except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise HTTPException(status_code=400, detail="Invalid change cursor") from error
 
 
 def _public_entity(row: sqlite3.Row, domain: str) -> dict:
@@ -201,6 +240,203 @@ def create_shared_read_router() -> APIRouter:
             raise HTTPException(status_code=404, detail="Shared item not found")
         return _public_entity(row, domain)
 
+
+    @router.get("/bridge/v1/changes/{domain}")
+    def list_changes(
+        domain: str,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+        limit: int = Query(default=100, ge=1, le=_MAX_CHANGE_PAGE_SIZE),
+        cursor: str | None = Query(default=None, min_length=1, max_length=_CURSOR_LIMIT),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if domain not in {"projects", "tasks"}:
+            raise HTTPException(status_code=404, detail="Shared change domain not found")
+        decoded_cursor = _decode_change_cursor(cursor, domain)
+        try:
+            with request.app.state.database.connection() as connection:
+                connection.execute("BEGIN")
+                _authorize(connection, request, authorization)
+                metadata = connection.execute(
+                    """SELECT retained_floor_sequence, baseline_required
+                       FROM shared_change_feed_metadata WHERE singleton_id=1"""
+                ).fetchone()
+                if metadata is None:
+                    raise HTTPException(status_code=503, detail="Shared change feed is unavailable")
+                retained_floor = int(metadata["retained_floor_sequence"])
+                max_sequence = int(connection.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) FROM shared_change_log"
+                ).fetchone()[0])
+                if decoded_cursor is None:
+                    if bool(metadata["baseline_required"]):
+                        raise HTTPException(
+                            status_code=410,
+                            detail="Initial shared-data snapshot required before incremental sync",
+                            headers={"X-GLAFIRA-Resync": "required"},
+                        )
+                    after_sequence = 0
+                    through_sequence = max_sequence
+                else:
+                    after_sequence, through_sequence = decoded_cursor
+                    if through_sequence > max_sequence:
+                        raise HTTPException(
+                            status_code=410,
+                            detail="Change cursor is ahead of the restored Core watermark; request a full snapshot",
+                            headers={"X-GLAFIRA-Resync": "required"},
+                        )
+                    # A completed cursor starts a new bounded window. An incomplete
+                    # cursor retains its original watermark across all pages.
+                    if after_sequence == through_sequence:
+                        through_sequence = max_sequence
+                if after_sequence < retained_floor - 1:
+                    raise HTTPException(
+                        status_code=410,
+                        detail="Change cursor expired; request a full snapshot",
+                        headers={"X-GLAFIRA-Resync": "required"},
+                    )
+                rows = connection.execute(
+                    """SELECT sequence, domain, aggregate_id, change_type, version,
+                              payload_json, created_at, updated_at, occurred_at
+                       FROM shared_change_log
+                       WHERE domain=? AND sequence>? AND sequence<=?
+                       ORDER BY sequence LIMIT ?""",
+                    (domain, after_sequence, through_sequence, limit + 1),
+                ).fetchall()
+        except sqlite3.OperationalError as error:
+            message = str(error).lower()
+            if "locked" in message or "busy" in message:
+                raise HTTPException(
+                    status_code=503, detail="Core database is temporarily busy",
+                    headers={"Retry-After": "1"},
+                ) from error
+            raise
+
+        has_more = len(rows) > limit
+        page = rows[:limit]
+        items: list[dict] = []
+        for row in page:
+            sequence = int(row["sequence"])
+            if row["change_type"] == "upsert":
+                item = _public_entity(row, domain)
+                item.update({"sequence": sequence, "domain": domain, "type": "upsert"})
+            else:
+                item = {
+                    "sequence": sequence,
+                    "domain": domain,
+                    "id": str(row["aggregate_id"]),
+                    "version": int(row["version"]),
+                    "type": "delete",
+                    "deleted_at": str(row["occurred_at"]),
+                }
+            items.append(item)
+        next_after = int(page[-1]["sequence"]) if has_more and page else through_sequence
+        return {
+            "items": items,
+            "limit": limit,
+            "next_cursor": _encode_change_cursor(domain, next_after, through_sequence),
+            "window_watermark": through_sequence,
+            "retained_floor_sequence": retained_floor,
+            "complete": not has_more,
+        }
+
+    @router.get("/bridge/v1/snapshot")
+    def shared_snapshot(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        """Return live entities and tombstones from one SQLite read snapshot."""
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            with request.app.state.database.connection() as connection:
+                connection.execute("BEGIN")
+                _authorize(connection, request, authorization)
+                watermark = int(connection.execute(
+                    "SELECT COALESCE(MAX(sequence), 0) FROM shared_change_log"
+                ).fetchone()[0])
+                metadata = connection.execute(
+                    """SELECT retained_floor_sequence
+                       FROM shared_change_feed_metadata WHERE singleton_id=1"""
+                ).fetchone()
+                if metadata is None:
+                    raise HTTPException(status_code=503, detail="Shared change feed is unavailable")
+                retained_floor = int(metadata["retained_floor_sequence"])
+                live_stats = connection.execute(
+                    """SELECT COUNT(*) AS record_count,
+                              COALESCE(SUM(length(CAST(payload_json AS BLOB))), 0) AS payload_bytes
+                       FROM shared_entities"""
+                ).fetchone()
+                tombstone_count = int(connection.execute(
+                    """SELECT COUNT(*) FROM operation_tombstones
+                       WHERE domain IN ('projects', 'tasks')"""
+                ).fetchone()[0])
+                live_record_count = int(live_stats["record_count"])
+                # Tombstones are small metadata records and are not charged
+                # against the live-entity count cap. Their bytes remain inside
+                # the total response budget so a long deletion history cannot
+                # make the full-resync response unbounded.
+                estimated_bytes = (
+                    int(live_stats["payload_bytes"])
+                    + live_record_count * 256
+                    + tombstone_count * 128
+                )
+                if (
+                    live_record_count > _MAX_SNAPSHOT_RECORDS
+                    or estimated_bytes > _MAX_SNAPSHOT_PAYLOAD_BYTES
+                ):
+                    raise HTTPException(
+                        status_code=413,
+                        detail="Full snapshot exceeds the bounded record or payload limit",
+                    )
+                live_rows = connection.execute(
+                    """SELECT domain, aggregate_id, version, payload_json, created_at, updated_at
+                       FROM shared_entities
+                       ORDER BY domain, created_at, aggregate_id"""
+                ).fetchall()
+                tombstone_rows = connection.execute(
+                    """SELECT domain, aggregate_id, base_version, created_at
+                       FROM operation_tombstones
+                       WHERE domain IN ('projects', 'tasks')
+                       ORDER BY domain, aggregate_id"""
+                ).fetchall()
+        except sqlite3.OperationalError as error:
+            message = str(error).lower()
+            if "locked" in message or "busy" in message:
+                raise HTTPException(
+                    status_code=503, detail="Core database is temporarily busy",
+                    headers={"Retry-After": "1"},
+                ) from error
+            raise
+
+        projects = [
+            _public_entity(row, "projects") for row in live_rows
+            if row["domain"] == "projects"
+        ]
+        tasks = [
+            _public_entity(row, "tasks") for row in live_rows
+            if row["domain"] == "tasks"
+        ]
+        tombstones = [
+            {
+                "domain": str(row["domain"]),
+                "id": str(row["aggregate_id"]),
+                "version": int(row["base_version"]) + 1,
+                "deleted_at": str(row["created_at"]),
+            }
+            for row in tombstone_rows
+        ]
+        return {
+            "projects": projects,
+            "tasks": tasks,
+            "tombstones": tombstones,
+            "watermark_sequence": watermark,
+            "retained_floor_sequence": retained_floor,
+            "cursors": {
+                "projects": _encode_change_cursor("projects", watermark, watermark),
+                "tasks": _encode_change_cursor("tasks", watermark, watermark),
+            },
+        }
 
     @router.get("/owner/v1/projects")
     def list_owner_projects(

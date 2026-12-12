@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+from contextlib import closing
 import sqlite3
 import tempfile
 import unittest
@@ -85,6 +86,27 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertGreater(result.archive_size_bytes, 0)
         self.assertEqual(self.database.path.read_bytes(), before)
         self.assertFalse(list(self.data_dir.glob("glafira-restore-drill-*")))
+
+    def test_restore_verification_requires_consistent_bridge_change_feed(self) -> None:
+        missing_table = self.root / "missing-change-feed.sqlite3"
+        shutil.copy2(self.database.path, missing_table)
+        with closing(sqlite3.connect(missing_table)) as connection:
+            with connection:
+                connection.execute("DROP TABLE shared_change_log")
+        with self.assertRaises(BackupUpdateError) as missing:
+            verify_restored_database(missing_table)
+        self.assertEqual(missing.exception.code, "required_core_tables_missing")
+
+        inconsistent = self.root / "inconsistent-change-feed.sqlite3"
+        shutil.copy2(self.database.path, inconsistent)
+        with closing(sqlite3.connect(inconsistent)) as connection:
+            with connection:
+                connection.execute(
+                    "UPDATE shared_change_feed_metadata SET retained_event_count=1 WHERE singleton_id=1"
+                )
+        with self.assertRaises(BackupUpdateError) as mismatch:
+            verify_restored_database(inconsistent)
+        self.assertEqual(mismatch.exception.code, "change_feed_metadata_mismatch")
 
     def test_wrong_key_and_tampered_archive_fail_closed(self) -> None:
         outcome = self.scheduler.create_pre_update()

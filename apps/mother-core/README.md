@@ -123,3 +123,26 @@ python -m compileall -q src tests
 ```
 
 A green unit suite is not evidence of Windows packaging, sidecar supervision, task execution, authentication or production security acceptance.
+
+## Bridge incremental change feed
+
+The Stage 1 Bridge exposes `GET /bridge/v1/changes/projects` and
+`GET /bridge/v1/changes/tasks`. Cursors are opaque and domain-bound. Each
+request is authorized against the current device session and live owner
+shared-read grant. A cursor pins a global sequence watermark for the entire
+page window, so writes arriving between pages are picked up only by the next
+window and cannot be skipped. A completed page returns a cursor that the
+client persists before beginning the next window.
+
+The bounded change log retains a contiguous suffix of at most 10,000 events and
+16 MiB of event payloads. An initial cursorless request, an expired cursor or
+a cursor ahead of a restored Core watermark receives HTTP 410 with
+`X-GLAFIRA-Resync: required`; the client must obtain a full snapshot first.
+The snapshot returns live projects, live tasks, retained tombstones and
+matching per-domain cursors from one SQLite read transaction. It is bounded
+to 5,000 live records and an estimated 4 MiB total response, including
+tombstones. Tombstones remain protected for the 90-day operation
+idempotency horizon and expired tombstones may be reclaimed. An oversized
+snapshot fails as a whole with HTTP 413 rather than returning a partial
+baseline. Existing list/detail routes remain
+unchanged.

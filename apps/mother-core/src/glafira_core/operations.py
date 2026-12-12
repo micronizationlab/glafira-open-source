@@ -413,6 +413,11 @@ class OperationJournal:
         """Derive tombstone identity and causal metadata from the delete operation itself."""
         if not operation.operation_type.endswith(".delete"):
             raise ValueError("only delete operations may create tombstones")
+        now = _now()
+        # Tombstones are durable anti-resurrection records. The server cannot
+        # infer that every offline device has advanced beyond a deletion, so
+        # age-based cleanup is unsafe. Reclamation requires explicit device
+        # cursor acknowledgements in a future protocol revision.
         connection.execute(
             """INSERT INTO operation_tombstones(
                    domain, aggregate_id, operation_id, base_version, device_sequence, created_at
@@ -420,7 +425,7 @@ class OperationJournal:
                ON CONFLICT(domain, aggregate_id) DO NOTHING""",
             (
                 operation.domain, operation.aggregate_id, operation.operation_id,
-                operation.base_version, operation.device_sequence, _stamp(_now()),
+                operation.base_version, operation.device_sequence, _stamp(now),
             ),
         )
 
