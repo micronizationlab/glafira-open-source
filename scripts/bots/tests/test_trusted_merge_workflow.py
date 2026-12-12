@@ -94,6 +94,15 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
             self.assertIn("contents: read", audit_job)
             self.assertIn("pull-requests: read", audit_job)
 
+    def test_post_merge_workflow_run_skips_missing_merge_ref_without_failure(self):
+        source = self._workflow()
+        resolve_job = self._job_block(source, "resolve")
+        audit_job = self._job_block(source, "audit")
+        self.assertIn(".merged // false", resolve_job)
+        self.assertIn('echo "merged=$merged"', resolve_job)
+        self.assertIn('if [[ "$merged" == "true" ]]', resolve_job)
+        self.assertIn("needs.resolve.outputs.merged != 'true'", audit_job)
+
     def test_pr_gate_workflow_run_can_resolve_pr_when_payload_has_no_pr_number(self):
         source = self._workflow()
         self.assertIn("github.event.workflow_run.name == 'PR Gate'", source)
