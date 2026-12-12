@@ -286,6 +286,39 @@ class OutboxSyncWorkerTest {
     }
 
     @Test
+    fun cancellationObservedInsideRetryPersistenceRollsBackTransaction() {
+        val now = 1_700_000_000_100L
+        val store = store()
+        val operation = operation()
+        store.insert(operation, now)
+        var stopChecks = 0
+        val transport = FakeTransport(
+            submitResult = { throw OperationTransportException("connection lost", retryable = true) },
+            lookupResult = { null },
+        )
+
+        val summary = OutboxSyncWorker(
+            store = store,
+            transport = transport,
+            ownerId = operation.ownerId,
+            clock = { now },
+            maxAttempts = 2,
+            shouldStop = {
+                stopChecks += 1
+                stopChecks >= 5
+            },
+        ).runBatch()
+
+        assertEquals(1, summary.deferred)
+        assertEquals(1, summary.attempted)
+        assertEquals(1, transport.submissions)
+        assertEquals(1, transport.lookups)
+        assertEquals(1, store.pendingCount())
+        assertEquals(1, store.listPending(operation.ownerId, 10, now).single().attemptCount)
+        store.close()
+    }
+
+    @Test
     fun cancellationDuringSecondAttemptPersistenceReleasesFinalRetrySlot() {
         val now = 1_700_000_000_100L
         val store = store()

@@ -134,8 +134,12 @@ class OutboxSyncWorker(
 
         if (isStopped()) return EntryOutcome(deferred = 1, attempted = 1)
         return try {
-            val retryAttempt = store.recordAttempt(operation.operationId, retryAt)
-            // A persisted retry is not consumed if cancellation prevents its POST.
+            val retryAttempt = store.recordAttemptIfActive(
+                operation.operationId,
+                retryAt,
+                shouldContinue = { !isStopped() },
+            ) ?: return EntryOutcome(deferred = 1, attempted = 1)
+            // Cancellation can also arrive just after the transaction commits.
             if (isStopped()) {
                 store.rollbackUnstartedAttempt(
                     operationId = operation.operationId,

@@ -142,7 +142,20 @@ class OutboxStore(
     fun recordAttempt(
         operationId: String,
         attemptedAtEpochMillis: Long = System.currentTimeMillis(),
-    ): RetryMetadata {
+    ): RetryMetadata =
+        recordAttemptIfActive(operationId, attemptedAtEpochMillis) { true }
+            ?: error("unconditional outbox attempt was unexpectedly cancelled")
+
+    /**
+     * Persists an attempt only if the worker is still active immediately before
+     * the transaction commits. Returning null rolls back the reservation, so a
+     * cancellation observed during SQLite persistence cannot consume a retry slot.
+     */
+    fun recordAttemptIfActive(
+        operationId: String,
+        attemptedAtEpochMillis: Long = System.currentTimeMillis(),
+        shouldContinue: () -> Boolean,
+    ): RetryMetadata? {
         requireIdentifier("operationId", operationId)
         require(attemptedAtEpochMillis > 0L) { "attemptedAtEpochMillis must be positive" }
         val database = helper.writableDatabase
@@ -174,6 +187,7 @@ class OutboxStore(
                 arrayOf(operationId, row.first.toString()),
             )
             check(updated == 1) { "outbox attempt metadata changed unexpectedly" }
+            if (!shouldContinue()) return null
             database.setTransactionSuccessful()
             return RetryMetadata(nextCount, attemptedAtEpochMillis)
         } finally {
