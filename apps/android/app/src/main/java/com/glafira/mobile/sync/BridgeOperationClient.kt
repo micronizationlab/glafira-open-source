@@ -119,6 +119,7 @@ class BridgeOperationClient(
                 OperationReceipt(
                     operationId = json.getString("operation_id"),
                     idempotencyKey = json.getString("idempotency_key"),
+                    requestFingerprintSha256 = json.getString("request_fingerprint"),
                     status = json.getString("status"),
                     committedAt = (json.opt("committed_at") as? String)?.takeIf(String::isNotBlank),
                     failureCode = (json.opt("failure_code") as? String)?.takeIf(String::isNotBlank),
@@ -153,6 +154,11 @@ class BridgeOperationClient(
             receipt.idempotencyKey != operation.idempotencyKey
         ) {
             throw OperationTransportException("Core Lite receipt identity does not match the queued operation")
+        }
+        val expectedFingerprint = operation.coreRequestFingerprintSha256()
+            ?: throw OperationTransportException("Queued operation lacks Core Lite fingerprint fields")
+        if (receipt.requestFingerprintSha256 != expectedFingerprint) {
+            throw OperationTransportException("Core Lite receipt fingerprint does not match the queued operation")
         }
         if (receipt.status !in TERMINAL_OR_PENDING_STATUSES) {
             throw OperationTransportException("Core Lite returned an unknown operation status")
@@ -196,6 +202,7 @@ fun interface DeviceSessionTokenProvider {
 data class OperationReceipt(
     val operationId: String,
     val idempotencyKey: String,
+    val requestFingerprintSha256: String?,
     val status: String,
     val committedAt: String?,
     val failureCode: String?,
