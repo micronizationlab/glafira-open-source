@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "diagnose-operation-api-422-297",
+  "title": "Expose the HTTP 422 detail for the failing shared operation API regression test",
+  "module": "mother-core",
+  "goal": "Capture the actual FastAPI validation response for the isolated failing project.create submission without changing production behavior or weakening validation.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/tests/test_operation_api.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/operation_schemas.py"
+  ],
+  "outputs": [
+    "Assertion output includes the exact HTTP 422 response body",
+    "Reproducible evidence for the validation layer and root cause"
+  ],
+  "acceptance_criteria": [
+    "The failing project.create response body is included in test output when the status is not 200.",
+    "The test reproduces under the repository's required Core Lite test runner or records why it does not reproduce in isolation.",
+    "No production code, schema, authorization or quarantine behavior changes in this diagnostic increment."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/diagnose-operation-api-422-297.json",
+    "apps/mother-core/tests/test_operation_api.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/mother-core/src/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #297"
+  ],
+  "spec_refs": [
+    "CONTRIBUTING.md"
+  ],
+  "required_checks": [
+    "Core Lite wheel and unit tests",
+    "PR Gate",
+    "DCO Check",
+    "Architecture Contract Checks"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}
