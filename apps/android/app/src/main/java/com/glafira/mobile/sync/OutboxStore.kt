@@ -561,7 +561,7 @@ class OutboxStore(
     private fun validateEntitySnapshot(entity: SharedEntitySnapshot) {
         require(entity.domain == "projects" || entity.domain == "tasks") { "unsupported shared entity domain" }
         requireIdentifier("aggregateId", entity.aggregateId)
-        require(entity.version >= 1L && entity.syncSequence >= 1L) { "entity versions and sequences must be positive" }
+        require(entity.version >= 1L && entity.syncSequence >= 0L) { "entity version must be positive and sequence non-negative" }
         require(entity.updatedAt.isNotBlank()) { "entity updatedAt must not be blank" }
         require(entity.payloadJson.toByteArray(StandardCharsets.UTF_8).size <= OutboxOperation.MAX_CORE_LITE_JOURNAL_PAYLOAD_BYTES) {
             "entity payload exceeds the Core Lite journal limit"
@@ -572,7 +572,7 @@ class OutboxStore(
     private fun validateTombstone(tombstone: SharedEntityTombstone) {
         require(tombstone.domain == "projects" || tombstone.domain == "tasks") { "unsupported tombstone domain" }
         requireIdentifier("aggregateId", tombstone.aggregateId)
-        require(tombstone.version >= 1L && tombstone.syncSequence >= 1L) { "tombstone versions and sequences must be positive" }
+        require(tombstone.version >= 1L && tombstone.syncSequence >= 0L) { "tombstone version must be positive and sequence non-negative" }
     }
 
     /** Current logical serialized-byte usage, using the same envelope encoding as admission. */
@@ -785,6 +785,9 @@ class OutboxStore(
                 database.execSQL("ALTER TABLE $SYNC_METADATA_TABLE ADD COLUMN projects_cursor TEXT")
                 database.execSQL("ALTER TABLE $SYNC_METADATA_TABLE ADD COLUMN tasks_cursor TEXT")
             }
+            if (oldVersion >= 6 && oldVersion < 8 && newVersion >= 8) {
+                rebuildSyncCacheTables(database)
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
@@ -797,7 +800,7 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 7
+        const val DATABASE_VERSION = 8
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
@@ -869,7 +872,7 @@ class OutboxStore(
                     version INTEGER NOT NULL CHECK (version >= 1),
                     payload_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
                     PRIMARY KEY(domain, aggregate_id)
                 )""",
             )
@@ -884,6 +887,42 @@ class OutboxStore(
             )
         }
 
+
+        private fun rebuildSyncCacheTables(database: SQLiteDatabase) {
+            database.execSQL("ALTER TABLE $ENTITY_CACHE_TABLE RENAME TO shared_entity_cache_v7")
+            database.execSQL(
+                """CREATE TABLE $ENTITY_CACHE_TABLE (
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
+                    PRIMARY KEY(domain, aggregate_id)
+                )""",
+            )
+            database.execSQL(
+                "INSERT INTO $ENTITY_CACHE_TABLE(domain, aggregate_id, version, payload_json, updated_at, sync_sequence) " +
+                    "SELECT domain, aggregate_id, version, payload_json, updated_at, sync_sequence FROM shared_entity_cache_v7",
+            )
+            database.execSQL("DROP TABLE shared_entity_cache_v7")
+
+            database.execSQL("ALTER TABLE $TOMBSTONE_CACHE_TABLE RENAME TO sync_tombstone_cache_v7")
+            database.execSQL(
+                """CREATE TABLE $TOMBSTONE_CACHE_TABLE (
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
+                    PRIMARY KEY(domain, aggregate_id)
+                )""",
+            )
+            database.execSQL(
+                "INSERT INTO $TOMBSTONE_CACHE_TABLE(domain, aggregate_id, version, sync_sequence) " +
+                    "SELECT domain, aggregate_id, version, sync_sequence FROM sync_tombstone_cache_v7",
+            )
+            database.execSQL("DROP TABLE sync_tombstone_cache_v7")
+        }
 
         private fun createIdentityHistory(database: SQLiteDatabase) {
             database.execSQL(
