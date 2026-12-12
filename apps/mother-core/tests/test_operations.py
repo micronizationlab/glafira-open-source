@@ -144,6 +144,25 @@ class OperationJournalTests(unittest.TestCase):
         with self.assertRaises(OperationConflict):
             self.record(idempotency_key="idem-2")
 
+    def test_request_fingerprint_matches_android_canonical_vector(self) -> None:
+        operation = self.record(
+            operation_id="sync-op-001",
+            idempotency_key="sync-idem-001",
+            owner_id="owner-001",
+            device_id="device-0123456789ABCDEF",
+            session_id="s_ABCDEFGHIJKLMNOPQRSTUVWX",
+            domain="tasks",
+            aggregate_id="task-001",
+            operation_type="task.create",
+            payload={"title": "hello"},
+            base_version=0,
+            device_sequence=1,
+        )
+        self.assertEqual(
+            operation.request_fingerprint,
+            "6531b6352cb8c4ea41233f320315d7e3dc4cace14799875f06d671501990297f",
+        )
+
     def test_domain_write_and_receipt_commit_together(self) -> None:
         operation = self.record()
 
