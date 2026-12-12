@@ -170,6 +170,217 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 401)
         self.assertFalse(self.store.device_session_has_scope(token, "device:projects:read"))
 
+    def insert_change(
+        self, *, domain: str, aggregate_id: str, change_type: str = "upsert",
+        version: int = 1, payload: dict | None = None, occurred_at: str = "2026-01-01T00:00:00Z",
+    ) -> int:
+        with self.app.state.database.connection() as connection:
+            cursor = connection.execute(
+                """INSERT INTO shared_change_log(
+                       domain, aggregate_id, change_type, version, payload_json,
+                       created_at, updated_at, occurred_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    domain, aggregate_id, change_type, version,
+                    json.dumps(payload or {}), occurred_at, occurred_at, occurred_at,
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def test_change_feed_keeps_a_stable_watermark_across_pages_and_new_writes(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        baseline = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(baseline.status_code, 200, baseline.text)
+        baseline_cursor = baseline.json()["cursors"]["projects"]
+        self.insert_change(domain="projects", aggregate_id="project-a", payload={"name": "A"})
+        self.insert_change(domain="tasks", aggregate_id="task-interleaved", payload={"title": "Other domain"})
+        self.insert_change(domain="projects", aggregate_id="project-b", payload={"name": "B"})
+        first = self.client.get(
+            f"/bridge/v1/changes/projects?limit=1&cursor={baseline_cursor}", headers=headers
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.json()["items"][0]["id"], "project-a")
+        self.assertFalse(first.json()["complete"])
+        first_cursor = first.json()["next_cursor"]
+        self.assertEqual(first.json()["window_watermark"], 3)
+
+        self.insert_change(domain="projects", aggregate_id="project-c", payload={"name": "C"})
+        second = self.client.get(
+            f"/bridge/v1/changes/projects?limit=1&cursor={first_cursor}", headers=headers
+        )
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(second.json()["items"][0]["id"], "project-b")
+        self.assertTrue(second.json()["complete"])
+        self.assertEqual(second.json()["window_watermark"], 3)
+        self.assertEqual(
+            self.client.get(
+                f"/bridge/v1/changes/projects?limit=1&cursor={first_cursor}", headers=headers
+            ).json()["items"],
+            second.json()["items"],
+        )
+
+        next_window = self.client.get(
+            "/bridge/v1/changes/projects?limit=1&cursor=" + second.json()["next_cursor"],
+            headers=headers,
+        )
+        self.assertEqual(next_window.status_code, 200, next_window.text)
+        self.assertEqual(next_window.json()["items"][0]["id"], "project-c")
+        self.assertEqual(next_window.json()["window_watermark"], 4)
+
+    def test_change_feed_advances_cursor_across_windows_without_domain_events(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.insert_change(domain="tasks", aggregate_id="task-only", payload={"title": "Task"})
+        baseline = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(baseline.status_code, 200, baseline.text)
+        empty = self.client.get(
+            "/bridge/v1/changes/projects?cursor=" + baseline.json()["cursors"]["projects"],
+            headers=headers,
+        )
+        self.assertEqual(empty.status_code, 200, empty.text)
+        self.assertEqual(empty.json()["items"], [])
+        self.assertTrue(empty.json()["complete"])
+        self.assertEqual(empty.json()["window_watermark"], 1)
+
+        self.insert_change(domain="projects", aggregate_id="project-after-gap", payload={"name": "After"})
+        next_page = self.client.get(
+            "/bridge/v1/changes/projects?cursor=" + empty.json()["next_cursor"],
+            headers=headers,
+        )
+        self.assertEqual(next_page.status_code, 200, next_page.text)
+        self.assertEqual(next_page.json()["items"][0]["id"], "project-after-gap")
+        self.assertEqual(next_page.json()["items"][0]["domain"], "projects")
+
+    def test_cursorless_change_feed_requires_initial_snapshot(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        response = self.client.get("/bridge/v1/changes/projects", headers=headers)
+        self.assertEqual(response.status_code, 410)
+        self.assertEqual(response.headers.get("x-glafira-resync"), "required")
+        snapshot = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(snapshot.status_code, 200, snapshot.text)
+        incremental = self.client.get(
+            "/bridge/v1/changes/projects?cursor=" + snapshot.json()["cursors"]["projects"],
+            headers=headers,
+        )
+        self.assertEqual(incremental.status_code, 200, incremental.text)
+
+    def test_change_feed_rejects_expired_and_domain_mismatched_cursors(self) -> None:
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        for index in range(5):
+            self.insert_change(domain="projects", aggregate_id=f"project-{index}")
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """UPDATE shared_change_feed_metadata SET retained_floor_sequence=5
+                   WHERE singleton_id=1"""
+            )
+        expired_cursor = read_api._encode_change_cursor("projects", 3, 4)
+        expired = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={expired_cursor}", headers=headers
+        )
+        self.assertEqual(expired.status_code, 410)
+        self.assertEqual(expired.headers.get("x-glafira-resync"), "required")
+        no_cursor = self.client.get("/bridge/v1/changes/projects", headers=headers)
+        self.assertEqual(no_cursor.status_code, 410)
+        future_cursor = read_api._encode_change_cursor("projects", 5, 6)
+        future = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={future_cursor}", headers=headers
+        )
+        self.assertEqual(future.status_code, 410)
+        self.assertEqual(future.headers.get("x-glafira-resync"), "required")
+        wrong_domain = read_api._encode_change_cursor("tasks", 4, 5)
+        invalid = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={wrong_domain}", headers=headers
+        )
+        self.assertEqual(invalid.status_code, 400)
+
+    def test_full_snapshot_includes_live_rows_tombstones_and_matching_cursors(self) -> None:
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.seed()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO operation_tombstones(
+                       domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+                   ) VALUES ('tasks', 'task-deleted', 'operation-delete', 4, 8, '2026-01-04T00:00:00Z')"""
+            )
+        self.insert_change(domain="projects", aggregate_id="project-a", payload={"name": "Alpha"})
+        snapshot = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(snapshot.status_code, 200, snapshot.text)
+        body = snapshot.json()
+        self.assertEqual([item["id"] for item in body["projects"]], ["project-a", "project-b"])
+        self.assertEqual([item["id"] for item in body["tasks"]], ["task-a"])
+        self.assertEqual(body["tombstones"], [{
+            "domain": "tasks", "id": "task-deleted", "version": 5,
+            "deleted_at": "2026-01-04T00:00:00Z",
+        }])
+        self.assertEqual(body["watermark_sequence"], 1)
+        for domain in ("projects", "tasks"):
+            self.assertEqual(
+                read_api._decode_change_cursor(body["cursors"][domain], domain),
+                (1, 1),
+            )
+        self.insert_change(domain="projects", aggregate_id="project-after-snapshot", payload={"name": "Later"})
+        incremental = self.client.get(
+            "/bridge/v1/changes/projects?cursor=" + body["cursors"]["projects"],
+            headers=headers,
+        )
+        self.assertEqual(incremental.status_code, 200, incremental.text)
+        self.assertEqual(incremental.json()["items"][0]["id"], "project-after-snapshot")
+        self.assertEqual(incremental.json()["window_watermark"], 2)
+
+    def test_full_snapshot_can_resync_more_than_five_thousand_tombstones(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        with self.app.state.database.connection() as connection:
+            connection.executemany(
+                """INSERT INTO operation_tombstones(
+                       domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+                   ) VALUES ('tasks', ?, ?, 1, 1, '2026-01-01T00:00:00Z')""",
+                [(f"deleted-{index}", f"delete-operation-{index}") for index in range(5001)],
+            )
+        response = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(response.json()["tombstones"]), 5001)
+
+    def test_full_snapshot_fails_as_a_whole_when_record_limit_is_exceeded(self) -> None:
+        from unittest.mock import patch
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.seed()
+        with patch.object(read_api, "_MAX_SNAPSHOT_RECORDS", 1):
+            response = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(response.status_code, 413)
+        self.assertNotIn("projects", response.json())
+
+    def test_full_snapshot_fails_as_a_whole_when_payload_limit_is_exceeded(self) -> None:
+        from unittest.mock import patch
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.seed()
+        with patch.object(read_api, "_MAX_SNAPSHOT_PAYLOAD_BYTES", 1):
+            response = self.client.get("/bridge/v1/snapshot", headers=headers)
+        self.assertEqual(response.status_code, 413)
+        self.assertNotIn("tasks", response.json())
+
+    def test_change_feed_and_snapshot_revalidate_read_grant(self) -> None:
+        self.grant_read(True)
+        token = self.issue_session()
+        self.grant_read(False)
+        headers = {"Authorization": f"Bearer {token}"}
+        self.assertEqual(self.client.get("/bridge/v1/changes/projects", headers=headers).status_code, 401)
+        self.assertEqual(self.client.get("/bridge/v1/snapshot", headers=headers).status_code, 401)
+
     def test_unauthenticated_and_wrong_scope_requests_are_rejected(self) -> None:
         unauthenticated = self.client.get("/bridge/v1/projects")
         self.assertEqual(unauthenticated.status_code, 401)
