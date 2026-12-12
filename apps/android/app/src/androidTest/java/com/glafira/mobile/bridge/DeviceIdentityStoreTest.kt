@@ -10,11 +10,15 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
+import java.security.InvalidKeyException
 import java.security.KeyFactory
+import java.security.NoSuchAlgorithmException
 import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
@@ -85,6 +89,21 @@ class DeviceIdentityStoreTest {
         assertThrows(DeviceIdentityException.ReEnrollmentRequired::class.java) {
             store.getOrCreateIdentity()
         }
+    }
+
+    @Test fun transientKeystoreSigningFailureRemainsRetryable() {
+        val classified = classifyDeviceSigningFailure(IOException("temporary Keystore transport failure"))
+        assertTrue(classified is DeviceIdentityException.StorageFailure)
+    }
+
+    @Test fun invalidSigningKeyRequiresOwnerReEnrollment() {
+        val classified = classifyDeviceSigningFailure(InvalidKeyException("key permanently invalidated"))
+        assertTrue(classified is DeviceIdentityException.ReEnrollmentRequired)
+    }
+
+    @Test fun missingEd25519SignatureAlgorithmIsUnsupported() {
+        val classified = classifyDeviceSigningFailure(NoSuchAlgorithmException("Ed25519"))
+        assertTrue(classified is DeviceIdentityException.Unsupported)
     }
 
     @Test fun unsupportedKeystoreProviderFailsClosed() {

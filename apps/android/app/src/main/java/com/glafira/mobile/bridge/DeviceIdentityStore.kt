@@ -2,13 +2,19 @@ package com.glafira.mobile.bridge
 
 import android.content.Context
 import android.os.Build
+import android.security.KeyStoreException as AndroidKeyStoreException
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.security.GeneralSecurityException
+import java.security.InvalidAlgorithmParameterException
+import java.security.InvalidKeyException
+import java.security.NoSuchAlgorithmException
+import java.security.NoSuchProviderException
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
 import java.security.Signature
+import java.security.UnrecoverableKeyException
 import java.security.spec.ECGenParameterSpec
 import java.util.Base64
 import java.util.UUID
@@ -93,9 +99,26 @@ class DeviceIdentityStore(
             identity
         } catch (error: DeviceIdentityException) {
             throw error
-        } catch (error: Exception) {
+        } catch (error: NoSuchAlgorithmException) {
             throw DeviceIdentityException.Unsupported(
-                "This device or Keystore provider cannot create the required non-exportable Ed25519 identity",
+                "This device or Keystore provider does not support the required Ed25519 algorithm",
+                error,
+            )
+        } catch (error: NoSuchProviderException) {
+            throw DeviceIdentityException.Unsupported(
+                "The required Android Keystore provider is unavailable",
+                error,
+            )
+        } catch (error: InvalidAlgorithmParameterException) {
+            throw DeviceIdentityException.Unsupported(
+                "The Android Keystore provider rejected the Ed25519 key parameters",
+                error,
+            )
+        } catch (error: UnrecoverableKeyException) {
+            throw classifyDeviceSigningFailure(error)
+        } catch (error: Exception) {
+            throw DeviceIdentityException.StorageFailure(
+                "Unable to access or persist the Android Keystore device identity",
                 error,
             )
         }
@@ -119,10 +142,7 @@ class DeviceIdentityStore(
         } catch (error: DeviceIdentityException) {
             throw error
         } catch (error: Exception) {
-            throw DeviceIdentityException.ReEnrollmentRequired(
-                "The device signing key is unavailable or invalid; owner-authorized re-enrollment is required",
-                error,
-            )
+            throw classifyDeviceSigningFailure(error)
         }
     }
 
@@ -142,7 +162,25 @@ class DeviceIdentityStore(
         }
     }
 
-    private fun loadKeyStore(): KeyStore = KeyStore.getInstance(keyStoreProvider).apply { load(null) }
+    private fun loadKeyStore(): KeyStore {
+        val keyStore = try {
+            KeyStore.getInstance(keyStoreProvider)
+        } catch (error: Exception) {
+            throw DeviceIdentityException.Unsupported(
+                "The required Android Keystore provider is unavailable",
+                error,
+            )
+        }
+        try {
+            keyStore.load(null)
+        } catch (error: Exception) {
+            throw DeviceIdentityException.StorageFailure(
+                "Unable to load the Android Keystore",
+                error,
+            )
+        }
+        return keyStore
+    }
 
     private fun readIdentity(keyStore: KeyStore, installationId: String): DeviceIdentity {
         val certificate = keyStore.getCertificate(KEY_ALIAS)
@@ -178,6 +216,65 @@ class DeviceIdentityStore(
             0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
         )
     }
+}
+
+
+/** Keep permanent key invalidation distinct from retryable Keystore/provider failures. */
+internal fun classifyDeviceSigningFailure(
+    error: Exception,
+    transientKeystoreFailure: Boolean = hasTransientAndroidKeystoreCause(error),
+    unsupportedKeystoreFailure: Boolean = hasUnsupportedAndroidKeystoreCause(error),
+): DeviceIdentityException {
+    if (transientKeystoreFailure) {
+        return DeviceIdentityException.StorageFailure(
+            "A transient Android Keystore/KeyMint failure interrupted device signing",
+            error,
+        )
+    }
+    if (unsupportedKeystoreFailure) {
+        return DeviceIdentityException.Unsupported(
+            "The Android Keystore does not support the requested signing algorithm or parameters",
+            error,
+        )
+    }
+    return when (error) {
+        is InvalidKeyException, is UnrecoverableKeyException ->
+            DeviceIdentityException.ReEnrollmentRequired(
+                "The device signing key is invalid or cannot be recovered; owner-authorized re-enrollment is required",
+                error,
+            )
+        is NoSuchAlgorithmException ->
+            DeviceIdentityException.Unsupported("The required Ed25519 signing algorithm is unavailable", error)
+        else ->
+            DeviceIdentityException.StorageFailure("A temporary Android Keystore signing operation failed", error)
+    }
+}
+
+private fun hasTransientAndroidKeystoreCause(error: Throwable): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    var current: Throwable? = error
+    repeat(8) {
+        val cause = current ?: return false
+        if (cause is AndroidKeyStoreException && cause.isTransientFailure) return true
+        current = cause.cause
+    }
+    return false
+}
+
+private fun hasUnsupportedAndroidKeystoreCause(error: Throwable): Boolean {
+    if (Build.VERSION.SDK_INT < 33) return false
+    var current: Throwable? = error
+    repeat(8) {
+        val cause = current ?: return false
+        if (cause is AndroidKeyStoreException) {
+            val code = cause.numericErrorCode
+            if (code == AndroidKeyStoreException.ERROR_UNIMPLEMENTED ||
+                code == AndroidKeyStoreException.ERROR_INCORRECT_USAGE
+            ) return true
+        }
+        current = cause.cause
+    }
+    return false
 }
 
 
