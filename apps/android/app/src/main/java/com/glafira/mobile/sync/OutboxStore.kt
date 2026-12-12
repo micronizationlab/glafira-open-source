@@ -468,6 +468,13 @@ class OutboxStore(
             snapshot.entities.forEach { writeEntity(database, it) }
             snapshot.tombstones.forEach { writeTombstone(database, it) }
             writeSyncCursor(database, snapshot.cursor)
+            val clearOpaqueCursors = ContentValues().apply {
+                putNull("projects_cursor")
+                putNull("tasks_cursor")
+            }
+            check(database.update(SYNC_METADATA_TABLE, clearOpaqueCursors, "singleton_id = 1", null) == 1) {
+                "sync cursor metadata is missing"
+            }
             writeOpaqueCursors(database, snapshot.opaqueCursors)
             database.setTransactionSuccessful()
         } finally {
