@@ -108,6 +108,18 @@ class BackupUpdateTests(unittest.TestCase):
             verify_restored_database(inconsistent)
         self.assertEqual(mismatch.exception.code, "change_feed_metadata_mismatch")
 
+    def test_restore_verification_rejects_missing_or_malformed_feed_generation(self) -> None:
+        malformed = self.root / "malformed-feed-generation.sqlite3"
+        shutil.copy2(self.database.path, malformed)
+        with closing(sqlite3.connect(malformed)) as connection:
+            with connection:
+                connection.execute(
+                    "UPDATE shared_change_feed_metadata SET feed_generation='not-a-generation' WHERE singleton_id=1"
+                )
+        with self.assertRaises(BackupUpdateError) as invalid:
+            verify_restored_database(malformed)
+        self.assertEqual(invalid.exception.code, "change_feed_metadata_invalid")
+
     def test_wrong_key_and_tampered_archive_fail_closed(self) -> None:
         outcome = self.scheduler.create_pre_update()
         _, archive = find_verified_backup(self.scheduler, outcome.backup_id)
@@ -169,6 +181,10 @@ class BackupUpdateTests(unittest.TestCase):
         (bridge / "active.json").write_text(json.dumps(configuration), encoding="utf-8")
         marker = self.data_dir / "owner-recovery-id.dpapi"
         marker.write_bytes(b"protected owner recovery marker")
+        with self.database.connection() as connection:
+            source_feed_generation = connection.execute(
+                "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()["feed_generation"]
         outcome = self.scheduler.create_pre_update()
         before = self.database.path.read_bytes()
 
@@ -206,6 +222,13 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertEqual(result["status"], "staged")
         self.assertEqual(result["backup_id"], outcome.backup_id)
         self.assertEqual(verify_restored_database(generation / "mother-core.sqlite3")["integrity_check"], "ok")
+        with closing(sqlite3.connect(generation / "mother-core.sqlite3")) as restored:
+            restored_feed = restored.execute(
+                "SELECT feed_generation, baseline_required FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()
+        self.assertNotEqual(restored_feed[0], source_feed_generation)
+        self.assertRegex(restored_feed[0], r"^[0-9a-f]{32}$")
+        self.assertEqual(restored_feed[1], 1)
         self.assertTrue((staged_security / "backup-recovery-key.dpapi").is_file())
         self.assertEqual((staged_security / "core-instance-id").read_text("ascii").strip(),
                          "7a3e1a6b-3df1-4d62-91fd-12a9a83c9d4f")

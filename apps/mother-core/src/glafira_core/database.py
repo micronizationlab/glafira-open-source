@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 16
+SCHEMA_VERSION = 17
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -647,6 +647,24 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 15")
 
+    @staticmethod
+    def _migrate_v16_to_v17(connection: sqlite3.Connection) -> None:
+        """Bind Bridge cursors to a durable database-generation identity."""
+        connection.execute(
+            "ALTER TABLE shared_change_feed_metadata "
+            "ADD COLUMN feed_generation TEXT NOT NULL DEFAULT ''"
+        )
+        connection.execute(
+            """UPDATE shared_change_feed_metadata
+               SET feed_generation=lower(hex(randomblob(16)))
+               WHERE singleton_id=1"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "17"),
+        )
+        connection.execute("PRAGMA user_version = 17")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -747,6 +765,9 @@ class Database:
                     if current_version == 15:
                         self._migrate_v15_to_v16(connection)
                         current_version = 16
+                    if current_version == 16:
+                        self._migrate_v16_to_v17(connection)
+                        current_version = 17
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

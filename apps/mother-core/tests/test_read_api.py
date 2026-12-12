@@ -187,6 +187,13 @@ class SharedReadApiTests(unittest.TestCase):
             )
             return int(cursor.lastrowid)
 
+    def feed_generation(self) -> str:
+        with self.app.state.database.connection() as connection:
+            row = connection.execute(
+                "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()
+        return str(row["feed_generation"])
+
     def test_change_feed_keeps_a_stable_watermark_across_pages_and_new_writes(self) -> None:
         self.grant_read(True)
         headers = {"Authorization": f"Bearer {self.issue_session()}"}
@@ -252,6 +259,39 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(next_page.json()["items"][0]["id"], "project-after-gap")
         self.assertEqual(next_page.json()["items"][0]["domain"], "projects")
 
+    def test_change_feed_rejects_cursor_from_previous_restore_generation(self) -> None:
+        from glafira_core import read_api
+
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.insert_change(domain="projects", aggregate_id="project-a", payload={"name": "A"})
+        old_generation = "a" * 32
+        new_generation = "b" * 32
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """UPDATE shared_change_feed_metadata
+                   SET feed_generation=?, baseline_required=0 WHERE singleton_id=1""",
+                (new_generation,),
+            )
+        old_cursor = read_api._encode_change_cursor("projects", old_generation, 0, 1)
+        response = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={old_cursor}", headers=headers
+        )
+        self.assertEqual(response.status_code, 410, response.text)
+        self.assertEqual(response.headers.get("x-glafira-resync"), "required")
+
+    def test_legacy_version_one_cursor_requires_full_snapshot(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.insert_change(domain="projects", aggregate_id="project-a", payload={"name": "A"})
+        payload = json.dumps([1, "projects", 0, 1], separators=(",", ":")).encode("utf-8")
+        legacy_cursor = base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+        response = self.client.get(
+            f"/bridge/v1/changes/projects?cursor={legacy_cursor}", headers=headers
+        )
+        self.assertEqual(response.status_code, 410, response.text)
+        self.assertEqual(response.headers.get("x-glafira-resync"), "required")
+
     def test_cursorless_change_feed_requires_initial_snapshot(self) -> None:
         self.grant_read(True)
         headers = {"Authorization": f"Bearer {self.issue_session()}"}
@@ -278,7 +318,7 @@ class SharedReadApiTests(unittest.TestCase):
                 """UPDATE shared_change_feed_metadata SET retained_floor_sequence=5
                    WHERE singleton_id=1"""
             )
-        expired_cursor = read_api._encode_change_cursor("projects", 3, 4)
+        expired_cursor = read_api._encode_change_cursor("projects", self.feed_generation(), 3, 4)
         expired = self.client.get(
             f"/bridge/v1/changes/projects?cursor={expired_cursor}", headers=headers
         )
@@ -286,13 +326,13 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(expired.headers.get("x-glafira-resync"), "required")
         no_cursor = self.client.get("/bridge/v1/changes/projects", headers=headers)
         self.assertEqual(no_cursor.status_code, 410)
-        future_cursor = read_api._encode_change_cursor("projects", 5, 6)
+        future_cursor = read_api._encode_change_cursor("projects", self.feed_generation(), 5, 6)
         future = self.client.get(
             f"/bridge/v1/changes/projects?cursor={future_cursor}", headers=headers
         )
         self.assertEqual(future.status_code, 410)
         self.assertEqual(future.headers.get("x-glafira-resync"), "required")
-        wrong_domain = read_api._encode_change_cursor("tasks", 4, 5)
+        wrong_domain = read_api._encode_change_cursor("tasks", self.feed_generation(), 4, 5)
         invalid = self.client.get(
             f"/bridge/v1/changes/projects?cursor={wrong_domain}", headers=headers
         )
@@ -330,7 +370,7 @@ class SharedReadApiTests(unittest.TestCase):
                    WHERE singleton_id=1"""
             )
 
-        caught_up_cursor = read_api._encode_change_cursor("projects", 2, delete_sequence)
+        caught_up_cursor = read_api._encode_change_cursor("projects", self.feed_generation(), 2, delete_sequence)
         delivered = self.client.get(
             f"/bridge/v1/changes/projects?cursor={caught_up_cursor}", headers=headers
         )
@@ -344,7 +384,7 @@ class SharedReadApiTests(unittest.TestCase):
             "deleted_at": "2026-01-04T00:00:00Z",
         }])
 
-        stale_cursor = read_api._encode_change_cursor("projects", 1, delete_sequence)
+        stale_cursor = read_api._encode_change_cursor("projects", self.feed_generation(), 1, delete_sequence)
         stale = self.client.get(
             f"/bridge/v1/changes/projects?cursor={stale_cursor}", headers=headers
         )
@@ -377,7 +417,7 @@ class SharedReadApiTests(unittest.TestCase):
         for domain in ("projects", "tasks"):
             self.assertEqual(
                 read_api._decode_change_cursor(body["cursors"][domain], domain),
-                (1, 1),
+                (self.feed_generation(), 1, 1),
             )
         self.insert_change(domain="projects", aggregate_id="project-after-snapshot", payload={"name": "Later"})
         incremental = self.client.get(
