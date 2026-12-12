@@ -145,6 +145,12 @@ class BridgeChangeFeedClient(
                 active.errorStream?.close()
                 throw ChangeFeedResyncRequired()
             }
+            if (status == 400 && path.startsWith("$CHANGES_PATH/")) {
+                // A persisted opaque cursor can become malformed after local corruption.
+                // A bounded authoritative snapshot is the only safe recovery.
+                active.errorStream?.close()
+                throw ChangeFeedResyncRequired()
+            }
             val stream = if (status in 200..299) active.inputStream else active.errorStream
             val response = stream?.use { readBounded(it, MAX_RESPONSE_BYTES) } ?: ByteArray(0)
             if (status !in 200..299) {
