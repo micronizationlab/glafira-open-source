@@ -156,6 +156,44 @@ class SharedDataSyncWorkerTest {
     }
 
     @Test
+    fun restoredServerWatermarkBelowLocalCursorFallsBackToAuthoritativeSnapshot() {
+        store.applyFullSyncSnapshot(
+            FullSyncSnapshot(
+                entities = listOf(entity("projects", "project-local", 5L)),
+                tombstones = emptyList(),
+                cursor = 5L,
+                opaqueCursors = mapOf("projects" to "p1", "tasks" to "t1"),
+            ),
+        )
+        val feed = FakeFeed().apply {
+            pages["projects" to "p1"] = BridgeChangePage(
+                items = emptyList(),
+                nextCursor = "p2",
+                windowWatermark = 2L,
+                complete = true,
+            )
+            pages["tasks" to "t1"] = BridgeChangePage(
+                items = emptyList(),
+                nextCursor = "t2",
+                windowWatermark = 2L,
+                complete = true,
+            )
+            snapshotResult = FullSyncSnapshot(
+                entities = listOf(entity("projects", "project-restored", 2L)),
+                tombstones = emptyList(),
+                cursor = 2L,
+                opaqueCursors = mapOf("projects" to "p2", "tasks" to "t2"),
+            )
+        }
+
+        val result = SharedDataSyncWorker(store, feed).runBatch()
+
+        assertTrue(result.snapshotApplied)
+        assertEquals(2L, store.syncCursor())
+        assertEquals(listOf("project-restored"), store.cachedEntities().map { it.aggregateId })
+    }
+
+    @Test
     fun incrementalCacheAndOpaqueCursorCommitOrRollbackTogether() {
         store.applyFullSyncSnapshot(
             FullSyncSnapshot(
