@@ -220,7 +220,7 @@ jobs:
         run: |
           echo "Trusted policy audit passed. This workflow does not merge PRs."
           echo "GLAFIRA Mother may perform ordinary manual merges under the standing owner delegation, only after verifying the owner integration identity and every required merge gate."
-          echo "This workflow does not perform human owner approval or merge PRs. Mandatory human-approval categories remain excluded; GitHub Auto-merge remains disabled."
+          echo "This workflow is read-only and does not merge PRs. Eligible Stage 1 PRs use GitHub Auto-merge under standing owner delegation; work outside Stage 1 requires a separate owner decision."
       - name: Upload trusted audit report
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

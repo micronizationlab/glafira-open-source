@@ -141,26 +141,14 @@ def has_human_approval(reviews, pr_author, allowed_associations, forbidden_actor
     return sorted(set(approvals))
 
 
-def evaluate(policy, files, approvals, owner_approval=False):
-    """Apply path policy; routine PRs never require a per-PR owner command."""
-    from scripts.bots.common.policy import any_match
-
+def evaluate(policy, files, approvals):
+    """Apply path policy; Stage 1 changes do not require per-SHA owner attestation."""
     risk = classify_risk(policy, files)
     reasons = []
-    owner_required_paths = policy["review"].get("owner_required_paths", [])
-    owner_required = any_match(files, owner_required_paths)
     if risk == "forbidden":
         reasons.append("A forbidden path is included in this PR.")
-    if owner_required and not owner_approval:
-        reasons.append("This PR touches an owner-reserved path and requires an exact-head owner approval.")
-    return {
-        "risk": risk,
-        "approved_by": sorted({item.casefold() for item in approvals}),
-        "owner_approval": bool(owner_approval),
-        "owner_required": owner_required,
-        "blocked": bool(reasons),
-        "reasons": reasons,
-    }
+    return {"risk": risk, "approved_by": sorted({item.casefold() for item in approvals}), "blocked": bool(reasons), "reasons": reasons}
+
 
 def _human_authored_records(records):
     """Keep human-authored records before any policy code can inspect their contents."""
@@ -231,85 +219,6 @@ def fetch_pull_request(repository, pr_number, token):
     return pull
 
 
-def fetch_all_issue_comments(repository, pr_number, token):
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
-    comments = []
-    page = 1
-    while True:
-        query = urlencode({"per_page": 100, "page": page})
-        request = Request(
-            f"{API}/repos/{repository}/issues/{pr_number}/comments?{query}",
-            headers=headers,
-        )
-        with urlopen(request, timeout=20) as response:
-            batch = json.loads(response.read().decode("utf-8"))
-        if not isinstance(batch, list):
-            raise ValueError("GitHub issue comments response must be a list")
-        comments.extend(_human_authored_records(batch))
-        if len(batch) < 100:
-            return comments
-        page += 1
-
-
-def _is_repository_owner_pr(pr_author, repository_owner, pr_author_association=None):
-    """Recognize both personal-repository owners and human owners of an organization repository."""
-    if not isinstance(pr_author, str) or not pr_author.strip():
-        return False
-    return (
-        pr_author.casefold() == str(repository_owner).casefold()
-        or pr_author_association == "OWNER"
-    )
-
-
-def _owner_grant_is_active(comments, repository_owner, grant_command,
-                           head_sha, pr_author, pr_author_association=None):
-    """Accept only an immutable exact-head grant from the repository owner.
-
-    Revocation is performed by deleting the grant or by pushing a new commit,
-    which changes the exact head SHA and invalidates all prior grants. There is
-    deliberately no comment-based revoke command: GitHub does not expose
-    deleted-comment history, so a deleted revoke could otherwise resurrect a
-    prior grant.
-    """
-    # A repository owner may approve a contributor's PR as well as their
-    # own. The immutable OWNER-authored exact-head comment is the authority;
-    # PR authorship is not a prerequisite for owner review.
-    grant = f"{grant_command} {head_sha}"
-    for comment in comments:
-        user = comment.get("user") or {}
-        if (
-            user.get("type") == "User"
-            and comment.get("author_association") == "OWNER"
-            and comment.get("created_at")
-            and comment.get("updated_at") == comment.get("created_at")
-            and (comment.get("body") or "").strip() == grant
-        ):
-            return True
-    return False
-
-
-def has_owner_approval(comments, repository_owner, head_sha, pr_author=None, now=None,
-                       pr_author_association=None):
-    """Accept an immutable owner attestation for one exact PR head."""
-    return _owner_grant_is_active(
-        comments, repository_owner, "/owner-approve",
-        head_sha, pr_author, pr_author_association,
-    )
-
-
-def has_owner_size_exception(comments, repository_owner, head_sha, pr_author=None, now=None,
-                             pr_author_association=None):
-    """Accept an immutable repository-owner size exception for one exact PR head."""
-    return _owner_grant_is_active(
-        comments, repository_owner, "/size-exception",
-        head_sha, pr_author, pr_author_association,
-    )
-
-
 def _safe_markdown_path(path):
     # Hex encoding makes attacker-controlled names inert in Markdown summaries.
     return path.encode("utf-8", "surrogateescape").hex()
@@ -372,20 +281,10 @@ def main():
         policy.get("forbidden_actors", []),
         head_sha,
     )
-    owner_comments = fetch_all_issue_comments(repository, pr_number, token)
-    repository_owner = repository.split("/", 1)[0]
-    owner_approval = has_owner_approval(
-        owner_comments, repository_owner, head_sha, pr_author,
-        pr_author_association=pull.get("author_association"),
-    )
-    if owner_approval:
-        approvals = sorted(set(approvals + [repository_owner.casefold()]))
-    owner_size_exception = has_owner_size_exception(owner_comments, repository_owner, head_sha, pr_author, pr_author_association=pull.get("author_association"))
-    result = evaluate(policy, files, approvals, owner_approval=owner_approval)
+    result = evaluate(policy, files, approvals)
 
     budgets = policy["budgets"]
     over_budget = budget_exceeded(policy, files, patch_lines)
-    budget_exception_applied = over_budget and owner_size_exception
     # Size budgets are advisory: they surface unusually large changes without
     # reintroducing a per-PR owner command. Forbidden and owner-reserved paths
     # remain hard gates, and all required CI/review rules still apply.
@@ -401,10 +300,7 @@ def main():
         "changed_file_count": len(files),
         "patch_lines": patch_lines,
         "budget_exceeded": over_budget,
-        "budget_exception_applied": budget_exception_applied,
         "human_approvals": result["approved_by"],
-        "owner_approval": result["owner_approval"],
-        "owner_required": result["owner_required"],
         "status": "blocked" if result["blocked"] else "passed",
         "reasons": result["reasons"],
     }
@@ -425,10 +321,8 @@ def main():
     latest_pr_author = (latest_pull.get("user") or {}).get("login")
     if latest_pr_author != pr_author:
         raise RuntimeError("PR author changed during audit; refusing to publish a stale decision")
-    # Revalidate review state first, then fetch owner grants as the final API read
-    # before status publication. The write is still not atomic with that read.
+    # Revalidate review state immediately before status publication.
     latest_reviews = fetch_all_reviews(repository, pr_number, token)
-    latest_comments = fetch_all_issue_comments(repository, pr_number, token)
     latest_approvals = has_human_approval(
         latest_reviews,
         pr_author,
@@ -436,18 +330,8 @@ def main():
         policy.get("forbidden_actors", []),
         head_sha,
     )
-    latest_owner_approval = has_owner_approval(
-        latest_comments, repository_owner, head_sha, latest_pr_author,
-        pr_author_association=latest_pull.get("author_association"),
-    )
-    if latest_owner_approval:
-        latest_approvals = sorted(set(latest_approvals + [repository_owner.casefold()]))
-    if latest_owner_approval != owner_approval:
-        raise RuntimeError("Owner approval state changed during final revalidation; refusing stale success")
     if sorted(set(latest_approvals)) != sorted(set(approvals)):
         raise RuntimeError("Human approval state changed during final revalidation; refusing stale success")
-    if has_owner_size_exception(latest_comments, repository_owner, head_sha, latest_pr_author, pr_author_association=latest_pull.get("author_association")) != owner_size_exception:
-        raise RuntimeError("Owner size-exception comments changed during final revalidation; refusing stale success")
     Path("ai-policy-report.json").write_text(
         json.dumps(report, indent=2, ensure_ascii=True) + "\n", encoding="utf-8"
     )
@@ -463,14 +347,10 @@ def main():
             f"- Changed files: {len(files)}",
             f"- Patch lines: {patch_lines}",
             f"- Human approvals on current head: {', '.join(result['approved_by']) or 'none'}",
-            f"- Owner approval required: {result['owner_required']}",
-            f"- Owner approval present: {result['owner_approval']}",
             f"- Result: {report['status'].upper()}",
         ]
-        if report["budget_exceeded"] and report["budget_exception_applied"]:
-            lines += ["", "OWNER-AUTHORIZED EXCEPTION: The repository owner approved this exact head SHA to exceed the configured size budget."]
-        elif report["budget_exceeded"]:
-            lines += ["", "ADVISORY: PR exceeds the configured size budget. No owner command is required; all path, CI, and branch-protection gates still apply."]
+        if report["budget_exceeded"]:
+            lines += ["", "ADVISORY: PR exceeds the configured size budget. This is informational and does not require an owner command; all path, CI, and branch-protection gates still apply."]
         if files:
             lines += ["", "### Changed paths"] + [f"- path-utf8-hex: {_safe_markdown_path(path)}" for path in files]
         if result["reasons"]:

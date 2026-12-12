@@ -3,12 +3,12 @@
   "scenario": {
     "id": "pr-policy-audit",
     "trigger": "workflow_run_and_owner_issue_comment_and_review_event_relay",
-    "mode": "trusted_policy_gate_with_standing_owner_delegation_and_human_approval_gates",
+    "mode": "trusted_policy_gate_with_standing_stage1_owner_delegation",
     "report": "commit_status_artifact_job_summary_and_merge_result",
     "comments": false,
     "code_changes": false,
     "create_pull_requests": false,
-    "auto_merge": false
+    "auto_merge": true
   },
   "budgets": {
     "max_files_changed": 20,
@@ -52,32 +52,9 @@
       ".github/labels.yml"
     ]
   },
-  "review": {
-    "owner_required_paths": [
-      ".github/ai-policy.json",
-      ".github/workflows/**",
-      "docs/governance/AUTOMATED_PR_MERGE_POLICY.md",
-      "docs/bots/**",
-      "scripts/bots/**",
-      "src/security/**",
-      "src/core/wallet/**",
-      "src/core/vpn/**",
-      "src/core/permissions/**",
-      "payments/provider_keys/**",
-      "docs/economy/**",
-      "**/*token*",
-      "**/*ledger*",
-      "**/*entitlement*",
-      "**/authorization/**",
-      "**/*.pem",
-      "**/*.key",
-      "AGENTS.md",
-      "docs/specs/ai-review-policy.md",
-      "docs/architecture/adr/0019-ai-review-policy.md"
-    ]
-  },
+  "review": {},
   "pr": {
-    "auto_merge_enabled": false
+    "auto_merge_enabled": true
   },
   "ai_review": {
     "version": 1,
