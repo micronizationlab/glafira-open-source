@@ -376,7 +376,9 @@ class OutboxSyncJobServiceTest {
             OutboxSyncScheduler.JOB_ID,
             ComponentName(context, OutboxSyncJobService::class.java),
         )
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setPersisted(true)
             .setMinimumLatency(60_000L)
             .setExtras(extras)
             .build()
@@ -392,7 +394,9 @@ class OutboxSyncJobServiceTest {
             OutboxSyncScheduler.JOB_ID,
             ComponentName(context, OutboxSyncJobService::class.java),
         )
+            .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
             .setBackoffCriteria(30_000L, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
+            .setPersisted(true)
             .setOverrideDeadline(0L)
             .setExtras(extras)
             .build()
