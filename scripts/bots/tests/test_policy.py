@@ -84,13 +84,14 @@ class PolicyTests(unittest.TestCase):
     def test_pattern_with_nested_double_star_matches_subdirectories(self):
         self.assertTrue(matches_pattern("app/mobile/payment/x.py", "app/**/payment/**"))
 
-    def test_repository_policy_json_loads_and_enforces_sensitive_paths(self):
+    def test_repository_policy_json_loads_and_has_no_per_sha_owner_gate(self):
         repository_root = Path(__file__).resolve().parents[3]
         policy = load_policy(str(repository_root / ".github" / "ai-policy.json"))
         self.assertEqual(classify_risk(policy, ["infra/secrets/prod.env"]), "forbidden")
         self.assertEqual(classify_risk(policy, ["app/mobile/payment/provider.py"]), "high")
         self.assertFalse(policy["review"]["require_human_for_high_risk"])
-        self.assertIn(".github/workflows/**", policy["review"]["owner_required_paths"])
+        self.assertEqual(policy["review"].get("owner_required_paths", []), [])
+        self.assertTrue(policy["pr"]["auto_merge_enabled"])
 
 
 if __name__ == "__main__":
