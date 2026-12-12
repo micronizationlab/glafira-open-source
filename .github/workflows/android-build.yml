@@ -64,6 +64,11 @@ jobs:
             ~/.gradle/wrapper
           key: full-gradle-v1-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/dependency-metadata.sha256') }}
 
+      - name: Verify Kotlin Android plugin-marker bypass
+        run: |
+          python scripts/verify_android_plugin_resolution.py --settings apps/android/settings.gradle
+          python -m unittest scripts.tests.test_verify_android_plugin_resolution
+
       - name: Verify and bootstrap pinned Gradle distribution
         working-directory: apps/android
         run: ./gradlew --version
@@ -91,6 +96,17 @@ jobs:
         if: github.event_name == 'pull_request' && steps.android-baseline.outputs.available == 'true'
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Preserve candidate Gradle metadata before baseline enforcement
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Android-Full-Gradle-Candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/android/gradle/verification-metadata.xml
+            apps/android/app/gradle.lockfile
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Enforce reviewed Gradle dependency baseline before tests and publishing
         run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
