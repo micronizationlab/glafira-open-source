@@ -44,13 +44,7 @@ object OutboxSyncScheduler {
         if (!validated || !closed) return false
 
         val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
-        if (existing != null &&
-            existing.isPersisted &&
-            existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
-            existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
-            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
-            existing.extras.getString(DEVICE_ID_EXTRA) == bridge.deviceId
-        ) return true
+        if (shouldReuseExistingJob(existing, ownerId, bridge.deviceId)) return true
 
         val extras = PersistableBundle().apply {
             putString(OWNER_ID_EXTRA, ownerId)
@@ -64,6 +58,15 @@ object OutboxSyncScheduler {
             .build()
         return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
     }
+
+    internal fun shouldReuseExistingJob(existing: JobInfo?, ownerId: String, deviceId: String): Boolean =
+        existing != null &&
+            existing.isPersisted &&
+            existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
+            existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
+            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
+            existing.extras.getString(DEVICE_ID_EXTRA) == deviceId &&
+            OutboxSyncJobService.hasReusableExecution(JOB_ID, ownerId, deviceId)
 
     fun cancel(context: Context) {
         val scheduler = context.applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
