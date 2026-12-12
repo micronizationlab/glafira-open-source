@@ -121,11 +121,45 @@ class SharedEntityOperationTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual([row["change_type"] for row in rows], ["upsert", "upsert", "delete"])
         self.assertEqual([row["payload_json"] for row in rows], ["{}", "{}", "{}"])
-        self.assertEqual(floor, int(rows[-1]["sequence"]) + 1)
-        # A cursor after the last pre-delete event is now below the
-        # retained floor and must receive HTTP 410 / full snapshot.
-        self.assertLess(2, floor - 1)
+        # Only cursors that could observe redacted upserts are expired. The
+        # delete event itself remains reachable from the immediately prior cursor.
+        self.assertEqual(floor, int(rows[-2]["sequence"]) + 1)
+        self.assertEqual(int(rows[-1]["sequence"]), floor)
         self.assertTrue(self.journal.is_tombstoned(domain="projects", aggregate_id="project-history"))
+
+    def test_delete_floor_tracks_last_redacted_upsert_not_interleaved_delete_sequence(self) -> None:
+        self.submit(
+            domain="projects", aggregate_id="project-interleaved",
+            operation_type="project.create", payload={"name": "Before"},
+            base_version=0,
+        )
+        self.submit(
+            domain="projects", aggregate_id="project-interleaved",
+            operation_type="project.update", payload={"name": "Updated"},
+            base_version=1,
+        )
+        self.submit(
+            domain="tasks", aggregate_id="unrelated-task",
+            operation_type="task.create", payload={"title": "Interleaved"},
+            base_version=0,
+        )
+        self.submit(
+            domain="projects", aggregate_id="project-interleaved",
+            operation_type="project.delete", payload={}, base_version=2,
+        )
+        with self.database.connection() as connection:
+            rows = connection.execute(
+                """SELECT sequence, change_type FROM shared_change_log
+                   ORDER BY sequence"""
+            ).fetchall()
+            floor = int(connection.execute(
+                "SELECT retained_floor_sequence FROM shared_change_feed_metadata WHERE singleton_id=1"
+            ).fetchone()[0])
+        self.assertEqual([row["change_type"] for row in rows], [
+            "upsert", "upsert", "upsert", "delete",
+        ])
+        self.assertEqual(floor, int(rows[1]["sequence"]) + 1)
+        self.assertLess(floor - 1, int(rows[-1]["sequence"]))
 
     def test_project_cannot_be_deleted_while_tasks_reference_it(self) -> None:
         self.submit(
