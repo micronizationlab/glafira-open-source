@@ -52,7 +52,7 @@ class OutboxSyncRuntimeTest {
                 return DeviceSession(
                     accessToken = "T".repeat(43),
                     expiresAt = Instant.now().plusSeconds(900),
-                    scopes = setOf("device:session:self", "device:operations:write"),
+                    scopes = setOf("device:session:self", "device:operations:write", "device:projects:read"),
                     bridgeConnection = originalPairing,
                 )
             }
