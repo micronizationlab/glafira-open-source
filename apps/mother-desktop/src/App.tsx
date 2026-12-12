@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { DevicePairingScreen } from "./DevicePairing";
+import { DeviceManagementScreen } from "./DeviceManagement";
 import {
   getModuleGroups,
   getProductName,
@@ -1342,7 +1343,10 @@ export default function App() {
           {activePage === "overview" ? (
             <ServerOverview coreStatus={coreStatus} />
           ) : activePage === "devices" ? (
-            <DevicePairingScreen />
+            <>
+              <DevicePairingScreen />
+              <DeviceManagementScreen coreStatus={coreStatus} />
+            </>
           ) : activePage === "projects" || activePage === "tasks" ? (
             <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
           ) : (
