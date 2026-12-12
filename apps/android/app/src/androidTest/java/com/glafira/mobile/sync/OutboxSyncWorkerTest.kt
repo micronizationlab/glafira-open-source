@@ -121,7 +121,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = {
                 if (postCount++ == 0) throw OperationTransportException("connection lost", retryable = true)
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = { null },
         )
@@ -180,7 +180,7 @@ class OutboxSyncWorkerTest {
                     stopped = true
                     throw OperationTransportException("connection lost", retryable = true)
                 }
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = { null },
         )
@@ -225,7 +225,7 @@ class OutboxSyncWorkerTest {
             submitResult = {
                 submissions += 1
                 if (submissions == 1) throw OperationTransportException("connection lost", retryable = true)
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
             lookupResult = {
                 lookups += 1
@@ -369,7 +369,7 @@ class OutboxSyncWorkerTest {
             store = store,
             transport = FakeTransport(
                 submitResult = {
-                    OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                    receipt(operation)
                 },
                 lookupResult = { null },
             ),
@@ -424,7 +424,7 @@ class OutboxSyncWorkerTest {
             submitResult = { throw OperationTransportException("connection lost", retryable = true) },
             lookupResult = {
                 stopped = true
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
         )
 
