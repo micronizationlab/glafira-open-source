@@ -39,9 +39,24 @@ class OutboxSyncWorkerTest {
             expiresAtEpochMillis = now + OutboxOperation.IDEMPOTENCY_HORIZON_MILLIS,
         )
 
+    private fun receipt(
+        operation: OutboxOperation,
+        status: String = "applied",
+        committedAt: String? = "2026-12-11T00:00:00Z",
+        failureCode: String? = null,
+        fingerprint: String? = operation.coreRequestFingerprintSha256(),
+    ) = OperationReceipt(
+        operationId = operation.operationId,
+        idempotencyKey = operation.idempotencyKey,
+        requestFingerprintSha256 = fingerprint,
+        status = status,
+        committedAt = committedAt,
+        failureCode = failureCode,
+    )
+
     private class FakeTransport(
         var submitResult: () -> OperationReceipt = {
-            OperationReceipt("sync-op-001", "sync-idem-001", "applied", "2026-12-11T00:00:00Z", null)
+            OperationReceipt("sync-op-001", "sync-idem-001", "9e57b6bc61ba8d64ec719da10ea097cb4bd750a1e5240bd3bd7dfed9ca614755", "applied", "2026-12-11T00:00:00Z", null)
         },
         var lookupResult: () -> OperationReceipt? = { null },
     ) : OperationTransport {
@@ -84,7 +99,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = { throw OperationTransportException("connection lost", retryable = true) },
             lookupResult = {
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation)
             },
         )
 
@@ -215,7 +230,7 @@ class OutboxSyncWorkerTest {
             lookupResult = {
                 lookups += 1
                 if (lookups == 1) null
-                else OperationReceipt(operation.operationId, operation.idempotencyKey, "pending", null, null)
+                else receipt(operation, status = "pending", committedAt = null)
             },
         )
 
@@ -437,7 +452,7 @@ class OutboxSyncWorkerTest {
         val transport = FakeTransport(
             submitResult = { throw OperationTransportException("terminal conflict", httpStatus = 409) },
             lookupResult = {
-                OperationReceipt(operation.operationId, operation.idempotencyKey, "quarantined", null, "permission_revoked")
+                receipt(operation, status = "quarantined", committedAt = null, failureCode = "permission_revoked")
             },
         )
 
@@ -515,7 +530,7 @@ class OutboxSyncWorkerTest {
         store.insert(operation, now)
         val transport = FakeTransport(
             submitResult = {
-                OperationReceipt(operation.operationId, "different-idempotency-key", "applied", "2026-12-11T00:00:00Z", null)
+                receipt(operation).copy(idempotencyKey = "different-idempotency-key")
             },
         )
 
