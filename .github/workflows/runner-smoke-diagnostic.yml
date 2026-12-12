@@ -1,0 +1,23 @@
+name: Temporary Actions Runner Smoke Test
+
+on:
+  push:
+    branches:
+      - diagnostics/actions-runner-smoke-20261212
+
+permissions:
+  contents: read
+
+jobs:
+  runner-smoke:
+    name: runner-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Report runner identity
+        run: |
+          echo "RUNNER_SMOKE_OK"
+          echo "Runner: ${RUNNER_NAME}"
+          echo "OS: ${RUNNER_OS}"
+          echo "Architecture: ${RUNNER_ARCH}"
+          date -u
