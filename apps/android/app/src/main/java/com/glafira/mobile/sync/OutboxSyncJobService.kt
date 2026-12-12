@@ -39,7 +39,15 @@ class OutboxSyncJobService : JobService() {
             try {
                 runtime = try {
                     factory.create(applicationContext, ownerId, deviceId)
-                } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
+                } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.ReEnrollmentRequired) {
+                    // A missing or invalidated identity is terminal until owner re-enrollment.
+                    execution.permanentFailure = true
+                    null
+                } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.ReEnrollmentRequired) {
+                // The JobService completes only the still-current execution below.
+                execution.permanentFailure = true
+                reschedule = false
+            } catch (_: com.glafira.mobile.bridge.DeviceIdentityException.Unsupported) {
                     permanentlyUnsupported = true
                     execution.permanentFailure = true
                     null
