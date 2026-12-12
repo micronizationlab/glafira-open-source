@@ -80,7 +80,7 @@ jobs:
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-34" "build-tools;34.0.0"
 
       - name: Generate candidate locks and build APKs on clean non-PR runs
         if: github.event_name != 'pull_request' || steps.android-baseline.outputs.available != 'true'

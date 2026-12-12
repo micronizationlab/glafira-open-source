@@ -30,6 +30,17 @@ Adopt a two-lane CI model with a separate advisory workflow:
 | Disable heavy checks entirely | Lowest CI cost | Unacceptable packaging, process and integration risk | Rejected by Stage 1 build requirements |
 | Defer CI changes | No migration cost | Current feedback bottleneck remains | Current PR duration reports |
 
+## Android SDK baseline
+
+For the internal/offline Stage 1 Android distribution, use `compileSdk 34`,
+`targetSdk 33`, and `minSdk 26`. The reference Android 13 device and future
+instrumentation baseline are API 33. Compile SDK and target SDK are deliberately
+separate: API 34 is used only as the build-time surface; API 33 preserves the
+Android 13 runtime behavior expected by the reference device. API 35 is not
+part of the Stage 1 CI or emulator baseline. This is not a Play Store
+publication policy. The instrumentation readiness manifest remains blocked;
+this decision does not enable emulator execution.
+
 ## Component and license evidence
 
 - Upstream repository: GitHub Actions workflows already present in this repository.
