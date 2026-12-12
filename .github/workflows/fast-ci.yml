@@ -108,10 +108,10 @@ jobs:
           ADB="${ANDROID_HOME}/platform-tools/adb"
           EMULATOR="${ANDROID_HOME}/emulator/emulator"
           nohup "$EMULATOR" -avd glafira-api33 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -wipe-data -accel on > "$RUNNER_TEMP/glafira-emulator.log" 2>&1 < /dev/null &
-          timeout 180s "$ADB" wait-for-device
+          timeout 60s "$ADB" wait-for-device
           booted=false
           for attempt in $(seq 1 60); do
-            if [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r')" == "1" ]]; then
+            if [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
               booted=true
               break
             fi
