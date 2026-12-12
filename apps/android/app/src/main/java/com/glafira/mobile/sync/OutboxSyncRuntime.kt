@@ -51,37 +51,47 @@ class AndroidOutboxSyncRuntime(
     @Volatile private var rejected = false
     @Volatile private var permanentFailure = false
 
-    private val tokenProvider = object : DeviceSessionTokenProvider {
-        override fun accessToken(): String = synchronized(sessionLock) {
-            check(!rejected) { "Bridge session was rejected; explicit owner refresh is required" }
-            val connection = connectionStore.load()
-                ?: throw IllegalStateException("Bridge pairing is missing")
-            check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
-            require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed; background sync cancelled" }
-            require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context changed; background sync cancelled" }
-            val current = session
-            val active = if (current != null && current.expiresAt.isAfter(Instant.now().plusSeconds(30)) &&
-                current.bridgeConnection == connection
-            ) current else sessionClient.issueSession().also { issued ->
-                check(connectionStore.load() == connection && issued.bridgeConnection == transportConnection) {
-                    "Bridge pairing changed during device-session issuance"
-                }
-                session = issued
+    private fun sessionFor(requiredScope: String): DeviceSession = synchronized(sessionLock) {
+        check(!rejected) { "Bridge session was rejected; explicit owner refresh is required" }
+        val connection = connectionStore.load()
+            ?: throw IllegalStateException("Bridge pairing is missing")
+        check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
+        require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed; background sync cancelled" }
+        require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context changed; background sync cancelled" }
+        val current = session
+        val active = if (current != null && current.expiresAt.isAfter(Instant.now().plusSeconds(30)) &&
+            current.bridgeConnection == connection
+        ) current else sessionClient.issueSession().also { issued ->
+            check(connectionStore.load() == connection && issued.bridgeConnection == transportConnection) {
+                "Bridge pairing changed during device-session issuance"
             }
-            if ("device:operations:write" !in active.scopes) {
-                rejected = true
-                session = null
-                throw SecurityException("Owner has not granted operation delivery to this device")
-            }
-            active.accessToken
+            session = issued
         }
+        if (requiredScope !in active.scopes) {
+            throw SecurityException("Owner has not granted the required device scope")
+        }
+        active
+    }
 
-        override fun invalidate() {
-            synchronized(sessionLock) {
-                session = null
-                rejected = true
-            }
+    private fun invalidateSession() {
+        synchronized(sessionLock) {
+            session = null
+            rejected = true
         }
+    }
+
+    private val tokenProvider = object : DeviceSessionTokenProvider {
+        override fun accessToken(): String = sessionFor("device:operations:write").accessToken
+        override fun invalidate() = invalidateSession()
+    }
+
+    private val readTokenProvider = object : DeviceSessionTokenProvider {
+        override fun accessToken(): String = sessionFor("device:projects:read").accessToken
+        override fun invalidate() = invalidateSession()
+    }
+
+    private fun hasOperationWriteScope(): Boolean = synchronized(sessionLock) {
+        !rejected && session?.scopes?.contains("device:operations:write") == true
     }
 
     private val outbox = OutboxStore(appContext)
@@ -97,7 +107,7 @@ class AndroidOutboxSyncRuntime(
         transport = BridgeChangeFeedClient(
             endpoint = transportConnection.bridgeUrl,
             certificateSha256 = transportConnection.certificateSha256,
-            accessTokenProvider = tokenProvider,
+            accessTokenProvider = readTokenProvider,
         ),
     )
 
@@ -116,7 +126,7 @@ class AndroidOutboxSyncRuntime(
         val connection = connectionStore.load() ?: throw IllegalStateException("Bridge pairing is missing")
         check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
-        tokenProvider.accessToken()
+        readTokenProvider.accessToken()
     }
 
     override fun runBatch(): OutboxSyncSummary {
@@ -152,7 +162,11 @@ class AndroidOutboxSyncRuntime(
             permanentFailure = true
             return OutboxSyncSummary(0, 0, 0, 0, 0)
         }
-        val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
+        val summary = if (hasOperationWriteScope()) {
+            worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
+        } else {
+            OutboxSyncSummary(0, 0, 0, 0, 0)
+        }
         if (rejected) {
             permanentFailure = true
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
