@@ -323,7 +323,11 @@ class SharedDataSyncWorker(
         val tasksProgress = progress(tasks)
         val nextCursor = minOf(projectsProgress, tasksProgress)
         val currentCursor = store.syncCursor()
-        require(nextCursor >= currentCursor) { "server change feed cursor cannot move backwards" }
+        if (nextCursor < currentCursor) {
+            // A restored Core database can have a lower watermark even when an
+            // old completed cursor does not itself trigger HTTP 410.
+            return applySnapshot()
+        }
 
         val events = (projects.items + tasks.items)
             .filter { it.sequence > currentCursor && it.sequence <= nextCursor }
