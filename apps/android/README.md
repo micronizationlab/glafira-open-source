@@ -26,7 +26,14 @@ Windows Core Lite is authoritative for shared projects, memory, tasks, enrolled 
 
 ## Android API compatibility
 
-The app declares `minSdk 26` for installation and device-local functionality. The current Ed25519 Android Keystore identity implementation requires **Android 13 / API 33 or later**. On API 26–32, the app may install and local private notes remain available, but protected device identity creation and Bridge pairing are unsupported and must fail closed; no software-key fallback is provided. The reference Realme 8i running Android 13 meets the current pairing API requirement. This compatibility boundary must be revisited before claiming Bridge support across the full declared minSdk range.
+Stage 1 is an internal/offline distribution for the owner's Android 13 reference device. The reviewed SDK policy is:
+
+- `compileSdk 34` — build-time API surface, one level above the reference OS to retain toolchain/dependency compatibility.
+- `targetSdk 33` — Android 13 runtime compatibility behavior for the current internal distribution; this is not a Play Store publication target.
+- `minSdk 26` — installation and device-local functionality remain available on older supported Android versions.
+- API 33 is the reference emulator/device baseline for future instrumentation once the separate readiness gate is cleared. A newer emulator matrix is not required for the current Stage 1 acceptance.
+
+The current Ed25519 Android Keystore identity implementation requires **Android 13 / API 33 or later**. On API 26–32, the app may install and local private notes remain available, but protected device identity creation and Bridge pairing are unsupported and must fail closed; no software-key fallback is provided. The reference Realme 8i running Android 13 meets the current pairing API requirement. This compatibility boundary must be revisited before claiming Bridge support across the full declared minSdk range. API 35 is not part of the Stage 1 SDK or CI baseline.
 
 ## Android device and background-work constraints
 
