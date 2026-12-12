@@ -201,6 +201,7 @@ class BridgeChangeFeedClient(
     private fun JSONArray.toChangeItems(domain: String): List<BridgeChangeItem> = buildList {
         for (index in 0 until length()) {
             val item = getJSONObject(index)
+            require(item.getString("domain") == domain) { "Core Lite change item belongs to a different domain" }
             val sequence = item.getLong("sequence")
             when (item.getString("type")) {
                 "upsert" -> {
