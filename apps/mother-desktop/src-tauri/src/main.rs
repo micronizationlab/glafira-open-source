@@ -2999,6 +2999,132 @@ async fn owner_cancel_device_pairing(app: tauri::AppHandle) -> Result<usize, Str
     .map_err(|_| "Core pairing worker failed".to_string())?
 }
 
+fn owner_device_id_path(device_id: &str, suffix: &str) -> Result<String, String> {
+    let bytes = device_id.as_bytes();
+    if bytes.is_empty()
+        || bytes.len() > 80
+        || !bytes
+            .iter()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(*b, b'_' | b'-'))
+    {
+        return Err("Invalid device identifier".to_string());
+    }
+    Ok(format!("/devices/{device_id}/{suffix}"))
+}
+
+fn owner_device_admin_request(
+    state: &CoreState,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<serde_json::Value, String> {
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    ensure_auth_available(state)?;
+    let pending_login = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .is_some();
+    ensure_no_pending_owner_login(pending_login)?;
+    let pending_revocations = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .len();
+    ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+    let token = {
+        let guard = state
+            .protected_owner_session_token
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let Some(token) = guard.as_ref() else {
+            return Err("owner_session_required: sign in to manage devices".to_string());
+        };
+        unprotect_session_token(token)?
+    };
+    let mut response = core_request(state, method, path, None, Some(token.as_bytes()), body)?;
+    if response.status == 401 {
+        response.body.fill(0);
+        clear_owner_session(state);
+        return Err("owner_session_expired: sign in again to manage devices".to_string());
+    }
+    if response.status != 200 {
+        return Err(session_response_error(&response));
+    }
+    let parsed = serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid device-management response".to_string());
+    response.body.fill(0);
+    parsed
+}
+
+#[tauri::command]
+async fn owner_list_devices(app: tauri::AppHandle) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        owner_device_admin_request(
+            &app.state::<Arc<CoreState>>(),
+            "GET",
+            "/devices?limit=100",
+            None,
+        )
+    })
+    .await
+    .map_err(|_| "Core device-list worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_approve_device(
+    app: tauri::AppHandle,
+    device_id: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let path = owner_device_id_path(&device_id, "approve")?;
+        owner_device_admin_request(&state, "POST", &path, None)
+    })
+    .await
+    .map_err(|_| "Core device-approval worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_set_device_scope(
+    app: tauri::AppHandle,
+    device_id: String,
+    scope: String,
+    enabled: bool,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let suffix = match scope.as_str() {
+            "device:operations:write" => "operations-write",
+            "device:projects:read" => "projects-read",
+            _ => return Err("Unsupported device permission".to_string()),
+        };
+        let path = owner_device_id_path(&device_id, suffix)?;
+        let body = serde_json::to_vec(&serde_json::json!({ "enabled": enabled }))
+            .map_err(|_| "Unable to prepare device permission request".to_string())?;
+        owner_device_admin_request(&state, "POST", &path, Some(&body))
+    })
+    .await
+    .map_err(|_| "Core device-permission worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_revoke_device(
+    app: tauri::AppHandle,
+    device_id: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let path = owner_device_id_path(&device_id, "revoke")?;
+        owner_device_admin_request(&state, "POST", &path, None)
+    })
+    .await
+    .map_err(|_| "Core device-revocation worker failed".to_string())?
+}
+
 fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<String, String> {
     if !matches!(domain, "projects" | "tasks") {
         return Err("Unsupported shared-data domain".to_string());
@@ -3881,6 +4007,10 @@ fn main() {
             owner_session_status,
             owner_start_device_pairing,
             owner_cancel_device_pairing,
+            owner_list_devices,
+            owner_approve_device,
+            owner_set_device_scope,
+            owner_revoke_device,
             owner_recovery_status,
             owner_cancel_recovery,
             owner_recover_sessions,
@@ -3927,9 +4057,10 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::{
-        generate_random_secret, parse_cancelled_pairings, parse_owner_initialized,
-        parse_owner_pairing_challenge, password_request_body, protect_session_token, tray_action,
-        CoreHttpResponse, CoreState, ProtectedSessionToken, Secret, TrayAction,
+        generate_random_secret, owner_device_id_path, parse_cancelled_pairings,
+        parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
+        protect_session_token, tray_action, CoreHttpResponse, CoreState, ProtectedSessionToken,
+        Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
@@ -3958,6 +4089,17 @@ mod tests {
         assert!(!super::should_attempt_core_recovery(
             true, false, false, &attempted
         ));
+    }
+
+    #[test]
+    fn owner_device_management_paths_reject_untrusted_identifiers_and_allow_only_fixed_actions() {
+        assert_eq!(
+            owner_device_id_path("android_0123456789", "approve").unwrap(),
+            "/devices/android_0123456789/approve"
+        );
+        assert!(owner_device_id_path("../other", "approve").is_err());
+        assert!(owner_device_id_path("device/id", "revoke").is_err());
+        assert!(owner_device_id_path("", "approve").is_err());
     }
 
     #[test]
