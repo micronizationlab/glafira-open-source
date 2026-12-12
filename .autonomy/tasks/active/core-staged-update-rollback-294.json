@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-staged-update-rollback-294",
+  "title": "Implement staged Core Lite update transaction and rollback coordinator",
+  "module": "mother-desktop",
+  "goal": "Coordinate a verified pre-update checkpoint, isolated candidate generation, candidate readiness and active-generation commit while preserving the previous executable/data generation for explicit rollback and confirmation.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-core/src/glafira_core/backup_api.py",
+    "apps/mother-core/src/glafira_core/backup_update.py"
+  ],
+  "outputs": [
+    "Failure-safe staged update transaction state machine",
+    "Explicit confirm and rollback lifecycle",
+    "Atomic non-secret update journal contract",
+    "Failure-injection tests for each transaction boundary",
+    "Consume the existing verified isolated restore-generation staging API (Issue #295)"
+  ],
+  "acceptance_criteria": [
+    "No candidate process/data mutation begins unless an owner-authorized verified pre-update checkpoint exists.",
+    "Candidate data and executable are staged separately; the previous executable/data remain untouched.",
+    "The old process is stopped only after candidate staging and verification complete.",
+    "Candidate startup, readiness, health and active-generation commit are distinct transaction stages.",
+    "Any failure after old-process stop stops the candidate and restores the previous executable/data generation.",
+    "Successful update retains the previous generation until explicit owner confirmation.",
+    "Explicit rollback restores the previous executable/data and leaves the verified recovery checkpoint intact.",
+    "Journal contains only validated generation IDs, backup IDs, phase and timestamps; no filesystem paths, secrets or personal data.",
+    "Rust tests inject failure at checkpoint, staging, candidate verification, stop, spawn, readiness, health, commit, rollback and confirmation boundaries."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-staged-update-rollback-294.json",
+    "apps/mother-desktop/src-tauri/src/update_transaction.rs",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/android/**",
+    "apps/server/**",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "contracts/**",
+    "schemas/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #293"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md"
+  ],
+  "required_checks": [
+    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
+    "cargo fmt --check --manifest-path apps/mother-desktop/src-tauri/Cargo.toml"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Owner explicitly authorized Stage 1 high-risk backup/recovery and update transaction implementation in the current conversation."
+}

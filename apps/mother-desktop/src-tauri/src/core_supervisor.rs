@@ -1,5 +1,9 @@
+#[cfg(test)]
+#[path = "update_transaction.rs"]
+mod update_transaction;
+
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Digest, Sha256};
 use std::{
     ffi::OsString,
     fs::{self, File, OpenOptions},
@@ -357,6 +361,49 @@ impl BridgeEnvironment {
     }
 }
 
+fn validate_update_candidate_path(path: &Path, directory: bool) -> Result<PathBuf, String> {
+    for component in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
+        let metadata = fs::symlink_metadata(component)
+            .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+        if metadata.file_type().is_symlink() {
+            return Err("Core Lite candidate path contains a symbolic link".to_string());
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if metadata.file_attributes() & 0x400 != 0 {
+                return Err("Core Lite candidate path contains a reparse point".to_string());
+            }
+        }
+    }
+    let absolute = path
+        .canonicalize()
+        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+    let metadata = fs::symlink_metadata(&absolute)
+        .map_err(|_| "Core Lite candidate path is unavailable".to_string())?;
+    if (directory && !metadata.is_dir()) || (!directory && !metadata.is_file()) {
+        return Err("Core Lite candidate path has the wrong file type".to_string());
+    }
+    Ok(absolute)
+}
+
+fn hash_update_candidate(path: &Path) -> Result<String, String> {
+    let mut file = File::open(path)
+        .map_err(|_| "Core Lite candidate executable cannot be opened".to_string())?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file
+            .read(&mut buffer)
+            .map_err(|_| "Core Lite candidate executable cannot be read".to_string())?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
 pub struct CoreHttpResponse {
     pub status: u16,
     pub body: Vec<u8>,
@@ -638,6 +685,10 @@ impl CoreSupervisor {
         self.address
     }
 
+    pub fn executable_path(&self) -> &Path {
+        &self.executable
+    }
+
     pub(crate) fn data_dir(&self) -> &Path {
         &self.data_dir
     }
@@ -698,6 +749,100 @@ impl CoreSupervisor {
     /// and the caller may restore its previous Bridge configuration and retry.
     pub fn restart(&mut self) -> Result<(), String> {
         self.restart_with_bridge_environment(self.bridge_environment.clone())
+    }
+
+    /// Replace the active executable/data generation only after the caller has
+    /// staged and verified both candidate paths. The old paths remain untouched.
+    /// If candidate startup/readiness fails, restore the previous executable/data
+    /// generation before returning the candidate error.
+    pub fn replace_generation(
+        &mut self,
+        candidate_executable: &Path,
+        candidate_data_dir: &Path,
+        expected_sha256: &str,
+    ) -> Result<(), String> {
+        if !candidate_executable.is_absolute() || !candidate_data_dir.is_absolute() {
+            return Err("Core Lite candidate paths must be absolute".to_string());
+        }
+        if expected_sha256.len() != 64
+            || !expected_sha256
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            return Err("Core Lite candidate digest is invalid".to_string());
+        }
+        let candidate_executable = validate_update_candidate_path(candidate_executable, false)?;
+        let candidate_data_dir = validate_update_candidate_path(candidate_data_dir, true)?;
+        let previous_executable = self
+            .executable
+            .canonicalize()
+            .map_err(|_| "Previous Core Lite executable is unavailable".to_string())?;
+        let previous_data_dir = self
+            .data_dir
+            .canonicalize()
+            .map_err(|_| "Previous Core Lite data generation is unavailable".to_string())?;
+        if candidate_executable == previous_executable || candidate_data_dir == previous_data_dir {
+            return Err("Core Lite candidate must use a separate generation".to_string());
+        }
+        if hash_update_candidate(&candidate_executable)? != expected_sha256 {
+            return Err("Core Lite candidate digest verification failed".to_string());
+        }
+        let cancellation = Arc::clone(&self.cancellation);
+        let bridge_environment = self.bridge_environment.clone();
+        let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
+        self.shutdown();
+
+        let digest_matches = hash_update_candidate(&candidate_executable)
+            .map(|digest| digest == expected_sha256)
+            .unwrap_or(false);
+        if !digest_matches {
+            return match Self::start_ready(
+                &previous_executable,
+                &previous_data_dir,
+                Arc::clone(&cancellation),
+                bridge_environment.clone(),
+                require_bridge_ready,
+            ) {
+                Ok(restored) => {
+                    *self = restored;
+                    Err("Core Lite candidate digest changed before startup; previous generation restored".to_string())
+                }
+                Err(rollback_error) => Err(format!(
+                    "Core Lite candidate digest changed before startup and previous generation could not be restored: {rollback_error}"
+                )),
+            };
+        }
+
+        match Self::start_ready(
+            &candidate_executable,
+            &candidate_data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment.clone(),
+            bridge_environment.is_some(),
+        ) {
+            Ok(replacement) => {
+                *self = replacement;
+                Ok(())
+            }
+            Err(candidate_error) if cancellation.load(Ordering::Acquire) => Err(candidate_error),
+            Err(candidate_error) => match Self::start_ready(
+                &previous_executable,
+                &previous_data_dir,
+                Arc::clone(&cancellation),
+                bridge_environment,
+                require_bridge_ready,
+            ) {
+                Ok(restored) => {
+                    *self = restored;
+                    Err(format!(
+                        "Core Lite candidate failed; previous generation restored: {candidate_error}"
+                    ))
+                }
+                Err(rollback_error) => Err(format!(
+                    "Core Lite candidate failed and previous generation could not be restored: {candidate_error}; rollback: {rollback_error}"
+                )),
+            },
+        }
     }
 
     /// Recover an unexpectedly exited Core exactly once without the normal
