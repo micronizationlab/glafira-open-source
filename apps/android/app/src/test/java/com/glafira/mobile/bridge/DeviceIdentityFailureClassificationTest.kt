@@ -32,12 +32,15 @@ class DeviceIdentityFailureClassificationTest {
     fun unsupportedKeystoreErrorCodesAreNotRetryable() {
         assertTrue(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_UNIMPLEMENTED))
         assertTrue(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_INCORRECT_USAGE))
-        assertFalse(isUnsupportedAndroidKeyStoreErrorCode(AndroidKeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR))
+        assertFalse(isUnsupportedAndroidKeystoreErrorCode(AndroidKeyStoreException.ERROR_INTERNAL_SYSTEM_ERROR))
     }
 
     @Test
     fun unsupportedProviderFailureMapsToUnsupported() {
-        val error = ProviderException("Keystore provider rejected Ed25519", KeyStoreException("unsupported algorithm"))
+        val error = ProviderException(
+            "Keystore provider rejected Ed25519",
+            KeyStoreException("unsupported algorithm"),
+        )
         val classified = classifyDeviceSigningFailure(
             error,
             transientKeystoreFailure = false,

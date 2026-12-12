@@ -171,10 +171,7 @@ class DeviceIdentityStore(
         try {
             keyStore.load(null)
         } catch (error: Exception) {
-            throw DeviceIdentityException.StorageFailure(
-                "Unable to load the Android Keystore",
-                error,
-            )
+            throw classifyDeviceSigningFailure(error)
         }
         return keyStore
     }
