@@ -103,6 +103,16 @@ class BridgeChangeFeedClientTest {
     }
 
     @Test
+    fun malformedPersistedCursorRequestsAnAuthoritativeSnapshot() {
+        try {
+            client(400).changes("projects", "malformed")
+            throw AssertionError("Expected full-resync signal")
+        } catch (_: ChangeFeedResyncRequired) {
+            // The change endpoint treats a malformed opaque cursor as a resync condition.
+        }
+    }
+
+    @Test
     fun unauthorizedReadInvalidatesTheCachedDeviceSession() {
         val provider = FakeTokenProvider()
         try {
