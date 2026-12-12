@@ -314,7 +314,8 @@ class SharedOperationApiTests(unittest.TestCase):
             "base_version": 0,
             "device_sequence": 1,
         }
-        self.assertEqual(self.client.post("/bridge/v1/operations", json=create, headers=headers).status_code, 200)
+        create_response = self.client.post("/bridge/v1/operations", json=create, headers=headers)
+        self.assertEqual(create_response.status_code, 200, create_response.text)
         stale = {
             **create,
             "operation_id": "project-update-stale",
