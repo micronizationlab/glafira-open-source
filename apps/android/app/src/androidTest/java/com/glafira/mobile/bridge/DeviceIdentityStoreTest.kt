@@ -17,10 +17,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.IOException
 import java.security.InvalidKeyException
-import java.security.KeyFactory
 import java.security.NoSuchAlgorithmException
 import java.security.Signature
-import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
 @RunWith(AndroidJUnit4::class)
@@ -58,13 +56,15 @@ class DeviceIdentityStoreTest {
         val x509 = byteArrayOf(
             0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
         ) + rawPublicKey
-        val publicKey = KeyFactory.getInstance("Ed25519", "AndroidOpenSSL").generatePublic(X509EncodedKeySpec(x509))
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val publicKey = keyStore.getCertificate("glafira.device.identity.ed25519.v1")?.publicKey
+            ?: throw AssertionError("Keystore identity certificate is missing")
+        assertTrueCompat(publicKey.encoded.contentEquals(x509))
         val verifier = Signature.getInstance("Ed25519")
         verifier.initVerify(publicKey)
         verifier.update("glafira-device-proof-test".toByteArray(Charsets.UTF_8))
         assertTrueCompat(verifier.verify(signatureBytes))
 
-        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         val privateKey = keyStore.getKey("glafira.device.identity.ed25519.v1", null)
         assertNotNull(privateKey)
         assertNull("Private key material must not be exportable", (privateKey as java.security.PrivateKey).encoded)
