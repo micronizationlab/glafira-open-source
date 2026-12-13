@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-instrumentation-emulator-lane-314",
+  "title": "Run Android instrumentation tests on a pinned API 33 emulator in Android-scoped CI",
+  "module": "android-ci",
+  "goal": "Extend the Android-only Fast CI lane with a deterministic Android 13/API 33 emulator and connectedDebugAndroidTest, but honor the existing fail-closed instrumentation-readiness manifest. Install/boot the emulator only after all required feature evidence and owner attestation make the manifest ready. Keep broad Full CI emulator-free.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #314",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "scripts/classify_ci_scope.py",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/androidTest/**",
+    ".github/workflows/fast-ci.yml",
+    "apps/android/instrumentation-readiness.json",
+    "scripts/check_android_instrumentation_readiness.py"
+  ],
+  "outputs": [
+    "API 33 Google APIs x86_64 emulator setup in the existing Android CI job",
+    "Bounded emulator boot, connected instrumentation execution and shutdown",
+    "Failure-only Android test reports, emulator log and logcat artifacts",
+    "Static regression tests for Android emulator workflow wiring",
+    "Fail-closed integration with the existing Android instrumentation readiness manifest; no bypass of required feature evidence or owner attestation"
+  ],
+  "acceptance_criteria": [
+    "When the existing readiness checker reports ready=true, Android-scoped PRs build app-debug.apk and app-debug-androidTest.apk and execute :app:connectedDebugAndroidTest on the Android 13/API 33 Google APIs x86_64 image.",
+    "When the readiness manifest is blocked, missing or invalid, CI must not install the API 33 emulator image or boot an emulator; it must report instrumentation as NOT APPLICABLE rather than claiming tests passed. Do not edit the readiness manifest or supply owner attestation.",
+    "The emulator is launched only by the Android-scoped Fast CI job selected by the existing fail-closed path classifier; the broader Full CI Android build remains emulator-free, so Core Lite-only and Desktop-only PRs do not start an emulator.",
+    "Emulator boot (300 seconds), AVD creation (120 seconds), instrumentation execution (1200 seconds) and shutdown (60-second command plus bounded process exit) have explicit limits; failure fails closed.",
+    "The existing reviewed Gradle dependency baseline/fingerprint checks run before JVM and instrumentation tests; no checksum verification is weakened.",
+    "When instrumentation runs and fails, upload connected test reports and bounded emulator/logcat diagnostics.",
+    "No unpinned third-party GitHub Actions, application dependencies, application code or public contracts are changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-instrumentation-emulator-lane-314.json",
+    "scripts/run_android_instrumentation.sh",
+    "scripts/tests/test_android_instrumentation_workflow.py",
+    ".github/workflows/fast-ci.yml"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "secrets/**",
+    ".env*",
+    "apps/android/instrumentation-readiness.json"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #314",
+    "AGENTS.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate",
+    "Android Debug APKs plus readiness-gated API 33 instrumentation (explicit not_applicable while readiness is blocked)"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-instrumentation-emulator-lane-314-v1"
+}

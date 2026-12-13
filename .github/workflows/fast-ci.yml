@@ -45,7 +45,7 @@ jobs:
     if: ${{ inputs.run_android }}
     name: Android APK
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 60
     steps:
       - name: Checkout exact triggering revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -105,6 +105,55 @@ jobs:
       - name: Run Android JVM unit tests after dependency verification
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
+
+      - name: Check Android instrumentation readiness
+        id: instrumentation-readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          readiness="$(python scripts/check_android_instrumentation_readiness.py)"
+          echo "$readiness" >> "$GITHUB_OUTPUT"
+          if [[ "$readiness" == "ready=true" ]]; then
+            echo "Android API 33 instrumentation: READY" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::Android instrumentation remains blocked by apps/android/instrumentation-readiness.json."
+            echo "Android API 33 instrumentation: NOT APPLICABLE — readiness manifest is blocked or invalid." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Install Android API 33 emulator image when ready
+        if: steps.instrumentation-readiness.outputs.ready == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --install \
+            "platforms;android-33" \
+            "platform-tools" \
+            "emulator" \
+            "system-images;android-33;google_apis;x86_64"
+
+      - name: Run Android API 33 instrumentation suite
+        if: steps.instrumentation-readiness.outputs.ready == 'true'
+        run: bash scripts/run_android_instrumentation.sh
+
+      - name: Record instrumentation readiness block
+        if: steps.instrumentation-readiness.outputs.ready != 'true'
+        run: echo "Instrumentation was not started; required feature evidence and owner attestation are still missing." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Android instrumentation diagnostics on failure
+        if: failure() && steps.instrumentation-readiness.outputs.ready == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Android-API33-Instrumentation-Failure-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            apps/android/app/build/reports/androidTests/connected/
+            apps/android/app/build/outputs/androidTest-results/connected/
+            ${{ runner.temp }}/glafira-api33-emulator-tail.log
+            ${{ runner.temp }}/glafira-api33-logcat.txt
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify APK
         shell: bash
         run: test -s apps/android/app/build/outputs/apk/debug/app-debug.apk
