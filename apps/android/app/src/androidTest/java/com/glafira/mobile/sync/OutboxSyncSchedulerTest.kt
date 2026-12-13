@@ -69,18 +69,28 @@ class OutboxSyncSchedulerTest {
 
 
     @Test fun existingMatchingJobStillRequiresFreshWriteScopeValidation() {
-        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
-        val original = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
-        val denied = FakeRuntime(ready = false)
-        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> denied }
+        val deterministicScheduler = FakeJobScheduler()
+        val previousFactory = OutboxSyncScheduler.jobSchedulerFactory
+        OutboxSyncScheduler.jobSchedulerFactory = { deterministicScheduler }
+        try {
+            assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+            val original = deterministicScheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+            val denied = FakeRuntime(ready = false)
+            OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> denied }
 
-        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+            assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
 
-        assertEquals(1, denied.closeCalls)
-        val retained = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
-        assertEquals(original.id, retained.id)
-        assertEquals(original.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA),
-            retained.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
+            assertEquals(1, denied.closeCalls)
+            val retained = deterministicScheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+            assertEquals(original.id, retained.id)
+            assertEquals(original.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA),
+                retained.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
+            assertEquals("Failed preflight must not schedule or cancel an existing job",
+                1, deterministicScheduler.scheduleCalls)
+            assertEquals(0, deterministicScheduler.cancelCalls)
+        } finally {
+            OutboxSyncScheduler.jobSchedulerFactory = previousFactory
+        }
     }
 
     @Test fun existingMatchingJobIsRetainedAfterExactlyOneSuccessfulPreflight() {
@@ -150,6 +160,28 @@ class OutboxSyncSchedulerTest {
         assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
         assertEquals(1, runtime.closeCalls)
         assertEquals(1, scheduler.allPendingJobs.count { it.id == OutboxSyncScheduler.JOB_ID })
+    }
+
+    private class FakeJobScheduler : OutboxJobScheduler {
+        private val jobs = linkedMapOf<Int, JobInfo>()
+        var scheduleCalls = 0
+            private set
+        var cancelCalls = 0
+            private set
+
+        override val allPendingJobs: List<JobInfo>
+            get() = jobs.values.toList()
+
+        override fun schedule(job: JobInfo): Int {
+            scheduleCalls += 1
+            jobs[job.id] = job
+            return JobScheduler.RESULT_SUCCESS
+        }
+
+        override fun cancel(jobId: Int) {
+            cancelCalls += 1
+            jobs.remove(jobId)
+        }
     }
 
     private class FakeRuntime(
