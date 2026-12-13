@@ -5,6 +5,8 @@ on:
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -72,6 +74,15 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.12"
+
+      - name: Install pinned active-task schema validator
+        run: python -m pip install --disable-pip-version-check "jsonschema==4.23.0"
+
+      - name: Validate every active autonomy task
+        run: python scripts/validate_active_tasks.py
+
+      - name: Test active autonomy task validation
+        run: python -m unittest scripts.tests.test_validate_active_tasks
 
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
