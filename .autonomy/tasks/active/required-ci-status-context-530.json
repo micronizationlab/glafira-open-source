@@ -41,7 +41,6 @@
     "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/governance/**",
-    "scripts/** (except scripts/tests/test_fast_ci_workflow.py)",
     "secrets/**",
     ".env*",
     "branch protection/rulesets"
