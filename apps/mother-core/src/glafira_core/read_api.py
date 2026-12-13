@@ -65,6 +65,20 @@ def _authorize_owner(
 
 
 
+def cleanup_bridge_snapshot_artifacts(data_dir: Path) -> None:
+    directory = data_dir / "bridge-snapshots"
+    if not directory.exists():
+        return
+    metadata = directory.lstat()
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or stat.S_ISLNK(metadata.st_mode)
+        or bool(getattr(metadata, "st_file_attributes", 0) & 0x400)
+    ):
+        return
+    _cleanup_expired_snapshots(directory)
+
+
 def _snapshot_directory(request: Request) -> Path:
     directory = request.app.state.database.path.parent / "bridge-snapshots"
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -590,6 +604,8 @@ def create_shared_read_router() -> APIRouter:
                 return result
         except HTTPException:
             raise
+        except FileNotFoundError as error:
+            raise HTTPException(status_code=404, detail="Bridge snapshot not found") from error
         except (OSError, sqlite3.Error, ValueError) as error:
             message = str(error).lower()
             if "locked" in message or "busy" in message:
