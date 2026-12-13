@@ -21,7 +21,8 @@
     "Owner-confirmed update discovery and installation UI",
     "Tag-only Windows release workflow requiring repository signing secrets and public-key configuration",
     "Signed update artifact and manifest generation with version/platform binding",
-    "Fail-closed tests for manifest generation and release workflow policy"
+    "Fail-closed tests for manifest generation and release workflow policy",
+    "Read-only signed-build job and separate least-privilege GitHub Releases publish job"
   ],
   "acceptance_criteria": [
     "Tauri updater plugin and frontend API versions are pinned to mutually compatible stable releases that support the repository's Rust 1.92 toolchain.",
@@ -35,7 +36,8 @@
     "The updater requires the version embedded in the cryptographically signed artifact to match the manifest version.",
     "The generated manifest binds the SemVer version, windows-x86_64 platform, release asset URL and exact generated signature.",
     "Pull request and ordinary branch workflows cannot sign or publish release artifacts.",
-    "This updater does not modify Core Lite data, bypass Issue #285 recovery acceptance, or perform silent installation."
+    "This updater does not modify Core Lite data, bypass Issue #285 recovery acceptance, or perform silent installation.",
+    "The signed build job has contents:read only and never receives a write-capable GH_TOKEN; a separate publish job receives contents:write only after verified assets are uploaded."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/tauri-signed-updater-293.json",
@@ -49,7 +51,8 @@
     "apps/mother-desktop/tests/updater.test.ts",
     ".github/workflows/tauri-release.yml",
     "scripts/create_tauri_update_manifest.py",
-    "scripts/tests/test_create_tauri_update_manifest.py"
+    "scripts/tests/test_create_tauri_update_manifest.py",
+    "scripts/tests/test_tauri_release_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
@@ -82,7 +85,8 @@
     "npm run build --prefix apps/mother-desktop",
     "cargo fmt --check --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
     "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
-    "Tauri native build and PR Gate"
+    "Tauri native build and PR Gate",
+    "python -m unittest scripts.tests.test_tauri_release_workflow"
   ],
   "data_classification": "confidential",
   "external_egress": "explicitly_approved",
