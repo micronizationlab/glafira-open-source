@@ -349,7 +349,7 @@ def create_app(
                     "exceeded the %.1f second drain deadline",
                     TASK_API_SHUTDOWN_DRAIN_SECONDS,
                 )
-            _stop_backup_scheduler(app)
+            await asyncio.to_thread(_stop_backup_scheduler, app)
             setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
                 bridge_secret_state[index] = 0
