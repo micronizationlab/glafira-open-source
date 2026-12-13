@@ -236,11 +236,6 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).hexdigest()
             self.assertEqual(challenge.json()["proof"], expected_server_proof)
 
-            client_proof = hmac.new(
-                secret,
-                b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(nonce),
-                hashlib.sha256,
-            ).hexdigest()
             rejected = client.post(
                 "/internal/bridge/shutdown",
                 headers={
