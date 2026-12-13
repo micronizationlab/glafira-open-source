@@ -51,7 +51,7 @@ data class ParsedDeviceSession(
     val scopes: Set<String>,
     val deviceId: String,
     val tokenType: String,
-    val ownerScopeId: String,
+    val ownerScopeId: String?,
 )
 
 interface BridgeSessionJsonParser {
@@ -83,9 +83,11 @@ class AndroidBridgeSessionJsonParser : BridgeSessionJsonParser {
         val tokenType = value.optString("token_type")
         val deviceId = value.optString("device_id")
         val lifetime = value.optInt("expires_in", 0)
-        val ownerScopeId = value.optString("owner_scope_id")
-        require(OWNER_SCOPE_ID_PATTERN.matches(ownerScopeId)) {
-            "Bridge returned an invalid owner scope"
+        val ownerScopeId = value.optString("owner_scope_id").takeIf { it.isNotBlank() }
+        if (ownerScopeId != null) {
+            require(OWNER_SCOPE_ID_PATTERN.matches(ownerScopeId)) {
+                "Bridge returned an invalid owner scope"
+            }
         }
         require(TOKEN_PATTERN.matches(token) && tokenType == "Bearer" &&
             DEVICE_ID_PATTERN.matches(deviceId) && lifetime in 1..MAX_SESSION_SECONDS
@@ -174,7 +176,7 @@ class BridgeSessionClient(
             "Bridge issued a session for a different device or token type"
         }
         requireCurrentPairing(bridge)
-        onAuthenticatedSession(parsedSession.ownerScopeId)
+        parsedSession.ownerScopeId?.let(onAuthenticatedSession)
         return DeviceSession(
             accessToken = parsedSession.accessToken,
             expiresAt = issuedAt.plusSeconds(parsedSession.expiresInSeconds.toLong()),
