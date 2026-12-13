@@ -65,7 +65,7 @@ export function parseSharedReadPage(value: unknown, requestedLimit = SHARED_READ
         if (typeof field !== "string" || field.length > maximum) {
           throw new Error("Core Lite returned invalid shared-data text metadata.");
         }
-        item[key as keyof SharedReadItem] = field as never;
+        Object.assign(item, { [key]: field });
       }
     }
     if ("labels" in raw) {
