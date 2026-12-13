@@ -315,8 +315,7 @@ impl CoreState {
                 *self
                     .status_snapshot
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner()) =
-                    "shutdown_incomplete".to_string();
+                    .unwrap_or_else(|error| error.into_inner()) = "shutdown_incomplete".to_string();
             } else {
                 self.release_desktop_instance_lock();
             }
@@ -338,8 +337,7 @@ impl CoreState {
                 *self
                     .status_snapshot
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner()) =
-                    "shutdown_incomplete".to_string();
+                    .unwrap_or_else(|error| error.into_inner()) = "shutdown_incomplete".to_string();
             } else {
                 self.release_desktop_instance_lock();
             }
