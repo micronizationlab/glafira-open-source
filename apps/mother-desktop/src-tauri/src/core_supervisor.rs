@@ -1786,7 +1786,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
-        BridgeEnvironment, CoreSupervisor, Secret, LOOPBACK_HOST,
+        BridgeEnvironment, CoreSupervisor, ModelEnvironment, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
