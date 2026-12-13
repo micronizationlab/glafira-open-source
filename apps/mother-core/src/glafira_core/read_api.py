@@ -10,6 +10,7 @@ import sqlite3
 import stat
 import threading
 import uuid
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -129,7 +130,7 @@ def _cleanup_expired_snapshots(
             ):
                 continue
             uri = path.resolve().as_uri() + "?mode=ro"
-            with sqlite3.connect(uri, uri=True, timeout=0.2) as connection:
+            with closing(sqlite3.connect(uri, uri=True, timeout=0.2)) as connection:
                 row = connection.execute(
                     "SELECT expires_at FROM bridge_snapshot_meta WHERE singleton_id=1"
                 ).fetchone()
@@ -522,7 +523,7 @@ def create_shared_read_router() -> APIRouter:
             ):
                 raise HTTPException(status_code=404, detail="Bridge snapshot not found")
             uri = path.resolve().as_uri() + "?mode=ro"
-            with sqlite3.connect(uri, uri=True, timeout=1.0) as snapshot:
+            with closing(sqlite3.connect(uri, uri=True, timeout=1.0)) as snapshot:
                 snapshot.row_factory = sqlite3.Row
                 meta = snapshot.execute(
                     """SELECT snapshot_id, device_id, expires_at, watermark_sequence,
