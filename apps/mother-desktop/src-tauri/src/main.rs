@@ -7761,7 +7761,7 @@ mod shutdown_worker_tests {
         );
     }
 
-    fn timed_out_worker_handle_is_retained_and_joined_after_completion() {
+    #[test]\n    fn timed_out_worker_handle_is_retained_and_joined_after_completion() {
         let worker = Mutex::new(Some(thread::spawn(|| {
             thread::sleep(Duration::from_millis(120));
         })));
