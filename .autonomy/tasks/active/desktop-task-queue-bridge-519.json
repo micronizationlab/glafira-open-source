@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-task-queue-bridge-519",
+  "title": "Expose the owner task queue through explicit native Tauri commands",
+  "module": "mother-desktop-native-task-queue-bridge",
+  "goal": "Provide a narrow native-only owner task-queue bridge with bounded end-to-end event pagination, preserving owner authority, exact-child loopback proof, response allowlisting and bounded requests.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "Issue #519",
+    "Core Lite task queue API from PR #509",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "outputs": [
+    "Five explicit Tauri task-queue commands: list/get/events/cancel/retry",
+    "Bounded task-queue request limits and exact path/method allowlist in CoreRequestContext",
+    "Strict Rust response deserialization and validation for safe metadata/events",
+    "Rust tests for route injection, pagination, response fields, status mapping and session safety",
+    "Stable Core Lite task-event pages with limit/offset bounds aligned to Desktop response limits"
+  ],
+  "acceptance_criteria": [
+    "Renderer can invoke only the five explicit task-queue operations; no generic HTTP proxy is added.",
+    "Native code snapshots the protected owner session and same-child CoreRequestContext before making the request.",
+    "A 401 clears only the owner session snapshot used by the request.",
+    "Task IDs, list pagination, HTTP methods and paths are strictly allowlisted.",
+    "Request/response bodies and timeouts are bounded; no payloads, idempotency keys, worker IDs, lease tokens/digests or effect internals reach the renderer.",
+    "Response deserialization rejects unknown fields and validates statuses, IDs, timestamps and page bounds.",
+    "Core Lite credentials and Bridge secrets remain in native memory only.",
+    "Rust unit tests, Desktop typecheck/build, security policy checks and required PR gates pass.",
+    "The owner auth-operation lock prevents a session replacement race through request/401 handling.",
+    "A POST failure after the request is fully sent, including an ambiguous timeout or malformed response, returns task_outcome_unknown and requires task-state refresh before retry.",
+    "RFC3339 timestamps are validated and attempt_count supports the Core RetryPolicy upper bound of 100.",
+    "Core Lite task events use stable event_id ordering and bounded limit/offset pagination; the native Desktop command exposes the same page bounds.",
+    "Event pages are capped at 100 entries and offsets at 1000; no silent truncation or unbounded event response is possible."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-task-queue-bridge-519.json",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_tasks_api.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/src/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #509 merged"
+  ],
+  "spec_refs": [
+    "Issue #519",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "required_checks": [
+    "Desktop Rust unit tests",
+    "Tauri native build",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-task-queue-bridge-519-v1"
+}
