@@ -93,8 +93,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", self.full)
         self.assertIn("branches: [main]", self.full)
 
-    def test_full_ci_label_is_a_required_pr_gate_dependency(self):
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.gate)
+undefined        self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.gate)
         self.assertIn("uses: ./.github/workflows/full-ci.yml", self.gate)
         self.assertIn("needs: [detect-changes, policy-checks, fast-builds, full-builds, required-ci-pending]", self.gate)
         self.assertIn("required-ci-pending:", self.gate)
