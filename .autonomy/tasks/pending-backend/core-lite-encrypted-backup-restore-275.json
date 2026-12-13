@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-encrypted-backup-restore-275",
+  "title": "Complete owner-controlled Windows Core Lite restore acceptance",
+  "module": "mother-core-operations",
+  "goal": "Complete the remaining owner-controlled Windows clean-environment restore drill and checkpoint/activation verification. The AES-256-GCM archive, Windows CurrentUser DPAPI recovery-key lifecycle, scheduled local backup, integrity-verified restore and isolated restore-generation staging are already implemented on main; do not rewrite or duplicate these primitives. This task remains pending until a supported owner-controlled Windows runner is available.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #275",
+    "Issue #303 (separate Desktop supervisor/runtime-wiring task)",
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/src/glafira_core/encrypted_backup.py",
+    "apps/mother-core/src/glafira_core/backup_retention.py"
+  ],
+  "outputs": [
+    "Owner-controlled Windows clean-environment restore drill evidence with measured recovery point and recovery time",
+    "Recorded SQLite integrity, foreign-key and schema verification results from the restored database",
+    "Evidence that candidate activation is blocked unless the required verified checkpoint/restore-drill receipt is present"
+  ],
+  "acceptance_criteria": [
+    "A clean-environment restore drill is executed on the owner's Windows PC; CI-only evidence is not substituted.",
+    "Actual recovery point and recovery time are measured and recorded; RPO/RTO remain targets until measured.",
+    "The restored database passes integrity, foreign-key and schema checks.",
+    "Candidate activation is denied when the required verified checkpoint/restore-drill receipt is absent and allowed only when the receipt is valid.",
+    "Existing AES-256-GCM archive, DPAPI recovery-key lifecycle, local-only destination policy and non-destructive retention behavior remain unchanged.",
+    "Production Desktop supervisor integration remains in separate Issue #303; do not implement it here."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/pending-backend/core-lite-encrypted-backup-restore-275.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "scripts/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "docs/security/**",
+    "docs/token/**",
+    "docs/payments/**",
+    "docs/vpn/**"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/BACKUP_RESTORE_VERIFICATION.md",
+    "Issue #275",
+    "Issue #303"
+  ],
+  "required_checks": [
+    "Owner Windows clean-environment restore drill executed",
+    "Measured recovery point and recovery time recorded",
+    "Restored database integrity, foreign-key and schema checks passed",
+    "Candidate activation fails closed without a verified checkpoint/restore-drill receipt"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "Issue #275 is approved under the standing delegation in AGENTS.md; no repeated owner approval or per-SHA attestation is required. Actual owner-machine execution remains pending until a supported owner-controlled Windows runner is available."
+}
