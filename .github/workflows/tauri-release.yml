@@ -154,7 +154,14 @@ jobs:
           signature="${bundle}.sig"
           test -s "$signature"
           test -s signed-update/latest.json
+          release_args=()
+          tag_version="${GITHUB_REF_NAME#v}"
+          semver_core="${tag_version%%+*}"
+          if [[ "$semver_core" == *-* ]]; then
+            release_args+=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" "$bundle" "$signature" signed-update/latest.json \
+            "${release_args[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "GLAFIRA $GITHUB_REF_NAME" \
