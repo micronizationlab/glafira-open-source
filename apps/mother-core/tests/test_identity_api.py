@@ -293,6 +293,31 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(accepted.json()["status"], "shutting_down")
             self.assertTrue(app.state.shutdown_requested.is_set())
 
+            readiness = client.get("/health/ready")
+            self.assertEqual(readiness.status_code, 503)
+            new_work = client.get("/auth/client-id")
+            self.assertEqual(new_work.status_code, 503)
+
+            duplicate_nonce = hashlib.sha256(b"desktop-shutdown-idempotent").hexdigest()
+            duplicate_challenge = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={duplicate_nonce}"
+            )
+            self.assertEqual(duplicate_challenge.status_code, 200)
+            duplicate_proof = hmac.new(
+                secret,
+                b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(duplicate_nonce),
+                hashlib.sha256,
+            ).hexdigest()
+            duplicate = client.post(
+                "/internal/bridge/shutdown",
+                headers={
+                    "X-GLAFIRA-Bridge-Shutdown-Nonce": duplicate_nonce,
+                    "X-GLAFIRA-Bridge-Shutdown-Proof": duplicate_proof,
+                },
+                content=b"",
+            )
+            self.assertEqual(duplicate.status_code, 202)
+
             replayed = client.post(
                 "/internal/bridge/shutdown",
                 headers={
