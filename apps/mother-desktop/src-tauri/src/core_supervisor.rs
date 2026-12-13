@@ -2919,6 +2919,161 @@ mod tests {
         hex_encode(&mac.finalize().into_bytes())
     }
 
+    fn spawn_long_running_child() -> process::Child {
+        #[cfg(windows)]
+        {
+            Command::new("cmd")
+                .args(["/C", "ping 127.0.0.1 -n 30 > NUL"])
+                .spawn()
+                .expect("spawn long-running Windows child")
+        }
+        #[cfg(not(windows))]
+        {
+            Command::new("sleep")
+                .arg("30")
+                .spawn()
+                .expect("spawn long-running child")
+        }
+    }
+
+    #[test]
+    fn supervised_shutdown_uses_same_connection_hmac_and_exact_child_guard() {
+        const BRIDGE_SECRET: &[u8] =
+            b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind shutdown listener");
+        let address = listener.local_addr().expect("shutdown listener address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept shutdown request");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .expect("set shutdown read timeout");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone shutdown stream"));
+            let challenge_line = read_test_request(&mut reader);
+            assert!(challenge_line.contains("/internal/bridge/shutdown/challenge?nonce="));
+            let challenge = format!(
+                r#"{{"proof":"{}"}}"#,
+                challenge_proof(BRIDGE_SECRET, &challenge_line)
+            );
+            write_test_response(&mut stream, "200 OK", challenge.as_bytes(), false);
+
+            let shutdown_request = read_test_request(&mut reader);
+            assert!(shutdown_request.starts_with("POST /internal/bridge/shutdown HTTP/1.1"));
+            assert!(shutdown_request.contains("Content-Length: 0\r\n"));
+            let nonce_hex = challenge_line
+                .lines()
+                .next()
+                .and_then(|line| line.split("nonce=").nth(1))
+                .and_then(|value| value.split_ascii_whitespace().next())
+                .expect("shutdown nonce");
+            let nonce = super::decode_hex(nonce_hex).expect("decode shutdown nonce");
+            let mut mac = Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET).expect("HMAC key");
+            mac.update(b"POST\n/internal/bridge/shutdown\n");
+            mac.update(&nonce);
+            let expected = format!(
+                "X-GLAFIRA-Bridge-Shutdown-Proof: {}\r\n",
+                hex_encode(&mac.finalize().into_bytes())
+            );
+            assert!(shutdown_request.contains(&expected));
+            assert!(shutdown_request.contains(&format!(
+                "X-GLAFIRA-Bridge-Shutdown-Nonce: {nonce_hex}\r\n"
+            )));
+            assert!(!shutdown_request.contains("Authorization:"));
+            assert!(!shutdown_request.contains("X-GLAFIRA-Setup-Token:"));
+            write_test_response(
+                &mut stream,
+                "202 Accepted",
+                br#"{"status":"shutting_down"}"#,
+                true,
+            );
+        });
+
+        let mut child = spawn_long_running_child();
+        let response = super::request_core_inner(
+            address,
+            Some(&mut child),
+            BRIDGE_SECRET,
+            "POST",
+            super::SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            super::RequestLimits::shutdown(),
+            None,
+        )
+        .expect("authenticated shutdown request");
+        assert_eq!(response.status, 202);
+        child.kill().expect("stop test child");
+        let _ = child.wait();
+        server.join().expect("shutdown server thread");
+    }
+
+    #[test]
+    fn public_local_http_client_cannot_request_supervised_shutdown() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind rejected shutdown listener");
+        listener
+            .set_nonblocking(true)
+            .expect("make shutdown listener nonblocking");
+        let address = listener.local_addr().expect("rejected shutdown address");
+        let error = request_core(
+            address,
+            b"b".repeat(64).as_slice(),
+            "POST",
+            super::SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+        )
+        .expect_err("shutdown requires the supervised child handle");
+        assert_eq!(error, "invalid supervised Core shutdown request");
+        assert!(
+            matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
+            "unprivileged local request must not reach the listener"
+        );
+    }
+
+    #[test]
+    fn shutdown_rejects_a_listener_that_cannot_prove_the_supervised_secret() {
+        const BRIDGE_SECRET: &[u8] =
+            b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind fake shutdown listener");
+        let address = listener.local_addr().expect("fake shutdown address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept shutdown challenge");
+            let mut reader = BufReader::new(stream.try_clone().expect("clone fake stream"));
+            let challenge = read_test_request(&mut reader);
+            assert!(challenge.contains("/internal/bridge/shutdown/challenge?nonce="));
+            let invalid = format!(r#"{{"proof":"{}"}}"#, "00".repeat(32));
+            write_test_response(&mut stream, "200 OK", invalid.as_bytes(), false);
+            let mut next = [0_u8; 1];
+            assert_eq!(
+                reader.read(&mut next).unwrap_or(0),
+                0,
+                "untrusted listener must not receive shutdown credentials"
+            );
+        });
+
+        let mut child = spawn_long_running_child();
+        let result = super::request_core_inner(
+            address,
+            Some(&mut child),
+            BRIDGE_SECRET,
+            "POST",
+            super::SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            super::RequestLimits::shutdown(),
+            None,
+        );
+        assert!(result.is_err());
+        child.kill().expect("stop test child");
+        let _ = child.wait();
+        server.join().expect("fake shutdown server thread");
+    }
+
     #[test]
     fn readiness_probe_reads_body_buffered_with_response_headers() {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind readiness listener");
