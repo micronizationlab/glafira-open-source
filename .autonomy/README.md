@@ -6,7 +6,7 @@
 ## Canonical structure
 - `tasks/schema.json` and `tasks/examples/`: validated task contracts and illustrative instances.
 - `tasks/active/`: current executable tasks only, with a verified execution backend, confirmed assignee/runner and a current governing task.
-- `tasks/pending-backend/`: tasks awaiting a supported runner or assignment capability; a contract alone does not activate an agent.
+- `tasks/pending-backend/`: tasks awaiting a supported runner, owner-controlled machine/device or assignment capability; a contract alone does not activate an agent.
 - `tasks/completed/`: immutable historical task contracts whose governing GitHub issue is closed after completion. This directory is non-executable and is never scanned as a task queue.
 - `specs/`: invariants, acceptance criteria and verification/toolchain matrix.
 - `policies/`: permissions, forbidden operations, approvals, data classification and disclaimer templates.
@@ -21,10 +21,10 @@
 ## Task lifecycle
 
 - A task enters `tasks/active/` only when its contract validates and its execution backend and assignee are confirmed.
-- If the required runner/assignment capability is unavailable, the task belongs in `tasks/pending-backend/`.
+- If the required runner, owner-controlled machine/device or assignment capability is unavailable, the task belongs in `tasks/pending-backend/`.
 - After implementation is merged and required post-merge verification is complete, move the unchanged task JSON to `tasks/completed/` only when its governing issue is closed, or when no issue exists and the exact governing merged PR provides unambiguous provenance.
 - A completed task is retained for audit/history only. Never reactivate or edit an archived contract; create a new issue and task contract for follow-up work.
-- CI treats `.autonomy/tasks/completed/**` as governance-only; archive-only changes do not trigger Android/Core Lite/Desktop application build matrices.
+- CI treats `.autonomy/tasks/active/**`, `.autonomy/tasks/pending-backend/**` and `.autonomy/tasks/completed/**` as governance-only; task-contract lifecycle changes do not trigger Android/Core Lite/Desktop application build matrices.
 - Do not archive tasks with open issues, unresolved acceptance, unverified provenance or outstanding operational acceptance. In particular, CI evidence does not replace a required physical-device or owner-machine drill.
 - Task JSON files are moved byte-for-byte; lifecycle is represented by directory location rather than mutating the historical contract.
 

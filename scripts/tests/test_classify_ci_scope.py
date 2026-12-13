@@ -48,6 +48,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_pending_backend_task_contracts_are_governance_only(self):
+        self.assert_scope(
+            [
+                ".autonomy/tasks/pending-backend/core-lite-encrypted-backup-restore-275.json",
+                ".autonomy/tasks/pending-backend/stage2-design-system-foundation-001.json",
+            ],
+            set(),
+        )
+
     def test_app_local_markdown_is_documentation_only(self):
         self.assert_scope(
             [
@@ -72,6 +81,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             [
                 "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
                 ".autonomy/tasks/completed/moved-source.json",
+            ],
+            {"run_android", "run_architecture", "run_license"},
+        )
+
+    def test_android_source_with_pending_backend_task_keeps_android_checks(self):
+        self.assert_scope(
+            [
+                "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+                ".autonomy/tasks/pending-backend/moved-source.json",
             ],
             {"run_android", "run_architecture", "run_license"},
         )

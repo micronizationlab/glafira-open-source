@@ -38,11 +38,12 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
         while path.startswith("./"):
             path = path[2:]
 
-        # Active machine-readable coding assignments are governance inputs,
-        # not application code; do not fan them out to platform builds.
+        # Autonomy task contracts are governance inputs, not application code;
+        # do not fan them out to platform builds.
         if (
             path == ".autonomy/README.md"
             or path.startswith(".autonomy/tasks/active/")
+            or path.startswith(".autonomy/tasks/pending-backend/")
             or path.startswith(".autonomy/tasks/completed/")
         ):
             continue

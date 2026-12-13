@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-restore-pending-backend-476",
+  "title": "Reconcile Core Lite restore task contract with owner-PC acceptance",
+  "module": "autonomy-governance",
+  "goal": "Correct the stale #275 task contract and classify owner-machine acceptance as pending-backend until an owner-controlled Windows runner is available, without changing backup or restore implementation.",
+  "inputs": [
+    "Issue #275",
+    "Issue #303",
+    ".autonomy/README.md",
+    ".autonomy/tasks/schema.json",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py"
+  ],
+  "outputs": [
+    ".autonomy/tasks/pending-backend/core-lite-encrypted-backup-restore-275.json",
+    ".autonomy/README.md",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py"
+  ],
+  "acceptance_criteria": [
+    "The #275 contract describes only the remaining owner-PC restore drill and checkpoint/activation verification; completed cryptographic primitives are explicitly out of scope.",
+    "The #275 task contract is moved from active to pending-backend without changing Issue #275's open state.",
+    "Pending-backend-only paths select no application build matrix.",
+    "A mixed pending-backend plus Android source diff still selects Android, architecture and license checks.",
+    "Existing unknown-path and empty-diff fail-closed tests continue to pass.",
+    "This governance task's contract is archived in completed as part of the merge that closes Issue #476."
+  ],
+  "allowed_paths": [
+    ".autonomy/README.md",
+    ".autonomy/tasks/active/core-lite-encrypted-backup-restore-275.json",
+    ".autonomy/tasks/pending-backend/core-lite-encrypted-backup-restore-275.json",
+    ".autonomy/tasks/completed/core-lite-restore-pending-backend-476.json",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    ".autonomy/tasks/schema.json",
+    "Issue #275",
+    "Issue #303",
+    ".autonomy/README.md"
+  ],
+  "required_checks": [
+    "python -m unittest scripts.tests.test_classify_ci_scope -v",
+    "git diff --check",
+    "policy-checks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "core-lite-restore-pending-backend-476"
+}
