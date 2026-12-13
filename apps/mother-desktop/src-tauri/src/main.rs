@@ -6133,9 +6133,9 @@ mod tests {
             active_generation: Some(generation.clone()),
             listener_ready: false,
             configuration_error: None,
-            certificate_sha256: None,
-            not_valid_before: None,
-            not_valid_after: None,
+            certificate_sha256: Some("a".repeat(64)),
+            not_valid_before: Some("2026-12-01T00:00:00+00:00".to_string()),
+            not_valid_after: Some("2027-12-01T00:00:00+00:00".to_string()),
         };
         let configured_value = super::bridge_status_payload(&configured, Some(&environment), false)
             .expect("configured Bridge status");
@@ -6147,9 +6147,9 @@ mod tests {
             active_generation: Some(generation.clone()),
             listener_ready: true,
             configuration_error: None,
-            certificate_sha256: None,
-            not_valid_before: None,
-            not_valid_after: None,
+            certificate_sha256: Some("a".repeat(64)),
+            not_valid_before: Some("2026-12-01T00:00:00+00:00".to_string()),
+            not_valid_after: Some("2027-12-01T00:00:00+00:00".to_string()),
         };
         let ready_value = super::bridge_status_payload(&ready, Some(&environment), true)
             .expect("ready Bridge status");
