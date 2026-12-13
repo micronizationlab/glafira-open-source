@@ -9,7 +9,7 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
-from typing import Any
+from typing import Any, Callable
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -25,8 +25,14 @@ from .tasks import (
 
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_API_MAX_BODY_BYTES = 64 * 1024
+_TASK_API_BODY_TIMEOUT_SECONDS = 10.0
+_TASK_API_BODY_SLOTS = threading.BoundedSemaphore(4)
 _TASK_API_SLOTS = threading.BoundedSemaphore(4)
 _TASK_API_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-owner-tasks")
+
+
+class _OwnerSessionInvalid(RuntimeError):
+    """The owner session was revoked before the task transaction committed."""
 
 
 class TaskCreateBody(BaseModel):
@@ -90,6 +96,13 @@ async def _run_bounded(operation, *args, **kwargs):
         raise
 
 
+def _database(request: Request):
+    database = getattr(request.app.state, "database", None)
+    if database is None:
+        raise HTTPException(status_code=503, detail="Core database is unavailable")
+    return database
+
+
 def _owner_session_is_valid(database, token: str) -> bool:
     identity = IdentityStore(database)
     with database.connection() as connection:
@@ -97,33 +110,80 @@ def _owner_session_is_valid(database, token: str) -> bool:
         return identity.owner_session_is_valid_in_connection(connection, token)
 
 
-async def _authorize_owner(request: Request, authorization: str | None) -> None:
-    token = _bearer(authorization)
-    application = request.app
-    database = getattr(application.state, "database", None)
-    if database is None:
-        raise HTTPException(status_code=503, detail="Core database is unavailable")
+async def _authorize_owner(request: Request, token: str) -> None:
+    database = _database(request)
     if not await _run_bounded(_owner_session_is_valid, database, token):
         raise HTTPException(status_code=401, detail="Owner session is invalid or expired")
 
 
+def _run_owner_task_operation(database, token: str, operation: Callable, *, write: bool):
+    """Revalidate owner authority in the same SQLite transaction as the task operation."""
+    with database.connection() as connection:
+        connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        if not IdentityStore(database).owner_session_is_valid_in_connection(connection, token):
+            raise _OwnerSessionInvalid
+        return operation(connection)
+
+
+async def _execute_owner_task(
+    request: Request,
+    token: str,
+    operation: Callable,
+    *,
+    write: bool,
+):
+    try:
+        return await _run_bounded(
+            _run_owner_task_operation,
+            _database(request),
+            token,
+            operation,
+            write=write,
+        )
+    except _OwnerSessionInvalid as error:
+        raise HTTPException(
+            status_code=401, detail="Owner session is invalid or expired"
+        ) from error
+
+
 async def _read_bounded_body(request: Request) -> bytes:
-    raw_length = request.headers.get("content-length")
-    if raw_length is not None:
+    # Slow clients must not consume admission capacity reserved for SQLite work.
+    if not _TASK_API_BODY_SLOTS.acquire(blocking=False):
+        raise HTTPException(
+            status_code=429,
+            detail="Owner task API capacity is temporarily exhausted",
+            headers={"Retry-After": "1"},
+        )
+
+    async def read_body() -> bytes:
+        raw_length = request.headers.get("content-length")
+        if raw_length is not None:
+            try:
+                content_length = int(raw_length)
+            except ValueError as error:
+                raise HTTPException(status_code=400, detail="Invalid request body length") from error
+            if content_length < 0 or content_length > _TASK_API_MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="Task request body exceeds 64 KiB")
+        body = bytearray()
+        async for chunk in request.stream():
+            if len(body) + len(chunk) > _TASK_API_MAX_BODY_BYTES:
+                raise HTTPException(status_code=413, detail="Task request body exceeds 64 KiB")
+            body.extend(chunk)
+        if not body:
+            raise HTTPException(status_code=422, detail="Task request body is required")
+        return bytes(body)
+
+    try:
         try:
-            content_length = int(raw_length)
-        except ValueError as error:
-            raise HTTPException(status_code=400, detail="Invalid request body length") from error
-        if content_length < 0 or content_length > _TASK_API_MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="Task request body exceeds 64 KiB")
-    body = bytearray()
-    async for chunk in request.stream():
-        if len(body) + len(chunk) > _TASK_API_MAX_BODY_BYTES:
-            raise HTTPException(status_code=413, detail="Task request body exceeds 64 KiB")
-        body.extend(chunk)
-    if not body:
-        raise HTTPException(status_code=422, detail="Task request body is required")
-    return bytes(body)
+            return await asyncio.wait_for(
+                read_body(), timeout=_TASK_API_BODY_TIMEOUT_SECONDS
+            )
+        except asyncio.TimeoutError as error:
+            raise HTTPException(
+                status_code=408, detail="Task request body timed out"
+            ) from error
+    finally:
+        _TASK_API_BODY_SLOTS.release()
 
 
 def _safe_task(record) -> dict[str, Any]:
@@ -149,10 +209,6 @@ def _safe_event(event) -> dict[str, Any]:
     }
 
 
-def _repository(request: Request) -> TaskRepository:
-    return TaskRepository(request.app.state.database)
-
-
 def _raise_task_error(error: Exception) -> None:
     if isinstance(error, TaskNotFound):
         raise HTTPException(status_code=404, detail="Task not found") from error
@@ -172,21 +228,28 @@ def create_task_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
+        token = _bearer(authorization)
+        # Reject unauthenticated callers before buffering any request body.
+        await _authorize_owner(request, token)
         raw_body = await _read_bounded_body(request)
         try:
             body = TaskCreateBody.model_validate_json(raw_body)
         except ValidationError as error:
             raise HTTPException(status_code=422, detail="Task request is invalid") from error
-        repository = _repository(request)
-        try:
-            record = await _run_bounded(
-                repository.create,
+
+        repository = TaskRepository(_database(request))
+
+        def create(connection):
+            return repository.create(
                 task_id=uuid.uuid4().hex,
                 idempotency_key=body.idempotency_key,
                 task_type=body.task_type,
                 payload=body.payload,
+                connection=connection,
             )
+
+        try:
+            record = await _execute_owner_task(request, token, create, write=True)
         except (TaskConflict, ValueError) as error:
             _raise_task_error(error)
         response.headers["Cache-Control"] = "no-store"
@@ -200,9 +263,16 @@ def create_task_router() -> APIRouter:
         offset: int = Query(default=0, ge=0, le=1000),
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
-        repository = _repository(request)
-        records = await _run_bounded(repository.list, limit=limit, offset=offset)
+        token = _bearer(authorization)
+        repository = TaskRepository(_database(request))
+        records = await _execute_owner_task(
+            request,
+            token,
+            lambda connection: repository.list_summaries(
+                limit=limit, offset=offset, connection=connection
+            ),
+            write=False,
+        )
         response.headers["Cache-Control"] = "no-store"
         return {
             "items": [_safe_task(record) for record in records],
@@ -217,11 +287,17 @@ def create_task_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
+        token = _bearer(authorization)
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
+        repository = TaskRepository(_database(request))
         try:
-            record = await _run_bounded(_repository(request).get, task_id)
+            record = await _execute_owner_task(
+                request,
+                token,
+                lambda connection: repository.get(task_id, connection=connection),
+                write=False,
+            )
         except TaskNotFound as error:
             _raise_task_error(error)
         response.headers["Cache-Control"] = "no-store"
@@ -234,11 +310,17 @@ def create_task_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
+        token = _bearer(authorization)
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
+        repository = TaskRepository(_database(request))
         try:
-            events = await _run_bounded(_repository(request).events, task_id)
+            events = await _execute_owner_task(
+                request,
+                token,
+                lambda connection: repository.events(task_id, connection=connection),
+                write=False,
+            )
         except TaskNotFound as error:
             _raise_task_error(error)
         response.headers["Cache-Control"] = "no-store"
@@ -251,13 +333,16 @@ def create_task_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
+        token = _bearer(authorization)
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
+        repository = TaskRepository(_database(request))
+        # Fail invalid sessions before waiting for SQLite's writer lock; the
+        # transaction below still revalidates authority at commit time.
+        await _authorize_owner(request, token)
 
-        def cancel():
-            repository = _repository(request)
-            current = repository.get(task_id)
+        def cancel(connection):
+            current = repository.get(task_id, connection=connection)
             if current.status is TaskStatus.CANCELLED:
                 return current
             if current.status is not TaskStatus.PENDING:
@@ -266,10 +351,11 @@ def create_task_router() -> APIRouter:
                 task_id=task_id,
                 expected_status=TaskStatus.PENDING,
                 new_status=TaskStatus.CANCELLED,
+                connection=connection,
             )
 
         try:
-            record = await _run_bounded(cancel)
+            record = await _execute_owner_task(request, token, cancel, write=True)
         except (TaskNotFound, TaskConflict, InvalidTaskTransition, ValueError) as error:
             _raise_task_error(error)
         response.headers["Cache-Control"] = "no-store"
@@ -282,13 +368,16 @@ def create_task_router() -> APIRouter:
         response: Response,
         authorization: str | None = Header(default=None),
     ):
-        await _authorize_owner(request, authorization)
+        token = _bearer(authorization)
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
+        repository = TaskRepository(_database(request))
+        # Fail invalid sessions before waiting for SQLite's writer lock; the
+        # transaction below still revalidates authority at commit time.
+        await _authorize_owner(request, token)
 
-        def retry():
-            repository = _repository(request)
-            current = repository.get(task_id)
+        def retry(connection):
+            current = repository.get(task_id, connection=connection)
             if current.status is TaskStatus.PENDING:
                 return current
             if current.status is not TaskStatus.FAILED:
@@ -297,10 +386,11 @@ def create_task_router() -> APIRouter:
                 task_id=task_id,
                 expected_status=TaskStatus.FAILED,
                 new_status=TaskStatus.PENDING,
+                connection=connection,
             )
 
         try:
-            record = await _run_bounded(retry)
+            record = await _execute_owner_task(request, token, retry, write=True)
         except (TaskNotFound, TaskConflict, InvalidTaskTransition, ValueError) as error:
             _raise_task_error(error)
         response.headers["Cache-Control"] = "no-store"
