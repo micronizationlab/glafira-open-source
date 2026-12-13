@@ -47,9 +47,13 @@ class TaskApiRuntime:
             self._futures.add(future)
 
         def release(completed: Future) -> None:
-            with self._lock:
-                self._futures.discard(completed)
-            self._slots.release()
+            try:
+                if not completed.cancelled():
+                    completed.exception()
+            finally:
+                with self._lock:
+                    self._futures.discard(completed)
+                self._slots.release()
 
         future.add_done_callback(release)
         return future
@@ -71,9 +75,9 @@ class TaskApiRuntime:
             future.cancel()
 
         if pending:
-            done, not_done = wait(pending, timeout=float(timeout))
+            _, not_done = wait(pending, timeout=float(timeout))
         else:
-            done, not_done = set(), set()
+            not_done = set()
 
         # Do not block past the deadline. Running operations may finish later;
         # the caller must treat False as an incomplete shutdown and keep any
