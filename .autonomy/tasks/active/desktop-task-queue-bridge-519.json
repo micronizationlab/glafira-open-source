@@ -3,20 +3,24 @@
   "task_id": "desktop-task-queue-bridge-519",
   "title": "Expose the owner task queue through explicit native Tauri commands",
   "module": "mother-desktop-native-task-queue-bridge",
-  "goal": "Provide a narrow native-only bridge to the merged Core Lite task-queue API, preserving owner authority, exact-child loopback proof, response allowlisting and bounded requests.",
+  "goal": "Provide a narrow native-only owner task-queue bridge with bounded end-to-end event pagination, preserving owner authority, exact-child loopback proof, response allowlisting and bounded requests.",
   "inputs": [
     "AGENTS.md",
     "CONTRIBUTING.md",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
     "apps/mother-desktop/src-tauri/src/main.rs",
     "Issue #519",
-    "Core Lite task queue API from PR #509"
+    "Core Lite task queue API from PR #509",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_tasks_api.py"
   ],
   "outputs": [
     "Five explicit Tauri task-queue commands: list/get/events/cancel/retry",
     "Bounded task-queue request limits and exact path/method allowlist in CoreRequestContext",
     "Strict Rust response deserialization and validation for safe metadata/events",
-    "Rust tests for route injection, pagination, response fields, status mapping and session safety"
+    "Rust tests for route injection, pagination, response fields, status mapping and session safety",
+    "Stable Core Lite task-event pages with limit/offset bounds aligned to Desktop response limits"
   ],
   "acceptance_criteria": [
     "Renderer can invoke only the five explicit task-queue operations; no generic HTTP proxy is added.",
@@ -29,16 +33,20 @@
     "Rust unit tests, Desktop typecheck/build, security policy checks and required PR gates pass.",
     "The owner auth-operation lock prevents a session replacement race through request/401 handling.",
     "A POST failure after the request is fully sent, including an ambiguous timeout or malformed response, returns task_outcome_unknown and requires task-state refresh before retry.",
-    "RFC3339 timestamps are validated and attempt_count supports the Core RetryPolicy upper bound of 100."
+    "RFC3339 timestamps are validated and attempt_count supports the Core RetryPolicy upper bound of 100.",
+    "Core Lite task events use stable event_id ordering and bounded limit/offset pagination; the native Desktop command exposes the same page bounds.",
+    "Event pages are capped at 100 entries and offsets at 1000; no silent truncation or unbounded event response is possible."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/desktop-task-queue-bridge-519.json",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_tasks_api.py",
     "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
     "apps/mother-desktop/src-tauri/src/main.rs"
   ],
   "forbidden_paths": [
     "apps/mother-desktop/src/**",
-    "apps/mother-core/**",
     "apps/android/**",
     "contracts/**",
     "schemas/**",
