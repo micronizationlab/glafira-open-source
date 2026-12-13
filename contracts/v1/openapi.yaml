@@ -280,6 +280,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoreError'
+        '422':
+          description: Query parameter validation failed, including a limit outside 1..500.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
         '429':
           description: The retained snapshot limit has been reached.
           content:
@@ -653,6 +659,12 @@ components:
             application/json:
               schema:
                 $ref: '#/components/schemas/BridgeSnapshotPage'
+        '422':
+          description: Query parameter validation failed, including a limit outside 1..500.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
         '400':
           description: Malformed or snapshot-mismatched page cursor.
           content:
