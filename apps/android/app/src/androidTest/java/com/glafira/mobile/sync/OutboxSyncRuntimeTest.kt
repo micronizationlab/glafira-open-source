@@ -154,6 +154,10 @@ class OutboxSyncRuntimeTest {
         )
 
         assertFalse(ownerStore.clearIfCurrent(ownerId, oldPairing))
+        assertFalse(
+            OutboxSyncScheduler.markWriteGrantDeniedIfCurrent(context, ownerId, oldPairing)
+        )
+        assertFalse(OutboxSyncScheduler.isWriteGrantDenied(context, ownerId, deviceId))
         assertEquals(ownerId, ownerStore.currentOwnerScopeId())
     }
 
