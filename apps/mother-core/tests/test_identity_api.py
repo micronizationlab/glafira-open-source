@@ -33,6 +33,15 @@ import glafira_core.identity as identity_module
 import glafira_core.identity_api as identity_api_module
 
 
+def _shutdown_challenge_headers(secret: bytes, nonce: str) -> dict[str, str]:
+    proof = hmac.new(
+        secret,
+        b"GET\\n/internal/bridge/shutdown/challenge\\n" + bytes.fromhex(nonce),
+        hashlib.sha256,
+    ).hexdigest()
+    return {"X-GLAFIRA-Bridge-Shutdown-Request": proof}
+
+
 class OwnerAuthenticationApiTests(unittest.TestCase):
     def setUp(self) -> None:
         with identity_api_module._DEVICE_CLAIM_RATE_LIMITER_LOCK:
@@ -240,7 +249,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
         ) as client:
             challenge = client.get(
-                f"/internal/bridge/shutdown/challenge?nonce={nonce}"
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}",
+                headers=_shutdown_challenge_headers(secret, nonce),
             )
             self.assertEqual(challenge.status_code, 200)
             expected_server_proof = hmac.new(
@@ -262,7 +272,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             peer_nonce = hashlib.sha256(b"desktop-shutdown-peer").hexdigest()
             peer_challenge = client.get(
-                f"/internal/bridge/shutdown/challenge?nonce={peer_nonce}"
+                f"/internal/bridge/shutdown/challenge?nonce={peer_nonce}",
+                headers=_shutdown_challenge_headers(secret, peer_nonce),
             )
             self.assertEqual(peer_challenge.status_code, 200)
             peer_proof = hmac.new(
@@ -298,7 +309,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             replay_nonce = hashlib.sha256(b"desktop-shutdown-replay").hexdigest()
             replay_challenge = client.get(
-                f"/internal/bridge/shutdown/challenge?nonce={replay_nonce}"
+                f"/internal/bridge/shutdown/challenge?nonce={replay_nonce}",
+                headers=_shutdown_challenge_headers(secret, replay_nonce),
             )
             self.assertEqual(replay_challenge.status_code, 200)
             replay_proof = hmac.new(
@@ -326,7 +338,8 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
 
             duplicate_nonce = hashlib.sha256(b"desktop-shutdown-idempotent").hexdigest()
             duplicate_challenge = client.get(
-                f"/internal/bridge/shutdown/challenge?nonce={duplicate_nonce}"
+                f"/internal/bridge/shutdown/challenge?nonce={duplicate_nonce}",
+                headers=_shutdown_challenge_headers(secret, duplicate_nonce),
             )
             self.assertEqual(duplicate_challenge.status_code, 200)
             duplicate_proof = hmac.new(
@@ -355,6 +368,29 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 content=b"",
             )
             self.assertEqual(replayed.status_code, 403)
+
+
+    def test_unauthenticated_shutdown_challenges_do_not_consume_store_capacity(self) -> None:
+        secret = b"d" * 64
+        app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
+        app.state.local_control_port = 80
+        app.state.shutdown_requested = asyncio.Event()
+        app.state.bridge_shutdown_challenge_store = (
+            identity_api_module.BridgeShutdownChallengeStore(max_entries=1)
+        )
+        nonce = hashlib.sha256(b"unauthenticated-cannot-reserve").hexdigest()
+        with TestClient(
+            app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        ) as client:
+            rejected = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}"
+            )
+            self.assertEqual(rejected.status_code, 403)
+            authorized = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}",
+                headers=_shutdown_challenge_headers(secret, nonce),
+            )
+            self.assertEqual(authorized.status_code, 200, authorized.text)
 
     def test_desktop_shutdown_rejects_browser_origin_and_nonlocal_listener(self) -> None:
         secret = b"b" * 64
