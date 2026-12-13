@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-pairing-protocol-jvm-tests-478",
+  "title": "Run pure Android Bridge pairing protocol tests in the JVM unit-test lane",
+  "module": "android-test-infrastructure",
+  "goal": "Move device-independent QR payload, pairing-client and TLS pinning tests into the normal JVM unit-test source set so they execute without an emulator while product-readiness-gated Android instrumentation remains disabled.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #478",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt"
+  ],
+  "outputs": [
+    "Three pure pairing protocol test classes in src/test under the same package",
+    "TLS pinning tests runnable on the JVM without AndroidJUnit4 runner",
+    "No duplicate copies remaining in src/androidTest"
+  ],
+  "acceptance_criteria": [
+    "BridgePairingClientTest, BridgeTlsPinningTest and PairingQrPayloadTest compile and pass under :app:testDebugUnitTest.",
+    "All existing assertions and test cases are preserved; only the AndroidJUnit4 runner annotation/import is removed from BridgeTlsPinningTest.",
+    "The three moved test classes no longer exist under src/androidTest.",
+    "No new dependencies, production code changes, API changes or security behavior changes are introduced.",
+    "Android instrumentation readiness remains blocked and unchanged; this task makes no emulator or physical-device acceptance claim.",
+    "The PR diff is limited to this task file and the six test source paths."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-pairing-protocol-jvm-tests-478.json",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/android/app/src/main/**",
+    "apps/android/app/build.gradle",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/**",
+    "apps/android/instrumentation-readiness.json",
+    ".github/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #478",
+    "apps/android/README.md",
+    "apps/android/app/build.gradle"
+  ],
+  "required_checks": [
+    "Android :app:testDebugUnitTest",
+    "Android debug APK assembly",
+    "AndroidTest APK assembly",
+    "DCO Check",
+    "policy-checks",
+    "required-ci"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-pairing-protocol-jvm-tests-478-v1"
+}
