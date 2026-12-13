@@ -12,7 +12,7 @@
 Android tracks internet availability separately from Windows Core Lite reachability:
 
 1. **Core Lite reachable:** authenticated Bridge synchronization and Core-authoritative shared tasks are available.
-2. **Internet available, Windows Core Lite unreachable:** Android can use the owner-only local credential vault, local settings, notes/drafts, permitted files and Android OS-authorized phone operations. Optional installed llama.cpp inference is device-local only. Cached Core Lite data is read-only; Core-dependent operations remain pending.
+2. **Internet available, owner server unreachable (Windows Core Lite unreachable):** Android can use the owner-only local credential vault, local settings, notes/drafts, permitted files and Android OS-authorized phone operations. Optional installed llama.cpp inference is device-local only. Cached Core Lite data is read-only; Core-dependent operations remain pending.
 3. **No internet and no Core Lite connection:** the same permitted local capabilities remain available; queued Core Lite operations are retained for later reconciliation.
 
 The Android credential vault is a device-local owner domain, not a replicated Core Lite secret store. Passwords, API keys and key material are never synchronized automatically, inserted into model context or persisted in ordinary operation logs. Any future cross-device vault transfer requires explicit owner opt-in and an end-to-end encrypted design. Local phone actions are executed through typed Android capabilities and OS permissions; they are not Core operations and do not require Core Lite to be online.
