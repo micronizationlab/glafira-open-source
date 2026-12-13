@@ -7727,3 +7727,32 @@ mod tests {
         );
     }
 }
+
+
+#[cfg(test)]
+mod shutdown_worker_tests {
+    use super::join_worker_before;
+    use std::sync::Mutex;
+    use std::thread;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn timed_out_worker_handle_is_retained_and_joined_after_completion() {
+        let worker = Mutex::new(Some(thread::spawn(|| {
+            thread::sleep(Duration::from_millis(120));
+        })));
+
+        assert!(!join_worker_before(
+            &worker,
+            Instant::now() + Duration::from_millis(10)
+        ));
+        assert!(worker.lock().expect("worker slot").is_some());
+
+        thread::sleep(Duration::from_millis(140));
+        assert!(join_worker_before(
+            &worker,
+            Instant::now() + Duration::from_secs(1)
+        ));
+        assert!(worker.lock().expect("worker slot").is_none());
+    }
+}
