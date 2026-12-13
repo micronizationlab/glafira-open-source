@@ -1,6 +1,5 @@
 package com.glafira.mobile.bridge
 
-import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -12,9 +11,7 @@ import java.security.PublicKey
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.util.Date
-import org.junit.runner.RunWith
 
-@RunWith(AndroidJUnit4::class)
 class BridgeTlsPinningTest {
     @Test
     fun parsesCanonicalSha256Fingerprint() {
