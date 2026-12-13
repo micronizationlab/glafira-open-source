@@ -268,6 +268,7 @@ def publish_pending(event: dict[str, Any]) -> int:
             event_head_sha,
             event_head_repo,
             event_head_branch,
+            event_base_sha,
         )
         if latest and run_started_after_event(latest, event_updated_at):
             statuses = gh_json(
