@@ -8,7 +8,31 @@ import android.os.PersistableBundle
 import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.OwnerContextStore
 
+internal interface OutboxJobScheduler {
+    val allPendingJobs: List<JobInfo>
+    fun schedule(job: JobInfo): Int
+    fun cancel(jobId: Int)
+}
+
+private class AndroidOutboxJobScheduler(
+    private val delegate: JobScheduler,
+) : OutboxJobScheduler {
+    override val allPendingJobs: List<JobInfo>
+        get() = delegate.allPendingJobs
+
+    override fun schedule(job: JobInfo): Int = delegate.schedule(job)
+
+    override fun cancel(jobId: Int) = delegate.cancel(jobId)
+}
+
 object OutboxSyncScheduler {
+    @Volatile
+    internal var jobSchedulerFactory: (Context) -> OutboxJobScheduler = { app ->
+        AndroidOutboxJobScheduler(
+            app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        )
+    }
+
     const val JOB_ID = 0x474C41
     const val OWNER_ID_EXTRA = "glafira.sync.owner_id"
     const val DEVICE_ID_EXTRA = "glafira.sync.device_id"
@@ -24,7 +48,7 @@ object OutboxSyncScheduler {
         require(ownerId.isNotBlank() && ownerId.length <= 128)
         if (OwnerContextStore(app).currentOwnerId() != ownerId) return false
         val bridge = BridgeConnectionStore(app).load() ?: return false
-        val scheduler = app.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val scheduler = jobSchedulerFactory(app)
         val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
         var validated = false
         var closed = false
@@ -71,7 +95,7 @@ object OutboxSyncScheduler {
 
     @Synchronized
     fun cancel(context: Context) {
-        val scheduler = context.applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
+        val scheduler = jobSchedulerFactory(context.applicationContext)
         scheduler.cancel(JOB_ID)
     }
 
