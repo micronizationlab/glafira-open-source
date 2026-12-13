@@ -1761,7 +1761,12 @@ fn write_http_shutdown_challenge_request(
     );
     request.0.extend_from_slice(request_proof_hex);
     request.0.extend_from_slice(b"\r\n\r\n");
-    write_request_bytes(stream, request.as_bytes(), Some(Instant::now() + Duration::from_secs(4)), None)
+    write_request_bytes(
+        stream,
+        request.as_bytes(),
+        Some(Instant::now() + Duration::from_secs(4)),
+        None,
+    )
 }
 
 fn write_http_shutdown_request(
@@ -3088,8 +3093,8 @@ mod tests {
                 .and_then(|value| value.split_ascii_whitespace().next())
                 .expect("shutdown challenge nonce");
             let nonce = super::decode_hex(nonce_hex).expect("decode shutdown challenge nonce");
-            let mut challenge_mac = Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET)
-                .expect("shutdown challenge HMAC key");
+            let mut challenge_mac =
+                Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET).expect("shutdown challenge HMAC key");
             challenge_mac.update(b"GET\n/internal/bridge/shutdown/challenge\n");
             challenge_mac.update(&nonce);
             let expected_challenge_request = format!(
@@ -3927,7 +3932,10 @@ mod tests {
         ] {
             let limits = request_limits_for_path(path);
             assert_eq!(limits.max_request_body_bytes, 4 * 1024);
-            assert_eq!(limits.max_response_body_bytes, SHARED_READ_RESPONSE_BODY_LIMIT);
+            assert_eq!(
+                limits.max_response_body_bytes,
+                SHARED_READ_RESPONSE_BODY_LIMIT
+            );
             assert_eq!(limits.response_timeout, Duration::from_secs(7));
             assert!(!limits.model_generation);
         }
