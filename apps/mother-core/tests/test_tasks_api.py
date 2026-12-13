@@ -156,6 +156,7 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_slow_body_read_times_out_and_releases_admission_slot(self):
         class SlowRequest:
             headers = {}
+            app = SimpleNamespace(state=self.app.state)
 
             async def stream(self):
                 await asyncio.sleep(0.05)
@@ -166,20 +167,38 @@ class OwnerTaskApiTests(unittest.TestCase):
                 asyncio.run(tasks_api._read_bounded_body(SlowRequest()))
 
         self.assertEqual(raised.exception.status_code, 408)
-        self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
-        tasks_api._TASK_API_BODY_SLOTS.release()
+        runtime = self.app.state.task_api_runtime
+        runtime.acquire_body()
+        runtime.release_body()
 
     def test_body_admission_does_not_consume_database_operation_slots(self):
+        runtime = self.app.state.task_api_runtime
         acquired = []
         for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
+            runtime.acquire_body()
             acquired.append(True)
         try:
             result = asyncio.run(tasks_api._run_bounded(SimpleNamespace(app=self.app), lambda: "database operation"))
             self.assertEqual(result, "database operation")
         finally:
             for _ in acquired:
-                tasks_api._TASK_API_BODY_SLOTS.release()
+                runtime.release_body()
+
+    def test_shutdown_waits_for_active_body_reads_and_rejects_new_reads(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=1, max_body_reads=1)
+        runtime.acquire_body()
+        result = {}
+        shutdown = threading.Thread(
+            target=lambda: result.setdefault("drained", runtime.shutdown(timeout=0.01))
+        )
+        shutdown.start()
+        shutdown.join(timeout=1)
+        self.assertFalse(shutdown.is_alive())
+        self.assertFalse(result["drained"])
+        with self.assertRaises(TaskApiShuttingDown):
+            runtime.acquire_body()
+        runtime.release_body()
+        self.assertTrue(runtime.shutdown(timeout=1))
 
     def test_task_api_capacity_remains_retryable_429(self):
         runtime = self.app.state.task_api_runtime
@@ -209,6 +228,7 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_body_read_does_not_consume_database_operation_admission(self):
         class ImmediateRequest:
             headers = {}
+            app = SimpleNamespace(state=self.app.state)
 
             async def stream(self):
                 yield b"{}"
