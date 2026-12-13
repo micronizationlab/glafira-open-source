@@ -559,6 +559,33 @@ class OutboxStoreTest {
 
 
     @Test
+    fun changingBridgePairingClearsOnlySharedCacheAndSyncState() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        assertTrue(store.ensureSharedCacheBinding("https://mother-a.example:8765\ndevice-identity\nsha256:" + "a".repeat(64)))
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 5L, 1L, "b".repeat(32),
+            "projects_cursor_5", "tasks_cursor_5", null, true,
+            listOf(
+                SharedEntitySnapshot(
+                    "projects", "project-old", 1L, """{"name":"Old"}""",
+                    "2026-12-13T00:00:00Z", 5L,
+                ),
+            ),
+            emptyList(),
+        )
+        assertFalse(store.ensureSharedCacheBinding("https://mother-a.example:8765\ndevice-identity\nsha256:" + "a".repeat(64)))
+        assertEquals(listOf("project-old"), store.cachedEntities().map { it.aggregateId })
+
+        assertTrue(store.ensureSharedCacheBinding("https://mother-b.example:8765\ndevice-identity\nsha256:" + "c".repeat(64)))
+        assertTrue(store.cachedEntities().isEmpty())
+        assertTrue(store.cachedTombstones().isEmpty())
+        assertNull(store.domainSyncState("projects"))
+        assertNull(store.domainSyncState("tasks"))
+        assertNull(store.pagedSnapshotState())
+        store.close()
+    }
+
+    @Test
     fun opaqueCursorsAreStoredPerDomainAndIncrementalPagesCommitAtomically() {
         val store = OutboxStore(context, databaseName = databaseName())
         val baseline = SharedEntitySnapshot(
