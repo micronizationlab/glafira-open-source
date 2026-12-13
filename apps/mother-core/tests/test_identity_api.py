@@ -218,6 +218,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(unavailable.status_code, 503)
 
+    def test_shutdown_challenge_store_is_bounded_and_wrong_peer_cannot_consume(self) -> None:
+        store = identity_api_module.BridgeShutdownChallengeStore(
+            max_entries=1, ttl_seconds=5.0
+        )
+        first_peer = ("127.0.0.1", 12345)
+        other_peer = ("127.0.0.1", 12346)
+        self.assertTrue(store.issue("a" * 64, first_peer))
+        self.assertFalse(store.issue("b" * 64, other_peer))
+        self.assertFalse(store.consume("a" * 64, other_peer))
+        self.assertTrue(store.consume("a" * 64, first_peer))
+        self.assertFalse(store.consume("a" * 64, first_peer))
+
     def test_desktop_shutdown_requires_local_same_peer_one_use_hmac(self) -> None:
         secret = b"a" * 64
         app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
