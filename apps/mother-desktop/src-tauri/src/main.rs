@@ -3399,12 +3399,13 @@ fn parse_owner_task_queue_events(
     if response.items.len() > 100 {
         return Err("Core Lite returned too many task state events".to_string());
     }
+    let mut previous_event_id = 0;
     for event in &response.items {
         let from_status_valid = event
             .from_status
             .as_ref()
             .map_or(true, |status| owner_task_queue_status_is_valid(status));
-        if event.event_id == 0
+        if event.event_id <= previous_event_id
             || event.task_id.as_str() != expected_task_id
             || !owner_task_queue_status_is_valid(&event.to_status)
             || !from_status_valid
@@ -3412,6 +3413,7 @@ fn parse_owner_task_queue_events(
         {
             return Err("Core Lite returned invalid task state events".to_string());
         }
+        previous_event_id = event.event_id;
     }
     serde_json::to_value(response).map_err(|_| "Unable to encode task state events".to_string())
 }
