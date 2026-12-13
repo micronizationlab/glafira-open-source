@@ -3622,7 +3622,13 @@ fn owner_bridge_tls_status(state: State<'_, Arc<CoreState>>) -> Result<serde_jso
         let supervisor = supervisor_guard
             .as_mut()
             .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
-        (supervisor.bridge_environment(), supervisor.is_bridge_ready())
+        let environment = supervisor.bridge_environment();
+        let bridge_ready = if environment.is_some() {
+            supervisor.is_bridge_ready()
+        } else {
+            false
+        };
+        (environment, bridge_ready)
     };
     bridge_status_payload(&status, environment.as_ref(), supervisor_ready)
 }
