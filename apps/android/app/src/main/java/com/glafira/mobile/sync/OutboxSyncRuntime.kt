@@ -119,8 +119,15 @@ class AndroidOutboxSyncRuntime(
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401 || error.statusCode == 403) {
                 permanentFailure = true
-                if (error.statusCode == 401) ownerContext.clear()
-                else OutboxSyncScheduler.cancel(appContext)
+                if (error.statusCode == 401) {
+                    ownerContext.clearIfCurrent(ownerScopeId, transportConnection)
+                } else {
+                    OutboxSyncScheduler.cancelIfCurrent(appContext) {
+                        ownerContext.currentOwnerScopeId() == ownerScopeId &&
+                            try { connectionStore.load() == transportConnection }
+                            catch (_: Exception) { false }
+                    }
+                }
                 /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                 return OutboxSyncSummary(0, 0, 0, 0, 0)
             }
