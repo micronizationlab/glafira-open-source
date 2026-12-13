@@ -257,6 +257,7 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
             },
         )
         self.assertEqual(response.status_code, 413)
+        self.assertEqual(response.headers["cache-control"], "no-store")
         self.assertEqual(self.router.calls, 0)
 
         unauthenticated = self.client.post(
@@ -265,6 +266,7 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
             headers={"Authorization": "Bearer invalid-owner-session", "Content-Type": "application/json"},
         )
         self.assertEqual(unauthenticated.status_code, 401)
+        self.assertEqual(unauthenticated.headers["cache-control"], "no-store")
         self.assertEqual(self.router.calls, 0)
 
 
