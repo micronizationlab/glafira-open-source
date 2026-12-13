@@ -352,14 +352,14 @@ def publish_final(event: dict[str, Any]) -> int:
     # base SHA to the current merge SHA. It prevents a completed run from an
     # earlier base revision being replayed against a newer merge commit.
     attested = False
-    for attempt in range(30):
+    for attempt in range(90):
         statuses = gh_json(
             f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
         )
         if pending_attestation_matches(statuses, base_sha, run_id):
             attested = True
             break
-        if attempt < 29:
+        if attempt < 89:
             time.sleep(2)
     if not attested:
         print("No matching trusted pending attestation for current merge/base/run; stale result ignored.")
