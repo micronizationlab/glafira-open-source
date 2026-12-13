@@ -271,9 +271,10 @@ class SharedReadClient(
                 }
                 error.statusCode == 404 ->
                     staleOrOffline("A shared item was removed or changed; refresh from Core Lite")
+                error.statusCode == 409 && error.pairingChanged -> handlePairingChanged()
                 error.statusCode == 409 -> {
                     session = null
-                    staleOrOffline("Bridge pairing changed; refresh shared data")
+                    staleOrOffline("Bridge session challenge changed; refresh shared data")
                 }
                 else -> staleOrOffline("Unable to verify the shared item; refresh from Core Lite")
             }
