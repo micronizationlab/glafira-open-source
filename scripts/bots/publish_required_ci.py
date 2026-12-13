@@ -177,8 +177,9 @@ def verified_live_pr(pr: dict[str, Any], head_sha: str, head_repo: str) -> tuple
     return True, "live PR identity verified"
 
 
-def target_url(run_id: int | str) -> str:
-    return f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
+def target_url(run_id: int | str, attempt: int | str | None = None) -> str:
+    url = f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
+    return url if attempt is None else f"{url}?attempt={attempt}"
 
 
 
@@ -205,19 +206,19 @@ def latest_context_status(statuses: list[dict[str, Any]]) -> dict[str, Any] | No
 
 
 def pending_attestation_matches(
-    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str
+    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str, attempt: int | str
 ) -> bool:
     latest = latest_context_status(statuses)
     return bool(
         latest
         and latest.get("state") == "pending"
         and latest.get("description") == f"Trusted pending; base={base_sha}"
-        and latest.get("target_url") == target_url(run_id)
+        and latest.get("target_url") == target_url(run_id, attempt)
     )
 
 
 def final_status_already_published(
-    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str
+    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str, attempt: int | str
 ) -> bool:
     latest = latest_context_status(statuses)
     return bool(
@@ -226,7 +227,7 @@ def final_status_already_published(
         and str(latest.get("description") or "").startswith(
             f"Trusted final; base={base_sha};"
         )
-        and latest.get("target_url") == target_url(run_id)
+        and latest.get("target_url") == target_url(run_id, attempt)
     )
 
 
@@ -268,7 +269,7 @@ def publish_pending(event: dict[str, Any]) -> int:
             statuses = gh_json(
                 f"repos/{REPOSITORY}/commits/{pr['merge_commit_sha']}/statuses?per_page=100"
             )
-            if final_status_already_published(statuses, live_base_sha, latest["id"]):
+            if final_status_already_published(statuses, live_base_sha, latest["id"], latest.get("run_attempt", 1)):
                 print("Final trusted status already exists for this run/base; pending not rewritten.")
                 return 0
             if latest.get("status") in ("queued", "in_progress", "waiting", "requested", "completed"):
@@ -276,7 +277,7 @@ def publish_pending(event: dict[str, Any]) -> int:
                     pr["merge_commit_sha"],
                     "pending",
                     f"Trusted pending; base={live_base_sha}",
-                    target_url(latest["id"]),
+                    target_url(latest["id"], latest.get("run_attempt", 1)),
                 )
                 print(
                     f"Published trusted pending for PR #{pr_number}, run {latest['id']}, "
@@ -356,7 +357,7 @@ def publish_final(event: dict[str, Any]) -> int:
         statuses = gh_json(
             f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
         )
-        if pending_attestation_matches(statuses, base_sha, run_id):
+        if pending_attestation_matches(statuses, base_sha, run_id, event_attempt):
             attested = True
             break
         if attempt < 89:
@@ -420,7 +421,7 @@ def publish_final(event: dict[str, Any]) -> int:
         if not failures
         else f"Trusted final; base={base_sha}; " + "; ".join(failures)
     )
-    gh_status(merge_sha, state, description[:140], target_url(run_id))
+    gh_status(merge_sha, state, description[:140], target_url(run_id, event_attempt))
     print(f"Published trusted {state} for PR #{pr_number}, merge SHA {merge_sha}.")
     if failures:
         print("\n".join(failures), file=sys.stderr)
