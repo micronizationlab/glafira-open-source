@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
 import threading
+import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -182,6 +182,15 @@ class LlamaCppModelRouterTests(unittest.TestCase):
         with self.assertRaises(ModelPolicyDenied):
             asyncio.run(self.router().generate(self.request()))
         self.assertEqual(self.server.paths, [("GET", "/health")])
+
+    def test_chat_redirects_are_denied(self) -> None:
+        self.server.chat_redirect = True
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(self.router().generate(self.request()))
+        self.assertEqual(
+            self.server.paths,
+            [("GET", "/health"), ("POST", "/v1/chat/completions")],
+        )
 
     def test_http_policy_and_server_failures_are_normalized(self) -> None:
         cases = (
