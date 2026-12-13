@@ -57,10 +57,10 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", instrumentation_step)
 
     def test_emulator_boot_tests_and_shutdown_are_bounded(self) -> None:
-        self.assertIn("timeout --foreground 300", RUNNER)
+        self.assertIn("timeout --foreground 120", RUNNER)
+        self.assertIn("BOOT_DEADLINE=$((SECONDS + 300))", RUNNER)
         self.assertIn("timeout --foreground 1200", RUNNER)
         self.assertIn("timeout --foreground 60", RUNNER)
-        self.assertIn("BOOT_DEADLINE=$((SECONDS + 300))", RUNNER)
         self.assertIn("trap cleanup EXIT", RUNNER)
         self.assertIn("capture_failure_diagnostics", RUNNER)
 
