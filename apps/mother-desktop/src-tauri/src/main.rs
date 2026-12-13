@@ -242,7 +242,17 @@ impl CoreState {
 
     fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
         if self.cancellation.load(Ordering::Acquire) {
-            supervisor.shutdown();
+            if !supervisor.shutdown() {
+                *self
+                    .supervisor
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                *self
+                    .status_snapshot
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) =
+                    "shutdown_incomplete".to_string();
+            }
             return;
         }
         let address = supervisor.address();
@@ -253,7 +263,12 @@ impl CoreState {
         if ready {
             if let Err(error) = self.ensure_desktop_instance_lock(&mut supervisor) {
                 if error.starts_with("Another GLAFIRA Desktop process") {
-                    supervisor.shutdown();
+                    if !supervisor.shutdown() {
+                        *self
+                            .supervisor
+                            .lock()
+                            .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                    }
                     self.set_unavailable(error);
                     return;
                 }
@@ -290,7 +305,15 @@ impl CoreState {
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
         if self.cancellation.load(Ordering::Acquire) {
             if !supervisor.shutdown() {
-                eprintln!("Core Lite shutdown incomplete while publishing startup result");
+                *self
+                    .supervisor
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                *self
+                    .status_snapshot
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) =
+                    "shutdown_incomplete".to_string();
             } else {
                 self.release_desktop_instance_lock();
             }
@@ -308,7 +331,15 @@ impl CoreState {
             drop(supervisor_guard);
             drop(setup_guard);
             if !supervisor.shutdown() {
-                eprintln!("Core Lite shutdown incomplete while publishing startup result");
+                *self
+                    .supervisor
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                *self
+                    .status_snapshot
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) =
+                    "shutdown_incomplete".to_string();
             } else {
                 self.release_desktop_instance_lock();
             }
