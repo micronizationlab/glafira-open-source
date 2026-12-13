@@ -1079,7 +1079,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v19_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v20_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
