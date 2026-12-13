@@ -3,7 +3,7 @@ import {
   bridgeStateLabel,
   formatBridgeUtc,
   type BridgeTlsStatus,
-} from "./bridge-settings";
+} from "./bridge-settings.ts";
 
 export type BridgePendingAction = "enable" | "rotate" | "disable" | null;
 
