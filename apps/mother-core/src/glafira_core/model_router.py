@@ -409,6 +409,8 @@ class LlamaCppRouter:
         message = choices[0].get("message")
         if not isinstance(message, dict):
             raise ModelInvalidResponse("Local llama.cpp response has no assistant message.")
+        if message.get("role", "assistant") != "assistant":
+            raise ModelInvalidResponse("Local llama.cpp returned a non-assistant message.")
         content = message.get("content")
         if not isinstance(content, str) or not content.strip():
             raise ModelInvalidResponse("Local llama.cpp returned empty assistant content.")
