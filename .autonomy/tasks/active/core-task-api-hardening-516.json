@@ -11,11 +11,6 @@
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/tasks.py",
     "apps/mother-core/src/glafira_core/tasks_api.py",
-    "apps/mother-core/tests/test_core.py",
-    "apps/mother-core/tests/test_device_sessions.py",
-    "apps/mother-core/tests/test_identity_api.py",
-    "apps/mother-core/tests/test_operations.py",
-    "apps/mother-core/tests/test_tasks.py",
     "apps/mother-core/tests/test_tasks_api.py"
   ],
   "outputs": [
@@ -39,11 +34,6 @@
     "apps/mother-core/src/glafira_core/database.py",
     "apps/mother-core/src/glafira_core/tasks.py",
     "apps/mother-core/src/glafira_core/tasks_api.py",
-    "apps/mother-core/tests/test_core.py",
-    "apps/mother-core/tests/test_device_sessions.py",
-    "apps/mother-core/tests/test_identity_api.py",
-    "apps/mother-core/tests/test_operations.py",
-    "apps/mother-core/tests/test_tasks.py",
     "apps/mother-core/tests/test_tasks_api.py"
   ],
   "forbidden_paths": [
