@@ -153,6 +153,9 @@ class AndroidOutboxSyncRuntime(
         val summary = worker.runBatch(OutboxStore.DEFAULT_BATCH_SIZE)
         if (rejected) {
             permanentFailure = true
+            OutboxSyncScheduler.markWriteGrantDeniedIfCurrent(
+                appContext, ownerScopeId, transportConnection
+            )
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return summary.copy(deferred = 0)
         }
