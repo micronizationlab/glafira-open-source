@@ -239,9 +239,6 @@ class OperationJournal:
         # Android's canonical request envelope names this opaque partition key
         # "owner_id". Keep the Core database owner_id internal, but hash the
         # authenticated owner_scope_id under the matching canonical field.
-        legacy_fingerprint = hashlib.sha256(
-            _json(fingerprint_data, enforce_payload_limit=False).encode("utf-8")
-        ).hexdigest()
         if owner_scope_id is not None:
             fingerprint_data["owner_id"] = owner_scope_id
         fingerprint = hashlib.sha256(
@@ -271,6 +268,13 @@ class OperationJournal:
                     # Rows written before opaque owner-scope binding used the
                     # internal owner_id in the fingerprint. Permit only an exact
                     # legacy replay; all newly admitted rows bind the owner scope.
+                    if owner_scope_id is None:
+                        raise OperationConflict("idempotency key reused with different operation identity or content")
+                    legacy_fingerprint_data = dict(fingerprint_data)
+                    legacy_fingerprint_data["owner_id"] = fields["owner_id"]
+                    legacy_fingerprint = hashlib.sha256(
+                        _json(legacy_fingerprint_data, enforce_payload_limit=False).encode("utf-8")
+                    ).hexdigest()
                     if existing["request_fingerprint"] != legacy_fingerprint:
                         raise OperationConflict("idempotency key reused with different operation identity or content")
                 return _record(existing)
