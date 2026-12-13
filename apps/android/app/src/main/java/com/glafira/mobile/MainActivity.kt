@@ -19,7 +19,6 @@ import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
-import com.glafira.mobile.bridge.PairingQrPayload
 import com.glafira.mobile.bridge.OwnerContextStore
 import com.glafira.mobile.sync.OutboxStore
 import com.glafira.mobile.sync.OutboxSyncScheduler
