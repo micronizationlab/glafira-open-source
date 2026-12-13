@@ -115,6 +115,50 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertEqual(len(events.json()["items"]), 1)
         self.assertEqual(events.json()["items"][0]["to_status"], "pending")
 
+    def test_task_events_are_stably_paginated_with_bounded_query_parameters(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        cancelled = self.post(
+            f"/owner/v1/task-queue/{task_id}/cancel",
+            body={},
+            token=self.owner_token,
+        )
+        self.assertEqual(cancelled.status_code, 200, cancelled.text)
+
+        headers = {"Authorization": f"Bearer {self.owner_token}"}
+        first = self.client.get(
+            f"/owner/v1/task-queue/{task_id}/events?limit=1&offset=0",
+            headers=headers,
+        )
+        second = self.client.get(
+            f"/owner/v1/task-queue/{task_id}/events?limit=1&offset=1",
+            headers=headers,
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual(len(first.json()["items"]), 1)
+        self.assertEqual(len(second.json()["items"]), 1)
+        self.assertEqual(first.json()["items"][0]["to_status"], "pending")
+        self.assertEqual(second.json()["items"][0]["to_status"], "cancelled")
+        self.assertLess(
+            first.json()["items"][0]["event_id"],
+            second.json()["items"][0]["event_id"],
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/owner/v1/task-queue/{task_id}/events?limit=101",
+                headers=headers,
+            ).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.get(
+                f"/owner/v1/task-queue/{task_id}/events?offset=1001",
+                headers=headers,
+            ).status_code,
+            422,
+        )
+
     def test_device_only_session_cannot_create_list_get_cancel_retry_or_read_events(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
