@@ -4539,8 +4539,25 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "active_generation": generation,
                     "listener_ready": True,
                     "configuration_error": None,
+                    "certificate_sha256": staged_data["certificate_sha256"],
+                    "not_valid_before": certificate.not_valid_before_utc.isoformat(),
+                    "not_valid_after": certificate.not_valid_after_utc.isoformat(),
                 },
             )
+
+            status_response = client.get("/bridge/tls/status", headers=headers)
+            self.assertEqual(status_response.status_code, 200)
+            self.assertNotIn("certificate_pem", status_response.text)
+            self.assertNotIn("private_key_pem", status_response.text)
+            self.assertNotIn("private-key.pem", status_response.text)
+            self.assertNotIn("certificate_path", status_response.text)
+
+            certificate_path = Path(staged_data["certificate_path"])
+            original_certificate = certificate_path.read_bytes()
+            certificate_path.write_bytes(b"not a valid certificate")
+            damaged_status = client.get("/bridge/tls/status", headers=headers)
+            self.assertEqual(damaged_status.status_code, 503)
+            certificate_path.write_bytes(original_certificate)
 
             active_retire = client.post(
                 "/bridge/tls/retire",
@@ -4576,6 +4593,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "active_generation": None,
                     "listener_ready": False,
                     "configuration_error": None,
+                    "certificate_sha256": None,
+                    "not_valid_before": None,
+                    "not_valid_after": None,
                 },
             )
 
