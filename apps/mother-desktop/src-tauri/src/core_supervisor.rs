@@ -444,6 +444,7 @@ pub struct CoreSupervisor {
     stdout_reader: Option<JoinHandle<()>>,
     stderr_reader: Option<JoinHandle<()>>,
     log_path: PathBuf,
+    shutdown_complete: bool,
     #[cfg(windows)]
     _process_job: WindowsProcessJob,
 }
@@ -930,6 +931,7 @@ impl CoreSupervisor {
             stdout_reader,
             stderr_reader,
             log_path,
+            shutdown_complete: false,
             #[cfg(windows)]
             _process_job: process_job,
         })
@@ -1224,6 +1226,9 @@ impl CoreSupervisor {
     }
 
     pub fn shutdown(&mut self) {
+        if self.shutdown_complete {
+            return;
+        }
         let deadline = Instant::now() + GRACEFUL_SHUTDOWN_TIMEOUT;
         let accepted = request_core_inner(
             self.address,
@@ -1275,6 +1280,7 @@ impl CoreSupervisor {
             setup_token.clear();
         }
         self.bridge_secret.clear();
+        self.shutdown_complete = exited;
     }
 
     pub fn diagnostic(&self) -> String {
@@ -2922,8 +2928,8 @@ mod tests {
     fn spawn_long_running_child() -> process::Child {
         #[cfg(windows)]
         {
-            Command::new("cmd")
-                .args(["/C", "ping 127.0.0.1 -n 30 > NUL"])
+            Command::new("powershell.exe")
+                .args(["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 30"])
                 .spawn()
                 .expect("spawn long-running Windows child")
         }
