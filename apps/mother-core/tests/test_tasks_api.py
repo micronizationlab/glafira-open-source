@@ -84,7 +84,7 @@ class OwnerTaskApiTests(unittest.TestCase):
             )
             other_app = create_app(settings=settings)
             self.assertIsNot(self.runtime, other_app.state.task_api_runtime)
-            with TestClient(other_app) as other_client:
+            with TestClient(other_app, base_url="http://127.0.0.1") as other_client:
                 self.assertEqual(
                     other_client.get("/health/ready").status_code, 200
                 )
@@ -208,7 +208,7 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.assertEqual(response.status_code, 401)
 
     def test_owner_session_revoked_during_body_read_cannot_create_task(self):
-        async def read_then_revoke(_request):
+        async def read_then_revoke(_request, _runtime):
             self.assertTrue(self.store.revoke_session(self.owner_token))
             return json.dumps(self.body()).encode("utf-8")
 
