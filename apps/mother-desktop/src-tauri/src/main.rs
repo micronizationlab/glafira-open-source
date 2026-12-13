@@ -7558,6 +7558,15 @@ mod tests {
             "task-2",
         )
         .is_err());
+
+        let oversized_page = serde_json::json!({
+            "items": (0..101).map(|_| event.clone()).collect::<Vec<_>>()
+        });
+        assert!(super::parse_owner_task_queue_events(
+            &serde_json::to_vec(&oversized_page).unwrap(),
+            "task-1",
+        )
+        .is_err());
     }
 
     #[test]
