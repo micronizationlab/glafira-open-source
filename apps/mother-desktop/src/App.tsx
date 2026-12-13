@@ -1394,6 +1394,8 @@ export default function App() {
           ) : activePage === "projects" ? (
             <SharedReadModule key={activePage} domain="projects" coreStatus={coreStatus} />
           ) : activePage === "tasks" ? (
+            <SharedReadModule key={activePage} domain="tasks" coreStatus={coreStatus} />
+          ) : activePage === "task-queue" ? (
             <TaskQueueScreen
               invoke={invoke}
               coreStatus={coreStatus}
