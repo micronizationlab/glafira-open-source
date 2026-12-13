@@ -36,6 +36,22 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertNotIn("connectedDebugAndroidTest", ANDROID_FULL)
         self.assertNotIn("run_android_instrumentation.sh", ANDROID_FULL)
 
+    def test_readiness_gate_prevents_emulator_install_and_boot(self) -> None:
+        readiness = WORKFLOW.index("Check Android instrumentation readiness")
+        install = WORKFLOW.index("Install Android API 33 emulator image when ready")
+        instrumentation = WORKFLOW.index("Run Android API 33 instrumentation suite")
+        blocked = WORKFLOW.index("Record instrumentation readiness block")
+        self.assertLess(readiness, install)
+        self.assertLess(install, instrumentation)
+        self.assertLess(readiness, blocked)
+        self.assertIn("scripts/check_android_instrumentation_readiness.py", WORKFLOW)
+        self.assertGreaterEqual(
+            WORKFLOW.count("if: steps.instrumentation-readiness.outputs.ready == 'true'"),
+            2,
+        )
+        self.assertIn("if: steps.instrumentation-readiness.outputs.ready != 'true'", WORKFLOW)
+        self.assertIn("NOT APPLICABLE", WORKFLOW)
+
     def test_instrumentation_runs_after_dependency_baseline_and_jvm_tests(self) -> None:
         baseline = WORKFLOW.index("Verify reviewed Gradle dependency fingerprints before tests")
         jvm_tests = WORKFLOW.index(":app:testDebugUnitTest")
@@ -67,7 +83,7 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertIn("screen_off_timeout 1800000", RUNNER)
 
     def test_failure_diagnostics_are_uploaded_without_skipping_the_test(self) -> None:
-        self.assertIn("if: failure()", WORKFLOW)
+        self.assertIn("if: failure() && steps.instrumentation-readiness.outputs.ready == 'true'", WORKFLOW)
         self.assertIn("GLAFIRA-Android-API33-Instrumentation-Failure-", WORKFLOW)
         self.assertIn("glafira-api33-logcat.txt", WORKFLOW)
         self.assertIn("androidTests/connected/", WORKFLOW)
