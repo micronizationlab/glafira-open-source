@@ -76,6 +76,19 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --bundles nsis
 
+      - name: Verify the generated bundle against the configured public key
+        shell: pwsh
+        run: |
+          cargo install rsign2 --version 0.6.7 --locked
+          $bundleDir = "apps/mother-desktop/src-tauri/target/release/bundle/nsis"
+          $bundles = @(Get-ChildItem -Path $bundleDir -Filter "*.nsis.zip" -File)
+          if ($bundles.Count -ne 1) { throw "Expected exactly one signed NSIS updater bundle; found $($bundles.Count)." }
+          $bundle = $bundles[0]
+          $signature = "$($bundle.FullName).sig"
+          if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw "Tauri signature sidecar is missing." }
+          & rsign verify $bundle.FullName -P $env:TAURI_UPDATER_PUBLIC_KEY -x $signature -q
+          if ($LASTEXITCODE -ne 0) { throw "Generated update signature does not match the pinned public key." }
+
       - name: Generate version-bound updater manifest
         shell: pwsh
         run: |
