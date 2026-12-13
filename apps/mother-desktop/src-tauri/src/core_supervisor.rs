@@ -1359,12 +1359,14 @@ impl RequestLimits {
 }
 
 fn request_limits_for_path(path: &str) -> RequestLimits {
-    let is_shared_read = ["/owner/v1/projects", "/owner/v1/tasks"].iter().any(|prefix| {
-        path == *prefix
-            || path.strip_prefix(*prefix).is_some_and(|suffix| {
-                suffix.starts_with('?') || suffix.starts_with('/')
-            })
-    });
+    let is_shared_read = ["/owner/v1/projects", "/owner/v1/tasks"]
+        .iter()
+        .any(|prefix| {
+            path == *prefix
+                || path
+                    .strip_prefix(*prefix)
+                    .is_some_and(|suffix| suffix.starts_with('?') || suffix.starts_with('/'))
+        });
     if is_shared_read {
         RequestLimits::shared_read()
     } else {
@@ -3479,7 +3481,10 @@ mod tests {
         ] {
             let limits = request_limits_for_path(path);
             assert_eq!(limits.max_request_body_bytes, 4 * 1024);
-            assert_eq!(limits.max_response_body_bytes, SHARED_READ_RESPONSE_BODY_LIMIT);
+            assert_eq!(
+                limits.max_response_body_bytes,
+                SHARED_READ_RESPONSE_BODY_LIMIT
+            );
             assert_eq!(limits.response_timeout, Duration::from_secs(7));
             assert!(!limits.model_generation);
         }
