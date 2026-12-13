@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "stage1-android-backend-boundary-523",
+  "title": "Reconcile the Android backend responsibility summary with Stage 1 ADRs",
+  "module": "android-stage1-architecture-summary",
+  "goal": "Replace the stale server-hosted Android/backend summary with the accepted Windows Mother + Core Lite + SQLite Stage 1 boundary and remove a duplicated connectivity section from the already-aligned sync semantics document.",
+  "inputs": [
+    "AGENTS.md",
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/architecture/adr/0015-temporary-component-policy.md",
+    "docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md",
+    "ADR-0020 proposed chat boundaries",
+    "Issue #523"
+  ],
+  "outputs": [
+    "Updated Android ↔ Windows Mother/Core Lite responsibility summary",
+    "Deduplicated Stage 1 connectivity section in sync semantics"
+  ],
+  "acceptance_criteria": [
+    "ANDROID_BACKEND_BOUNDARY.md states the Stage 1 Windows Mother + Core Lite + SQLite topology and identifies Android as an authenticated client.",
+    "Historical server-hosted Mother Core/PostgreSQL topology is labeled Stage 2, not Stage 1.",
+    "Android offline behavior, owner/device authority, pairing, task, model and privacy boundaries match ADR-0010–0016.",
+    "The existing sync semantics document retains ADR-0012 behavior and loses only its duplicated connectivity section.",
+    "No API path, permission, implementation status, provider, dependency or new architecture decision is invented.",
+    "Documentation and policy checks plus required PR gates pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/stage1-android-backend-boundary-523.json",
+    "docs/architecture/ANDROID_BACKEND_BOUNDARY.md",
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "ADR-0010–ADR-0016 reviewed",
+    "Issue #523"
+  ],
+  "spec_refs": [
+    "Issue #523",
+    "ADR-0010",
+    "ADR-0012",
+    "ADR-0013"
+  ],
+  "required_checks": [
+    "Documentation/policy checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "stage1-android-backend-boundary-523-v1"
+}
