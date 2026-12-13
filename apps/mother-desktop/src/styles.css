@@ -785,3 +785,17 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   .task-queue-toolbar { align-items: stretch; flex-direction: column; }
   .task-queue-row-actions { justify-content: flex-start; }
 }
+
+
+.shared-read-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: var(--muted); font-size: .82rem; }
+@media (max-width: 720px) {
+  .shared-read-pagination { flex-wrap: wrap; }
+  .shared-read-pagination span { flex: 1 1 100%; text-align: center; }
+}
+
+
+.shared-read-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; color: var(--muted); font-size: .82rem; }
+@media (max-width: 720px) {
+  .shared-read-pagination { flex-wrap: wrap; }
+  .shared-read-pagination span { flex: 1 1 100%; text-align: center; }
+}

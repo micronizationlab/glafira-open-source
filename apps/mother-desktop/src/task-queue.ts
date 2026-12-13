@@ -160,6 +160,10 @@ export function hasNextTaskQueuePage(page: TaskQueuePage): boolean {
   return page.items.length === page.limit && page.offset + page.limit <= TASK_QUEUE_MAX_OFFSET;
 }
 
+export function hasNextTaskQueueEventPage(eventCount: number, offset: number): boolean {
+  return eventCount === TASK_QUEUE_EVENT_LIMIT && offset + TASK_QUEUE_EVENT_LIMIT <= TASK_QUEUE_MAX_OFFSET;
+}
+
 export function taskQueueErrorKind(error: unknown):
   | "session-expired"
   | "core-unavailable"
@@ -185,7 +189,7 @@ export function taskQueueErrorLabel(kind: ReturnType<typeof taskQueueErrorKind>)
     case "session-expired": return "Сессия владельца недействительна или доступ отозван. Войдите снова.";
     case "core-unavailable": return "Core Lite недоступно. Очередь не обновлена.";
     case "busy": return "Core Lite занято или временно недоступно. Повторите позже.";
-    case "conflict": return "Состояние задачи изменилось. Очередь обновлена; проверьте статус перед действием.";
+    case "conflict": return "Действие не выполнено. Проверьте текущий статус задачи и доступность этой операции.";
     case "outcome-unknown": return "Результат операции не подтверждён. Состояние обновлено; не повторяйте действие автоматически.";
     default: return "Не удалось получить данные очереди задач.";
   }

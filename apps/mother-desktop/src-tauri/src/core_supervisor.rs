@@ -958,7 +958,7 @@ impl CoreSupervisor {
             session_token,
             body,
             idempotency_key,
-            RequestLimits::standard(path),
+            request_limits_for_path(path),
             None,
         )
     }
@@ -1305,6 +1305,7 @@ pub fn request_core(
 // JSON can expand each control byte in a 1 MiB model result to a six-byte
 // \\u00XX escape. Keep the envelope bounded without rejecting a valid result.
 const MODEL_GENERATION_RESPONSE_BODY_LIMIT: usize = 6 * 1024 * 1024 + 4096;
+const SHARED_READ_RESPONSE_BODY_LIMIT: usize = 8 * 1024 * 1024 + 64 * 1024;
 
 #[derive(Clone, Copy)]
 struct RequestLimits {
@@ -1344,6 +1345,32 @@ impl RequestLimits {
             response_timeout: Duration::from_secs(7),
             model_generation: false,
         }
+    }
+
+    fn shared_read() -> Self {
+        Self {
+            max_request_body_bytes: 4 * 1024,
+            max_response_body_bytes: SHARED_READ_RESPONSE_BODY_LIMIT,
+            write_timeout: Duration::from_secs(4),
+            response_timeout: Duration::from_secs(7),
+            model_generation: false,
+        }
+    }
+}
+
+fn request_limits_for_path(path: &str) -> RequestLimits {
+    let is_shared_read = ["/owner/v1/projects", "/owner/v1/tasks"]
+        .iter()
+        .any(|prefix| {
+            path == *prefix
+                || path
+                    .strip_prefix(*prefix)
+                    .is_some_and(|suffix| suffix.starts_with('?') || suffix.starts_with('/'))
+        });
+    if is_shared_read {
+        RequestLimits::shared_read()
+    } else {
+        RequestLimits::standard(path)
     }
 }
 
@@ -2245,8 +2272,9 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
-        read_http_response_with_limits, request_core, BridgeEnvironment, CoreSupervisor,
-        ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
+        read_http_response_with_limits, request_core, request_limits_for_path, BridgeEnvironment,
+        CoreSupervisor, ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
+        SHARED_READ_RESPONSE_BODY_LIMIT,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -3442,6 +3470,27 @@ mod tests {
         assert_eq!(response.body.len(), 32 * 1024);
         assert!(response.body.iter().all(|byte| *byte == b'x'));
         server.join().expect("join model response server");
+    }
+
+    #[test]
+    fn shared_read_paths_use_a_larger_but_bounded_response_limit() {
+        for path in [
+            "/owner/v1/projects?limit=100",
+            "/owner/v1/tasks?limit=100&cursor=opaque_cursor",
+            "/owner/v1/tasks/task-123",
+        ] {
+            let limits = request_limits_for_path(path);
+            assert_eq!(limits.max_request_body_bytes, 4 * 1024);
+            assert_eq!(
+                limits.max_response_body_bytes,
+                SHARED_READ_RESPONSE_BODY_LIMIT
+            );
+            assert_eq!(limits.response_timeout, Duration::from_secs(7));
+            assert!(!limits.model_generation);
+        }
+
+        let ordinary = request_limits_for_path("/health/ready");
+        assert_eq!(ordinary.max_response_body_bytes, 16 * 1024);
     }
 
     #[test]
