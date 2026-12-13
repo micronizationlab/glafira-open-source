@@ -16,9 +16,9 @@ export type ModelGenerationResponse = {
   content: string;
   profile: string;
   model_id: string;
-  input_tokens: number;
-  output_tokens: number;
-  latency_ms: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  latency_ms: number | null;
 };
 
 export type ModelGenerationInvoke = <T>(
