@@ -89,10 +89,18 @@ class TrustedMergeWorkflowTests(unittest.TestCase):
             self.assertNotIn("actions: write", source)
             self.assertNotIn("id-token: write", source)
             write_permissions = re.findall(r"(?m)^\s+[A-Za-z0-9_-]+:\s*write\s*$", source)
-            self.assertEqual(write_permissions, ["      statuses: write"])
+            self.assertEqual(write_permissions, ["      statuses: write"] * 3)
             audit_job = self._job_block(source, "audit")
-            self.assertIn("contents: read", audit_job)
-            self.assertIn("pull-requests: read", audit_job)
+            pending_job = self._job_block(source, "publish-required-ci-pending")
+            final_job = self._job_block(source, "publish-required-ci-final")
+            resolve_job = self._job_block(source, "resolve")
+            for trusted_writer in (audit_job, pending_job, final_job):
+                self.assertIn("statuses: write", trusted_writer)
+                self.assertIn("contents: read", trusted_writer)
+                self.assertIn("pull-requests: read", trusted_writer)
+                self.assertNotIn("contents: write", trusted_writer)
+                self.assertNotIn("pull-requests: write", trusted_writer)
+            self.assertNotIn("statuses: write", resolve_job)
 
     def test_post_merge_workflow_run_skips_missing_merge_ref_without_failure(self):
         source = self._workflow()
