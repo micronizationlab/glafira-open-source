@@ -341,6 +341,10 @@ class IdentitySessionInvalidError(IdentityError):
     """The owner session is no longer valid at the operation's commit boundary."""
 
 
+class IdentityActionProofInvalidError(IdentityError):
+    """A one-use owner step-up proof is missing, expired, replayed or misbound."""
+
+
 class IdentityStore:
     def __init__(self, database: Database) -> None:
         self.database = database
@@ -2393,13 +2397,194 @@ class IdentityStore:
             )
             return {"enabled": enabled, "sessions_invalidated": invalidated > 0}
 
-    def revoke_device(self, device_id: str, owner_session_token: str) -> None:
+    def issue_owner_action_proof(
+        self,
+        device_id: str,
+        owner_session_token: str,
+        password: str,
+    ) -> str | None:
+        """Verify the owner password without creating or rotating an owner session."""
         if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
             raise IdentityError("Device not found")
+        if not isinstance(owner_session_token, str) or not _SESSION_TOKEN_RE.fullmatch(owner_session_token):
+            raise IdentitySessionInvalidError("Owner session is invalid or expired")
+        if not isinstance(password, str) or len(password) < 12 or len(password) > 1024:
+            return None
+        try:
+            password.encode("utf-8", errors="strict")
+        except UnicodeEncodeError:
+            return None
+
+        with self.database.connection() as connection:
+            credentials = connection.execute(
+                "SELECT password_hash, failed_attempts, locked_until "
+                "FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        if credentials is None:
+            return None
+
+        cooldown_ticket, verification_deadline = _acquire_verification_slot(self.database)
+        try:
+            valid = self._verify_password(
+                credentials["password_hash"],
+                password,
+                cooldown_ticket,
+                verification_deadline,
+                self.database,
+            )
+            failure_count: int | None = None
+            lock_until: str | None = None
+            transition_started = False
+            proof: str | None = None
+            try:
+                with self.database.connection() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    current = connection.execute(
+                        "SELECT password_hash, failed_attempts, locked_until "
+                        "FROM owner_credentials WHERE singleton_id=1"
+                    ).fetchone()
+                    if current is None or current["password_hash"] != credentials["password_hash"]:
+                        return None
+
+                    # Expiry, password-change and session checks happen only after
+                    # acquiring the writer lock, not at the start of Argon2 work.
+                    now = _now()
+                    now_stamp = _stamp(now)
+                    cooldown_active = bool(
+                        current["locked_until"] and current["locked_until"] > now_stamp
+                    )
+                    if cooldown_active and not valid:
+                        _LOGGER.warning(
+                            "owner_step_up_locked",
+                            extra={
+                                "event": "owner_step_up_locked",
+                                "failed_attempts": int(current["failed_attempts"]),
+                            },
+                        )
+                        return None
+
+                    self._require_active_owner_session(
+                        connection, owner_session_token, now_stamp
+                    )
+                    device = connection.execute(
+                        "SELECT status FROM trusted_devices WHERE device_id=?",
+                        (device_id,),
+                    ).fetchone()
+                    if valid:
+                        if device is None or device["status"] != "trusted":
+                            raise IdentityError("Device not found or not trusted")
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=0,
+                               locked_until=NULL, updated_at=? WHERE singleton_id=1""",
+                            (now_stamp,),
+                        )
+                        session_hash = _token_hash(owner_session_token)
+                        # Keep cleanup bounded; previous proofs for this exact
+                        # action/session/device are invalidated before replacement.
+                        connection.execute(
+                            """DELETE FROM owner_action_proofs
+                               WHERE proof_hash IN (
+                                   SELECT proof_hash FROM owner_action_proofs
+                                   WHERE expires_at <= ? OR consumed_at IS NOT NULL
+                                   ORDER BY expires_at LIMIT 64
+                               )""",
+                            (now_stamp,),
+                        )
+                        connection.execute(
+                            """UPDATE owner_action_proofs SET consumed_at=?
+                               WHERE owner_session_token_hash=? AND action='device.revoke'
+                                 AND resource_id=? AND consumed_at IS NULL""",
+                            (now_stamp, session_hash, device_id),
+                        )
+                        proof = secrets.token_urlsafe(32)
+                        connection.execute(
+                            """INSERT INTO owner_action_proofs(
+                                   proof_hash, owner_session_token_hash, action, resource_id,
+                                   created_at, expires_at, consumed_at
+                               ) VALUES (?, ?, 'device.revoke', ?, ?, ?, NULL)""",
+                            (
+                                _token_hash(proof),
+                                session_hash,
+                                device_id,
+                                now_stamp,
+                                _stamp(now + timedelta(seconds=60)),
+                            ),
+                        )
+                    else:
+                        previous_failures = int(current["failed_attempts"])
+                        if current["locked_until"] and current["locked_until"] <= now_stamp:
+                            previous_failures = 0
+                        failures = min(previous_failures + 1, 5)
+                        lock_until = (
+                            _stamp(now + timedelta(minutes=5)) if failures >= 5 else None
+                        )
+                        if failures >= 5 and lock_until is not None:
+                            _begin_cooldown_transition()
+                            transition_started = True
+                        connection.execute(
+                            """UPDATE owner_credentials SET failed_attempts=?, locked_until=?,
+                               updated_at=? WHERE singleton_id=1""",
+                            (failures, lock_until, now_stamp),
+                        )
+                        failure_count = failures
+            finally:
+                if transition_started:
+                    _end_cooldown_transition()
+
+            if failure_count is not None:
+                _LOGGER.warning(
+                    "owner_step_up_failed",
+                    extra={
+                        "event": "owner_step_up_failed",
+                        "failed_attempts": failure_count,
+                        "cooldown_started": lock_until is not None,
+                    },
+                )
+            return proof
+        finally:
+            _AUTH_VERIFY_SLOTS.release()
+            if cooldown_ticket is not None:
+                _release_cooldown_admission(cooldown_ticket)
+
+    def revoke_device(
+        self,
+        device_id: str,
+        owner_session_token: str,
+        proof: str,
+    ) -> None:
+        if not isinstance(device_id, str) or not _DEVICE_ID_RE.fullmatch(device_id):
+            raise IdentityError("Device not found")
+        if not isinstance(proof, str) or not _SESSION_TOKEN_RE.fullmatch(proof):
+            raise IdentityActionProofInvalidError("Fresh owner authentication is required")
         with self.database.connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
-            occurred_at = _stamp()
+            # Sample both session and proof expiry after the writer lock is held.
+            occurred_at = _stamp(_now())
             self._require_active_owner_session(connection, owner_session_token, occurred_at)
+            proof_hash = _token_hash(proof)
+            session_hash = _token_hash(owner_session_token)
+            proof_row = connection.execute(
+                """SELECT expires_at, consumed_at FROM owner_action_proofs
+                   WHERE proof_hash=? AND owner_session_token_hash=?
+                     AND action='device.revoke' AND resource_id=?""",
+                (proof_hash, session_hash, device_id),
+            ).fetchone()
+            if (
+                proof_row is None
+                or proof_row["consumed_at"] is not None
+                or proof_row["expires_at"] <= occurred_at
+            ):
+                raise IdentityActionProofInvalidError("Fresh owner authentication is required")
+            consumed = connection.execute(
+                """UPDATE owner_action_proofs SET consumed_at=?
+                   WHERE proof_hash=? AND owner_session_token_hash=?
+                     AND action='device.revoke' AND resource_id=?
+                     AND consumed_at IS NULL AND expires_at > ?""",
+                (occurred_at, proof_hash, session_hash, device_id, occurred_at),
+            ).rowcount
+            if consumed != 1:
+                raise IdentityActionProofInvalidError("Fresh owner authentication is required")
+
             row = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?", (device_id,)
             ).fetchone()
@@ -2407,6 +2592,7 @@ class IdentityStore:
                 raise IdentityError("Device not found")
             if row["status"] == "revoked":
                 return
+
             connection.execute(
                 """UPDATE trusted_devices SET status='revoked', revoked_at=?
                    WHERE device_id=? AND status!='revoked'""",
@@ -2429,6 +2615,27 @@ class IdentityStore:
                        ) VALUES ('revoked', 'owner', ?, ?, ?)""",
                     (device_id, session["session_id"], occurred_at),
                 )
+
+            for grants_table, events_table in (
+                ("device_operation_grants", "device_operation_grant_events"),
+                ("device_shared_read_grants", "device_shared_read_grant_events"),
+            ):
+                grant = connection.execute(
+                    f"SELECT revoked_at FROM {grants_table} WHERE device_id=?",
+                    (device_id,),
+                ).fetchone()
+                if grant is not None and grant["revoked_at"] is None:
+                    connection.execute(
+                        f"""UPDATE {grants_table} SET revoked_at=?
+                            WHERE device_id=? AND revoked_at IS NULL""",
+                        (occurred_at, device_id),
+                    )
+                    connection.execute(
+                        f"""INSERT INTO {events_table}(device_id, action, actor, occurred_at)
+                            VALUES (?, 'revoked', 'owner', ?)""",
+                        (device_id, occurred_at),
+                    )
+
             connection.execute(
                 """INSERT INTO identity_events(event_type, actor, device_id, occurred_at)
                    VALUES ('device_revoked', 'owner', ?, ?)""",

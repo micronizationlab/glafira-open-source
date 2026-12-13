@@ -16,6 +16,7 @@ from glafira_core.app import create_app
 from glafira_core.backup_scheduler import BackupScheduler
 from glafira_core.bridge_certificates import BridgeCertificateStore
 from glafira_core.backup_update import (
+    _rotate_staged_change_feed_generation,
     BackupUpdateError,
     find_verified_backup,
     load_recovery_metrics,
@@ -86,6 +87,45 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertGreater(result.archive_size_bytes, 0)
         self.assertEqual(self.database.path.read_bytes(), before)
         self.assertFalse(list(self.data_dir.glob("glafira-restore-drill-*")))
+
+    def test_restore_generation_invalidates_unconsumed_owner_action_proofs(self) -> None:
+        staged_database = self.root / "staged-proof-restore.sqlite3"
+        shutil.copy2(self.database.path, staged_database)
+        created_at = "2026-12-13T00:00:00.000Z"
+        with sqlite3.connect(staged_database) as connection:
+            connection.execute(
+                """INSERT INTO owner_action_proofs(
+                       proof_hash, owner_session_token_hash, action, resource_id,
+                       created_at, expires_at, consumed_at
+                   ) VALUES (?, ?, 'device.revoke', ?, ?, ?, NULL)""",
+                (
+                    "a" * 64,
+                    "b" * 64,
+                    "android_0123456789",
+                    created_at,
+                    "2026-12-13T00:01:00.000Z",
+                ),
+            )
+
+        _rotate_staged_change_feed_generation(staged_database)
+
+        with sqlite3.connect(staged_database) as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
+                0,
+            )
+
+    def test_restore_verification_requires_owner_action_proof_table(self) -> None:
+        missing_table = self.root / "missing-owner-action-proofs.sqlite3"
+        shutil.copy2(self.database.path, missing_table)
+        connection = sqlite3.connect(missing_table)
+        try:
+            connection.execute("DROP TABLE owner_action_proofs")
+        finally:
+            connection.close()
+
+        with self.assertRaisesRegex(BackupUpdateError, "required_core_tables_missing"):
+            verify_restored_database(missing_table)
 
     def test_restore_verification_requires_consistent_bridge_change_feed(self) -> None:
         missing_table = self.root / "missing-change-feed.sqlite3"

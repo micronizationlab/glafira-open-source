@@ -23,6 +23,7 @@ use tauri::{
 use core_supervisor::{
     generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreSupervisor, Secret,
 };
+use zeroize::Zeroizing;
 
 #[cfg(windows)]
 use windows_sys::Win32::Foundation::{CloseHandle, LocalFree, WAIT_OBJECT_0, WAIT_TIMEOUT};
@@ -3009,6 +3010,9 @@ fn owner_device_id_path(device_id: &str, suffix: &str) -> Result<String, String>
     {
         return Err("Invalid device identifier".to_string());
     }
+    if !matches!(suffix, "approve" | "revoke" | "revoke-proof") {
+        return Err("Invalid device administration action".to_string());
+    }
     Ok(format!("/devices/{device_id}/{suffix}"))
 }
 
@@ -3080,6 +3084,41 @@ fn owner_device_admin_request(
     parsed
 }
 
+fn owner_device_revoke_with_step_up(
+    state: &CoreState,
+    device_id: &str,
+    password: String,
+) -> Result<serde_json::Value, String> {
+    let password = Zeroizing::new(password);
+    let proof_path = owner_device_id_path(device_id, "revoke-proof")?;
+    let password_body = Zeroizing::new(
+        serde_json::to_vec(&serde_json::json!({ "password": password.as_str() }))
+            .map_err(|_| "Unable to prepare owner step-up request".to_string())?,
+    );
+    let mut proof_response =
+        owner_device_admin_request(state, "POST", &proof_path, Some(password_body.as_slice()))?;
+    let proof = match proof_response
+        .as_object_mut()
+        .and_then(|response| response.remove("proof"))
+    {
+        Some(serde_json::Value::String(proof)) => Zeroizing::new(proof),
+        _ => return Err("Core Lite returned an invalid owner step-up proof".to_string()),
+    };
+    let expires_in_seconds = proof_response
+        .get("expires_in_seconds")
+        .and_then(serde_json::Value::as_u64)
+        .unwrap_or_default();
+    if !(1..=60).contains(&expires_in_seconds) {
+        return Err("Core Lite returned an invalid owner step-up proof lifetime".to_string());
+    }
+    let revoke_path = owner_device_id_path(device_id, "revoke")?;
+    let revoke_body = Zeroizing::new(
+        serde_json::to_vec(&serde_json::json!({ "proof": proof.as_str() }))
+            .map_err(|_| "Unable to prepare device-revocation request".to_string())?,
+    );
+    owner_device_admin_request(state, "POST", &revoke_path, Some(revoke_body.as_slice()))
+}
+
 #[tauri::command]
 async fn owner_list_devices(
     app: tauri::AppHandle,
@@ -3135,11 +3174,11 @@ async fn owner_set_device_scope(
 async fn owner_revoke_device(
     app: tauri::AppHandle,
     device_id: String,
+    password: String,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
-        let path = owner_device_id_path(&device_id, "revoke")?;
-        owner_device_admin_request(&state, "POST", &path, None)
+        owner_device_revoke_with_step_up(&state, &device_id, password)
     })
     .await
     .map_err(|_| "Core device-revocation worker failed".to_string())?
@@ -4561,9 +4600,14 @@ mod tests {
             owner_device_id_path("android_0123456789", "approve").unwrap(),
             "/devices/android_0123456789/approve"
         );
+        assert_eq!(
+            owner_device_id_path("android_0123456789", "revoke-proof").unwrap(),
+            "/devices/android_0123456789/revoke-proof"
+        );
         assert!(owner_device_id_path("../other", "approve").is_err());
         assert!(owner_device_id_path("device/id", "revoke").is_err());
         assert!(owner_device_id_path("", "approve").is_err());
+        assert!(owner_device_id_path("android_0123456789", "delete").is_err());
     }
 
     #[test]

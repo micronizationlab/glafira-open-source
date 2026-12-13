@@ -14,6 +14,8 @@ const dateLabel = (value: string | null) => {
 const errorLabel = (reason: unknown) => {
   const value = reason instanceof Error ? reason.message : String(reason);
   if (value.includes("owner_session_required") || value.includes("owner_session_expired")) return "Сессия владельца завершена. Войдите снова.";
+  if (value.includes("Owner password verification failed")) return "Неверный пароль владельца.";
+  if (value.includes("Fresh owner authentication is required")) return "Подтвердите отзыв доступа ещё раз.";
   return value || "Операция не выполнена.";
 };
 
@@ -24,6 +26,8 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [revokeTargetId, setRevokeTargetId] = useState<string | null>(null);
+  const [revokePassword, setRevokePassword] = useState("");
   const refresh = useCallback(async (): Promise<boolean> => {
     if (coreStatus !== "ready") { setDevices([]); setRefreshFailed(false); return false; }
     setLoading(true); setError("");
@@ -87,8 +91,42 @@ export function DeviceManagementScreen({ coreStatus }: { coreStatus: string }) {
               <label><input type="checkbox" checked={device.operations_write_enabled} disabled={isBusy} onChange={event => void execute(device, () => invoke("owner_set_device_scope", { deviceId: device.device_id, scope: "device:operations:write", enabled: event.target.checked }), "Права изменения обновлены. Android должен обновить сессию.")}/> Создание, изменение и удаление проектов и задач</label>
             </div>
             <div className="device-actions"><button type="button" className="device-pairing-cancel" disabled={isBusy} onClick={() => {
-              if (window.confirm(`Отозвать доступ устройства «${device.device_name}»? Все активные сессии будут закрыты.`)) void execute(device, () => invoke("owner_revoke_device", { deviceId: device.device_id }), "Доступ отозван; активные сессии закрыты.");
+              setRevokeTargetId(device.device_id);
+              setRevokePassword("");
+              setError("");
+              setNotice("");
             }}>{isBusy ? "Обработка…" : "Отозвать доступ"}</button></div>
+            {revokeTargetId === device.device_id && <form className="device-revoke-step-up" onSubmit={event => {
+              event.preventDefault();
+              const password = revokePassword;
+              setRevokePassword("");
+              setRevokeTargetId(null);
+              void execute(
+                device,
+                () => invoke("owner_revoke_device", { deviceId: device.device_id, password }),
+                "Доступ отозван; активные сессии и разрешения закрыты.",
+              );
+            }}>
+              <p>Для подтверждения отзыва доступа устройства «{device.device_name}» введите пароль владельца.</p>
+              <label>Пароль владельца
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  minLength={12}
+                  maxLength={1024}
+                  required
+                  value={revokePassword}
+                  onChange={event => setRevokePassword(event.target.value)}
+                />
+              </label>
+              <div className="device-actions">
+                <button type="submit" className="auth-primary-button" disabled={revokePassword.length < 12 || isBusy}>Подтвердить отзыв</button>
+                <button type="button" className="device-pairing-cancel" onClick={() => {
+                  setRevokeTargetId(null);
+                  setRevokePassword("");
+                }}>Отмена</button>
+              </div>
+            </form>}
           </>}
         </article>;
       })}</div>}
