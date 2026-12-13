@@ -91,9 +91,7 @@ impl WindowsProcessJob {
             Foundation::{GetLastError, HANDLE},
             System::JobObjects::TerminateJobObject,
         };
-        let result = unsafe {
-            TerminateJobObject(self.handle as HANDLE, 1)
-        };
+        let result = unsafe { TerminateJobObject(self.handle as HANDLE, 1) };
         if result == 0 {
             Err(format!(
                 "cannot terminate Core Lite Windows job object: {}",
@@ -1259,16 +1257,17 @@ impl CoreSupervisor {
             }
             #[cfg(not(windows))]
             let _ = self.child.kill();
-            exited = wait_for_child_exit(
-                &mut self.child,
-                Instant::now() + Duration::from_secs(5),
-            );
+            exited = wait_for_child_exit(&mut self.child, Instant::now() + Duration::from_secs(5));
         }
 
         if exited {
             eprintln!(
                 "GLAFIRA Core shutdown: {}",
-                if accepted { "graceful" } else { "already stopped or forced" }
+                if accepted {
+                    "graceful"
+                } else {
+                    "already stopped or forced"
+                }
             );
         } else {
             eprintln!("GLAFIRA Core shutdown: forced termination did not complete within bound");
@@ -1618,7 +1617,8 @@ fn request_core_inner_with_progress(
             .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
         authenticator.update(b"POST\n/internal/bridge/shutdown\n");
         authenticator.update(nonce.as_bytes());
-        let mut shutdown_proof = Secret::new(hex_encode(&authenticator.finalize().into_bytes()).into_bytes());
+        let mut shutdown_proof =
+            Secret::new(hex_encode(&authenticator.finalize().into_bytes()).into_bytes());
         write_http_shutdown_request(
             reader.get_mut(),
             address,
@@ -1707,13 +1707,19 @@ fn write_http_shutdown_request(
     let mut request = Secret::new(Vec::with_capacity(512));
     request.0.extend_from_slice(b"POST ");
     request.0.extend_from_slice(SHUTDOWN_PATH.as_bytes());
-    request.0.extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
-    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request
+        .0
+        .extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
+    request
+        .0
+        .extend_from_slice(address.port().to_string().as_bytes());
     request.0.extend_from_slice(
         b"\r\nConnection: close\r\nContent-Length: 0\r\nX-GLAFIRA-Bridge-Shutdown-Nonce: ",
     );
     request.0.extend_from_slice(nonce_hex);
-    request.0.extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
+    request
+        .0
+        .extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
     request.0.extend_from_slice(proof_hex);
     request.0.extend_from_slice(b"\r\n\r\n");
     write_request_bytes(stream, request.as_bytes(), Some(deadline), None)
@@ -2026,7 +2032,6 @@ fn terminate(child: &mut Child) {
     }
     let _ = child.wait();
 }
-
 
 fn wait_for_child_exit(child: &mut Child, deadline: Instant) -> bool {
     loop {
@@ -2929,7 +2934,12 @@ mod tests {
         #[cfg(windows)]
         {
             Command::new("powershell.exe")
-                .args(["-NoProfile", "-NonInteractive", "-Command", "Start-Sleep -Seconds 30"])
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-Command",
+                    "Start-Sleep -Seconds 30",
+                ])
                 .spawn()
                 .expect("spawn long-running Windows child")
         }
@@ -2980,9 +2990,8 @@ mod tests {
                 hex_encode(&mac.finalize().into_bytes())
             );
             assert!(shutdown_request.contains(&expected));
-            assert!(shutdown_request.contains(&format!(
-                "X-GLAFIRA-Bridge-Shutdown-Nonce: {nonce_hex}\r\n"
-            )));
+            assert!(shutdown_request
+                .contains(&format!("X-GLAFIRA-Bridge-Shutdown-Nonce: {nonce_hex}\r\n")));
             assert!(!shutdown_request.contains("Authorization:"));
             assert!(!shutdown_request.contains("X-GLAFIRA-Setup-Token:"));
             write_test_response(
@@ -3016,7 +3025,8 @@ mod tests {
 
     #[test]
     fn public_local_http_client_cannot_request_supervised_shutdown() {
-        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind rejected shutdown listener");
+        let listener =
+            TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind rejected shutdown listener");
         listener
             .set_nonblocking(true)
             .expect("make shutdown listener nonblocking");
