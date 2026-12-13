@@ -8,6 +8,7 @@ import {
   parseTaskQueueItem,
   parseTaskQueuePage,
   TASK_QUEUE_EVENT_LIMIT,
+  TASK_QUEUE_MAX_OFFSET,
   TASK_QUEUE_PAGE_SIZE,
   taskQueueErrorKind,
   taskQueueErrorLabel,
@@ -37,6 +38,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   const [filter, setFilter] = useState<TaskQueueFilter>("all");
   const [selected, setSelected] = useState<TaskQueueItem | null>(null);
   const [events, setEvents] = useState<TaskQueueEventsPage["items"]>([]);
+  const [eventOffset, setEventOffset] = useState(0);
+  const [eventsHasNext, setEventsHasNext] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [loading, setLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
@@ -61,6 +65,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     setSelected(null);
     setEvents([]);
     setEventsLoading(false);
+    setDetailError("");
+    setEventsHasNext(false);
+    setEventOffset(0);
     if (coreStatus !== "ready") {
       setActionMessage("");
       setLoading(false);
@@ -96,10 +103,13 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     void loadPage();
   }, [loadPage, refreshKey]);
 
-  const loadEvents = useCallback(async (task: TaskQueueItem) => {
+  const loadEvents = useCallback(async (task: TaskQueueItem, nextOffset = 0) => {
     const requestId = ++detailRequestId.current;
     setSelected(task);
     setEvents([]);
+    setEventOffset(nextOffset);
+    setEventsHasNext(false);
+    setDetailError("");
     setEventsLoading(true);
     setMessage("");
     setErrorKind(null);
@@ -109,7 +119,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         invoke<unknown>("owner_task_queue_events", {
           taskId: task.task_id,
           limit: TASK_QUEUE_EVENT_LIMIT,
-          offset: 0,
+          offset: nextOffset,
         }),
       ]);
       const detail = parseTaskQueueItem(rawDetail);
@@ -117,10 +127,16 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       if (requestId !== detailRequestId.current) return;
       setSelected(detail);
       setEvents(page.items);
+      setEventsHasNext(
+        page.items.length === TASK_QUEUE_EVENT_LIMIT
+          && nextOffset + TASK_QUEUE_EVENT_LIMIT <= TASK_QUEUE_MAX_OFFSET,
+      );
     } catch (error) {
       if (requestId !== detailRequestId.current) return;
       setEvents([]);
+      setEventsHasNext(false);
       const kind = taskQueueErrorKind(error);
+      setDetailError(taskQueueErrorLabel(kind));
       handleError(error);
       if (kind === "conflict" || kind === "core-unavailable") {
         setActionMessage(taskQueueErrorLabel(kind));
@@ -153,6 +169,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       setSelected(null);
       setEvents([]);
       setEventsLoading(false);
+      setDetailError("");
+      setEventsHasNext(false);
+      setEventOffset(0);
       setOffset(0);
       setActionMessage(
         action === "cancel" ? "Отмена задачи подтверждена." : "Задача возвращена в очередь.",
@@ -169,11 +188,17 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         setSelected(null);
         setEvents([]);
         setEventsLoading(false);
+        setDetailError("");
+        setEventsHasNext(false);
+        setEventOffset(0);
       } else if (kind === "conflict" || kind === "busy" || kind === "outcome-unknown") {
         detailRequestId.current += 1;
         setSelected(null);
         setEvents([]);
         setEventsLoading(false);
+        setDetailError("");
+        setEventsHasNext(false);
+        setEventOffset(0);
         setRefreshKey(value => value + 1);
       }
     } finally {
@@ -194,6 +219,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     setSelected(null);
     setEvents([]);
     setEventsLoading(false);
+    setDetailError("");
+    setEventsHasNext(false);
+    setEventOffset(0);
     setActionMessage("");
   };
 
@@ -203,6 +231,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     setSelected(null);
     setEvents([]);
     setEventsLoading(false);
+    setDetailError("");
+    setEventsHasNext(false);
+    setEventOffset(0);
     setActionMessage("");
   };
 
@@ -359,6 +390,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
                 setSelected(null);
                 setEvents([]);
                 setEventsLoading(false);
+                setDetailError("");
+                setEventsHasNext(false);
+                setEventOffset(0);
               }}
             >
               Закрыть
@@ -366,20 +400,49 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
           </div>
           {eventsLoading ? (
             <p role="status">Загрузка истории…</p>
+          ) : detailError ? (
+            <p className="task-queue-message task-queue-error" role="status">{detailError}</p>
           ) : events.length === 0 ? (
             <p className="task-queue-empty">История состояний пока пуста.</p>
           ) : (
-            <ol className="task-queue-events">
-              {events.map(event => (
-                <li key={event.event_id}>
-                  <strong>
-                    {event.from_status ? taskQueueStatusLabel(event.from_status) + " → " : ""}
-                    {taskQueueStatusLabel(event.to_status)}
-                  </strong>
-                  <span>{formatTimestamp(event.occurred_at)}</span>
-                </li>
-              ))}
-            </ol>
+            <>
+              <ol className="task-queue-events">
+                {events.map(event => (
+                  <li key={event.event_id}>
+                    <strong>
+                      {event.from_status ? taskQueueStatusLabel(event.from_status) + " → " : ""}
+                      {taskQueueStatusLabel(event.to_status)}
+                    </strong>
+                    <span>{formatTimestamp(event.occurred_at)}</span>
+                  </li>
+                ))}
+              </ol>
+              <div className="task-queue-pagination">
+                <button
+                  className="bridge-secondary-button"
+                  type="button"
+                  disabled={eventsLoading || eventOffset === 0}
+                  onClick={() => void loadEvents(selected, Math.max(0, eventOffset - TASK_QUEUE_EVENT_LIMIT))}
+                >
+                  Новее
+                </button>
+                <span>
+                  История: {eventOffset + 1}–{eventOffset + events.length}
+                  {eventsHasNext ? " · есть следующие события" : ""}
+                </span>
+                <button
+                  className="bridge-secondary-button"
+                  type="button"
+                  disabled={eventsLoading || !eventsHasNext}
+                  onClick={() => void loadEvents(selected, eventOffset + TASK_QUEUE_EVENT_LIMIT)}
+                >
+                  Старее
+                </button>
+              </div>
+              {eventOffset + events.length > TASK_QUEUE_MAX_OFFSET && (
+                <p className="task-queue-safe-note">Достигнут предел истории, доступный текущему API.</p>
+              )}
+            </>
           )}
           <p className="task-queue-safe-note">
             Содержимое задания, ключи идемпотентности, идентификаторы работников и данные аренды здесь не отображаются.
