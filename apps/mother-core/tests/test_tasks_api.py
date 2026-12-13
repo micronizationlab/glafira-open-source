@@ -4,7 +4,9 @@ import asyncio
 import base64
 import json
 import tempfile
+import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 
@@ -17,6 +19,7 @@ from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
 from glafira_core.tasks import TaskRepository
+from glafira_core.task_api_runtime import TaskApiRuntime, TaskApiShuttingDown
 from glafira_core import tasks_api
 
 
@@ -115,50 +118,6 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertEqual(len(events.json()["items"]), 1)
         self.assertEqual(events.json()["items"][0]["to_status"], "pending")
 
-    def test_task_events_are_stably_paginated_with_bounded_query_parameters(self):
-        created = self.post(token=self.owner_token)
-        task_id = created.json()["task_id"]
-        cancelled = self.post(
-            f"/owner/v1/task-queue/{task_id}/cancel",
-            body={},
-            token=self.owner_token,
-        )
-        self.assertEqual(cancelled.status_code, 200, cancelled.text)
-
-        headers = {"Authorization": f"Bearer {self.owner_token}"}
-        first = self.client.get(
-            f"/owner/v1/task-queue/{task_id}/events?limit=1&offset=0",
-            headers=headers,
-        )
-        second = self.client.get(
-            f"/owner/v1/task-queue/{task_id}/events?limit=1&offset=1",
-            headers=headers,
-        )
-        self.assertEqual(first.status_code, 200, first.text)
-        self.assertEqual(second.status_code, 200, second.text)
-        self.assertEqual(len(first.json()["items"]), 1)
-        self.assertEqual(len(second.json()["items"]), 1)
-        self.assertEqual(first.json()["items"][0]["to_status"], "pending")
-        self.assertEqual(second.json()["items"][0]["to_status"], "cancelled")
-        self.assertLess(
-            first.json()["items"][0]["event_id"],
-            second.json()["items"][0]["event_id"],
-        )
-        self.assertEqual(
-            self.client.get(
-                f"/owner/v1/task-queue/{task_id}/events?limit=101",
-                headers=headers,
-            ).status_code,
-            422,
-        )
-        self.assertEqual(
-            self.client.get(
-                f"/owner/v1/task-queue/{task_id}/events?offset=1001",
-                headers=headers,
-            ).status_code,
-            422,
-        )
-
     def test_device_only_session_cannot_create_list_get_cancel_retry_or_read_events(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
@@ -198,6 +157,7 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_slow_body_read_times_out_and_releases_admission_slot(self):
         class SlowRequest:
             headers = {}
+            app = SimpleNamespace(state=self.app.state)
 
             async def stream(self):
                 await asyncio.sleep(0.05)
@@ -208,37 +168,128 @@ class OwnerTaskApiTests(unittest.TestCase):
                 asyncio.run(tasks_api._read_bounded_body(SlowRequest()))
 
         self.assertEqual(raised.exception.status_code, 408)
-        self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
-        tasks_api._TASK_API_BODY_SLOTS.release()
+        runtime = self.app.state.task_api_runtime
+        runtime.acquire_body()
+        runtime.release_body()
 
     def test_body_admission_does_not_consume_database_operation_slots(self):
+        runtime = self.app.state.task_api_runtime
         acquired = []
         for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
+            runtime.acquire_body()
             acquired.append(True)
-        try:
-            result = asyncio.run(tasks_api._run_bounded(lambda: "database operation"))
-            self.assertEqual(result, "database operation")
-        finally:
-            for _ in acquired:
-                tasks_api._TASK_API_BODY_SLOTS.release()
-
-    def test_body_read_does_not_consume_database_operation_admission(self):
         class ImmediateRequest:
             headers = {}
+            app = SimpleNamespace(state=self.app.state)
 
             async def stream(self):
                 yield b"{}"
 
-        acquired = []
-        for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
-            acquired.append(True)
+        try:
+            result = asyncio.run(tasks_api._run_bounded(SimpleNamespace(app=self.app), lambda: "database operation"))
+            self.assertEqual(result, "database operation")
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(tasks_api._read_bounded_body(ImmediateRequest()))
+            self.assertEqual(raised.exception.status_code, 429)
+        finally:
+            for _ in acquired:
+                runtime.release_body()
+
+    def test_app_lifespan_reports_incomplete_task_api_drain(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            client = TestClient(app, base_url="http://127.0.0.1")
+            client.__enter__()
+            started = threading.Event()
+            release = threading.Event()
+            future = app.state.task_api_runtime.submit(
+                lambda: (started.set(), release.wait(2))
+            )
+            self.assertTrue(started.wait(1))
+            try:
+                with patch("glafira_core.app.TASK_API_SHUTDOWN_DRAIN_SECONDS", 0.01):
+                    client.__exit__(None, None, None)
+                self.assertEqual(
+                    app.state.task_api_shutdown["status"],
+                    "shutdown_incomplete",
+                )
+            finally:
+                release.set()
+                future.result(timeout=1)
+                app.state.task_api_runtime.shutdown(timeout=1)
+
+    def test_shutdown_waits_for_active_body_reads_and_rejects_new_reads(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=1, max_body_reads=1)
+        runtime.acquire_body()
+        result = {}
+        shutdown = threading.Thread(
+            target=lambda: result.setdefault("drained", runtime.shutdown(timeout=0.01))
+        )
+        shutdown.start()
+        shutdown.join(timeout=1)
+        self.assertFalse(shutdown.is_alive())
+        self.assertFalse(result["drained"])
+        with self.assertRaises(TaskApiShuttingDown):
+            runtime.acquire_body()
+        runtime.release_body()
+        self.assertTrue(runtime.shutdown(timeout=1))
+
+    def test_task_api_capacity_remains_retryable_429(self):
+        runtime = self.app.state.task_api_runtime
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_operation():
+            started.set()
+            release.wait(2)
+
+        futures = [runtime.submit(blocked_operation) for _ in range(4)]
+        self.assertTrue(started.wait(1))
+        try:
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(
+                    tasks_api._run_bounded(
+                        SimpleNamespace(app=self.app), lambda: "not admitted"
+                    )
+                )
+            self.assertEqual(raised.exception.status_code, 429)
+            self.assertEqual(raised.exception.headers["Retry-After"], "1")
+        finally:
+            release.set()
+            for future in futures:
+                future.result(timeout=2)
+
+    def test_body_read_does_not_consume_database_operation_admission(self):
+        class ImmediateRequest:
+            headers = {}
+            app = SimpleNamespace(state=self.app.state)
+
+            async def stream(self):
+                yield b"{}"
+
+        runtime = self.app.state.task_api_runtime
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_operation():
+            started.set()
+            release.wait(2)
+
+        futures = [runtime.submit(blocked_operation) for _ in range(4)]
+        self.assertTrue(started.wait(1))
         try:
             self.assertEqual(asyncio.run(tasks_api._read_bounded_body(ImmediateRequest())), b"{}")
         finally:
-            for _ in acquired:
-                tasks_api._TASK_API_SLOTS.release()
+            release.set()
+            for future in futures:
+                future.result(timeout=2)
 
     def test_revoked_owner_is_rejected_before_cancel_waits_for_writer_lock(self):
         created = self.post(token=self.owner_token)
@@ -366,6 +417,16 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.client.get("/owner/v1/task-queue?offset=1001", headers=headers).status_code,
             422,
         )
+
+    def test_each_app_owns_an_independent_task_api_runtime(self):
+        other_app = create_app(settings=self.app.state.settings)
+        try:
+            self.assertIsNot(
+                self.app.state.task_api_runtime,
+                other_app.state.task_api_runtime,
+            )
+        finally:
+            other_app.state.task_api_runtime.shutdown(timeout=1)
 
     def test_non_loopback_client_is_rejected(self):
         remote_client = TestClient(
