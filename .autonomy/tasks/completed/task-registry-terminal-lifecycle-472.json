@@ -14,7 +14,9 @@
     ".autonomy/README.md",
     ".autonomy/tasks/completed/README.md",
     "21 pre-existing unchanged task JSON files moved from .autonomy/tasks/active/ or .autonomy/tasks/pending-backend/ to .autonomy/tasks/completed/",
-    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json (this task's own contract, archived atomically on merge)"
+    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json (this task's own contract, archived atomically on merge)",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py"
   ],
   "acceptance_criteria": [
     "All 20 issue-backed pre-existing task contracts have governing issues verified closed; the single issue-less task is explicitly traceable to merged PR #264.",
@@ -23,7 +25,8 @@
     ".autonomy/README.md documents active, pending-backend and completed lifecycle states and the completion gate.",
     ".autonomy/tasks/completed/README.md states that archived contracts are immutable and non-executable.",
     "The task contract validates against .autonomy/tasks/schema.json and repository policy/documentation checks pass.",
-    "This task's own contract is moved from active to completed in the same merge commit that closes Issue #472."
+    "This task's own contract is moved from active to completed in the same merge commit that closes Issue #472.",
+    "The CI path classifier treats .autonomy/tasks/completed/** as governance-only, with a regression test proving archive-only changes select no application build matrix."
   ],
   "allowed_paths": [
     ".autonomy/README.md",
@@ -71,7 +74,9 @@
     ".autonomy/tasks/completed/diagnose-operation-api-422-297.json",
     ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json",
     ".autonomy/tasks/active/android-readme-owner-scope-status-473.json",
-    ".autonomy/tasks/completed/android-readme-owner-scope-status-473.json"
+    ".autonomy/tasks/completed/android-readme-owner-scope-status-473.json",
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py"
   ],
   "forbidden_paths": [
     "apps/**",
@@ -79,7 +84,6 @@
     "schemas/**",
     "api/**",
     ".github/**",
-    "scripts/**",
     "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/**",
@@ -103,7 +107,8 @@
     "Validate task JSON against .autonomy/tasks/schema.json",
     "git diff --check",
     "policy-checks",
-    "PR Gate"
+    "PR Gate",
+    "python -m unittest scripts.tests.test_classify_ci_scope -v"
   ],
   "data_classification": "public",
   "external_egress": "denied",
