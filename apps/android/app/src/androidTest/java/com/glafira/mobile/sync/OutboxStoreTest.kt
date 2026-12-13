@@ -620,6 +620,43 @@ class OutboxStoreTest {
     }
 
     @Test
+    fun incrementalChangesForOneEntityAreAppliedInServerSequenceOrder() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val baseline = SharedEntitySnapshot(
+            "tasks", "task-reused", 1L, """{"title":"baseline"}""",
+            "2026-12-13T00:00:00Z", 10L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 10L, 1L, "b".repeat(32),
+            "projects_cursor_10", "tasks_cursor_10", null, true,
+            listOf(baseline), emptyList(),
+        )
+
+        val upsert = SharedEntitySnapshot(
+            "tasks", "task-reused", 2L, """{"title":"updated"}""",
+            "2026-12-13T00:00:01Z", 11L,
+        )
+        val deletion = SharedEntityTombstone("tasks", "task-reused", 3L, 12L)
+        store.applyOpaqueIncrementalPage(
+            "tasks", "tasks_cursor_12", 12L, true, listOf(upsert), listOf(deletion),
+        )
+        assertTrue(store.cachedEntities().none { it.aggregateId == "task-reused" })
+        assertEquals("task-reused", store.cachedTombstones().single().aggregateId)
+
+        val laterDeletion = SharedEntityTombstone("tasks", "task-reused", 4L, 13L)
+        val recreation = SharedEntitySnapshot(
+            "tasks", "task-reused", 5L, """{"title":"recreated"}""",
+            "2026-12-13T00:00:02Z", 14L,
+        )
+        store.applyOpaqueIncrementalPage(
+            "tasks", "tasks_cursor_14", 14L, true, listOf(recreation), listOf(laterDeletion),
+        )
+        assertEquals("recreated", JSONObject(store.cachedEntities().single().payloadJson).getString("title"))
+        assertTrue(store.cachedTombstones().isEmpty())
+        store.close()
+    }
+
+    @Test
     fun pagedSnapshotStagingSurvivesRestartAndPromotesOnlyAfterFinalPage() {
         val name = databaseName()
         var store = OutboxStore(context, databaseName = name)
