@@ -333,7 +333,7 @@ class MainActivity : Activity() {
                             OwnerContextStore(this).clear()
                         } else {
                             OwnerContextStore(this).currentOwnerScopeId()?.let { ownerScopeId ->
-                                OutboxSyncScheduler.schedule(this, ownerScopeId)
+                                OutboxSyncScheduler.schedule(this, ownerScopeId, forceRecheck = forceSessionRenewal)
                             }
                         }
                     } catch (_: Exception) {
