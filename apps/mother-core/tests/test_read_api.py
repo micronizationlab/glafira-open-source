@@ -528,7 +528,6 @@ class SharedReadApiTests(unittest.TestCase):
             headers=headers,
         ).json()["items"])
 
-        self.seed_new = None
         with self.app.state.database.connection() as connection:
             connection.execute(
                 """INSERT INTO shared_entities(
