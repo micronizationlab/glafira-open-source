@@ -1785,7 +1785,9 @@ fn write_http_request_with_options(
     if let Some((nonce, proof)) = shutdown_auth {
         request.0.extend_from_slice(b"X-GLAFIRA-Bridge-Shutdown-Nonce: ");
         request.0.extend_from_slice(nonce);
-        request.0.extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
+        request
+            .0
+            .extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
         request.0.extend_from_slice(proof);
         request.0.extend_from_slice(b"\r\n");
     }
@@ -3852,14 +3854,20 @@ mod shutdown_control_tests {
                     panic!("client closed before shutdown challenge");
                 }
                 challenge_request.extend_from_slice(&chunk[..read]);
-                if challenge_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                if challenge_request
+                    .windows(4)
+                    .any(|window| window == b"\r\n\r\n")
+                {
                     break;
                 }
             }
             let challenge_request =
                 String::from_utf8(challenge_request).expect("challenge request is UTF-8");
             let challenge_line = challenge_request.lines().next().expect("challenge line");
-            let challenge_path = challenge_line.split_whitespace().nth(1).expect("challenge path");
+            let challenge_path = challenge_line
+                .split_whitespace()
+                .nth(1)
+                .expect("challenge path");
             let nonce = challenge_path
                 .split("nonce=")
                 .nth(1)
@@ -3893,15 +3901,16 @@ mod shutdown_control_tests {
                     panic!("client closed before authenticated shutdown request");
                 }
                 shutdown_request.extend_from_slice(&chunk[..read]);
-                if shutdown_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                if shutdown_request
+                    .windows(4)
+                    .any(|window| window == b"\r\n\r\n")
+                {
                     break;
                 }
             }
             let shutdown_request =
                 String::from_utf8(shutdown_request).expect("shutdown request is UTF-8");
-            assert!(shutdown_request.starts_with(
-                "POST /internal/bridge/shutdown HTTP/1.1\r\n"
-            ));
+            assert!(shutdown_request.starts_with("POST /internal/bridge/shutdown HTTP/1.1\r\n"));
             let nonce_header = shutdown_request
                 .lines()
                 .find_map(|line| line.strip_prefix("X-GLAFIRA-Bridge-Shutdown-Nonce: "))
@@ -3981,11 +3990,8 @@ mod shutdown_control_tests {
                 .as_bytes()
                 .chunks_exact(2)
                 .map(|pair| {
-                    u8::from_str_radix(
-                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
-                        16,
-                    )
-                    .expect("nonce is hexadecimal")
+                    u8::from_str_radix(std::str::from_utf8(pair).expect("nonce hex is UTF-8"), 16)
+                        .expect("nonce is hexadecimal")
                 })
                 .collect();
             let wrong_secret = [b'b'; 64];
