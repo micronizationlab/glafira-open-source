@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "tauri-signed-updater-293",
+  "title": "Implement signed, owner-consented Windows Tauri update distribution",
+  "module": "mother-desktop",
+  "goal": "Add the Tauri v2 updater integration and a tag-only GitHub Releases pipeline for signed Windows Desktop update artifacts. The app must embed the release public verification key, discover updates separately from installation, require explicit owner confirmation, and fail closed when signing material or manifest data is missing. This task does not replace Core Lite data or bypass the pre-update recovery gate in Issue #285.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #293",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src-tauri/capabilities/default.json",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src/App.tsx",
+    "Tauri v2 updater documentation"
+  ],
+  "outputs": [
+    "Pinned Tauri updater plugin integration compatible with the repository Rust toolchain",
+    "Owner-confirmed update discovery and installation UI",
+    "Tag-only Windows release workflow requiring repository signing secrets and public-key configuration",
+    "Signed update artifact and manifest generation with version/platform binding",
+    "Fail-closed tests for manifest generation and release workflow policy"
+  ],
+  "acceptance_criteria": [
+    "Tauri updater plugin and frontend API versions are pinned to mutually compatible stable releases that support the repository's Rust 1.92 toolchain.",
+    "The built application embeds the release Ed25519 public key and uses only the official GLAFIRA GitHub Releases endpoint over HTTPS.",
+    "Update discovery does not install or mutate the application.",
+    "Installation is possible only after a separate explicit owner confirmation in the UI.",
+    "Release workflow triggers only on version tags and verifies tag format before building or publishing.",
+    "Release signing requires TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from protected repository secrets; no private key material is checked into source, logged, or uploaded.",
+    "The release build fails closed when the public key, signing secret, password, signed bundle, signature, version or manifest is missing or invalid.",
+    "The generated manifest binds the SemVer version, windows-x86_64 platform, release asset URL and exact generated signature.",
+    "Pull request and ordinary branch workflows cannot sign or publish release artifacts.",
+    "This updater does not modify Core Lite data, bypass Issue #285 recovery acceptance, or perform silent installation."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-signed-updater-293.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src-tauri/capabilities/default.json",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src/lib/updater.ts",
+    "apps/mother-desktop/tests/updater.test.ts",
+    ".github/workflows/tauri-release.yml",
+    "scripts/create_tauri_update_manifest.py",
+    "scripts/tests/test_create_tauri_update_manifest.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/update_transaction.rs",
+    "contracts/**",
+    "schemas/**",
+    "apps/server/**",
+    "docs/architecture/adr/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #285 is required before this updater may replace Core Lite data or executable state; this task only updates the Desktop application."
+  ],
+  "spec_refs": [
+    "Issue #293",
+    "https://v2.tauri.app/plugin/updater/"
+  ],
+  "required_checks": [
+    "python -m unittest scripts.tests.test_create_tauri_update_manifest",
+    "npm test --prefix apps/mother-desktop",
+    "npm run build --prefix apps/mother-desktop",
+    "cargo fmt --check --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
+    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml",
+    "Tauri native build and PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "explicitly_approved",
+  "approval_reason": "Issue #293 explicitly records the repository owner's authorization for this high-risk Stage 1 implementation and merge; the coordinator will keep release signing fail-closed until repository signing secrets and the matching public key are configured."
+}
