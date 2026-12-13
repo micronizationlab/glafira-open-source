@@ -5,6 +5,7 @@ import {
   canRetryTask,
   filterTaskQueueItems,
   hasNextTaskQueuePage,
+  hasNextTaskQueueEventPage,
   parseTaskQueueEventsPage,
   parseTaskQueueItem,
   parseTaskQueuePage,
@@ -159,6 +160,15 @@ test("task queue errors remain distinct and explain safe recovery", () => {
   assert.equal(taskQueueErrorKind("task_not_found"), "conflict");
   assert.equal(taskQueueErrorKind("task_outcome_unknown"), "outcome-unknown");
   assert.match(taskQueueErrorLabel("outcome-unknown"), /не повторяйте действие автоматически/);
+  assert.match(taskQueueErrorLabel("conflict"), /Действие не выполнено/);
+  assert.doesNotMatch(taskQueueErrorLabel("conflict"), /состояние задачи изменилось/);
   assert.equal(taskQueueStatusLabel("pending"), "Ожидает");
   assert.equal(taskQueueStatusLabel("running"), "Выполняется");
+});
+
+test("task event pagination is bounded by the owner API offset limit", () => {
+  assert.equal(hasNextTaskQueueEventPage(100, 0), true);
+  assert.equal(hasNextTaskQueueEventPage(99, 0), false);
+  assert.equal(hasNextTaskQueueEventPage(100, 900), true);
+  assert.equal(hasNextTaskQueueEventPage(100, 1000), false);
 });
