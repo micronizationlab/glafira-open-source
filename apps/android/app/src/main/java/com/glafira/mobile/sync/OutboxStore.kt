@@ -543,7 +543,7 @@ class OutboxStore(
         require(
             watermarkSequence >= 0L &&
                 retainedFloorSequence >= 1L &&
-                retainedFloorSequence <= watermarkSequence + 1L,
+                retainedFloorSequence - 1L <= watermarkSequence,
         ) {
             "snapshot sequence metadata is invalid"
         }
