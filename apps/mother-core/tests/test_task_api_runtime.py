@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from concurrent.futures import CancelledError
 import threading
 import time
 import unittest
@@ -89,7 +90,8 @@ class TaskApiRuntimeTests(unittest.TestCase):
         queued = runtime.submit(queued_started.set)
         runtime.close_admission()
         release.set()
-        with self.assertRaises(TaskApiShuttingDown):
+        self.assertTrue(queued.cancelled())
+        with self.assertRaises(CancelledError):
             queued.result(timeout=1)
         self.assertFalse(queued_started.is_set())
         self.assertTrue(running.result(timeout=1)[1])
@@ -122,6 +124,33 @@ class TaskApiRuntimeTests(unittest.TestCase):
         shutdown_thread.join(1)
         self.assertEqual([True], shutdown_result)
         running.result(timeout=1)
+
+    def test_close_admission_cancels_queued_work_before_uvicorn_wait(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=2)
+        started = threading.Event()
+        release = threading.Event()
+        running = runtime.submit(lambda: (started.set(), release.wait(2)))
+        self.assertTrue(started.wait(1))
+        queued = runtime.submit(lambda: self.fail("queued work must not execute"))
+        runtime.close_admission(timeout=1)
+        self.assertTrue(queued.cancelled())
+        release.set()
+        self.assertTrue(runtime.shutdown(timeout=1))
+        running.result(timeout=1)
+
+    def test_shutdown_reuses_deadline_started_by_uvicorn(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=1)
+        started = threading.Event()
+        release = threading.Event()
+        future = runtime.submit(lambda: (started.set(), release.wait(2)))
+        self.assertTrue(started.wait(1))
+        runtime.close_admission(timeout=0.05)
+        time.sleep(0.08)
+        started_shutdown = time.monotonic()
+        self.assertFalse(runtime.shutdown(timeout=1))
+        self.assertLess(time.monotonic() - started_shutdown, 0.2)
+        release.set()
+        future.result(timeout=1)
 
     def test_worker_exception_does_not_prevent_clean_shutdown(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=1)
