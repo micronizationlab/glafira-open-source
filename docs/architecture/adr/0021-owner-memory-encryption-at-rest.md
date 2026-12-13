@@ -54,6 +54,18 @@ Encrypt/decrypt only the memory payload. Keep only the minimum metadata needed f
 - Rotation uses an explicit pending key state. Re-encrypt records in bounded transactions, verify every resulting envelope and a restore-capable backup, then commit the new current key. Retain the old key until the owner-approved rollback/backup-retention condition is satisfied. Interrupted rotation must resume or roll back deterministically; never discard the only decrypting key.
 - Record deletion is not equivalent to physical secure erase. SQLite WAL, free pages, filesystem snapshots and backups may retain ciphertext. Permanent purge requires explicit owner consent and a defined backup-retention policy. Do not promise SSD-level physical erasure. If cryptographic erasure is later required, per-entry key wrapping and deletion of every retained wrapper need a separate design and test.
 
+## Component and license evidence
+
+- **AES-GCM implementation:** [pyca/cryptography](https://github.com/pyca/cryptography), exact Core Lite pin `cryptography==46.0.3`, Apache-2.0 OR BSD-3-Clause, already present in the hash-pinned Python lock. The proposed record encryption adds no package or transitive dependency.
+- **Local key protection:** Windows Data Protection API (`CryptProtectData` / `CryptUnprotectData`), `CurrentUser` scope, Windows platform API; no separate NuGet, Python or Rust package is proposed. DPAPI does not provide cross-profile or replacement-device portability by itself.
+- **Persistence:** Python standard-library `sqlite3` with SQLite (public domain); no SQLCipher or other encrypted-database artifact is selected.
+- **Backup:** existing Core Lite AES-256-GCM archive implementation; archive key custody remains separate from the proposed memory DEK.
+- **Recovery KDF:** no KDF is required for a uniformly random 256-bit recovery code. If the owner instead chooses a human-entered passphrase, the existing Argon2id implementation/version must be separately reviewed for exact parameters and benchmarked; this ADR does not authorize changing password-hashing parameters.
+- **Alternative database encryption:** SQLCipher Android/Windows artifact, version, native ABI, direct/transitive licenses and commercial/community terms are not selected or approved by this proposal.
+- **Platform support:** per-record DPAPI wrapper is Windows Core Lite only. Android does not host the Stage 1 shared memory database and is outside this ADR's local key-store implementation scope.
+
+No new direct or transitive dependency is authorized. A future implementation PR must retain the exact existing Python lock and provide a license/provenance diff proving that the dependency graph did not change.
+
 ## Alternatives considered
 
 | Option | Advantages | Disadvantages / risks | Current disposition |
