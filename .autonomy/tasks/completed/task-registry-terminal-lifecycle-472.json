@@ -8,17 +8,17 @@
     ".autonomy/tasks/schema.json",
     ".autonomy/README.md",
     "CONTRIBUTING.md",
-    "GitHub Issues #254, #261, #262, #274, #276, #282, #283, #284, #285, #286, #287, #292, #294, #295, #297, #298, #299, #301 and #308; merged PR #264"
+    "GitHub Issues #254, #261, #262, #274, #276, #282, #283, #284, #285, #286, #287, #292, #294, #295, #297, #298, #299, #301, #308 and #473; merged PR #264"
   ],
   "outputs": [
     ".autonomy/README.md",
     ".autonomy/tasks/completed/README.md",
-    "20 unchanged task JSON files moved from .autonomy/tasks/active/ or .autonomy/tasks/pending-backend/ to .autonomy/tasks/completed/",
+    "21 pre-existing unchanged task JSON files moved from .autonomy/tasks/active/ or .autonomy/tasks/pending-backend/ to .autonomy/tasks/completed/",
     ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json (this task's own contract, archived atomically on merge)"
   ],
   "acceptance_criteria": [
-    "All 19 issue-backed task contracts have governing issues verified closed; the single issue-less task is explicitly traceable to merged PR #264.",
-    "Every moved JSON file is byte-for-byte identical to its source file on the base commit.",
+    "All 20 issue-backed pre-existing task contracts have governing issues verified closed; the single issue-less task is explicitly traceable to merged PR #264.",
+    "Every moved pre-existing JSON file is byte-for-byte identical to its source file on the base commit.",
     "No task with an open issue, unresolved provenance, or outstanding operational acceptance is moved.",
     ".autonomy/README.md documents active, pending-backend and completed lifecycle states and the completion gate.",
     ".autonomy/tasks/completed/README.md states that archived contracts are immutable and non-executable.",
@@ -69,7 +69,9 @@
     ".autonomy/tasks/completed/desktop-rustfmt-baseline-301.json",
     ".autonomy/tasks/pending-backend/diagnose-operation-api-422-297.json",
     ".autonomy/tasks/completed/diagnose-operation-api-422-297.json",
-    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json"
+    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json",
+    ".autonomy/tasks/active/android-readme-owner-scope-status-473.json",
+    ".autonomy/tasks/completed/android-readme-owner-scope-status-473.json"
   ],
   "forbidden_paths": [
     "apps/**",
