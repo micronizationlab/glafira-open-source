@@ -3706,9 +3706,11 @@ mod shutdown_control_tests {
             RequestLimits::shutdown(),
             None,
         );
-        assert!(result
-            .unwrap_err()
-            .contains("invalid supervised Core shutdown request"));
+        let error = match result {
+            Ok(_) => panic!("shutdown without a supervised child was accepted"),
+            Err(error) => error,
+        };
+        assert!(error.contains("invalid supervised Core shutdown request"));
     }
 
     #[test]
