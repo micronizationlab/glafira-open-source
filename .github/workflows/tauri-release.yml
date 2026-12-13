@@ -20,10 +20,11 @@ jobs:
       TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
       REF_PROTECTED: ${{ github.ref_protected }}
     steps:
-      - name: Checkout protected release tag
+      - name: Checkout protected release tag without persisting the write token
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Fail closed unless this is a protected SemVer tag with signing material
         env:
