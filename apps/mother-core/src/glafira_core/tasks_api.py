@@ -96,7 +96,9 @@ class TaskApiRuntime:
     def release_body_slot(self) -> None:
         self._body_slots.release()
 
-    async def shutdown(self, timeout: float = _TASK_API_SHUTDOWN_TIMEOUT_SECONDS) -> dict[str, Any]:
+    async def shutdown(
+        self, timeout: float = _TASK_API_SHUTDOWN_TIMEOUT_SECONDS
+    ) -> dict[str, Any]:
         """Close admission, drain until one deadline, then cancel queued work only."""
         self.close_admission()
         with self._lock:
@@ -215,7 +217,9 @@ def _owner_session_is_valid(database, token: str) -> bool:
 
 async def _authorize_owner(request: Request, token: str) -> None:
     database = _database(request)
-    if not await _run_bounded(request.app.state.task_api_runtime, _owner_session_is_valid, database, token):
+    if not await _run_bounded(
+        request.app.state.task_api_runtime, _owner_session_is_valid, database, token
+    ):
         raise HTTPException(status_code=401, detail="Owner session is invalid or expired")
 
 
