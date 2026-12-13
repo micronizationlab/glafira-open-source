@@ -117,6 +117,15 @@ test("Bridge rotation and disable parsers preserve cancellation and retained-gen
   });
 });
 
+test("Bridge confirmation uses visible action styles and owner-session errors are explicit", () => {
+  const html = renderPanel({ pendingAction: "enable" });
+  assert.match(html, /class="bridge-primary-button"/);
+  assert.match(
+    bridgeErrorMessage("owner_session_required"),
+    /Сессия владельца недействительна или истекла/,
+  );
+});
+
 test("Bridge error messaging distinguishes rollback from an unknown activation outcome", () => {
   assert.match(bridgeErrorMessage("previous configuration restored"), /предыдущая конфигурация восстановлена/i);
   assert.match(bridgeErrorMessage("Bridge TLS activation outcome is unknown"), /Исход операции не подтверждён/i);
