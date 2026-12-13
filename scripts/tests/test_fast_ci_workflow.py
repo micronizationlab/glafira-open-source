@@ -96,7 +96,12 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
     def test_full_ci_label_is_a_required_pr_gate_dependency(self):
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]", self.gate)
         self.assertIn("uses: ./.github/workflows/full-ci.yml", self.gate)
-        self.assertIn("needs: [detect-changes, policy-checks, fast-builds, full-builds]", self.gate)
+        self.assertIn("needs: [detect-changes, policy-checks, fast-builds, full-builds, required-ci-pending]", self.gate)
+        self.assertIn("required-ci-pending:", self.gate)
+        self.assertIn("assert_latest_run()", self.gate)
+        self.assertIn("CURRENT_RUN_ATTEMPT", self.gate)
+        self.assertIn("'.merged // false'", self.gate)
+        self.assertIn("A newer PR Gate run is validating this merge ref", self.gate)
         self.assertIn("needs: detect-changes", self.gate)
         self.assertIn("run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}", self.gate)
         self.assertIn("run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}", self.gate)
