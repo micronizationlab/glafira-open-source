@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-owner-task-management-api-489",
+  "title": "Expose durable Core Lite task management through an owner-only API",
+  "module": "mother-core-task-api",
+  "goal": "Expose the existing SQLite TaskRepository through bounded owner-authenticated loopback endpoints for create/list/get/events/cancel-pending/retry-eligible-failed, without exposing private payloads or worker lease/effect internals and without adding an executor.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "Issue #489"
+  ],
+  "outputs": [
+    "A bounded owner-only task management router over the authoritative SQLite TaskRepository",
+    "A bounded paginated TaskRepository listing method",
+    "API regression tests for authority, lifecycle, privacy, body bounds, pagination and loopback enforcement"
+  ],
+  "acceptance_criteria": [
+    "Every task route requires an active owner session and rejects device-only sessions.",
+    "Task creation authenticates before reading request bytes and caps JSON bodies at 64 KiB.",
+    "List pagination is bounded to limit 1..100 and offset 0..1000.",
+    "Create/list/get/event responses omit task payloads, idempotency keys, worker IDs, lease tokens, lease hashes and effect internals.",
+    "Only pending tasks can be cancelled; only eligible failed tasks can be retried; running tasks remain worker-lease controlled.",
+    "TaskRepository uses the app's existing SQLite Database and retains its existing lease/effect algorithms.",
+    "All task routes are loopback-only and return Cache-Control no-store.",
+    "Core Lite unit/API tests, policy checks, contract compatibility, DCO and required PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-owner-task-management-api-489.json",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_tasks.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/model_api.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #489",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/identity.py"
+  ],
+  "required_checks": [
+    "Core Lite wheel build",
+    "Core Lite unit tests",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-owner-task-management-api-489-v1"
+}
