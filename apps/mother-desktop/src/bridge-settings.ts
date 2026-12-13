@@ -127,8 +127,10 @@ export function parseBridgeTlsStatus(value: unknown): BridgeTlsStatus {
       throw new Error("Core Lite returned an inconsistent disabled Bridge status.");
     }
   } else {
+    if (state === "disabled") {
+      throw new Error("Core Lite returned an inconsistent disabled Bridge status.");
+    }
     if (
-      state === "disabled" ||
       bindHost === null ||
       bindPort === null ||
       generation === null ||
