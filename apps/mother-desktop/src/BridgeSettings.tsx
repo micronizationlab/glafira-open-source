@@ -48,8 +48,15 @@ export function BridgeSettingsScreen({ coreStatus }: { coreStatus: string }) {
   }, []);
 
   useEffect(() => {
-    void refreshStatus();
-  }, [refreshStatus]);
+    if (coreStatus === "ready") {
+      void refreshStatus();
+    } else {
+      statusRequest.current += 1;
+      setStatus(null);
+      setLoading(false);
+      setStatusError("");
+    }
+  }, [coreStatus, refreshStatus]);
 
   const bindValidation = validateBridgeBind(bindHost, bindPort);
   const bindError = bindValidation.ok ? "" : bindValidation.error;
