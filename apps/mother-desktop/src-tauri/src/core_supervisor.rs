@@ -3095,8 +3095,7 @@ mod tests {
 
     #[test]
     fn model_generation_response_reader_accepts_a_body_larger_than_the_standard_limit() {
-        let listener =
-            TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model response listener");
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model response listener");
         let address = listener.local_addr().expect("model response address");
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().expect("accept model response reader");
