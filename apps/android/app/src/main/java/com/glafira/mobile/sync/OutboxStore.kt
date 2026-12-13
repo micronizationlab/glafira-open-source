@@ -451,8 +451,11 @@ class OutboxStore(
         require(windowWatermark >= 0L) { "windowWatermark must be non-negative" }
         require(entities.all { it.domain == domain }) { "incremental page contains an entity from another domain" }
         require(tombstones.all { it.domain == domain }) { "incremental page contains a tombstone from another domain" }
-        entities.forEach(::validateEntitySnapshot)
+        entities.forEach(::validateOpaqueEntitySnapshot)
         tombstones.forEach(::validateTombstone)
+        require(entities.size + tombstones.size <= MAX_INCREMENTAL_PAGE_ITEMS) {
+            "incremental page exceeds its bounded record count"
+        }
         val identities = HashSet<String>()
         entities.forEach { require(identities.add(it.aggregateId)) { "duplicate entity in incremental page" } }
         tombstones.forEach {
@@ -624,8 +627,11 @@ class OutboxStore(
         require(nextCursor == null || OPAQUE_CURSOR_PATTERN.matches(nextCursor)) {
             "snapshot continuation cursor is invalid"
         }
+        require(entities.size + tombstones.size <= MAX_SNAPSHOT_PAGE_ITEMS) {
+            "snapshot page exceeds its bounded record count"
+        }
         entities.forEach {
-            validateEntitySnapshot(it)
+            validateOpaqueEntitySnapshot(it)
             require(it.syncSequence == watermarkSequence) { "snapshot entity is not at the snapshot watermark" }
         }
         tombstones.forEach {
@@ -704,6 +710,16 @@ class OutboxStore(
         val metadata = readPagedSnapshotMetadata(database)
             ?: throw IllegalStateException("full snapshot metadata is missing")
         require(metadata.snapshotId == snapshotId) { "snapshot promotion identity mismatch" }
+        val overlappingIdentity = database.rawQuery(
+            """SELECT 1 FROM $PAGED_SNAPSHOT_ENTITIES_TABLE AS entity
+               INNER JOIN $PAGED_SNAPSHOT_TOMBSTONES_TABLE AS tombstone
+               ON entity.snapshot_id = tombstone.snapshot_id
+               AND entity.domain = tombstone.domain
+               AND entity.aggregate_id = tombstone.aggregate_id
+               WHERE entity.snapshot_id = ? LIMIT 1""",
+            arrayOf(snapshotId),
+        ).use { cursor -> cursor.moveToFirst() }
+        require(!overlappingIdentity) { "full snapshot contains both an entity and tombstone for one identity" }
         database.delete(ENTITY_CACHE_TABLE, null, null)
         database.delete(TOMBSTONE_CACHE_TABLE, null, null)
         database.execSQL(
@@ -866,6 +882,21 @@ class OutboxStore(
         check(database.insertWithOnConflict(TOMBSTONE_CACHE_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
             "unable to persist sync tombstone cache row"
         }
+    }
+
+    private fun validateOpaqueEntitySnapshot(entity: SharedEntitySnapshot) {
+        require(entity.domain == "projects" || entity.domain == "tasks") {
+            "unsupported shared entity domain"
+        }
+        requireIdentifier("aggregateId", entity.aggregateId)
+        require(entity.version >= 1L && entity.syncSequence >= 1L) {
+            "entity versions and sequences must be positive"
+        }
+        require(entity.updatedAt.isNotBlank()) { "entity updatedAt must not be blank" }
+        require(entity.payloadJson.toByteArray(StandardCharsets.UTF_8).size <= MAX_SHARED_ENTITY_PAYLOAD_BYTES) {
+            "shared entity payload exceeds the bounded cache limit"
+        }
+        JSONObject(entity.payloadJson)
     }
 
     private fun validateEntitySnapshot(entity: SharedEntitySnapshot) {
@@ -1168,6 +1199,9 @@ class OutboxStore(
         private val OPAQUE_CURSOR_PATTERN = Regex("^[A-Za-z0-9_-]{1,512}$")
         private val SNAPSHOT_ID_PATTERN = Regex("^[0-9a-f]{32}$")
         private val FEED_GENERATION_PATTERN = Regex("^[0-9a-f]{32}$")
+        private const val MAX_SHARED_ENTITY_PAYLOAD_BYTES = 4 * 1024 * 1024
+        private const val MAX_INCREMENTAL_PAGE_ITEMS = 100
+        private const val MAX_SNAPSHOT_PAGE_ITEMS = 500
 
         private fun createOpaqueSyncTables(database: SQLiteDatabase) {
             database.execSQL(
