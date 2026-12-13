@@ -3160,19 +3160,32 @@ fn owner_shared_read_path(
             return Err("Detail reads do not accept pagination arguments".to_string());
         }
         let bytes = aggregate_id.as_bytes();
-        let valid = !bytes.is_empty() && bytes.len() <= 128 && bytes[0].is_ascii_alphanumeric()
-            && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-'));
-        if !valid { return Err("Invalid shared item identifier".to_string()); }
+        let valid = !bytes.is_empty()
+            && bytes.len() <= 128
+            && bytes[0].is_ascii_alphanumeric()
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-')
+            });
+        if !valid {
+            return Err("Invalid shared item identifier".to_string());
+        }
         path.push('/');
         path.push_str(aggregate_id);
         return Ok(path);
     }
+
     let limit = page_limit.unwrap_or(50);
-    if !(1..=100).contains(&limit) { return Err("Invalid shared-data page limit".to_string()); }
+    if !(1..=100).contains(&limit) {
+        return Err("Invalid shared-data page limit".to_string());
+    }
     path.push_str(&format!("?limit={limit}"));
     if let Some(cursor) = cursor {
-        if cursor.is_empty() || cursor.len() > 512
-            || !cursor.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) {
+        if cursor.is_empty()
+            || cursor.len() > 512
+            || !cursor
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        {
             return Err("Invalid shared-data cursor".to_string());
         }
         // Core Lite cursors are URL-safe opaque tokens; preserve them byte-for-byte.
@@ -5871,19 +5884,41 @@ mod tests {
     }
     #[test]
     fn owner_shared_read_path_is_domain_identifier_and_pagination_allowlisted() {
-        assert_eq!(super::owner_shared_read_path("projects", None, None, None).unwrap(), "/owner/v1/projects?limit=50");
-        assert_eq!(super::owner_shared_read_path("tasks", None, Some(100), Some("opaque_cursor_0123-AB")).unwrap(), "/owner/v1/tasks?limit=100&cursor=opaque_cursor_0123-AB");
-        assert_eq!(super::owner_shared_read_path("tasks", Some("task-1"), None, None).unwrap(), "/owner/v1/tasks/task-1");
+        assert_eq!(
+            super::owner_shared_read_path("projects", None, None, None).unwrap(),
+            "/owner/v1/projects?limit=50"
+        );
+        assert_eq!(
+            super::owner_shared_read_path(
+                "tasks",
+                None,
+                Some(100),
+                Some("opaque_cursor_0123-AB")
+            )
+            .unwrap(),
+            "/owner/v1/tasks?limit=100&cursor=opaque_cursor_0123-AB"
+        );
+        assert_eq!(
+            super::owner_shared_read_path("tasks", Some("task-1"), None, None).unwrap(),
+            "/owner/v1/tasks/task-1"
+        );
         assert!(super::owner_shared_read_path("devices", None, None, None).is_err());
         assert!(super::owner_shared_read_path("projects", Some("../secrets"), None, None).is_err());
         assert!(super::owner_shared_read_path("tasks", Some(".."), None, None).is_err());
         assert!(super::owner_shared_read_path("tasks", Some(""), None, None).is_err());
-        assert!(super::owner_shared_read_path("projects", Some("project-1"), Some(50), None).is_err());
-        assert!(super::owner_shared_read_path("projects", Some("project-1"), None, Some("cursor")).is_err());
+        assert!(
+            super::owner_shared_read_path("projects", Some("project-1"), Some(50), None).is_err()
+        );
+        assert!(
+            super::owner_shared_read_path("projects", Some("project-1"), None, Some("cursor"))
+                .is_err()
+        );
         assert!(super::owner_shared_read_path("projects", None, Some(0), None).is_err());
         assert!(super::owner_shared_read_path("projects", None, Some(101), None).is_err());
         assert!(super::owner_shared_read_path("projects", None, None, Some("bad/cursor")).is_err());
         assert!(super::owner_shared_read_path("projects", None, None, Some("")).is_err());
-        assert!(super::owner_shared_read_path("projects", None, None, Some(&"a".repeat(513))).is_err());
+        assert!(
+            super::owner_shared_read_path("projects", None, None, Some(&"a".repeat(513))).is_err()
+        );
     }
 }
