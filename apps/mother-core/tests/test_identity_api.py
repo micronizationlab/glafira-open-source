@@ -36,7 +36,7 @@ import glafira_core.identity_api as identity_api_module
 def _shutdown_challenge_headers(secret: bytes, nonce: str) -> dict[str, str]:
     proof = hmac.new(
         secret,
-        b"GET\\n/internal/bridge/shutdown/challenge\\n" + bytes.fromhex(nonce),
+        b"GET\n/internal/bridge/shutdown/challenge\n" + bytes.fromhex(nonce),
         hashlib.sha256,
     ).hexdigest()
     return {"X-GLAFIRA-Bridge-Shutdown-Request": proof}
