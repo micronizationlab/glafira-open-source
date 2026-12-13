@@ -147,7 +147,7 @@ def main() -> None:
             log_level="info",
             access_log=False,
             proxy_headers=False,
-            timeout_graceful_shutdown=70,
+            timeout_graceful_shutdown=5,
         ))
         bridge_server = None
         if bridge_listener is not None:
