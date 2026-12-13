@@ -805,7 +805,7 @@ class OutboxStore(
             )
         }
 
-    fun cachedEntities(): List<SharedEntitySnapshot> = cachedEntities(Int.MAX_VALUE)
+    fun cachedEntities(): List<SharedEntitySnapshot> = cachedEntities(MAX_CACHED_ENTITY_READ_LIMIT)
 
     /** Bounded view for UI rendering; the durable cache itself remains complete. */
     fun cachedEntities(limit: Int): List<SharedEntitySnapshot> {
