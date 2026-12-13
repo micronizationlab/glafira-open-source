@@ -1920,9 +1920,11 @@ fn read_http_bytes(
     cancelled: Option<&AtomicBool>,
 ) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(length);
+    let mut chunk = [0_u8; 8192];
     while body.len() < length {
         if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             zeroize_bytes(&mut body);
+            zeroize_bytes(&mut chunk);
             return None;
         }
         // A larger BufReader is used by the unauthenticated readiness probe.
@@ -1939,6 +1941,7 @@ fn read_http_bytes(
             Some(remaining) if !remaining.is_zero() => remaining,
             _ => {
                 zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
                 return None;
             }
         };
@@ -1948,13 +1951,23 @@ fn read_http_bytes(
             .is_err()
         {
             zeroize_bytes(&mut body);
+            zeroize_bytes(&mut chunk);
             return None;
         }
-        let mut byte = [0_u8; 1];
-        // Read the credential-bearing body directly from the socket. The
-        // one-byte BufReader is used only for status/header parsing.
-        match reader.get_mut().read_exact(&mut byte) {
-            Ok(()) => body.push(byte[0]),
+        let read_length = chunk.len().min(length - body.len());
+        // Read directly from the socket in bounded chunks after draining the
+        // BufReader. This avoids millions of one-byte syscalls for large local
+        // model responses while still zeroizing the transient buffer.
+        match reader.get_mut().read(&mut chunk[..read_length]) {
+            Ok(0) => {
+                zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
+                return None;
+            }
+            Ok(read) => {
+                body.extend_from_slice(&chunk[..read]);
+                zeroize_bytes(&mut chunk[..read]);
+            }
             Err(error)
                 if matches!(
                     error.kind(),
@@ -1965,10 +1978,12 @@ fn read_http_bytes(
             }
             Err(_) => {
                 zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
                 return None;
             }
         }
     }
+    zeroize_bytes(&mut chunk);
     Some(body)
 }
 
