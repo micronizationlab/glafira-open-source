@@ -3443,12 +3443,13 @@ struct ModelGenerationRequest {
 impl ModelGenerationRequest {
     fn validate(&self) -> Result<(), String> {
         let purpose_len = self.purpose.chars().count();
-        if !(1..=64).contains(&purpose_len)
+        if self.purpose.trim().is_empty()
+            || !(1..=64).contains(&purpose_len)
             || self.messages.is_empty()
             || self.messages.len() > 128
             || self.profile.as_ref().is_some_and(|value| {
                 let length = value.chars().count();
-                !(1..=64).contains(&length)
+                value.trim().is_empty() || !(1..=64).contains(&length)
             })
             || self
                 .max_output_tokens
@@ -3461,7 +3462,7 @@ impl ModelGenerationRequest {
         let mut content_bytes = 0usize;
         for message in &self.messages {
             if !matches!(message.role.as_str(), "system" | "user" | "assistant")
-                || message.content.is_empty()
+                || message.content.trim().is_empty()
                 || message.content.chars().count() > 64 * 1024
             {
                 return Err("model_request_invalid: Model message is invalid".to_string());
