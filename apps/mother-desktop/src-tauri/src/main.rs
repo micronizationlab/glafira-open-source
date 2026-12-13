@@ -3250,6 +3250,18 @@ fn owner_task_queue_item_path(task_id: &str, action: &str) -> Result<String, Str
     }
 }
 
+fn owner_task_queue_events_path(
+    task_id: &str,
+    limit: u16,
+    offset: u32,
+) -> Result<String, String> {
+    if !(1..=100).contains(&limit) || offset > 1000 {
+        return Err("Invalid task event pagination".to_string());
+    }
+    let path = owner_task_queue_item_path(task_id, "events")?;
+    Ok(format!("{path}?limit={limit}&offset={offset}"))
+}
+
 fn owner_task_queue_status_error(status: u16) -> String {
     match status {
         403 => "task_queue_access_denied: owner access is not available".to_string(),
@@ -3384,7 +3396,7 @@ fn parse_owner_task_queue_events(
 ) -> Result<serde_json::Value, String> {
     let response: OwnerTaskQueueEventsResponse = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned invalid task state events".to_string())?;
-    if response.items.len() > 256 {
+    if response.items.len() > 100 {
         return Err("Core Lite returned too many task state events".to_string());
     }
     for event in &response.items {
@@ -3712,9 +3724,15 @@ async fn owner_task_queue_get(
 async fn owner_task_queue_events(
     app: tauri::AppHandle,
     task_id: String,
+    limit: Option<u16>,
+    offset: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = owner_task_queue_item_path(&task_id, "events")?;
+        let path = owner_task_queue_events_path(
+            &task_id,
+            limit.unwrap_or(100),
+            offset.unwrap_or(0),
+        )?;
         let response = owner_task_queue_core_request(&app, "GET", &path)?;
         parse_owner_task_queue_events(&response.body, &task_id)
     })
@@ -7395,6 +7413,13 @@ mod tests {
             super::owner_task_queue_item_path("task-1", "events").unwrap(),
             "/owner/v1/task-queue/task-1/events"
         );
+        assert_eq!(
+            super::owner_task_queue_events_path("task-1", 50, 5).unwrap(),
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=5"
+        );
+        assert!(super::owner_task_queue_events_path("task-1", 0, 0).is_err());
+        assert!(super::owner_task_queue_events_path("task-1", 101, 0).is_err());
+        assert!(super::owner_task_queue_events_path("task-1", 50, 1001).is_err());
         assert_eq!(
             super::owner_task_queue_item_path("task-1", "cancel").unwrap(),
             "/owner/v1/task-queue/task-1/cancel"
