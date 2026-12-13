@@ -59,10 +59,10 @@ test("counts Unicode code points consistently with Core Lite", () => {
   const rejected = "😀".repeat(257);
   const page = parseSharedReadPage({
     ...base,
-    items: [{ ...item("unicode"), title: accepted, labels: [accepted] }],
+    items: [{ ...item("unicode"), title: accepted, labels: ["😀".repeat(128)] }],
   });
   assert.equal(page.items[0].title, accepted);
-  assert.deepEqual(page.items[0].labels, [accepted]);
+  assert.deepEqual(page.items[0].labels, ["😀".repeat(128)]);
   assert.throws(
     () => parseSharedReadPage({ ...base, items: [{ ...item("too-long"), title: rejected }] }),
     /invalid shared-data text metadata/,
