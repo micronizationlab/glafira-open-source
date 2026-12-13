@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-instrumentation-emulator-lane-314",
+  "title": "Run Android instrumentation tests on a pinned API 33 emulator in Android-scoped CI",
+  "module": "android-ci",
+  "goal": "Extend the existing Android-only CI lane to boot a deterministic Android 13/API 33 emulator and execute connectedDebugAndroidTest, without starting an emulator for Core Lite-only or Desktop-only changes. Preserve exact dependency baseline verification and fail closed on boot/test failure.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #314",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    ".github/workflows/android-build.yml",
+    "scripts/classify_ci_scope.py",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/androidTest/**"
+  ],
+  "outputs": [
+    "API 33 Google APIs x86_64 emulator setup in the existing Android CI job",
+    "Bounded emulator boot, connected instrumentation execution and shutdown",
+    "Failure-only Android test reports, emulator log and logcat artifacts",
+    "Static regression tests for Android emulator workflow wiring"
+  ],
+  "acceptance_criteria": [
+    "Android-scoped PRs build app-debug.apk and app-debug-androidTest.apk and execute :app:connectedDebugAndroidTest on the pinned Android 13/API 33 Google APIs x86_64 system image.",
+    "The existing path classifier continues to select the Android workflow only for Android-scoped changes; Core Lite-only and Desktop-only PRs do not start an emulator.",
+    "Emulator boot, instrumentation execution and shutdown each have explicit timeouts; boot or test failures fail the job and are never silently skipped.",
+    "The existing reviewed Gradle dependency baseline and fingerprint checks run before instrumentation tests; no checksum verification is weakened.",
+    "On failure, upload connected test reports, bounded emulator startup logs and bounded logcat diagnostics.",
+    "No unpinned third-party GitHub Actions, application dependencies, application code or public contracts are changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-instrumentation-emulator-lane-314.json",
+    ".github/workflows/android-build.yml",
+    "scripts/run_android_instrumentation.sh",
+    "scripts/tests/test_android_instrumentation_workflow.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #314",
+    "AGENTS.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate",
+    "Android Debug APKs and Android API 33 instrumentation suite"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-instrumentation-emulator-lane-314-v1"
+}
