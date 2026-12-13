@@ -13,6 +13,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .identity import IdentityStore
+from .task_api_runtime import TaskApiCapacityError, TaskApiShuttingDown
 from .tasks import (
     InvalidTaskTransition,
     TaskConflict,
@@ -61,13 +62,13 @@ async def _run_bounded(request: Request, operation, *args, **kwargs):
         raise HTTPException(status_code=503, detail="Owner task API is unavailable")
     try:
         concurrent_future = runtime.submit(operation, *args, **kwargs)
-    except RuntimeError as error:
-        if str(error) == "owner task API capacity is exhausted":
-            raise HTTPException(
-                status_code=429,
-                detail="Owner task API capacity is temporarily exhausted",
-                headers={"Retry-After": "1"},
-            ) from error
+    except TaskApiCapacityError as error:
+        raise HTTPException(
+            status_code=429,
+            detail="Owner task API capacity is temporarily exhausted",
+            headers={"Retry-After": "1"},
+        ) from error
+    except TaskApiShuttingDown as error:
         raise HTTPException(
             status_code=503,
             detail="Owner task API is shutting down",
