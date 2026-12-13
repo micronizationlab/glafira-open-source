@@ -1,0 +1,115 @@
+name: Signed Tauri Windows Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tauri-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  signed-windows-release:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
+      REF_PROTECTED: ${{ github.ref_protected }}
+    steps:
+      - name: Checkout protected release tag without persisting the write token
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fail closed unless this is a protected SemVer tag with signing material
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          if ($env:REF_PROTECTED -ne "true") { throw "Release tag is not protected by a GitHub ruleset." }
+          if ($env:GITHUB_REF_NAME -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') { throw "Release tag must be a valid v-prefixed SemVer version." }
+          foreach ($name in @("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "TAURI_UPDATER_PUBLIC_KEY")) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { throw "Required release configuration is missing: $name" }
+          }
+          if ($env:TAURI_UPDATER_PUBLIC_KEY -notmatch '(?m)^RW[A-Za-z0-9+/=]+$') { throw "TAURI_UPDATER_PUBLIC_KEY is not a valid Tauri/minisign public-key payload." }
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22.12.0"
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: "3.12.10"
+
+      - name: Set up Rust
+        uses: actions-rust-lang/setup-rust-toolchain@a188e68d0fd2bd36ad51dccb2b07ba6e75105f30
+        with:
+          toolchain: "1.92.0"
+
+      - name: Install Desktop frontend dependencies
+        working-directory: apps/mother-desktop
+        run: npm install --no-audit --no-fund
+
+      - name: Embed the configured public verification key
+        shell: pwsh
+        run: |
+          $configPath = "apps/mother-desktop/src-tauri/tauri.conf.json"
+          $config = Get-Content -Raw $configPath | ConvertFrom-Json -AsHashtable
+          if (-not $config.plugins -or -not $config.plugins.updater) { throw "Tauri updater configuration is missing." }
+          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          if ($config.version -ne $tagVersion) { throw "Tauri config version ($($config.version)) must match release tag version ($tagVersion) before signing." }
+          $config.plugins.updater.pubkey = $env:TAURI_UPDATER_PUBLIC_KEY.Trim()
+          $config.bundle.createUpdaterArtifacts = $true
+          if ($config.plugins.updater.pubkey -eq "GLAFIRA_UPDATER_PUBLIC_KEY_CONFIGURED_AT_PROTECTED_RELEASE") { throw "Placeholder updater public key cannot be used for a release." }
+          $json = ConvertTo-Json -InputObject $config -Depth 64
+          [System.IO.File]::WriteAllText((Resolve-Path $configPath), $json + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
+
+      - name: Build signed NSIS updater bundle
+        working-directory: apps/mother-desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri -- build --bundles nsis
+
+      - name: Verify the generated bundle against the configured public key
+        shell: pwsh
+        run: |
+          cargo install rsign2 --version 0.6.6 --locked
+          $bundleDir = "apps/mother-desktop/src-tauri/target/release/bundle/nsis"
+          $bundles = @(Get-ChildItem -Path $bundleDir -Filter "*.nsis.zip" -File)
+          if ($bundles.Count -ne 1) { throw "Expected exactly one signed NSIS updater bundle; found $($bundles.Count)." }
+          $bundle = $bundles[0]
+          $signature = "$($bundle.FullName).sig"
+          if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw "Tauri signature sidecar is missing." }
+          & rsign verify $bundle.FullName -P $env:TAURI_UPDATER_PUBLIC_KEY -x $signature -q
+          if ($LASTEXITCODE -ne 0) { throw "Generated update signature does not match the pinned public key." }
+
+      - name: Generate version-bound updater manifest
+        shell: pwsh
+        run: |
+          $bundleDir = "apps/mother-desktop/src-tauri/target/release/bundle/nsis"
+          $bundles = @(Get-ChildItem -Path $bundleDir -Filter "*.nsis.zip" -File)
+          if ($bundles.Count -ne 1) { throw "Expected exactly one signed NSIS updater bundle; found $($bundles.Count)." }
+          $bundle = $bundles[0]
+          $signature = "$($bundle.FullName).sig"
+          if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw "Tauri signature sidecar is missing." }
+          if ((Get-Item -LiteralPath $signature).Length -eq 0) { throw "Tauri signature sidecar is empty." }
+          python scripts/create_tauri_update_manifest.py --version "$env:GITHUB_REF_NAME" --repository "$env:GITHUB_REPOSITORY" --artifact "$($bundle.FullName)" --signature "$signature" --output latest.json
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath "latest.json" -PathType Leaf)) { throw "Signed update manifest generation failed." }
+          "GLAFIRA_UPDATER_BUNDLE=$($bundle.FullName)" >> $env:GITHUB_ENV
+          "GLAFIRA_UPDATER_SIGNATURE=$signature" >> $env:GITHUB_ENV
+
+      - name: Publish signed assets to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          gh release create "$env:GITHUB_REF_NAME" "$env:GLAFIRA_UPDATER_BUNDLE" "$env:GLAFIRA_UPDATER_SIGNATURE" "latest.json" --verify-tag --title "GLAFIRA $env:GITHUB_REF_NAME" --notes "Signed GLAFIRA Windows Desktop update."
