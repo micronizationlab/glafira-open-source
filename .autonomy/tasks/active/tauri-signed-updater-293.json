@@ -31,6 +31,8 @@
     "Release workflow triggers only on version tags and verifies tag format before building or publishing.",
     "Release signing requires TAURI_SIGNING_PRIVATE_KEY and TAURI_SIGNING_PRIVATE_KEY_PASSWORD from protected repository secrets; no private key material is checked into source, logged, or uploaded.",
     "The release build fails closed when the public key, signing secret, password, signed bundle, signature, version or manifest is missing or invalid.",
+    "The generated bundle signature is verified against the exact configured public key before release publication; mismatched keypairs cannot publish.",
+    "The updater requires the version embedded in the cryptographically signed artifact to match the manifest version.",
     "The generated manifest binds the SemVer version, windows-x86_64 platform, release asset URL and exact generated signature.",
     "Pull request and ordinary branch workflows cannot sign or publish release artifacts.",
     "This updater does not modify Core Lite data, bypass Issue #285 recovery acceptance, or perform silent installation."
