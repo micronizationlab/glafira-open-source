@@ -164,10 +164,10 @@ run_instrumentation() {
   local output
   if ! output="$(timeout --kill-after=15s 1200 "$ADB" shell am instrument -w \
     -e "$filter_name" "$filter_value" "$INSTRUMENTATION_RUNNER" 2>&1)"; then
-    printf '%s\\n' "$output"
+    printf '%s\n' "$output"
     return 1
   fi
-  printf '%s\\n' "$output"
+  printf '%s\n' "$output"
   if grep -Eq 'INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE: -1' <<< "$output"; then
     return 1
   fi
