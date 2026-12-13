@@ -692,6 +692,7 @@ components:
         - watermark_sequence
         - retained_floor_sequence
         - feed_generation
+        - cursors
         - items
         - next_cursor
         - complete
@@ -711,6 +712,8 @@ components:
         feed_generation:
           type: string
           pattern: '^[0-9a-f]{32}$'
+        cursors:
+          $ref: '#/components/schemas/BridgeCursorSet'
         items:
           type: array
           items:
