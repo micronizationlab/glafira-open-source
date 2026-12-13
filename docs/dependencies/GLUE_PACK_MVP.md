@@ -98,7 +98,7 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 ## 10. Evidence reviewed
 
 - [Product topology](../architecture/PRODUCT_TOPOLOGY.md)
-- [Dependency management policy](DEPENDENCY_MANAGEMENT.md)
+- [Dependency management policy](../architecture/DEPENDENCY_MANAGEMENT.md)
 - [Desktop package manifest](../../apps/mother-desktop/package.json)
 - [Desktop Rust manifest](../../apps/mother-desktop/src-tauri/Cargo.toml)
 - [Core Lite Python manifest](../../apps/mother-core/pyproject.toml)
