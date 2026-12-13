@@ -36,7 +36,7 @@ This is a recommendation for a proof-of-concept, not an implementation authoriza
 
 | Field | Proposed purpose |
 |---|---|
-| `format_version` | Reject unknown or downgraded ciphertext formats |
+| `format_version` | Identify the envelope format and reject unknown formats. A version field alone does not prevent rollback to an older, still-supported envelope. |
 | `key_id` | Select the active or retained memory key during rotation |
 | `nonce` | Fresh 96-bit AES-GCM nonce for each record version; enforce no reuse under a key |
 | `ciphertext` | Encrypted owner-confirmed memory content, including the GCM authentication tag |
@@ -46,12 +46,18 @@ Authenticated associated data should bind stable, non-secret context: owner scop
 
 Encrypt/decrypt only the memory payload. Keep only the minimum metadata needed for bounded indexing in cleartext; any sensitive title, tags or provenance fields must be encrypted or explicitly approved as non-sensitive metadata. Do not add plaintext FTS indexes over encrypted content.
 
+### Operation-journal and offline-sync boundary
+
+The current `OperationJournal` persists `payload_json`, `payload_sha256` and a request fingerprint in `operation_log`; this is a separate SQLite persistence path from the domain memory row. A memory API that submits plaintext to this journal would defeat record encryption even if the final memory table stores ciphertext.
+
+Therefore every memory-domain operation must cross the journal boundary as a bounded ciphertext envelope or an opaque content-free reference. Plaintext memory content must never appear in `operation_log.payload_json`, `result_json`, the request fingerprint, payload hashes, retry/dead-letter records, sync queues, diagnostics or generic operation receipts. Content-derived hashes of low-entropy memory text are also prohibited; integrity/fingerprints must cover the ciphertext envelope and stable non-secret operation metadata. Decryption occurs only after the authorized Core memory handler receives the operation, and plaintext must not be copied into generic journal results or logs. Backup/restore must preserve these encrypted journal records without introducing a plaintext side channel.
+
 ### Atomicity, integrity and rotation
 
 - Encrypt before writing; insert/update ciphertext, nonce, key ID and version in one SQLite transaction. A failed transaction must leave the prior committed version intact.
-- On decryption, authenticate before returning plaintext. A tag failure, unknown key ID, malformed envelope or unsupported version fails closed with a stable non-secret error. Never regenerate a missing/corrupt key or overwrite ciphertext automatically.
-- Key creation and local DPAPI-wrapper replacement use a same-directory temporary file, flush/fsync and atomic replace; reject symlinks/reparse points and validate size/version before unprotecting.
-- Rotation uses an explicit pending key state. Re-encrypt records in bounded transactions, verify every resulting envelope and a restore-capable backup, then commit the new current key. Retain the old key until the owner-approved rollback/backup-retention condition is satisfied. Interrupted rotation must resume or roll back deterministically; never discard the only decrypting key.
+- On decryption, authenticate before returning plaintext. A tag failure, unknown key ID, malformed envelope or unsupported version fails closed with a stable non-secret error. A minimum accepted envelope version must be maintained in trusted monotonic owner metadata; normal reads reject versions below that floor. A controlled restore/migration may temporarily accept an older version only after fresh owner step-up authentication and explicit migration authorization, and must advance the floor only after successful re-encryption and backup verification. Never treat the envelope's own version field as sufficient downgrade protection, regenerate a missing/corrupt key or overwrite ciphertext automatically.
+- Key creation, recovery enrollment, key rotation, recovery-factor changes and permanent purge require explicit owner consent plus fresh step-up authentication, consistent with ADR-0008 §49; an already-unlocked session alone is insufficient. Key creation and local DPAPI-wrapper replacement use a same-directory temporary file, flush/fsync and atomic replace; reject symlinks/reparse points and validate size/version before unprotecting.
+- Rotation uses an explicit pending key state. Re-encrypt records in bounded transactions, verify every resulting envelope and a restore-capable backup, then commit the new current key. Every backup snapshot must carry a portable recovery envelope for every key ID needed to decrypt any record in that snapshot, including current, pending and retiring keys during an interrupted or mid-rotation state. A backup is not verified until a clean restore proves that all snapshot records can be decrypted with the envelopes included in that same archive. Retain old keys until the owner-approved rollback/backup-retention condition is satisfied. Interrupted rotation must resume or roll back deterministically; never discard the only decrypting key.
 - Record deletion is not equivalent to physical secure erase. SQLite WAL, free pages, filesystem snapshots and backups may retain ciphertext. Permanent purge requires explicit owner consent and a defined backup-retention policy. Do not promise SSD-level physical erasure. If cryptographic erasure is later required, per-entry key wrapping and deletion of every retained wrapper need a separate design and test.
 
 ## Component and license evidence
@@ -80,7 +86,7 @@ No new direct or transitive dependency is authorized. A future implementation PR
 - **Different Windows profile or replacement device:** the local DPAPI wrapper is not sufficient. Restore requires the encrypted backup archive recovery key plus the owner-approved memory recovery code or trusted-device authorization for the portable memory envelope. After successful recovery, create a new local DPAPI wrapper.
 - **Missing recovery material:** memory remains unavailable and the system fails closed. Never fall back to plaintext, silently generate a new key, or delete encrypted records.
 - **Backup archive:** continue to use the existing archive AES-GCM format. The memory portable-key envelope is ciphertext inside the SQLite snapshot and therefore inside the encrypted archive. Do not place raw DEKs or recovery codes in backup manifests.
-- **Key rotation:** archive recovery-key rotation and memory DEK rotation are separate operations unless the owner explicitly chooses to couple them. A coupled design must prove that both rotations are crash-safe and restore-compatible.
+- **Key rotation:** archive recovery-key rotation and memory DEK rotation are separate operations unless the owner explicitly chooses to couple them. Every snapshot taken during rotation must include all portable envelopes required by the records it contains; restore verification must test mixed old/new key IDs. A coupled design must prove that both rotations are crash-safe and restore-compatible.
 
 ## Performance, resource and platform consequences
 
@@ -91,13 +97,13 @@ Before acceptance, benchmark create/read/update/list and backup/restore with rep
 ## Implementation acceptance criteria if the owner accepts this proposal
 
 1. Owner consent is required to enable memory and initialize recovery material; memory writes remain disabled until recovery setup is complete.
-2. No plaintext owner-memory payload is written to SQLite, WAL, temporary files, logs, diagnostics, crash reports or backup manifests.
+2. No plaintext owner-memory payload or content-derived hash is written to SQLite, WAL, operation_log, sync/retry records, temporary files, logs, diagnostics, crash reports or backup manifests.
 3. AES-GCM envelopes are versioned, bounded, authenticated and protected against nonce reuse.
 4. Local key storage uses DPAPI CurrentUser and the existing atomic/reparse-point safety pattern; no raw key is persisted.
 5. Replacement-device recovery succeeds with the approved recovery factor and produces a new DPAPI wrapper; wrong profile, wrong code, missing key and corrupt envelope fail closed.
 6. Backup/restore preserves encrypted memory and the portable recovery envelope without exposing raw key material.
-7. Rotation is crash-safe, bounded, verified and reversible until the owner-approved commit point.
-8. Tests cover tampering, truncation, wrong AAD, nonce collision prevention, unknown version, interrupted writes, interrupted rotation, missing DPAPI material, backup restore on a clean profile and replacement-device recovery.
+7. Rotation is crash-safe, bounded, verified and reversible until the owner-approved commit point; every mid-rotation backup contains all key envelopes required by its records and passes a clean restore drill.
+8. Tests cover tampering, truncation, wrong AAD, nonce collision prevention, unknown version, downgrade-floor enforcement, interrupted writes, interrupted rotation, mixed-key mid-rotation backup/restore, missing DPAPI material, backup restore on a clean profile and replacement-device recovery.
 9. Permanent purge semantics explicitly distinguish live database deletion, WAL/checkpoint behavior and backup retention.
 10. Benchmarks use the actual Stage 1 Windows target; no encryption overhead is claimed before measurements.
 
