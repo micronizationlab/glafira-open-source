@@ -994,7 +994,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    if (authBusy) return;
+    if (authBusy || updaterBusy) return;
     ++authRevisionRef.current;
     setAuthMode("checking");
     setAuthBusy(true);
@@ -1360,7 +1360,7 @@ export default function App() {
                 Установить {pendingUpdate.version}
               </button>
             )}
-            <button className="logout-button" type="button" onClick={() => void handleLogout()} disabled={authBusy}>
+            <button className="logout-button" type="button" onClick={() => void handleLogout()} disabled={authBusy || updaterBusy}>
               {authBusy ? "Выход…" : "Выйти"}
             </button>
           </div>
