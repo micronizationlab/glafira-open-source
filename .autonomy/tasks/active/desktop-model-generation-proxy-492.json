@@ -17,7 +17,7 @@
   ],
   "outputs": [
     "A CoreSupervisor request context that proves the exact child process on the same connection without holding the supervisor mutex for the full inference duration",
-    "A dedicated POST-only model-generation transport policy with bounded 1 MiB request bodies and 1 MiB + 4 KiB response envelopes (the decoded model content remains capped at 1 MiB), 2 second connect, 15 second write and 600 second response deadlines",
+    "A dedicated POST-only model-generation transport policy with bounded 1 MiB request bodies and 6 MiB + 4 KiB response envelopes to allow worst-case JSON escaping (the decoded model content remains capped at 1 MiB), 2 second connect, 15 second write and 600 second response deadlines",
     "Owner-session-only Tauri generation and request-cancellation commands that never accept credentials or arbitrary Core paths from the renderer",
     "Typed frontend model-generation request/response bridge with AbortSignal support",
     "Rust and TypeScript regression tests for request validation, route isolation, request/response bounds and cancellation"
@@ -26,7 +26,7 @@
     "The only enlarged native request route is POST /owner/v1/model/generate; all other routes retain 16 KiB request/response limits and their existing 4 second default response deadline (40 seconds for existing authentication routes).",
     "Model generation requires the protected Desktop owner session; device-only sessions, missing sessions and pending authentication reconciliation are rejected.",
     "The WebView supplies only bounded request data and a random request ID; it cannot supply bearer tokens, bridge secrets, Core ports or arbitrary paths.",
-    "The request body is bounded to 1 MiB; the response envelope is bounded to 1 MiB + 4 KiB so a maximum-sized valid model result can include its JSON metadata while decoded content remains capped at 1 MiB; the HTTP challenge, headers, connect and write phases remain separately bounded.",
+    "The request body is bounded to 1 MiB; the response envelope is bounded to 6 MiB + 4 KiB so a maximum-sized valid model result can include worst-case JSON escaping and metadata while decoded content remains capped at 1 MiB; the HTTP challenge, headers, connect and write phases remain separately bounded.",
     "The generation request uses a fixed method/path and the existing same-connection HMAC child-identity proof before credentials are sent.",
     "The CoreSupervisor mutex is held only while snapshotting the exact process request context, not while waiting for model inference.",
     "Cancellation closes the native response wait within a bounded polling interval; Core Lite retains its inference admission slot until the shielded underlying model operation actually finishes.",
