@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Build
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -36,7 +37,9 @@ class MainActivity : Activity() {
     private lateinit var sharedReadItems: LinearLayout
     private var sharedReadClient: SharedReadClient? = null
     private var sharedReadInProgress = false
-    private var sharedReadGeneration = 0L
+    private val sharedReadGeneration = SharedReadRequestGate()
+    private lateinit var disconnectButton: Button
+    @Volatile private var disconnectInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,6 +50,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (disconnectInProgress) return
         val ownerId = OwnerContextStore(this).currentOwnerId() ?: return
         Thread({
             try {
@@ -58,7 +62,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        sharedReadGeneration += 1
+        sharedReadGeneration.invalidate()
         if (::notesStore.isInitialized) notesStore.close()
         super.onDestroy()
     }
@@ -95,6 +99,12 @@ class MainActivity : Activity() {
             textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 8, 0, 12)
         }
         content.addView(pairingStatus, matchWrap())
+        disconnectButton = Button(this).apply {
+            text = "Disconnect / forget this device"
+            visibility = View.VISIBLE
+            setOnClickListener { confirmLocalDisconnect() }
+        }
+        content.addView(disconnectButton, matchWrap())
         content.addView(TextView(this).apply {
             text = "Shared projects and tasks"; textSize = 20f
             setTextColor(Color.rgb(24, 75, 49)); setPadding(0, 28, 0, 8)
@@ -172,10 +182,10 @@ class MainActivity : Activity() {
     }
 
     private fun submitPairingClaim(payload: PairingQrPayload) {
-        if (pairingInProgress) return
+        if (pairingInProgress || disconnectInProgress) return
         val name = pairingDeviceName.text.toString()
         pairingInProgress = true
-        sharedReadGeneration += 1
+        sharedReadGeneration.invalidate()
         sharedReadInProgress = false
         sharedReadClient = null
         sharedReadStatus.text = "Switching Bridge pairing; previous shared data is no longer current"
@@ -189,6 +199,7 @@ class MainActivity : Activity() {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {
                         pairingStatus.text = "Pending owner approval. Device ID: " + claim.deviceId
+                        disconnectButton.visibility = View.VISIBLE
                         sharedReadClient = null
                         refreshSharedData(forceSessionRenewal = true)
                     }
@@ -209,9 +220,62 @@ class MainActivity : Activity() {
     }
 
 
+    private fun confirmLocalDisconnect() {
+        if (pairingInProgress || disconnectInProgress) return
+        AlertDialog.Builder(this)
+            .setTitle("Disconnect this device?")
+            .setMessage(
+                "This removes the local Bridge pairing, owner context and Android Keystore identity. " +
+                    "Private notes remain on this device. This does not revoke the trusted-device record " +
+                    "in Windows Mother and is not a remote wipe."
+            )
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Disconnect") { _, _ -> disconnectLocally() }
+            .show()
+    }
+
+    private fun disconnectLocally() {
+        if (pairingInProgress || disconnectInProgress) return
+        disconnectInProgress = true
+        sharedReadGeneration.invalidate()
+        sharedReadInProgress = false
+        sharedReadClient = null
+        sharedReadStatus.text = "Disconnecting local Bridge pairing…"
+        sharedReadItems.removeAllViews()
+        pairingStatus.text = "Stopping local Bridge access…"
+        disconnectButton.isEnabled = false
+
+        Thread({
+            val result = LocalDisconnectCoordinator(
+                clearBridgeMetadata = { bridgeConnectionStore.clear() },
+                clearOwnerContext = { OwnerContextStore(this).clear() },
+                deleteDeviceIdentity = { DeviceIdentityStore(this).deleteForReEnrollment() },
+            ).disconnect()
+            runOnUiThread {
+                disconnectInProgress = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                disconnectButton.isEnabled = true
+                when (result) {
+                    is LocalDisconnectResult.Completed -> {
+                        pairingStatus.text = "Disconnected locally. Remote Windows trust remains until the owner revokes it."
+                        sharedReadStatus.text = "NOT PAIRED · Scan a new QR code to connect again."
+                        disconnectButton.visibility = View.GONE
+                    }
+                    is LocalDisconnectResult.PartialFailure -> {
+                        pairingStatus.text = "Local disconnect incomplete at: ${result.failedStep}. Completed: ${result.completedSteps.joinToString()}. Retry to finish. ${result.reason}"
+                        sharedReadStatus.text = "LOCAL DISCONNECT INCOMPLETE · Do not treat this device as fully reset."
+                    }
+                }
+            }
+        }, "glafira-local-disconnect").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
-        if (!::sharedReadStatus.isInitialized || pairingInProgress || sharedReadInProgress) return
-        val requestGeneration = sharedReadGeneration
+        if (!::sharedReadStatus.isInitialized || pairingInProgress || disconnectInProgress || sharedReadInProgress) return
+        val requestGeneration = sharedReadGeneration.capture()
         val client = try {
             if (sharedReadClient == null) {
                 sharedReadClient = SharedReadClient(
@@ -233,7 +297,7 @@ class MainActivity : Activity() {
         Thread({
             val snapshot = client.refresh(forceSessionRenewal)
             runOnUiThread {
-                if (requestGeneration != sharedReadGeneration) return@runOnUiThread
+                if (!sharedReadGeneration.isCurrent(requestGeneration)) return@runOnUiThread
                 sharedReadInProgress = false
                 if (!isFinishing && !isDestroyed) renderSharedSnapshot(snapshot)
             }
@@ -292,13 +356,13 @@ class MainActivity : Activity() {
 
     private fun showProjectDetail(projectId: String) {
         val client = sharedReadClient ?: return
-        val requestGeneration = sharedReadGeneration
+        val requestGeneration = sharedReadGeneration.capture()
         Thread({
             try {
                 val project = client.projectDetail(projectId)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed &&
-                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                        sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
                         AlertDialog.Builder(this)
                             .setTitle(project.name)
@@ -315,7 +379,7 @@ class MainActivity : Activity() {
 
     private fun showTaskDetail(taskId: String) {
         val client = sharedReadClient ?: return
-        val requestGeneration = sharedReadGeneration
+        val requestGeneration = sharedReadGeneration.capture()
         Thread({
             try {
                 val task = client.taskDetail(taskId)
@@ -329,7 +393,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed &&
-                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                        sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
                         AlertDialog.Builder(this)
                             .setTitle(task.title)
@@ -351,7 +415,7 @@ class MainActivity : Activity() {
     ) {
         runOnUiThread {
             if (!isFinishing && !isDestroyed &&
-                requestGeneration == sharedReadGeneration && client === sharedReadClient
+                sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
             ) {
                 renderSharedSnapshot(client.snapshot())
                 val message = when (error) {
