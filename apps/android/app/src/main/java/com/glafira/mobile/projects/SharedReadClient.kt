@@ -144,13 +144,6 @@ class SharedReadClient(
     // Automatic/lifecycle refreshes therefore cannot exhaust the server's session quota.
     private var ownerGrantDenied = false
 
-    init {
-        currentSnapshot = cachedSnapshot(
-            SharedReadFreshness.OFFLINE,
-            "Cached shared data; refresh to verify the current Core Lite state",
-        )
-    }
-
     @Synchronized
     fun snapshot(): SharedReadSnapshot = currentSnapshot
 
@@ -181,6 +174,12 @@ class SharedReadClient(
             return currentSnapshot
         }
         if (ownerGrantDenied) return currentSnapshot
+        if (syncStore != null && currentSnapshot.projects.isEmpty() && currentSnapshot.tasks.isEmpty()) {
+            currentSnapshot = cachedSnapshot(
+                SharedReadFreshness.OFFLINE,
+                "Cached shared data; refresh to verify the current Core Lite state",
+            )
+        }
         return try {
             val activeSession = validSession()
             if (READ_SCOPE !in activeSession.scopes) {
