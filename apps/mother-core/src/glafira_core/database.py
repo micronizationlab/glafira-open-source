@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -9,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 18
+SCHEMA_VERSION = 19
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -695,6 +696,19 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 18")
 
+    @staticmethod
+    def _migrate_v18_to_v19(connection: sqlite3.Connection) -> None:
+        """Create a stable opaque owner scope for authenticated device sessions."""
+        connection.execute(
+            "INSERT OR IGNORE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("owner_scope_id", "owner_" + secrets.token_urlsafe(24)),
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "19"),
+        )
+        connection.execute("PRAGMA user_version = 19")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -801,6 +815,9 @@ class Database:
                     if current_version == 17:
                         self._migrate_v17_to_v18(connection)
                         current_version = 18
+                    if current_version == 18:
+                        self._migrate_v18_to_v19(connection)
+                        current_version = 19
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()

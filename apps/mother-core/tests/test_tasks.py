@@ -1002,7 +1002,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         Database(path).initialize()
         with Database(path).connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 18)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 19)
             effect = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
             ).fetchone()
@@ -1079,7 +1079,7 @@ class TaskRepositoryTests(unittest.TestCase):
         with self.assertRaises(TaskNotFound):
             self.repository.events("missing")
 
-    def test_existing_v1_database_migrates_to_v18_without_losing_metadata(self) -> None:
+    def test_existing_v1_database_migrates_to_v19_without_losing_metadata(self) -> None:
         path = Path(self.directory.name) / "legacy-v1.sqlite3"
         with closing(sqlite3.connect(path)) as connection:
             connection.execute(
@@ -1095,18 +1095,22 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 18)
+        self.assertEqual(SCHEMA_VERSION, 19)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 18
+                connection.execute("PRAGMA user_version").fetchone()[0], 19
             )
             self.assertEqual(
                 connection.execute(
                     "SELECT value FROM core_metadata WHERE key='schema_version'"
                 ).fetchone()["value"],
-                "18",
+                "19",
             )
+            owner_scope_id = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
+            ).fetchone()["value"]
+            self.assertRegex(owner_scope_id, r"^owner_[A-Za-z0-9_-]{32}$")
             self.assertIsNotNone(
                 connection.execute(
                     "SELECT name FROM sqlite_master WHERE type='table' AND name='operation_log'"

@@ -60,6 +60,56 @@ class DeviceSessionStoreTests(unittest.TestCase):
         ).decode("ascii")
         return self.store.issue_device_session(challenge["challenge_id"], signature)
 
+    def test_v18_migration_creates_a_stable_opaque_owner_scope(self) -> None:
+        with self.database.connection() as connection:
+            connection.execute("DELETE FROM core_metadata WHERE key='owner_scope_id'")
+            connection.execute(
+                "UPDATE core_metadata SET value='18' WHERE key='schema_version'"
+            )
+            connection.execute("PRAGMA user_version = 18")
+
+        self.database.initialize()
+        with self.database.connection() as connection:
+            first = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
+            ).fetchone()
+        self.assertIsNotNone(first)
+        owner_scope_id = str(first["value"])
+        self.assertRegex(owner_scope_id, r"^owner_[A-Za-z0-9_-]{32}$")
+
+        self.database.initialize()
+        with self.database.connection() as connection:
+            second = connection.execute(
+                "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
+            ).fetchone()
+        self.assertEqual(second["value"], owner_scope_id)
+
+    def test_owner_scope_is_shared_across_distinct_trusted_devices(self) -> None:
+        first_session = self._issue()
+        another_key = Ed25519PrivateKey.generate()
+        public_key = another_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Second Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                another_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.store.approve_device(claim["device_id"], self.owner_token)
+        challenge = self.store.start_device_session_challenge(claim["device_id"])
+        signature = base64.b64encode(
+            another_key.sign(challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        second_session = self.store.issue_device_session(
+            challenge["challenge_id"], signature
+        )
+        self.assertNotEqual(first_session["device_id"], second_session["device_id"])
+        self.assertEqual(first_session["owner_scope_id"], second_session["owner_scope_id"])
+
     def test_owner_device_inventory_includes_live_permission_grants(self) -> None:
         page = self.store.list_devices(self.owner_token)
         self.assertEqual(len(page), 1)
@@ -92,6 +142,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
                 another_key.sign(pairing["challenge"].encode("utf-8"))
             ).decode("ascii"),
         )
+        self.assertNotIn("owner_scope_id", claim)
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.start_device_session_challenge(claim["device_id"])
 
@@ -110,14 +161,19 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertEqual(issued["device_id"], self.device_id)
         self.assertEqual(issued["expires_in"], 900)
         self.assertEqual(issued["scopes"], ["device:session:self"])
+        owner_scope_id = str(issued["owner_scope_id"])
+        self.assertRegex(owner_scope_id, r"^owner_[A-Za-z0-9_-]{32}$")
+        self.assertEqual(self.store.get_device_session(token)["owner_scope_id"], owner_scope_id)
+        second_session = self._issue()
+        self.assertEqual(second_session["owner_scope_id"], owner_scope_id)
         self.assertTrue(self.store.get_device_session(token))
         self.assertTrue(self.store.device_session_has_scope(token, "device:session:self"))
         self.assertFalse(self.store.device_session_has_scope(token, "device:operations:write"))
 
         with self.database.connection() as connection:
             row = connection.execute(
-                "SELECT token_hash, scopes_json FROM device_sessions WHERE device_id=?",
-                (self.device_id,),
+                "SELECT token_hash, scopes_json FROM device_sessions WHERE device_id=? AND token_hash=?",
+                (self.device_id, hashlib.sha256(token.encode("utf-8")).hexdigest()),
             ).fetchone()
         self.assertEqual(row["token_hash"], hashlib.sha256(token.encode("utf-8")).hexdigest())
         self.assertNotEqual(row["token_hash"], token)
@@ -241,6 +297,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertIsNone(self.store.get_device_session(old_token))
         self.assertIsNotNone(self.store.get_device_session(new_token))
         self.assertEqual(renewed["scopes"], issued["scopes"])
+        self.assertEqual(renewed["owner_scope_id"], issued["owner_scope_id"])
+        self.assertEqual(
+            self.store.get_device_session(new_token)["owner_scope_id"],
+            issued["owner_scope_id"],
+        )
 
         with self.database.connection() as connection:
             previous = connection.execute(
@@ -538,7 +599,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v18_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v19_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
@@ -560,11 +621,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 18)
+        self.assertEqual(SCHEMA_VERSION, 19)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 18
+                connection.execute("PRAGMA user_version").fetchone()[0], 19
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
@@ -683,6 +744,7 @@ class DeviceSessionApiTests(unittest.TestCase):
         self.directory.cleanup()
 
     def test_api_issues_session_and_forbids_client_supplied_scopes(self) -> None:
+        self.assertEqual(self.client.get("/devices/session").status_code, 401)
         challenge = self.client.post(
             f"/devices/{self.device_id}/session/challenge"
         )
@@ -711,11 +773,18 @@ class DeviceSessionApiTests(unittest.TestCase):
         self.assertEqual(issued.status_code, 201)
         self.assertEqual(issued.headers.get("cache-control"), "no-store")
         token = issued.json()["access_token"]
+        owner_scope_id = issued.json()["owner_scope_id"]
+        self.assertRegex(owner_scope_id, r"^owner_[A-Za-z0-9_-]{32}$")
         session = self.client.get(
             "/devices/session", headers={"Authorization": f"Bearer {token}"}
         )
         self.assertEqual(session.status_code, 200)
         self.assertEqual(session.json()["scopes"], ["device:session:self"])
+        self.assertEqual(session.json()["owner_scope_id"], owner_scope_id)
+        self.assertEqual(
+            set(session.json()),
+            {"authenticated", "session_id", "device_id", "scopes", "expires_in", "owner_scope_id"},
+        )
         self.assertEqual(session.headers.get("cache-control"), "no-store")
 
     def test_api_renewal_rotates_token_and_logout_revokes_it(self) -> None:
@@ -750,6 +819,7 @@ class DeviceSessionApiTests(unittest.TestCase):
         self.assertEqual(renewed.status_code, 200)
         new_token = renewed.json()["access_token"]
         self.assertNotEqual(old_token, new_token)
+        self.assertEqual(renewed.json()["owner_scope_id"], issued.json()["owner_scope_id"])
         self.assertEqual(
             self.client.get("/devices/session", headers=old_headers).status_code, 401
         )
