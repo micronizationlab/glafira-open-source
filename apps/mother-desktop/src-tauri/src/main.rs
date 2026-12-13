@@ -289,8 +289,11 @@ impl CoreState {
         let initial_status =
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
         if self.cancellation.load(Ordering::Acquire) {
-            supervisor.shutdown();
-            self.release_desktop_instance_lock();
+            if !supervisor.shutdown() {
+                eprintln!("Core Lite shutdown incomplete while publishing startup result");
+            } else {
+                self.release_desktop_instance_lock();
+            }
             return;
         }
         let mut setup_guard = self
@@ -304,8 +307,11 @@ impl CoreState {
         if self.cancellation.load(Ordering::Acquire) {
             drop(supervisor_guard);
             drop(setup_guard);
-            self.release_desktop_instance_lock();
-            supervisor.shutdown();
+            if !supervisor.shutdown() {
+                eprintln!("Core Lite shutdown incomplete while publishing startup result");
+            } else {
+                self.release_desktop_instance_lock();
+            }
             return;
         }
         *setup_guard = setup_token;
@@ -321,7 +327,7 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         if self.cancellation.load(Ordering::Acquire) {
-            *status_guard = "stopped".to_string();
+            *status_guard = "shutting_down".to_string();
         } else {
             *status_guard = initial_status;
         }
@@ -384,15 +390,6 @@ impl CoreState {
     }
 
     fn set_unavailable(&self, diagnostic: String) {
-        let status = if self.cancellation.load(Ordering::Acquire) {
-            "stopped".to_string()
-        } else {
-            format!("unavailable: {}", bounded_diagnostic(&diagnostic))
-        };
-        *self
-            .status_snapshot
-            .lock()
-            .unwrap_or_else(|error| error.into_inner()) = status;
         *self
             .api_address
             .lock()
@@ -410,10 +407,25 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        if let Some(mut supervisor) = supervisor {
-            supervisor.shutdown();
+        let core_stopped = if let Some(mut supervisor) = supervisor {
+            supervisor.shutdown()
+        } else {
+            true
+        };
+        if core_stopped {
+            self.release_desktop_instance_lock();
         }
-        self.release_desktop_instance_lock();
+        let status = if !core_stopped {
+            format!("shutdown_incomplete: {}", bounded_diagnostic(&diagnostic))
+        } else if self.cancellation.load(Ordering::Acquire) {
+            "stopped".to_string()
+        } else {
+            format!("unavailable: {}", bounded_diagnostic(&diagnostic))
+        };
+        *self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = status;
     }
 
     fn set_stopped(&self, diagnostic: String) {
@@ -429,20 +441,28 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        if let Some(supervisor) = self
+        let core_stopped = if let Some(supervisor) = self
             .supervisor
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .as_mut()
         {
-            supervisor.shutdown();
+            supervisor.shutdown()
+        } else {
+            true
+        };
+        if core_stopped {
+            self.release_desktop_instance_lock();
         }
-        self.release_desktop_instance_lock();
+        let status = if core_stopped {
+            format!("stopped: {}", bounded_diagnostic(&diagnostic))
+        } else {
+            format!("shutdown_incomplete: {}", bounded_diagnostic(&diagnostic))
+        };
         *self
             .status_snapshot
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) =
-            format!("stopped: {}", bounded_diagnostic(&diagnostic));
+            .unwrap_or_else(|error| error.into_inner()) = status;
     }
 
     fn set_startup_worker(&self, worker: JoinHandle<()>) {
@@ -508,7 +528,7 @@ impl CoreState {
         let mut absent_supervisor_snapshot = None;
         let mut recovery_succeeded = false;
         let mut recovery_error = None;
-        let next = {
+        let mut next = {
             let mut guard = self
                 .supervisor
                 .lock()
@@ -675,10 +695,16 @@ impl CoreState {
                 .supervisor
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            if let Some(mut supervisor) = supervisor_guard.take() {
-                supervisor.shutdown();
+            let core_stopped = if let Some(mut supervisor) = supervisor_guard.take() {
+                supervisor.shutdown()
+            } else {
+                true
+            };
+            if core_stopped {
+                self.release_desktop_instance_lock();
+            } else {
+                next = "shutdown_incomplete".to_string();
             }
-            self.release_desktop_instance_lock();
         }
         self.publish_status_if_unchanged(absent_supervisor_snapshot.as_deref(), next);
     }
