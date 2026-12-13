@@ -147,11 +147,23 @@ def load_settings() -> Settings:
     if raw_data_dir is not None:
         data_dir = Path(raw_data_dir).expanduser()
     else:
-        data_dir = PlatformDirs(
-            appname="Mother",
-            appauthor="GLAFIRA",
-            roaming=False,
-        ).user_data_path
+        if os.name == "nt":
+            data_dir = PlatformDirs(
+                appname="Mother",
+                appauthor="GLAFIRA",
+                roaming=False,
+            ).user_data_path
+        else:
+            # appauthor is Windows-only in platformdirs. Keep the established
+            # GLAFIRA/Mother hierarchy on Unix while using the platform base.
+            data_dir = (
+                PlatformDirs(
+                    appname="GLAFIRA",
+                    appauthor=False,
+                    roaming=False,
+                ).user_data_path
+                / "Mother"
+            )
     if not data_dir.is_absolute():
         raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
 
