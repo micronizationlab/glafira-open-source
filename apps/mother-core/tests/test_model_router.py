@@ -19,6 +19,7 @@ from glafira_core.model_router import (
     ModelAdapterFailure,
     ModelErrorCode,
     LlamaCppRouter,
+    ModelInvalidResponse,
     ModelMessage,
     ModelPolicyDenied,
     ModelRequest,
@@ -278,6 +279,12 @@ class LlamaCppRouterTests(unittest.TestCase):
         with self.assertRaises(ModelAdapterFailure) as raised:
             asyncio.run(router.generate(self.request()))
         self.assertTrue(raised.exception.retryable)
+
+    def test_adapter_normalizes_local_runtime_timeout(self) -> None:
+        self.server.chat_delay = 1.5
+        router = LlamaCppRouter(self.base_url, timeout_seconds=1)
+        with self.assertRaises(ModelTimeout):
+            asyncio.run(router.generate(self.request()))
 
     def test_adapter_rejects_malformed_and_oversized_responses(self) -> None:
         router = LlamaCppRouter(self.base_url, timeout_seconds=5)
