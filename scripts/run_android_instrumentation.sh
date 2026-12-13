@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Run the complete Android instrumentation suite on the pinned API 33 image.
+set -Eeuo pipefail
+
+SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+if [[ -z "$SDK_ROOT" ]]; then
+  echo "ANDROID_HOME or ANDROID_SDK_ROOT must point to the installed Android SDK." >&2
+  exit 2
+fi
+export ANDROID_HOME="$SDK_ROOT"
+export ANDROID_SDK_ROOT="$SDK_ROOT"
+
+AVD_NAME="glafira-api33-google-apis-x86_64"
+SYSTEM_IMAGE="system-images;android-33;google_apis;x86_64"
+AVDMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/avdmanager"
+EMULATOR="$SDK_ROOT/emulator/emulator"
+ADB="$SDK_ROOT/platform-tools/adb"
+RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+EMULATOR_LOG="$RUNNER_TEMP/glafira-api33-emulator.log"
+LOGCAT_LOG="$RUNNER_TEMP/glafira-api33-logcat.txt"
+EMULATOR_PID=""
+
+mkdir -p "$RUNNER_TEMP"
+: > "$EMULATOR_LOG"
+
+capture_failure_diagnostics() {
+  if [[ -x "$ADB" ]] && "$ADB" get-state >/dev/null 2>&1; then
+    "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
+  fi
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+
+  if [[ $status -ne 0 ]]; then
+    capture_failure_diagnostics
+  fi
+
+  if [[ -n "$EMULATOR_PID" ]] && kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    if ! timeout --foreground 60 "$ADB" emu kill >/dev/null 2>&1; then
+      echo "Emulator did not accept the bounded shutdown command." >&2
+      if [[ $status -eq 0 ]]; then status=1; fi
+    fi
+
+    for _ in $(seq 1 30); do
+      if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+        break
+      fi
+      sleep 1
+    done
+
+    if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+      echo "Emulator did not exit within 30 seconds; terminating its process." >&2
+      kill "$EMULATOR_PID" 2>/dev/null || true
+      if [[ $status -eq 0 ]]; then status=1; fi
+    fi
+    wait "$EMULATOR_PID" 2>/dev/null || true
+  fi
+
+  exit "$status"
+}
+trap cleanup EXIT
+
+for tool in "$AVDMANAGER" "$EMULATOR" "$ADB"; do
+  if [[ ! -x "$tool" ]]; then
+    echo "Required Android SDK tool is missing: $tool" >&2
+    exit 2
+  fi
+done
+
+printf 'no\n' | "$AVDMANAGER" create avd \
+  --name "$AVD_NAME" \
+  --package "$SYSTEM_IMAGE" \
+  --device pixel_2 \
+  --force
+
+"$ADB" start-server
+nohup "$EMULATOR" \
+  -avd "$AVD_NAME" \
+  -no-window \
+  -no-audio \
+  -no-boot-anim \
+  -no-snapshot \
+  -wipe-data \
+  -gpu swiftshader_indirect \
+  -accel auto \
+  > "$EMULATOR_LOG" 2>&1 &
+EMULATOR_PID=$!
+
+timeout --foreground 300 "$ADB" wait-for-device
+BOOT_DEADLINE=$((SECONDS + 300))
+until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+  if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    echo "Android emulator exited before completing boot." >&2
+    exit 1
+  fi
+  if (( SECONDS >= BOOT_DEADLINE )); then
+    echo "Android API 33 emulator did not finish booting within 300 seconds." >&2
+    exit 1
+  fi
+  sleep 5
+done
+
+"$ADB" shell settings put global window_animation_scale 0
+"$ADB" shell settings put global transition_animation_scale 0
+"$ADB" shell settings put global animator_duration_scale 0
+
+cd "$(dirname "${BASH_SOURCE[0]}")/../apps/android"
+timeout --foreground 1200 ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+echo "Android API 33 instrumentation suite completed successfully."
