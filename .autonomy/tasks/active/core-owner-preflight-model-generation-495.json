@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-owner-preflight-model-generation-495",
+  "title": "Require owner authority before buffering model-generation requests",
+  "module": "mother-core-identity-security",
+  "goal": "Make the model-generation request-body preflight validate an active owner session rather than any active session, so a device-only bearer token is rejected before the middleware consumes or buffers prompt bytes.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/model_api.py",
+    "apps/mother-core/tests/test_model_api.py",
+    "Issue #495"
+  ],
+  "outputs": [
+    "A bounded pre-body owner-session validation using IdentityStore.owner_session_is_valid_in_connection",
+    "An ASGI receive-spy regression test proving a valid device-only session receives 401 without request-body consumption"
+  ],
+  "acceptance_criteria": [
+    "A valid owner session passes the preflight and reaches normal request validation.",
+    "A valid device-only session receives 401 before the middleware invokes receive.",
+    "Expired, revoked and invalid sessions remain rejected before body buffering.",
+    "Preflight concurrency, request-size and request-read-time bounds remain unchanged.",
+    "The route-level owner authorization check remains intact as defense in depth.",
+    "Core Lite tests, security/policy checks, contract compatibility, DCO and required PR Gate pass on the exact final head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-owner-preflight-model-generation-495.json",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_model_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/model_api.py",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #495",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/model_api.py"
+  ],
+  "required_checks": [
+    "Core Lite wheel build",
+    "Core Lite unit tests",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-owner-preflight-model-generation-495-v1"
+}
