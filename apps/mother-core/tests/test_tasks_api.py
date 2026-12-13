@@ -262,10 +262,41 @@ class OwnerTaskApiTests(unittest.TestCase):
                     app.state.task_api_shutdown["status"],
                     "shutdown_incomplete",
                 )
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "previous task API runtime is still draining",
+                ):
+                    TestClient(app, base_url="http://127.0.0.1").__enter__()
             finally:
                 release.set()
                 future.result(timeout=1)
                 app.state.task_api_runtime.shutdown(timeout=1)
+
+    def test_app_lifespan_recreates_runtime_after_clean_shutdown(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            first_client = TestClient(app, base_url="http://127.0.0.1")
+            first_client.__enter__()
+            first_runtime = app.state.task_api_runtime
+            first_client.__exit__(None, None, None)
+            self.assertTrue(first_runtime.is_closed)
+            self.assertTrue(first_runtime.is_drained)
+
+            second_client = TestClient(app, base_url="http://127.0.0.1")
+            second_client.__enter__()
+            try:
+                self.assertIsNot(first_runtime, app.state.task_api_runtime)
+                self.assertFalse(app.state.task_api_runtime.is_closed)
+                self.assertIsNone(app.state.task_api_shutdown)
+            finally:
+                second_client.__exit__(None, None, None)
 
     def test_shutdown_waits_for_active_body_reads_and_rejects_new_reads(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=1, max_body_reads=1)
@@ -307,6 +338,36 @@ class OwnerTaskApiTests(unittest.TestCase):
             release.set()
             for future in futures:
                 future.result(timeout=2)
+
+    def test_shutdown_cancellation_of_queued_request_returns_retryable_503(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=2)
+        started = threading.Event()
+        release = threading.Event()
+        running = runtime.submit(lambda: (started.set(), release.wait(2)))
+        self.assertTrue(started.wait(1))
+        request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(task_api_runtime=runtime)))
+
+        async def exercise():
+            queued_request = asyncio.create_task(
+                tasks_api._run_bounded(request, lambda: "must not run")
+            )
+            await asyncio.sleep(0.02)
+            shutdown_thread = threading.Thread(
+                target=lambda: runtime.shutdown(timeout=0.01)
+            )
+            shutdown_thread.start()
+            try:
+                with self.assertRaises(HTTPException) as raised:
+                    await asyncio.wait_for(queued_request, timeout=1)
+                self.assertEqual(raised.exception.status_code, 503)
+                self.assertEqual(raised.exception.headers.get("Retry-After"), "1")
+            finally:
+                release.set()
+                shutdown_thread.join(timeout=1)
+                running.result(timeout=1)
+                runtime.shutdown(timeout=1)
+
+        asyncio.run(exercise())
 
     def test_body_read_does_not_consume_database_operation_admission(self):
         class ImmediateRequest:
