@@ -3321,6 +3321,7 @@ fn owner_core_call(
 struct BridgeTlsStatus {
     active_generation: Option<String>,
     listener_ready: bool,
+    configuration_error: Option<String>,
 }
 
 fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
@@ -3338,13 +3339,69 @@ fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
         .get("listener_ready")
         .and_then(serde_json::Value::as_bool)
         .ok_or_else(|| "Core Lite returned incomplete Bridge TLS status".to_string())?;
+    let configuration_error = match value.get("configuration_error") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(serde_json::Value::String(message)) if !message.is_empty() => {
+            Some(bounded_diagnostic(message))
+        }
+        _ => return Err("Core Lite returned invalid Bridge TLS status".to_string()),
+    };
     if enabled != active_generation.is_some() {
         return Err("Core Lite returned inconsistent Bridge TLS status".to_string());
     }
     Ok(BridgeTlsStatus {
         active_generation,
         listener_ready,
+        configuration_error,
     })
+}
+
+fn bridge_status_payload(
+    status: &BridgeTlsStatus,
+    environment: Option<&BridgeEnvironment>,
+    supervisor_ready: bool,
+) -> Result<serde_json::Value, String> {
+    let environment_generation = environment.and_then(BridgeEnvironment::generation);
+    if status.active_generation != environment_generation {
+        return Err(
+            "Core Lite Bridge generation and Desktop listener configuration disagree".to_string(),
+        );
+    }
+    let enabled = status.active_generation.is_some();
+    if !enabled && (status.listener_ready || supervisor_ready) {
+        return Err("Disabled Bridge reported an active listener".to_string());
+    }
+    let listener_ready = enabled && status.listener_ready && supervisor_ready;
+    let state = if !enabled {
+        "disabled"
+    } else if status.configuration_error.is_some() || status.listener_ready != supervisor_ready {
+        "degraded"
+    } else if listener_ready {
+        "ready"
+    } else {
+        "configured_not_ready"
+    };
+    let (bind_host, bind_port) = match environment {
+        Some(environment) => {
+            let port = environment
+                .port()
+                .parse::<u16>()
+                .ok()
+                .filter(|port| *port > 0)
+                .ok_or_else(|| "Desktop Bridge listener port is invalid".to_string())?;
+            (Some(environment.host().to_string()), Some(port))
+        }
+        None => (None, None),
+    };
+    Ok(serde_json::json!({
+        "state": state,
+        "enabled": enabled,
+        "listener_ready": listener_ready,
+        "bind_host": bind_host,
+        "bind_port": bind_port,
+        "active_generation": status.active_generation,
+        "configuration_error": status.configuration_error
+    }))
 }
 
 fn parse_staged_bridge_tls(
@@ -3532,6 +3589,46 @@ fn bridge_environment_is_restored(
     };
     supervisor.bridge_environment().as_ref() == expected_environment.as_ref()
         && supervisor.is_ready()
+}
+
+#[tauri::command]
+fn owner_bridge_tls_status(state: State<'_, Arc<CoreState>>) -> Result<serde_json::Value, String> {
+    let state = state.inner();
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    ensure_bridge_lifecycle_idle(state)?;
+    let owner_token = owner_bridge_session_token(state)?;
+    if !cached_owner_session_status(state)? {
+        return Err("Owner session is invalid or expired".to_string());
+    }
+
+    let response = owner_core_call(
+        state,
+        owner_token.as_bytes(),
+        "GET",
+        "/bridge/tls/status",
+        None,
+    )?;
+    let status = parse_bridge_tls_status(&response.body)?;
+    let (environment, supervisor_ready) = {
+        let mut supervisor_guard = state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let supervisor = supervisor_guard
+            .as_mut()
+            .ok_or_else(|| "Core Lite supervisor is unavailable".to_string())?;
+        let environment = supervisor.bridge_environment();
+        let bridge_ready = if environment.is_some() {
+            supervisor.is_bridge_ready()
+        } else {
+            false
+        };
+        (environment, bridge_ready)
+    };
+    bridge_status_payload(&status, environment.as_ref(), supervisor_ready)
 }
 
 #[tauri::command]
@@ -4066,6 +4163,7 @@ fn main() {
             owner_approve_device,
             owner_set_device_scope,
             owner_revoke_device,
+            owner_bridge_tls_status,
             owner_recovery_status,
             owner_cancel_recovery,
             owner_recover_sessions,
@@ -5887,6 +5985,108 @@ mod tests {
         assert_eq!(tray_action("mode_server"), TrayAction::Ignore);
         assert_eq!(tray_action("unknown"), TrayAction::Ignore);
     }
+    #[test]
+    fn bridge_status_payload_distinguishes_disabled_configured_ready_and_degraded() {
+        let disabled = super::BridgeTlsStatus {
+            active_generation: None,
+            listener_ready: false,
+            configuration_error: None,
+        };
+        let disabled_value =
+            super::bridge_status_payload(&disabled, None, false).expect("disabled Bridge status");
+        assert_eq!(disabled_value["state"], "disabled");
+        assert_eq!(disabled_value["enabled"], false);
+        assert_eq!(disabled_value["bind_host"], serde_json::Value::Null);
+
+        let generation = "a".repeat(32);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
+        let environment = super::BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            &root.join("certificate.pem"),
+            &root.join("private-key.pem"),
+        )
+        .expect("valid Bridge environment");
+
+        let configured = super::BridgeTlsStatus {
+            active_generation: Some(generation.clone()),
+            listener_ready: false,
+            configuration_error: None,
+        };
+        let configured_value = super::bridge_status_payload(&configured, Some(&environment), false)
+            .expect("configured Bridge status");
+        assert_eq!(configured_value["state"], "configured_not_ready");
+        assert_eq!(configured_value["bind_host"], "192.0.2.10");
+        assert_eq!(configured_value["bind_port"], 8765);
+
+        let ready = super::BridgeTlsStatus {
+            active_generation: Some(generation.clone()),
+            listener_ready: true,
+            configuration_error: None,
+        };
+        let ready_value = super::bridge_status_payload(&ready, Some(&environment), true)
+            .expect("ready Bridge status");
+        assert_eq!(ready_value["state"], "ready");
+        assert_eq!(ready_value["listener_ready"], true);
+
+        let degraded = super::BridgeTlsStatus {
+            active_generation: Some(generation),
+            listener_ready: false,
+            configuration_error: Some("certificate listener unavailable".to_string()),
+        };
+        let degraded_value = super::bridge_status_payload(&degraded, Some(&environment), false)
+            .expect("degraded Bridge status");
+        assert_eq!(degraded_value["state"], "degraded");
+        let serialized = degraded_value.to_string().to_lowercase();
+        for forbidden in ["private_key", "certificate_pem", "token", "private-key.pem"] {
+            assert!(!serialized.contains(forbidden));
+        }
+    }
+
+    #[test]
+    fn bridge_status_payload_fails_closed_on_generation_mismatch() {
+        let generation = "b".repeat(32);
+        let other_generation = "c".repeat(32);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
+        let environment = super::BridgeEnvironment::from_values(
+            "192.0.2.11",
+            8766,
+            &root.join("certificate.pem"),
+            &root.join("private-key.pem"),
+        )
+        .expect("valid Bridge environment");
+        let status = super::BridgeTlsStatus {
+            active_generation: Some(other_generation),
+            listener_ready: true,
+            configuration_error: None,
+        };
+        assert!(super::bridge_status_payload(&status, Some(&environment), true).is_err());
+        assert!(super::bridge_status_payload(&status, None, false).is_err());
+    }
+
+    #[test]
+    fn bridge_status_parser_rejects_incomplete_or_inconsistent_status() {
+        assert!(
+            super::parse_bridge_tls_status(br#"{"enabled":true,"listener_ready":true}"#).is_err()
+        );
+        assert!(
+            super::parse_bridge_tls_status(
+                br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":7}"#
+            )
+            .is_err()
+        );
+        let status = super::parse_bridge_tls_status(
+            br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":null}"#,
+        )
+        .expect("valid disabled status");
+        assert!(status.active_generation.is_none());
+        assert!(status.configuration_error.is_none());
+    }
+
     #[test]
     fn owner_shared_read_path_is_domain_identifier_and_pagination_allowlisted() {
         assert_eq!(
