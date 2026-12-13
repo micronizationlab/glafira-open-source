@@ -3374,9 +3374,7 @@ fn bridge_status_payload(
     let listener_ready = enabled && status.listener_ready && supervisor_ready;
     let state = if !enabled {
         "disabled"
-    } else if status.configuration_error.is_some()
-        || status.listener_ready != supervisor_ready
-    {
+    } else if status.configuration_error.is_some() || status.listener_ready != supervisor_ready {
         "degraded"
     } else if listener_ready {
         "ready"
@@ -5994,14 +5992,16 @@ mod tests {
             listener_ready: false,
             configuration_error: None,
         };
-        let disabled_value = super::bridge_status_payload(&disabled, None, false)
-            .expect("disabled Bridge status");
+        let disabled_value =
+            super::bridge_status_payload(&disabled, None, false).expect("disabled Bridge status");
         assert_eq!(disabled_value["state"], "disabled");
         assert_eq!(disabled_value["enabled"], false);
         assert_eq!(disabled_value["bind_host"], serde_json::Value::Null);
 
         let generation = "a".repeat(32);
-        let root = std::env::temp_dir().join("glafira-bridge-status-tests").join(&generation);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
         let environment = super::BridgeEnvironment::from_values(
             "192.0.2.10",
             8765,
@@ -6015,9 +6015,8 @@ mod tests {
             listener_ready: false,
             configuration_error: None,
         };
-        let configured_value =
-            super::bridge_status_payload(&configured, Some(&environment), false)
-                .expect("configured Bridge status");
+        let configured_value = super::bridge_status_payload(&configured, Some(&environment), false)
+            .expect("configured Bridge status");
         assert_eq!(configured_value["state"], "configured_not_ready");
         assert_eq!(configured_value["bind_host"], "192.0.2.10");
         assert_eq!(configured_value["bind_port"], 8765);
@@ -6069,9 +6068,19 @@ mod tests {
 
     #[test]
     fn bridge_status_parser_rejects_incomplete_or_inconsistent_status() {
-        assert!(super::parse_bridge_tls_status(br#"{"enabled":true,"listener_ready":true}"#).is_err());
-        assert!(super::parse_bridge_tls_status(br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":7}"#).is_err());
-        let status = super::parse_bridge_tls_status(br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":null}"#).expect("valid disabled status");
+        assert!(
+            super::parse_bridge_tls_status(br#"{"enabled":true,"listener_ready":true}"#).is_err()
+        );
+        assert!(
+            super::parse_bridge_tls_status(
+                br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":7}"#
+            )
+            .is_err()
+        );
+        let status = super::parse_bridge_tls_status(
+            br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":null}"#,
+        )
+        .expect("valid disabled status");
         assert!(status.active_generation.is_none());
         assert!(status.configuration_error.is_none());
     }
