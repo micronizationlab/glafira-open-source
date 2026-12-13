@@ -669,7 +669,7 @@ class Database:
     def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
         """Persist only hashed, short-lived, one-use owner action proofs."""
         connection.execute(
-            """CREATE TABLE owner_action_proofs (
+            """CREATE TABLE IF NOT EXISTS owner_action_proofs (
                 proof_hash TEXT PRIMARY KEY CHECK (length(proof_hash) = 64),
                 owner_session_token_hash TEXT NOT NULL CHECK (length(owner_session_token_hash) = 64),
                 action TEXT NOT NULL CHECK (action IN ('device.revoke')),
@@ -682,11 +682,11 @@ class Database:
             )"""
         )
         connection.execute(
-            "CREATE INDEX idx_owner_action_proofs_expiry "
+            "CREATE INDEX IF NOT EXISTS idx_owner_action_proofs_expiry "
             "ON owner_action_proofs(expires_at, consumed_at)"
         )
         connection.execute(
-            "CREATE INDEX idx_owner_action_proofs_scope "
+            "CREATE INDEX IF NOT EXISTS idx_owner_action_proofs_scope "
             "ON owner_action_proofs(owner_session_token_hash, action, resource_id, consumed_at)"
         )
         connection.execute(
