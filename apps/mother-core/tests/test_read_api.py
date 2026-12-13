@@ -515,6 +515,12 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(first.status_code, 200, first.text)
         first_body = first.json()
         self.assertEqual(first_body["watermark_sequence"], 1)
+        from glafira_core import read_api
+        for domain in ("projects", "tasks"):
+            self.assertEqual(
+                read_api._decode_change_cursor(first_body["cursors"][domain], domain),
+                (first_body["feed_generation"], 1, 1),
+            )
         self.assertFalse(first_body["complete"])
         cursor = first_body["next_cursor"]
 
@@ -550,7 +556,10 @@ class SharedReadApiTests(unittest.TestCase):
             for item in all_items
         ))
         self.assertTrue(any(
-            item["kind"] == "tombstone" and item["data"]["id"] == "task-deleted"
+            item["kind"] == "tombstone"
+            and item["domain"] == "tasks"
+            and item["data"]["domain"] == "tasks"
+            and item["data"]["id"] == "task-deleted"
             for item in all_items
         ))
         self.assertEqual(first_body["feed_generation"], self.feed_generation())
