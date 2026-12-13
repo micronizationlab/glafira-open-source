@@ -33,7 +33,7 @@ test("only Server Desktop exposes server administration modules", () => {
   const desktopModules = getModuleGroups("desktop").server;
   assert.deepEqual(serverModules, [
     "mother", "server-models", "containers", "workspaces",
-    "storage", "monitoring", "security",
+    "storage", "monitoring", "security", "bridge",
   ]);
   assert.deepEqual(desktopModules, []);
   assert.equal(getNavigation("desktop").some((item) => item.scope === "server"), false);
