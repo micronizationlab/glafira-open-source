@@ -3376,8 +3376,7 @@ fn parse_owner_task_queue_list(
     for item in &response.items {
         validate_owner_task_queue_item(item, None)?;
     }
-    serde_json::to_value(response)
-        .map_err(|_| "Unable to encode task queue page".to_string())
+    serde_json::to_value(response).map_err(|_| "Unable to encode task queue page".to_string())
 }
 
 fn parse_owner_task_queue_events(
@@ -3403,8 +3402,7 @@ fn parse_owner_task_queue_events(
             return Err("Core Lite returned invalid task state events".to_string());
         }
     }
-    serde_json::to_value(response)
-        .map_err(|_| "Unable to encode task state events".to_string())
+    serde_json::to_value(response).map_err(|_| "Unable to encode task state events".to_string())
 }
 
 fn owner_task_queue_core_request(
@@ -7415,11 +7413,9 @@ mod tests {
             "created_at": "2026-12-13T10:00:00+00:00",
             "updated_at": "2026-12-13T10:00:00+00:00"
         });
-        let parsed = super::parse_owner_task_queue_item(
-            &serde_json::to_vec(&item).unwrap(),
-            Some("task-1"),
-        )
-        .unwrap();
+        let parsed =
+            super::parse_owner_task_queue_item(&serde_json::to_vec(&item).unwrap(), Some("task-1"))
+                .unwrap();
         assert_eq!(parsed["task_id"], "task-1");
         assert!(parsed.get("payload").is_none());
         assert!(parsed.get("idempotency_key").is_none());
@@ -7458,18 +7454,13 @@ mod tests {
             "updated_at": "2026-12-13T10:00:01+00:00"
         });
         let page = serde_json::json!({"items":[item],"limit":10,"offset":0});
-        assert!(super::parse_owner_task_queue_list(
-            &serde_json::to_vec(&page).unwrap(),
-            10,
-            0,
-        )
-        .is_ok());
-        assert!(super::parse_owner_task_queue_list(
-            &serde_json::to_vec(&page).unwrap(),
-            20,
-            0,
-        )
-        .is_err());
+        assert!(
+            super::parse_owner_task_queue_list(&serde_json::to_vec(&page).unwrap(), 10, 0,).is_ok()
+        );
+        assert!(
+            super::parse_owner_task_queue_list(&serde_json::to_vec(&page).unwrap(), 20, 0,)
+                .is_err()
+        );
 
         let event = serde_json::json!({
             "event_id": 1,
