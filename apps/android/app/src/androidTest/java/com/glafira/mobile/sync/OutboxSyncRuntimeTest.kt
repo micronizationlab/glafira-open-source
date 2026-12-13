@@ -98,6 +98,7 @@ class OutboxSyncRuntimeTest {
                     expiresAt = Instant.now().plusSeconds(900),
                     scopes = setOf("device:session:self", "device:operations:write"),
                     bridgeConnection = originalPairing,
+                    ownerScopeId = ownerId,
                 )
             }
 
