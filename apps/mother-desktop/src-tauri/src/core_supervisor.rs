@@ -149,6 +149,25 @@ const BRIDGE_ENVIRONMENT_KEYS: [&str; 4] = [
     "GLAFIRA_BRIDGE_TLS_KEY_FILE",
 ];
 
+const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
+    "GLAFIRA_MODEL_URL",
+    "GLAFIRA_MODEL_NAME",
+    "GLAFIRA_MODEL_TIMEOUT_SECONDS",
+];
+
+fn apply_model_environment(
+    command: &mut Command,
+    mut lookup: impl FnMut(&str) -> Option<OsString>,
+) {
+    for name in MODEL_ENVIRONMENT_KEYS {
+        if let Some(value) = lookup(name) {
+            if !value.is_empty() {
+                command.env(name, value);
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct BridgeEnvironment {
     host: String,
@@ -493,6 +512,7 @@ impl CoreSupervisor {
         if let Some(bridge_environment) = bridge_environment.as_ref() {
             bridge_environment.apply_to(&mut command);
         }
+        apply_model_environment(&mut command, |name| std::env::var_os(name));
 
         // Do not pass the desktop process's arbitrary environment or credentials
         // into the Core process. Only Windows system and temporary-directory values
@@ -1687,7 +1707,7 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
-        BridgeEnvironment, CoreSupervisor, Secret, LOOPBACK_HOST,
+        apply_model_environment, BridgeEnvironment, CoreSupervisor, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -2032,6 +2052,56 @@ mod tests {
             forwarded.get("GLAFIRA_BRIDGE_TLS_KEY_FILE"),
             Some(&Some("C:\\keys\\bridge.key".to_string()))
         );
+        assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
+    }
+
+    #[test]
+    fn model_environment_forwards_only_three_explicit_non_secret_settings() {
+        use std::collections::HashMap;
+
+        let environment = [
+            (
+                "GLAFIRA_MODEL_URL",
+                OsString::from("http://127.0.0.1:8080"),
+            ),
+            ("GLAFIRA_MODEL_NAME", OsString::from("qwen-local")),
+            ("GLAFIRA_MODEL_TIMEOUT_SECONDS", OsString::from("12")),
+            ("GLAFIRA_MODEL_API_KEY", OsString::from("must-not-be-forwarded")),
+            (
+                "UNRELATED_PARENT_SECRET",
+                OsString::from("must-not-be-forwarded"),
+            ),
+        ]
+        .into_iter()
+        .collect::<HashMap<_, _>>();
+
+        let mut command = Command::new("core-lite-test");
+        command.env_clear();
+        apply_model_environment(&mut command, |name| environment.get(name).cloned());
+
+        let forwarded = command
+            .get_envs()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(forwarded.len(), 3);
+        assert_eq!(
+            forwarded.get("GLAFIRA_MODEL_URL"),
+            Some(&Some("http://127.0.0.1:8080".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_MODEL_NAME"),
+            Some(&Some("qwen-local".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_MODEL_TIMEOUT_SECONDS"),
+            Some(&Some("12".to_string()))
+        );
+        assert!(!forwarded.contains_key("GLAFIRA_MODEL_API_KEY"));
         assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
     }
 
