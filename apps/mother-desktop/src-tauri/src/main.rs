@@ -5894,13 +5894,8 @@ mod tests {
             "/owner/v1/projects?limit=50"
         );
         assert_eq!(
-            super::owner_shared_read_path(
-                "tasks",
-                None,
-                Some(100),
-                Some("opaque_cursor_0123-AB")
-            )
-            .unwrap(),
+            super::owner_shared_read_path("tasks", None, Some(100), Some("opaque_cursor_0123-AB"))
+                .unwrap(),
             "/owner/v1/tasks?limit=100&cursor=opaque_cursor_0123-AB"
         );
         assert_eq!(
