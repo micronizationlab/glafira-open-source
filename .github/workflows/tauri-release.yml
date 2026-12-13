@@ -39,6 +39,14 @@ jobs:
           }
           if ($env:TAURI_UPDATER_PUBLIC_KEY -notmatch '(?m)^RW[A-Za-z0-9+/=]+$') { throw "TAURI_UPDATER_PUBLIC_KEY is not a valid Tauri/minisign public-key payload." }
 
+      - name: Verify the protected release tag points to a commit on main
+        shell: pwsh
+        run: |
+          git fetch --no-tags origin main
+          if ($LASTEXITCODE -ne 0) { throw "Unable to fetch the protected main branch." }
+          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
+          if ($LASTEXITCODE -ne 0) { throw "Release tag commit is not contained in main." }
+
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
