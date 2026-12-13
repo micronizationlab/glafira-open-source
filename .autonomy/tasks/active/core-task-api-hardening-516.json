@@ -29,7 +29,7 @@
     "Every task API read and mutation revalidates the owner session inside the same SQLite transaction as the repository operation.",
     "Slow request bodies time out and consume only a bounded number of admission slots.",
     "Owner task listing selects metadata columns only and never decodes private payload JSON.",
-    "A schema migration creates an index supporting stable task chronology listing.",
+    "Core Lite creates the task chronology index idempotently without bumping schema version 19 or invalidating existing v19 backup/restore drills.",
     "Core Lite wheel, unit/API tests, policy checks, contract compatibility, DCO and required PR Gate pass.",
     "Slow request-body admission uses a separate bounded semaphore and cannot starve database task-operation slots.",
     "Cancel and retry perform a read-only owner-session precheck before taking SQLite's writer lock, while retaining transactional revalidation."
