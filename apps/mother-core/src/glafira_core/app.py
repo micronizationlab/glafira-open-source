@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 import stat
 import uuid
@@ -29,6 +30,8 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
+
+logger = logging.getLogger(__name__)
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -219,12 +222,16 @@ def _stop_backup_scheduler(app: FastAPI) -> None:
                 "scheduler_running": False,
             }
         else:
+            logger.warning("backup scheduler shutdown incomplete; scheduler_running=true")
             app.state.backup_readiness = {
                 "status": "shutdown_incomplete",
                 "key_configured": True,
                 "scheduler_running": True,
             }
-    except Exception:
+    except Exception as error:
+        logger.warning(
+            "backup scheduler shutdown failed; error_type=%s", type(error).__name__
+        )
         app.state.backup_readiness = {
             "status": "shutdown_error",
             "key_configured": True,
