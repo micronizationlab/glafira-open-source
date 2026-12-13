@@ -579,16 +579,16 @@ def create_app(
         result = await call_next(request)
         if (
             request.url.path == "/owner/v1/model/generate"
-            or request.url.path == "/owner/v1/tasks"
-            or request.url.path.startswith("/owner/v1/tasks/")
+            or request.url.path == "/owner/v1/task-queue"
+            or request.url.path.startswith("/owner/v1/task-queue/")
         ):
             result.headers["Cache-Control"] = "no-store"
         return result
 
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
-    app.include_router(create_task_router())
     app.include_router(create_shared_read_router())
+    app.include_router(create_task_router())
     app.include_router(create_model_router())
     app.include_router(backup_api_router)
 
