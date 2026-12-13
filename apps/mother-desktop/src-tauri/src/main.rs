@@ -731,23 +731,21 @@ impl CoreState {
         self.cancellation.store(true, Ordering::Release);
         cancel_active_model_generation(self, None);
 
-        // Join the monitor and startup workers before taking the supervisor.
-        // Startup may still own a just-spawned child and must reap it first.
-        if let Some(worker) = self
-            .status_worker
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take()
-        {
-            let _ = worker.join();
-        }
-        if let Some(worker) = self
-            .startup_worker
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take()
-        {
-            let _ = worker.join();
+        // Workers are given one shared bounded deadline. If startup or
+        // monitoring is still active, retain their JoinHandles in CoreState;
+        // the process-job kill-on-close boundary remains the final fallback.
+        let worker_deadline = Instant::now() + Duration::from_secs(20);
+        let status_worker_finished =
+            join_worker_before(&self.status_worker, worker_deadline);
+        let startup_worker_finished =
+            join_worker_before(&self.startup_worker, worker_deadline);
+        if !status_worker_finished || !startup_worker_finished {
+            eprintln!("Desktop shutdown worker deadline reached; Core cleanup will use process containment");
+            *self
+                .status_snapshot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = "shutdown_incomplete".to_string();
+            return;
         }
 
         // Give an in-flight authentication operation a short grace period.
@@ -5099,6 +5097,35 @@ fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secre
     }
     if let Some(error) = last_error {
         eprintln!("GLAFIRA Core logout failed during shutdown after retry: {error}");
+    }
+}
+
+fn join_worker_before(
+    slot: &Mutex<Option<JoinHandle<()>>>,
+    deadline: Instant,
+) -> bool {
+    loop {
+        let finished = {
+            let guard = slot.lock().unwrap_or_else(|error| error.into_inner());
+            match guard.as_ref() {
+                None => return true,
+                Some(worker) => worker.is_finished(),
+            }
+        };
+        if finished {
+            if let Some(worker) = slot
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .take()
+            {
+                let _ = worker.join();
+            }
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(20));
     }
 }
 
