@@ -41,12 +41,22 @@ class TaskApiRuntime:
         self._closed = False
         self._futures: set[Future] = set()
         self._active_body_reads = 0
+        self._shutdown_deadline: float | None = None
 
-    def close_admission(self) -> None:
-        """Prevent new body reads and operations before server drain begins."""
+    def close_admission(self, timeout: float = 5.0) -> None:
+        """Close admission, cancel queued work and start the single drain deadline."""
+        if type(timeout) not in (int, float) or timeout < 0 or timeout > 60:
+            raise ValueError("timeout must be between zero and 60 seconds")
         with self._condition:
+            if self._shutdown_deadline is None:
+                self._shutdown_deadline = time.monotonic() + float(timeout)
             self._closed = True
+            pending = tuple(self._futures)
             self._condition.notify_all()
+        # Cancel queued operations before Uvicorn starts waiting for requests.
+        # Running operations remain alive and retain access to their resources.
+        for future in pending:
+            future.cancel()
 
     def submit(self, operation: Callable, *args, **kwargs) -> Future:
         """Admit and submit one operation, rejecting work after shutdown starts."""
@@ -110,17 +120,11 @@ class TaskApiRuntime:
         if type(timeout) not in (int, float) or timeout < 0 or timeout > 60:
             raise ValueError("timeout must be between zero and 60 seconds")
 
-        deadline = time.monotonic() + float(timeout)
-        self.close_admission()
+        self.close_admission(timeout)
         with self._condition:
-            pending = tuple(self._futures)
-
-        # Queued work is cancelled; running work is allowed to finish without
-        # closing resources it may still use.
-        for future in pending:
-            future.cancel()
-
-        with self._condition:
+            deadline = self._shutdown_deadline
+            if deadline is None:
+                raise RuntimeError("task API shutdown deadline was not initialized")
             while self._futures or self._active_body_reads:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
