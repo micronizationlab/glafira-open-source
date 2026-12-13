@@ -1295,8 +1295,15 @@ export default function App() {
         "Обнаружено подписанное обновление GLAFIRA " + update.version + ". Скачать и установить его сейчас? Приложение может закрыться во время установки.",
       );
       if (!confirmed) return;
-      setUpdaterMessage("Загрузка и проверка подписи обновления…");
-      await update.downloadAndInstall();
+      setUpdaterMessage("Загрузка обновления…");
+      await update.download();
+      setUpdaterMessage("Создание и проверка зашифрованной резервной копии Core Lite…");
+      const recoveryGatePassed = await invoke<boolean>("owner_prepare_update");
+      if (recoveryGatePassed !== true) {
+        throw new Error("Core Lite recovery gate did not authorize installation.");
+      }
+      setUpdaterMessage("Резервная копия Core Lite проверена. Запускаю установку подписанного обновления…");
+      await update.install();
       setPendingUpdate(null);
       setUpdaterMessage("Установщик запущен. Дождитесь завершения обновления.");
     } catch (error) {
