@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-task-api-runtime-lifecycle-539",
+  "title": "Give Core Lite owner task API an app-owned bounded lifecycle",
+  "module": "mother-core",
+  "goal": "Replace module-global owner task API execution/admission state with an application-owned runtime that closes all admission, drains running operations and request-body reads to one deadline, and reports incomplete drain without closing resources still in use.",
+  "inputs": [
+    "AGENTS.md",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/task_api_runtime.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_task_api_runtime.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "outputs": [
+    "Per-FastAPI-app task API executor and bounded operation/body admission runtime",
+    "Deterministic shutdown status with one bounded drain deadline",
+    "Regression tests for admission closure, running/queued work, body reads, errors, repeated shutdown and app isolation"
+  ],
+  "acceptance_criteria": [
+    "Each FastAPI app instance owns a distinct executor and operation/body admission limits; no module-global task executor or body semaphore remains.",
+    "Shutdown closes new operation and body admission before draining active work.",
+    "Running operations and active body reads are drained to one monotonic deadline; queued work is cancelled.",
+    "A timeout returns shutdown_incomplete and emits a structured error log; it does not claim a clean drain or close resources still used by active workers.",
+    "Repeated shutdown is safe, worker exceptions release admission, and one app instance cannot affect another.",
+    "The lifespan shutdown path has a single explicit task API drain deadline and does not wait indefinitely."
+  ],
+  "allowed_paths": [
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/task_api_runtime.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/tests/test_task_api_runtime.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "forbidden_paths": [
+    ".github/**",
+    ".env*",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "docs/architecture/adr/**",
+    "secrets/**"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false
+}
