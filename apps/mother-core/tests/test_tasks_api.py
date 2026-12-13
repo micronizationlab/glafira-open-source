@@ -72,7 +72,7 @@ class OwnerTaskApiTests(unittest.TestCase):
         value.update(overrides)
         return value
 
-    def post(self, path="/owner/v1/tasks", body=None, token=None, client=None):
+    def post(self, path="/owner/v1/task-queue", body=None, token=None, client=None):
         active_client = self.client if client is None else client
         headers = {}
         if token is not None:
@@ -99,9 +99,9 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_owner_can_list_get_and_read_append_only_state_events(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
-        listing = self.client.get("/owner/v1/tasks", headers={"Authorization": f"Bearer {self.owner_token}"})
-        detail = self.client.get(f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"})
-        events = self.client.get(f"/owner/v1/tasks/{task_id}/events", headers={"Authorization": f"Bearer {self.owner_token}"})
+        listing = self.client.get("/owner/v1/task-queue", headers={"Authorization": f"Bearer {self.owner_token}"})
+        detail = self.client.get(f"/owner/v1/task-queue/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"})
+        events = self.client.get(f"/owner/v1/task-queue/{task_id}/events", headers={"Authorization": f"Bearer {self.owner_token}"})
         for response in (listing, detail, events):
             self.assertEqual(response.status_code, 200, response.text)
             self.assertEqual(response.headers["cache-control"], "no-store")
@@ -115,17 +115,17 @@ class OwnerTaskApiTests(unittest.TestCase):
         task_id = created.json()["task_id"]
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
         self.assertEqual(self.client.get(
-            "/owner/v1/tasks", headers={"Authorization": f"Bearer {self.device_token}"}
+            "/owner/v1/task-queue", headers={"Authorization": f"Bearer {self.device_token}"}
         ).status_code, 401)
         self.assertEqual(self.client.get(
-            f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.device_token}"}
+            f"/owner/v1/task-queue/{task_id}", headers={"Authorization": f"Bearer {self.device_token}"}
         ).status_code, 401)
         self.assertEqual(self.client.get(
-            f"/owner/v1/tasks/{task_id}/events", headers={"Authorization": f"Bearer {self.device_token}"}
+            f"/owner/v1/task-queue/{task_id}/events", headers={"Authorization": f"Bearer {self.device_token}"}
         ).status_code, 401)
         for action in ("cancel", "retry"):
             response = self.post(
-                f"/owner/v1/tasks/{task_id}/{action}",
+                f"/owner/v1/task-queue/{task_id}/{action}",
                 body={},
                 token=self.device_token,
             )
@@ -133,7 +133,7 @@ class OwnerTaskApiTests(unittest.TestCase):
 
     def test_device_only_session_is_rejected_before_large_body_validation(self):
         response = self.client.post(
-            "/owner/v1/tasks",
+            "/owner/v1/task-queue",
             content=b"x" * (64 * 1024 + 1),
             headers={
                 "Authorization": f"Bearer {self.device_token}",
@@ -146,11 +146,11 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_pending_task_can_be_cancelled_and_eligible_failed_task_retried(self):
         pending = self.post(token=self.owner_token)
         task_id = pending.json()["task_id"]
-        cancelled = self.post(f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token)
+        cancelled = self.post(f"/owner/v1/task-queue/{task_id}/cancel", body={}, token=self.owner_token)
         self.assertEqual(cancelled.status_code, 200, cancelled.text)
         self.assertEqual(cancelled.json()["status"], "cancelled")
         self.assertEqual(
-            self.post(f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token).json()["status"],
+            self.post(f"/owner/v1/task-queue/{task_id}/cancel", body={}, token=self.owner_token).json()["status"],
             "cancelled",
         )
 
@@ -168,7 +168,7 @@ class OwnerTaskApiTests(unittest.TestCase):
             failure_code="provider.timeout",
         )
         retried = self.post(
-            f"/owner/v1/tasks/{failed.task_id}/retry", body={}, token=self.owner_token
+            f"/owner/v1/task-queue/{failed.task_id}/retry", body={}, token=self.owner_token
         )
         self.assertEqual(retried.status_code, 200, retried.text)
         self.assertEqual(retried.json()["status"], "pending")
@@ -179,11 +179,11 @@ class OwnerTaskApiTests(unittest.TestCase):
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
         self.assertEqual(claim.task_id, task_id)
         response = self.post(
-            f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token
+            f"/owner/v1/task-queue/{task_id}/cancel", body={}, token=self.owner_token
         )
         self.assertEqual(response.status_code, 409)
         detail = self.client.get(
-            f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"}
+            f"/owner/v1/task-queue/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"}
         )
         self.assertEqual(detail.status_code, 200)
         self.assertEqual(detail.json()["status"], "running")
@@ -193,21 +193,21 @@ class OwnerTaskApiTests(unittest.TestCase):
     def test_body_and_pagination_are_bounded(self):
         headers = {"Authorization": f"Bearer {self.owner_token}", "Content-Type": "application/json"}
         oversized = self.client.post(
-            "/owner/v1/tasks",
+            "/owner/v1/task-queue",
             content=b"x" * (64 * 1024 + 1),
             headers=headers,
         )
         self.assertEqual(oversized.status_code, 413)
         invalid = self.client.post(
-            "/owner/v1/tasks", content=b"{invalid", headers=headers
+            "/owner/v1/task-queue", content=b"{invalid", headers=headers
         )
         self.assertEqual(invalid.status_code, 422)
         self.assertEqual(
-            self.client.get("/owner/v1/tasks?limit=101", headers=headers).status_code,
+            self.client.get("/owner/v1/task-queue?limit=101", headers=headers).status_code,
             422,
         )
         self.assertEqual(
-            self.client.get("/owner/v1/tasks?offset=1001", headers=headers).status_code,
+            self.client.get("/owner/v1/task-queue?offset=1001", headers=headers).status_code,
             422,
         )
 
