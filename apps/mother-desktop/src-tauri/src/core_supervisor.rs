@@ -3115,7 +3115,7 @@ mod tests {
         let response = read_http_response_with_limits(
             &mut reader,
             Instant::now() + Duration::from_secs(2),
-            RequestLimits::model_generation(),
+            RequestLimits::model_generation().max_response_body_bytes,
             None,
         )
         .expect("model response reader accepts a body above 16 KiB");
