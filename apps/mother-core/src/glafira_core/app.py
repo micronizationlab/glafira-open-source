@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import logging
 import os
 import stat
 import uuid
@@ -33,6 +34,9 @@ from .tasks_api import create_task_router
 from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
 from .operation_api import create_operation_router
+
+logger = logging.getLogger(__name__)
+TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
@@ -319,12 +323,18 @@ def create_app(
             # A timed-out worker may still be using SQLite, so this path reports
             # incomplete drain and deliberately does not close the database.
             drained = await asyncio.to_thread(
-                app.state.task_api_runtime.shutdown, 5.0
+                app.state.task_api_runtime.shutdown, TASK_API_SHUTDOWN_DRAIN_SECONDS
             )
             app.state.task_api_shutdown = {
                 "status": "stopped" if drained else "shutdown_incomplete",
                 "drained": drained,
             }
+            if not drained:
+                logger.error(
+                    "owner task API shutdown incomplete: active operations or body reads "
+                    "exceeded the %.1f second drain deadline",
+                    TASK_API_SHUTDOWN_DRAIN_SECONDS,
+                )
             _stop_backup_scheduler(app)
             setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
