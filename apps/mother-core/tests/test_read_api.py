@@ -161,6 +161,29 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("x" * 128, response.text)
 
+
+    def test_shared_read_allows_documented_whitespace_control_characters(self) -> None:
+        self.grant_read(True)
+        token = self.issue_session()
+        self.seed()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE shared_entities SET payload_json=? WHERE domain='tasks' AND aggregate_id='task-a'",
+                (json.dumps({
+                    "title": "Ship",
+                    "description": "line one\nline two\tcolumn\rreturn",
+                    "labels": ["first\nsecond", "tab\tlabel"],
+                }),),
+            )
+        response = self.client.get(
+            "/bridge/v1/tasks",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        item = response.json()["items"][0]
+        self.assertEqual(item["description"], "line one\nline two\tcolumn\rreturn")
+        self.assertEqual(item["labels"], ["first\nsecond", "tab\tlabel"])
+
     def test_detail_and_invalid_cursor_fail_closed(self) -> None:
         self.grant_read(True)
         token = self.issue_session()
