@@ -1101,10 +1101,21 @@ def create_identity_router(
         shutdown_requested = getattr(request.app.state, "shutdown_requested", None)
         if shutdown_requested is None or not callable(getattr(shutdown_requested, "set", None)):
             raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        if shutdown_requested.is_set():
+            return JSONResponse(
+                status_code=202,
+                content={"status": "shutting_down"},
+                headers={"Cache-Control": "no-store"},
+            )
+
+        def signal_shutdown() -> None:
+            request.app.state.ready = False
+            shutdown_requested.set()
+
         return JSONResponse(
             status_code=202,
             content={"status": "shutting_down"},
-            background=BackgroundTask(shutdown_requested.set),
+            background=BackgroundTask(signal_shutdown),
             headers={"Cache-Control": "no-store"},
         )
 
