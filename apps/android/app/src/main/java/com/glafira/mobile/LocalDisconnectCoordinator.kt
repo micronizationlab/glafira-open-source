@@ -37,3 +37,19 @@ internal class LocalDisconnectCoordinator(
         return LocalDisconnectResult.Completed(completed.toList())
     }
 }
+
+/** Invalidates UI callbacks that belong to a previous Bridge pairing or refresh generation. */
+internal class SharedReadRequestGate {
+    private var generation = 0L
+
+    @Synchronized
+    fun capture(): Long = generation
+
+    @Synchronized
+    fun invalidate() {
+        generation += 1
+    }
+
+    @Synchronized
+    fun isCurrent(candidate: Long): Boolean = candidate == generation
+}
