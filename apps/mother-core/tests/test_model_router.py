@@ -305,6 +305,25 @@ class LlamaCppRouterTests(unittest.TestCase):
             asyncio.run(router.generate(request))
         self.assertIsNone(self.server.request_body)
 
+    def test_adapter_limits_concurrent_model_requests_to_one(self) -> None:
+        self.server.chat_delay = 0.3
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+
+        async def run_two_requests():
+            return await asyncio.gather(
+                router.generate(self.request()),
+                router.generate(self.request()),
+                return_exceptions=True,
+            )
+
+        results = asyncio.run(run_two_requests())
+        self.assertEqual(sum(isinstance(item, ModelResult) for item in results), 1)
+        busy = [
+            item for item in results
+            if isinstance(item, ModelAdapterFailure) and item.retryable
+        ]
+        self.assertEqual(len(busy), 1)
+
     def test_adapter_rejects_non_loopback_and_ambiguous_urls(self) -> None:
         for url in (
             "http://localhost:8080",
