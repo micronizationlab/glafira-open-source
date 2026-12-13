@@ -25,6 +25,7 @@ const MODULES: readonly NavigationModule[] = [
   { id: "storage", label: "Хранилище и backup", icon: "▰", scope: "server" },
   { id: "monitoring", label: "Мониторинг и логи", icon: "⌁", scope: "server" },
   { id: "security", label: "Безопасность", icon: "⛨", scope: "server" },
+  { id: "bridge", label: "Android Bridge", icon: "↔", scope: "server" },
 ];
 
 export function resolveProductVariant(value: unknown): ProductVariant {
