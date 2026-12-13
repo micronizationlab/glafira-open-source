@@ -761,11 +761,13 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
 .task-queue-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 18px 0 12px; }
 .task-queue-toolbar label { display: grid; gap: 5px; color: var(--muted); font-size: .8rem; }
 .task-queue-toolbar select { min-width: 180px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; color: var(--ink); background: white; font: inherit; }
-.task-queue-count, .task-queue-pagination { color: var(--muted); font-size: .82rem; }
+.task-queue-count, .task-queue-pagination, .task-queue-filter-note { color: var(--muted); font-size: .82rem; }
+.task-queue-filter-note { align-self: center; }
 .task-queue-list { display: grid; gap: 8px; }
 .task-queue-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 11px; background: white; }
-.task-queue-item { display: grid; gap: 4px; min-width: 0; padding: 0; border: 0; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
-.task-queue-item strong { overflow-wrap: anywhere; }
+.task-queue-item { display: grid; flex: 1; gap: 4px; min-width: 0; padding: 0; border: 0; color: var(--ink); background: transparent; text-align: left; cursor: pointer; }
+.task-queue-item strong, .task-queue-item code { overflow-wrap: anywhere; white-space: normal; }
+.task-queue-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .task-queue-item span, .task-queue-item small { color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .task-queue-row-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .task-queue-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
