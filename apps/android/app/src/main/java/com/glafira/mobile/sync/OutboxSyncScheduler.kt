@@ -40,6 +40,9 @@ object OutboxSyncScheduler {
     const val OWNER_ID_EXTRA = OWNER_SCOPE_ID_EXTRA
     const val DEVICE_ID_EXTRA = "glafira.sync.device_id"
     private const val BACKOFF_MILLIS = 30_000L
+    private const val PREFERENCES = "glafira_sync_scheduler"
+    private const val WRITE_DENIED_OWNER_SCOPE = "write_denied_owner_scope_id"
+    private const val WRITE_DENIED_DEVICE_ID = "write_denied_device_id"
 
     /**
      * Must be called from a background thread after owner authentication. A new
@@ -48,7 +51,7 @@ object OutboxSyncScheduler {
      * live session and grant immediately before processing each batch.
      */
     @Synchronized
-    fun schedule(context: Context, ownerScopeId: String): Boolean {
+    fun schedule(context: Context, ownerScopeId: String, forceRecheck: Boolean = false): Boolean {
         val app = context.applicationContext
         val scheduler = jobSchedulerFactory(app)
         require(ownerScopeId.isNotBlank() && ownerScopeId.length <= 128)
@@ -75,6 +78,9 @@ object OutboxSyncScheduler {
         // A job bound to a different owner or pairing must never survive a rebind.
         if (existing != null) scheduler.cancel(JOB_ID)
 
+        if (forceRecheck) clearWriteGrantDenial(app)
+        else if (isWriteGrantDenied(app, ownerScopeId, bridge.deviceId)) return false
+
         val runtime = try {
             OutboxSyncRuntimeRegistry.factory?.create(app, ownerScopeId, bridge.deviceId)
         } catch (_: Exception) {
@@ -89,9 +95,12 @@ object OutboxSyncScheduler {
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401) {
                 try { OwnerContextStore(app).clear() } catch (_: Exception) { }
+            } else if (error.statusCode == 403) {
+                markWriteGrantDenied(app, ownerScopeId, bridge.deviceId)
             }
-            // 403 is a permanent missing/revoked write grant. Network/5xx and other
-            // transient failures leave no new job but must not erase a matching one.
+            // Network/5xx and other transient failures are not cached as permission denials.
+        } catch (_: DeviceWriteGrantDeniedException) {
+            markWriteGrantDenied(app, ownerScopeId, bridge.deviceId)
         } catch (_: Exception) {
             // A failed preflight must never register background network work.
         } finally {
@@ -125,6 +134,26 @@ object OutboxSyncScheduler {
             existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
             existing.extras.getString(OWNER_SCOPE_ID_EXTRA) == ownerScopeId &&
             existing.extras.getString(DEVICE_ID_EXTRA) == deviceId
+
+    internal fun isWriteGrantDenied(context: Context, ownerScopeId: String, deviceId: String): Boolean {
+        val preferences = context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        return preferences.getString(WRITE_DENIED_OWNER_SCOPE, null) == ownerScopeId &&
+            preferences.getString(WRITE_DENIED_DEVICE_ID, null) == deviceId
+    }
+
+    internal fun markWriteGrantDenied(context: Context, ownerScopeId: String, deviceId: String) {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .putString(WRITE_DENIED_OWNER_SCOPE, ownerScopeId)
+            .putString(WRITE_DENIED_DEVICE_ID, deviceId)
+            .commit()
+    }
+
+    internal fun clearWriteGrantDenial(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE).edit()
+            .remove(WRITE_DENIED_OWNER_SCOPE)
+            .remove(WRITE_DENIED_DEVICE_ID)
+            .commit()
+    }
 
     @Synchronized
     fun cancel(context: Context) {
