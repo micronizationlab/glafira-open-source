@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -105,7 +106,7 @@ class _FakeLlamaHandler(BaseHTTPRequestHandler):
 class LlamaCppModelRouterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.server = _FakeLlamaServer()
-        self.thread = __import__("threading").Thread(
+        self.thread = threading.Thread(
             target=self.server.serve_forever,
             daemon=True,
         )
