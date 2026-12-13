@@ -2,7 +2,7 @@ export type SharedReadItem = {
   id: string; version: number; name?: string; title?: string; description?: string;
   status?: string; project_id?: string; due_at?: string; labels?: string[];
 };
-export type SharedReadPage = { items: SharedReadItem[]; next_cursor?: string | null };
+export type SharedReadPage = { items: SharedReadItem[]; next_cursor: string | null };
 export type SharedReadPageRequest = { limit: number; cursor?: string };
 export const SHARED_READ_PAGE_SIZE = 100;
 export const MAX_SHARED_READ_PAGES = 10;
@@ -24,7 +24,8 @@ export async function fetchAllSharedItems(
     }
     const request = cursor === undefined ? { limit: SHARED_READ_PAGE_SIZE } : { limit: SHARED_READ_PAGE_SIZE, cursor };
     const page = await fetchPage(request);
-    if (!page || !Array.isArray(page.items) || page.items.length > SHARED_READ_PAGE_SIZE) {
+    if (!page || !Array.isArray(page.items) || page.items.length > SHARED_READ_PAGE_SIZE
+      || !(page.next_cursor === null || typeof page.next_cursor === "string")) {
       throw new Error("Core Lite returned an invalid shared-data page.");
     }
     for (const item of page.items) {
@@ -39,7 +40,7 @@ export async function fetchAllSharedItems(
     }
     items.push(...page.items);
     const nextCursor = page.next_cursor;
-    if (nextCursor === undefined || nextCursor === null) return items;
+    if (nextCursor === null) return items;
     if (typeof nextCursor !== "string" || !CURSOR_PATTERN.test(nextCursor)) {
       throw new Error("Core Lite returned a malformed shared-data cursor.");
     }
