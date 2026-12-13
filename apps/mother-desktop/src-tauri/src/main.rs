@@ -3145,24 +3145,39 @@ async fn owner_revoke_device(
     .map_err(|_| "Core device-revocation worker failed".to_string())?
 }
 
-fn owner_shared_read_path(domain: &str, aggregate_id: Option<&str>) -> Result<String, String> {
+fn owner_shared_read_path(
+    domain: &str,
+    aggregate_id: Option<&str>,
+    page_limit: Option<u32>,
+    cursor: Option<&str>,
+) -> Result<String, String> {
     if !matches!(domain, "projects" | "tasks") {
         return Err("Unsupported shared-data domain".to_string());
     }
     let mut path = format!("/owner/v1/{domain}");
     if let Some(aggregate_id) = aggregate_id {
-        let bytes = aggregate_id.as_bytes();
-        let valid = !bytes.is_empty()
-            && bytes.len() <= 128
-            && bytes[0].is_ascii_alphanumeric()
-            && bytes.iter().all(|byte| {
-                byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-')
-            });
-        if !valid {
-            return Err("Invalid shared item identifier".to_string());
+        if page_limit.is_some() || cursor.is_some() {
+            return Err("Detail reads do not accept pagination arguments".to_string());
         }
+        let bytes = aggregate_id.as_bytes();
+        let valid = !bytes.is_empty() && bytes.len() <= 128 && bytes[0].is_ascii_alphanumeric()
+            && bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-'));
+        if !valid { return Err("Invalid shared item identifier".to_string()); }
         path.push('/');
         path.push_str(aggregate_id);
+        return Ok(path);
+    }
+    let limit = page_limit.unwrap_or(50);
+    if !(1..=100).contains(&limit) { return Err("Invalid shared-data page limit".to_string()); }
+    path.push_str(&format!("?limit={limit}"));
+    if let Some(cursor) = cursor {
+        if cursor.is_empty() || cursor.len() > 512
+            || !cursor.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) {
+            return Err("Invalid shared-data cursor".to_string());
+        }
+        // Core Lite cursors are URL-safe opaque tokens; preserve them byte-for-byte.
+        path.push_str("&cursor=");
+        path.push_str(cursor);
     }
     Ok(path)
 }
@@ -3172,6 +3187,8 @@ async fn owner_shared_read(
     app: tauri::AppHandle,
     domain: String,
     aggregate_id: Option<String>,
+    page_limit: Option<u32>,
+    cursor: Option<String>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
@@ -3193,7 +3210,7 @@ async fn owner_shared_read(
             .len();
         ensure_no_pending_owner_logout_tokens(pending_revocations)?;
 
-        let path = owner_shared_read_path(&domain, aggregate_id.as_deref())?;
+        let path = owner_shared_read_path(&domain, aggregate_id.as_deref(), page_limit, cursor.as_deref())?;
         let token = {
             let token_guard = state
                 .protected_owner_session_token
@@ -5853,18 +5870,20 @@ mod tests {
         assert_eq!(tray_action("unknown"), TrayAction::Ignore);
     }
     #[test]
-    fn owner_shared_read_path_is_domain_and_identifier_allowlisted() {
-        assert_eq!(
-            super::owner_shared_read_path("projects", None).expect("project list path"),
-            "/owner/v1/projects"
-        );
-        assert_eq!(
-            super::owner_shared_read_path("tasks", Some("task-1")).expect("task detail path"),
-            "/owner/v1/tasks/task-1"
-        );
-        assert!(super::owner_shared_read_path("devices", None).is_err());
-        assert!(super::owner_shared_read_path("projects", Some("../secrets")).is_err());
-        assert!(super::owner_shared_read_path("tasks", Some("..")).is_err());
-        assert!(super::owner_shared_read_path("tasks", Some("")).is_err());
+    fn owner_shared_read_path_is_domain_identifier_and_pagination_allowlisted() {
+        assert_eq!(super::owner_shared_read_path("projects", None, None, None).unwrap(), "/owner/v1/projects?limit=50");
+        assert_eq!(super::owner_shared_read_path("tasks", None, Some(100), Some("opaque_cursor_0123-AB")).unwrap(), "/owner/v1/tasks?limit=100&cursor=opaque_cursor_0123-AB");
+        assert_eq!(super::owner_shared_read_path("tasks", Some("task-1"), None, None).unwrap(), "/owner/v1/tasks/task-1");
+        assert!(super::owner_shared_read_path("devices", None, None, None).is_err());
+        assert!(super::owner_shared_read_path("projects", Some("../secrets"), None, None).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some(".."), None, None).is_err());
+        assert!(super::owner_shared_read_path("tasks", Some(""), None, None).is_err());
+        assert!(super::owner_shared_read_path("projects", Some("project-1"), Some(50), None).is_err());
+        assert!(super::owner_shared_read_path("projects", Some("project-1"), None, Some("cursor")).is_err());
+        assert!(super::owner_shared_read_path("projects", None, Some(0), None).is_err());
+        assert!(super::owner_shared_read_path("projects", None, Some(101), None).is_err());
+        assert!(super::owner_shared_read_path("projects", None, None, Some("bad/cursor")).is_err());
+        assert!(super::owner_shared_read_path("projects", None, None, Some("")).is_err());
+        assert!(super::owner_shared_read_path("projects", None, None, Some(&"a".repeat(513))).is_err());
     }
 }
