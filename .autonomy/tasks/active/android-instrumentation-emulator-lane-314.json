@@ -67,7 +67,7 @@
     "Contract Compatibility",
     "DCO Check",
     "PR Gate",
-    "Android Debug APKs and Android API 33 instrumentation suite"
+    "Android Debug APKs plus readiness-gated API 33 instrumentation (explicit not_applicable while readiness is blocked)"
   ],
   "data_classification": "internal",
   "external_egress": "denied",
