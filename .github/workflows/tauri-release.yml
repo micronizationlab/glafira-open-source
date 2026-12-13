@@ -17,8 +17,6 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
       REF_PROTECTED: ${{ github.ref_protected }}
     steps:
@@ -28,6 +26,9 @@ jobs:
           fetch-depth: 0
 
       - name: Fail closed unless this is a protected SemVer tag with signing material
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         shell: pwsh
         run: |
           if ($env:REF_PROTECTED -ne "true") { throw "Release tag is not protected by a GitHub ruleset." }
@@ -69,6 +70,9 @@ jobs:
 
       - name: Build signed NSIS updater bundle
         working-directory: apps/mother-desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --bundles nsis
 
       - name: Generate version-bound updater manifest
