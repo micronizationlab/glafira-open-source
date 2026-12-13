@@ -20,6 +20,28 @@ from glafira_core.app import _stop_backup_scheduler
 
 
 class CoreProcessShutdownTests(unittest.TestCase):
+    def test_backup_scheduler_waits_for_active_backup_to_finish(self):
+        backup_finished = threading.Event()
+        stop_started = threading.Event()
+
+        class ActiveBackupScheduler:
+            def stop(self, timeout):
+                stop_started.set()
+                return backup_finished.wait(timeout=timeout)
+
+        application = SimpleNamespace(
+            state=SimpleNamespace(backup_scheduler=ActiveBackupScheduler())
+        )
+        release = threading.Thread(
+            target=lambda: (stop_started.wait(timeout=1), time.sleep(0.05), backup_finished.set()),
+            daemon=True,
+        )
+        release.start()
+        _stop_backup_scheduler(application)
+        release.join(timeout=1)
+        self.assertTrue(backup_finished.is_set())
+        self.assertEqual(application.state.backup_readiness["status"], "stopped")
+
     def test_backup_scheduler_shutdown_outcome_is_logged_without_exception_details(self):
         class IncompleteScheduler:
             def stop(self, timeout):
