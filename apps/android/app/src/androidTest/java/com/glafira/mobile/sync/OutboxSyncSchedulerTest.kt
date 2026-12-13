@@ -107,6 +107,32 @@ class OutboxSyncSchedulerTest {
         assertEquals(original.id, jobs.single().id)
     }
 
+    @Test fun delayedOldOwnerScheduleCannotCancelReplacementOwnersJob() {
+        val replacementOwnerScope = "owner_0123456789abcdefghijklmnopqrstuv"
+        val replacementDeviceId = "device-replacement-0123456789"
+
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+        ownerStore.clear()
+        ownerStore.saveAfterAuthenticatedSession(replacementOwnerScope)
+        bridgeStore.save(
+            PairingQrPayload(
+                bridgeUrl = "https://192.168.1.21:9443",
+                certificateSha256 = "sha256:" + "cd".repeat(32),
+                pairingCode = "E".repeat(48),
+                challenge = "F".repeat(48),
+                expiresAt = Instant.now().plusSeconds(120),
+            ),
+            replacementDeviceId,
+        )
+        assertTrue(OutboxSyncScheduler.schedule(context, replacementOwnerScope))
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+
+        val job = scheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
+        assertEquals(replacementOwnerScope, job.extras.getString(OutboxSyncScheduler.OWNER_SCOPE_ID_EXTRA))
+        assertEquals(replacementDeviceId, job.extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA))
+    }
+
     @Test fun missingOwnerContextNeverSchedulesNetworkWork() {
         ownerStore.clear()
         assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
