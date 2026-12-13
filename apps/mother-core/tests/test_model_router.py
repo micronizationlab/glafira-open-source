@@ -292,6 +292,15 @@ class LlamaCppRouterTests(unittest.TestCase):
         with self.assertRaises(ModelInvalidResponse):
             asyncio.run(router.generate(self.request()))
 
+    def test_adapter_rejects_invalid_usage_metadata(self) -> None:
+        self.server.chat_response = json.dumps({
+            "choices": [{"message": {"role": "assistant", "content": "Hello"}}],
+            "usage": {"prompt_tokens": True},
+        }).encode("utf-8")
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelInvalidResponse):
+            asyncio.run(router.generate(self.request()))
+
     def test_adapter_rejects_oversized_requests_before_posting(self) -> None:
         router = LlamaCppRouter(self.base_url, timeout_seconds=5)
         request = ModelRequest(
