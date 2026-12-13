@@ -31,6 +31,7 @@ class ModelErrorCode(str, Enum):
     TIMEOUT = "model_timeout"
     POLICY_DENIED = "model_policy_denied"
     INVALID_RESPONSE = "model_invalid_response"
+    REQUEST_TOO_LARGE = "model_request_too_large"
     ADAPTER_FAILURE = "model_adapter_failure"
     CANCELLED = "model_cancelled"
 
@@ -82,6 +83,13 @@ class ModelInvalidResponse(ModelRouterError):
 
     def __init__(self, message: str = "Model adapter returned an invalid response.") -> None:
         super().__init__(ModelErrorCode.INVALID_RESPONSE, message)
+
+
+class ModelRequestTooLarge(ModelRouterError):
+    """The serialized local model request exceeds the configured byte limit."""
+
+    def __init__(self, message: str = "Model request exceeded the size limit.") -> None:
+        super().__init__(ModelErrorCode.REQUEST_TOO_LARGE, message)
 
 
 class ModelAdapterFailure(ModelRouterError):
@@ -390,7 +398,7 @@ class LlamaCppRouter:
         except (TypeError, UnicodeEncodeError):
             raise ModelInvalidResponse("Model request could not be encoded safely.") from None
         if len(encoded_request) > MAX_MODEL_REQUEST_BYTES:
-            raise ModelInvalidResponse("Model request exceeded the size limit.")
+            raise ModelRequestTooLarge()
 
         status, response_body = self._open(
             self.base_url + "/chat/completions",

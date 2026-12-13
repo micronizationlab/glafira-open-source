@@ -23,6 +23,7 @@ from glafira_core.model_router import (
     ModelMessage,
     ModelPolicyDenied,
     ModelRequest,
+    ModelRequestTooLarge,
     ModelResult,
     ModelRouter,
     ModelRouterError,
@@ -313,7 +314,7 @@ class LlamaCppRouterTests(unittest.TestCase):
                 for _ in range(17)
             ),
         )
-        with self.assertRaises(ModelInvalidResponse):
+        with self.assertRaises(ModelRequestTooLarge):
             asyncio.run(router.generate(request))
         self.assertIsNone(self.server.request_body)
 
