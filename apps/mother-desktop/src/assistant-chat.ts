@@ -93,6 +93,12 @@ export function assistantErrorMessage(error: unknown): AssistantFailure {
   if (raw.includes("model_timeout") || raw.includes("504") || raw.toLowerCase().includes("timeout")) {
     return { message: "Локальная модель не ответила в отведённое время.", sessionExpired: false, retryable: true };
   }
+  if (raw.includes("empty_prompt")) {
+    return { message: "Введите сообщение для Глафиры.", sessionExpired: false, retryable: false };
+  }
+  if (raw.includes("prompt_too_long") || raw.includes("conversation_too_large") || raw.includes("invalid_conversation")) {
+    return { message: "Слишком длинный запрос. Сократите сообщение или историю диалога.", sessionExpired: false, retryable: false };
+  }
   if (raw.includes("model_request_too_large") || raw.includes("413")) {
     return { message: "Запрос слишком большой. Сократите сообщение или историю диалога.", sessionExpired: false, retryable: false };
   }
