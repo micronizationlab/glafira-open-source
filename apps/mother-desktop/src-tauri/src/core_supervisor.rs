@@ -427,6 +427,37 @@ pub struct CoreSupervisor {
     _process_job: WindowsProcessJob,
 }
 
+pub struct CoreRequestContext {
+    address: SocketAddr,
+    bridge_secret: Secret,
+}
+
+impl CoreRequestContext {
+    /// A generation request is deliberately the only operation exposed by this
+    /// detached context. The same-connection HMAC challenge still proves that
+    /// the listener is the exact Core process whose secret was snapshotted.
+    pub fn request_model_generation(
+        &self,
+        session_token: &[u8],
+        body: &[u8],
+        cancelled: &AtomicBool,
+    ) -> Result<CoreHttpResponse, String> {
+        request_core_inner(
+            self.address,
+            None,
+            self.bridge_secret.as_bytes(),
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(session_token),
+            Some(body),
+            None,
+            RequestLimits::model_generation(),
+            Some(cancelled),
+        )
+    }
+}
+
 const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
     "GLAFIRA_LLAMA_CPP_URL",
     "GLAFIRA_LLAMA_CPP_MODEL",
@@ -819,7 +850,22 @@ impl CoreSupervisor {
             session_token,
             body,
             idempotency_key,
+            RequestLimits::standard(path),
+            None,
         )
+    }
+
+    /// Snapshot only the local endpoint and per-process proof secret. A long
+    /// inference request must not hold the supervisor mutex for up to 600s;
+    /// the challenge on the same socket authenticates the exact child instance.
+    pub fn model_request_context(&mut self) -> Result<CoreRequestContext, String> {
+        if !matches!(self.child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+        Ok(CoreRequestContext {
+            address: self.address,
+            bridge_secret: Secret::new(self.bridge_secret.as_bytes().to_vec()),
+        })
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -1143,7 +1189,40 @@ pub fn request_core(
         session_token,
         body,
         idempotency_key,
+        RequestLimits::standard(path),
+        None,
     )
+}
+
+#[derive(Clone, Copy)]
+struct RequestLimits {
+    max_request_body_bytes: usize,
+    max_response_body_bytes: usize,
+    write_timeout: Duration,
+    response_timeout: Duration,
+    model_generation: bool,
+}
+
+impl RequestLimits {
+    fn standard(path: &str) -> Self {
+        Self {
+            max_request_body_bytes: 16 * 1024,
+            max_response_body_bytes: 16 * 1024,
+            write_timeout: Duration::from_secs(4),
+            response_timeout: response_timeout_for(path),
+            model_generation: false,
+        }
+    }
+
+    fn model_generation() -> Self {
+        Self {
+            max_request_body_bytes: 1024 * 1024,
+            max_response_body_bytes: 1024 * 1024,
+            write_timeout: Duration::from_secs(15),
+            response_timeout: Duration::from_secs(600),
+            model_generation: true,
+        }
+    }
 }
 
 fn response_timeout_for(path: &str) -> Duration {
@@ -1165,6 +1244,8 @@ fn request_core_inner(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
+    limits: RequestLimits,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
@@ -1181,6 +1262,18 @@ fn request_core_inner(
     if bridge_secret.len() != 64 || !bridge_secret.iter().all(u8::is_ascii_hexdigit) {
         return Err("Core bridge authentication is unavailable".to_string());
     }
+    if limits.model_generation
+        && (method != "POST"
+            || path != "/owner/v1/model/generate"
+            || setup_token.is_some()
+            || session_token.is_none()
+            || idempotency_key.is_some())
+    {
+        return Err("invalid local model-generation request".to_string());
+    }
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
     let validate_token = |token: &[u8]| {
         !token.is_empty()
             && token
@@ -1194,7 +1287,7 @@ fn request_core_inner(
     {
         return Err("invalid local Core credential format".to_string());
     }
-    if body.is_some_and(|value| value.len() > 16384) {
+    if body.is_some_and(|value| value.len() > limits.max_request_body_bytes) {
         return Err("local Core request body is too large".to_string());
     }
     if let Some(child) = expected_child.as_deref_mut() {
@@ -1235,7 +1328,12 @@ fn request_core_inner(
         None,
         None,
     )?;
-    let challenge = read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)?;
+    let challenge = read_http_response_with_limits(
+        &mut reader,
+        Instant::now() + REQUEST_TIMEOUT,
+        16 * 1024,
+        cancelled,
+    )?;
     if challenge.status != 200 {
         return Err("Core Lite process identity verification failed".to_string());
     }
@@ -1261,7 +1359,11 @@ fn request_core_inner(
         }
     }
 
-    write_http_request(
+    reader
+        .get_ref()
+        .set_write_timeout(Some(limits.write_timeout))
+        .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+    write_http_request_with_limit(
         reader.get_mut(),
         address,
         method,
@@ -1271,8 +1373,18 @@ fn request_core_inner(
         session_token,
         body,
         idempotency_key,
+        limits.max_request_body_bytes,
     )?;
-    read_http_response(&mut reader, Instant::now() + response_timeout_for(path))
+    let response = read_http_response_with_limits(
+        &mut reader,
+        Instant::now() + limits.response_timeout,
+        limits.max_response_body_bytes,
+        cancelled,
+    );
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
+    response
 }
 
 fn write_http_request(
@@ -1285,6 +1397,24 @@ fn write_http_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
+) -> Result<(), String> {
+    write_http_request_with_limit(
+        stream, address, method, path, close_connection, setup_token, session_token,
+        body, idempotency_key, 16 * 1024,
+    )
+}
+
+fn write_http_request_with_limit(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    close_connection: bool,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    max_body_bytes: usize,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1307,7 +1437,7 @@ fn write_http_request(
         return Err("invalid local Core credential format".to_string());
     }
     let body_bytes = body.unwrap_or_default();
-    if body_bytes.len() > 16384 {
+    if body_bytes.len() > max_body_bytes {
         return Err("local Core request body is too large".to_string());
     }
 
@@ -1365,12 +1495,27 @@ fn read_http_response(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
 ) -> Result<CoreHttpResponse, String> {
+    read_http_response_with_limits(reader, deadline, 16 * 1024, None)
+}
+
+fn read_http_response_with_limits(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+    max_body_bytes: usize,
+    cancelled: Option<&AtomicBool>,
+) -> Result<CoreHttpResponse, String> {
     const MAX_HEADER_BYTES: usize = 8192;
     const MAX_LINE_BYTES: usize = 2048;
-    const MAX_BODY_BYTES: usize = 16384;
 
-    let status_line = read_http_line(reader, deadline, MAX_LINE_BYTES)
-        .ok_or_else(|| "Core Lite response timed out or was malformed".to_string())?;
+    let cancellation_error = || {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            "Model generation was cancelled".to_string()
+        } else {
+            "Core Lite response timed out or was malformed".to_string()
+        }
+    };
+    let status_line = read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled)
+        .ok_or_else(cancellation_error)?;
     let status_text = std::str::from_utf8(&status_line)
         .map_err(|_| "Core Lite returned an invalid HTTP status line".to_string())?;
     let mut status_parts = status_text.trim_end().split_ascii_whitespace();
@@ -1389,8 +1534,14 @@ fn read_http_response(
     let mut content_length = None;
     let mut transfer_encoding = false;
     loop {
-        let line = read_http_line(reader, deadline, MAX_LINE_BYTES)
-            .ok_or_else(|| "Core Lite response headers are incomplete".to_string())?;
+        let line = read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled)
+            .ok_or_else(|| {
+                if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                    "Model generation was cancelled".to_string()
+                } else {
+                    "Core Lite response headers are incomplete".to_string()
+                }
+            })?;
         header_bytes = header_bytes.saturating_add(line.len());
         if header_bytes > MAX_HEADER_BYTES {
             return Err("Core Lite response headers are too large".to_string());
@@ -1427,11 +1578,17 @@ fn read_http_response(
         None if status == 204 => 0,
         None => return Err("Core Lite response omitted content length".to_string()),
     };
-    if length > MAX_BODY_BYTES {
+    if length > max_body_bytes {
         return Err("Core Lite response body is too large".to_string());
     }
-    let response_body = read_http_bytes(reader, deadline, length)
-        .ok_or_else(|| "Core Lite response body is incomplete".to_string())?;
+    let response_body = read_http_bytes(reader, deadline, length, cancelled)
+        .ok_or_else(|| {
+            if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                "Model generation was cancelled".to_string()
+            } else {
+                "Core Lite response body is incomplete".to_string()
+            }
+        })?;
     Ok(CoreHttpResponse {
         status,
         body: response_body,
@@ -1701,16 +1858,34 @@ fn read_http_line(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
     max_bytes: usize,
+    cancelled: Option<&AtomicBool>,
 ) -> Option<Vec<u8>> {
     let mut line = Vec::new();
     loop {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return None;
+        }
         let remaining = deadline.checked_duration_since(Instant::now())?;
         if remaining.is_zero() {
             return None;
         }
-        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
+        reader
+            .get_ref()
+            .set_read_timeout(Some(remaining.min(Duration::from_millis(200))))
+            .ok()?;
         let mut byte = [0_u8; 1];
-        reader.read_exact(&mut byte).ok()?;
+        match reader.read_exact(&mut byte) {
+            Ok(()) => {}
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => return None,
+        }
         line.push(byte[0]);
         if line.len() > max_bytes {
             return None;
@@ -1725,9 +1900,14 @@ fn read_http_bytes(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
     length: usize,
+    cancelled: Option<&AtomicBool>,
 ) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(length);
     while body.len() < length {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            zeroize_bytes(&mut body);
+            return None;
+        }
         // A larger BufReader is used by the unauthenticated readiness probe.
         // It may already hold body bytes after the header terminator. Consume
         // those bytes first; authenticated requests use a one-byte reader so
@@ -1745,18 +1925,32 @@ fn read_http_bytes(
                 return None;
             }
         };
-        if reader.get_ref().set_read_timeout(Some(remaining)).is_err() {
+        if reader
+            .get_ref()
+            .set_read_timeout(Some(remaining.min(Duration::from_millis(200))))
+            .is_err()
+        {
             zeroize_bytes(&mut body);
             return None;
         }
         let mut byte = [0_u8; 1];
         // Read the credential-bearing body directly from the socket. The
         // one-byte BufReader is used only for status/header parsing.
-        if reader.get_mut().read_exact(&mut byte).is_err() {
-            zeroize_bytes(&mut body);
-            return None;
+        match reader.get_mut().read_exact(&mut byte) {
+            Ok(()) => body.push(byte[0]),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => {
+                zeroize_bytes(&mut body);
+                return None;
+            }
         }
-        body.push(byte[0]);
     }
     Some(body)
 }
@@ -2366,6 +2560,8 @@ mod tests {
             None,
             None,
             Some(b"{\"password\":\"never-send-this\"}"),
+            None,
+            super::RequestLimits::standard("/auth/login"),
             None,
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
