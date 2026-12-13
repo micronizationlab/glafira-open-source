@@ -28,7 +28,11 @@
     "Android offline behavior, owner/device authority, pairing, task, model and privacy boundaries match ADR-0010–0016.",
     "The existing sync semantics document retains ADR-0012 behavior and loses only its duplicated connectivity section.",
     "No API path, permission, implementation status, provider, dependency or new architecture decision is invented.",
-    "Documentation and policy checks plus required PR gates pass."
+    "Documentation and policy checks plus required PR gates pass.",
+    "A shared mutation is authoritative at Core Lite durable commit; Android retains its outbox item until it verifies the ACK.",
+    "LAN Bridge exposure remains prohibited until ADR-0013 TLS with pairing-time certificate/key pinning is implemented and verified; the listener remains loopback-only before that gate.",
+    "Offline vault/local data requires local owner unlock; personal-phone capabilities also require the applicable Android OS permission.",
+    "Android chat remains blocked until ADR-0020 acceptance, #522 owner decisions and the corresponding API/Bridge contract approval."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/stage1-android-backend-boundary-523.json",
