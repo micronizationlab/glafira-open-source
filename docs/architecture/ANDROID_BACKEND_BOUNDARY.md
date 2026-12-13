@@ -62,7 +62,7 @@ Exact permission names, scopes, claims, API paths and request/response schemas m
 Internet availability and Windows Core Lite reachability are separate states.
 
 1. **Core Lite reachable:** Android may use authenticated Bridge operations that are explicitly allowed by the current device session and domain contract.
-2. **Internet available, Core Lite unreachable:** Android may continue local vault access, local settings, private notes/drafts, permitted local files and Android OS-authorized device operations. Freshness-bounded cached shared data is read-only. Core-dependent operations remain pending or unavailable.
+2. **Internet available, Core Lite unreachable:** Android may continue local vault access, local settings, private notes/drafts, permitted local files and Android OS-authorized personal-phone capabilities. Freshness-bounded cached shared data is read-only. Core-dependent operations remain pending or unavailable.
 3. **No internet and no Core Lite connection:** the same permitted local capabilities remain available; eligible Core-bound operations remain in the bounded outbox for later reconciliation.
 
 On reconnect:
