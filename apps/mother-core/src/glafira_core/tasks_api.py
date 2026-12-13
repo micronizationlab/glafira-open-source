@@ -26,9 +26,108 @@ from .tasks import (
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_API_MAX_BODY_BYTES = 64 * 1024
 _TASK_API_BODY_TIMEOUT_SECONDS = 10.0
-_TASK_API_BODY_SLOTS = threading.BoundedSemaphore(4)
-_TASK_API_SLOTS = threading.BoundedSemaphore(4)
-_TASK_API_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-owner-tasks")
+_TASK_API_SHUTDOWN_TIMEOUT_SECONDS = 5.0
+_TASK_API_MAX_WORKERS = 2
+_TASK_API_MAX_IN_FLIGHT = 4
+_TASK_API_MAX_BODY_READS = 4
+
+
+class TaskApiRuntime:
+    """Per-FastAPI-app executor, admission limits and bounded shutdown lifecycle."""
+
+    def __init__(
+        self,
+        *,
+        max_workers: int = _TASK_API_MAX_WORKERS,
+        max_in_flight: int = _TASK_API_MAX_IN_FLIGHT,
+        max_body_reads: int = _TASK_API_MAX_BODY_READS,
+    ) -> None:
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers, thread_name_prefix="glafira-owner-tasks"
+        )
+        self._operation_slots = threading.BoundedSemaphore(max_in_flight)
+        self._body_slots = threading.BoundedSemaphore(max_body_reads)
+        self._lock = threading.Lock()
+        self._accepting = True
+        self._in_flight = 0
+        self._shutdown_started = False
+        self._shutdown_result: dict[str, Any] | None = None
+
+    @property
+    def in_flight(self) -> int:
+        with self._lock:
+            return self._in_flight
+
+    @property
+    def accepting(self) -> bool:
+        with self._lock:
+            return self._accepting
+
+    def close_admission(self) -> None:
+        with self._lock:
+            self._accepting = False
+
+    def acquire_operation(self) -> str:
+        with self._lock:
+            if not self._accepting:
+                return "closed"
+            if not self._operation_slots.acquire(blocking=False):
+                return "full"
+            self._in_flight += 1
+            return "acquired"
+
+    def release_operation(self, completed: asyncio.Future) -> None:
+        try:
+            if not completed.cancelled():
+                completed.exception()
+        finally:
+            with self._lock:
+                self._in_flight = max(0, self._in_flight - 1)
+                self._operation_slots.release()
+
+    def acquire_body_slot(self) -> str:
+        with self._lock:
+            if not self._accepting:
+                return "closed"
+            if not self._body_slots.acquire(blocking=False):
+                return "full"
+            return "acquired"
+
+    def release_body_slot(self) -> None:
+        self._body_slots.release()
+
+    async def shutdown(self, timeout: float = _TASK_API_SHUTDOWN_TIMEOUT_SECONDS) -> dict[str, Any]:
+        """Close admission, drain until one deadline, then cancel queued work only."""
+        self.close_admission()
+        with self._lock:
+            if self._shutdown_result is not None:
+                return dict(self._shutdown_result)
+            if self._shutdown_started:
+                return {"status": "already_shutting_down", "in_flight": self._in_flight}
+            self._shutdown_started = True
+
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + max(0.0, float(timeout))
+        while self.in_flight:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            await asyncio.sleep(min(0.01, remaining))
+
+        drained = self.in_flight == 0
+        # wait=True is used only after every submitted worker has completed.
+        # On timeout, queued futures are cancelled but running threads are not
+        # abandoned by closing their database/resources; their connections are
+        # operation-scoped and remain valid until the worker returns.
+        self._executor.shutdown(wait=drained, cancel_futures=not drained)
+        await asyncio.sleep(0)
+        result = {
+            "status": "drained" if drained else "incomplete",
+            "in_flight": self.in_flight,
+        }
+        with self._lock:
+            self._shutdown_result = result
+        return dict(result)
 
 
 class _OwnerSessionInvalid(RuntimeError):
@@ -59,8 +158,11 @@ def _bearer(authorization: str | None) -> str:
     return token
 
 
-async def _run_bounded(operation, *args, **kwargs):
-    if not _TASK_API_SLOTS.acquire(blocking=False):
+async def _run_bounded(runtime: TaskApiRuntime, operation, *args, **kwargs):
+    admission = runtime.acquire_operation()
+    if admission == "closed":
+        raise HTTPException(status_code=503, detail="Owner task API is shutting down")
+    if admission == "full":
         raise HTTPException(
             status_code=429,
             detail="Owner task API capacity is temporarily exhausted",
@@ -69,22 +171,23 @@ async def _run_bounded(operation, *args, **kwargs):
     loop = asyncio.get_running_loop()
     try:
         future = loop.run_in_executor(
-            _TASK_API_EXECUTOR, partial(operation, *args, **kwargs)
+            runtime._executor, partial(operation, *args, **kwargs)
         )
     except BaseException:
-        _TASK_API_SLOTS.release()
+        with runtime._lock:
+            runtime._in_flight = max(0, runtime._in_flight - 1)
+            runtime._operation_slots.release()
         raise
 
-    def release(completed: asyncio.Future) -> None:
-        try:
-            if not completed.cancelled():
-                completed.exception()
-        finally:
-            _TASK_API_SLOTS.release()
-
-    future.add_done_callback(release)
+    future.add_done_callback(runtime.release_operation)
     try:
         return await asyncio.shield(future)
+    except asyncio.CancelledError:
+        if future.cancelled():
+            raise HTTPException(
+                status_code=503, detail="Owner task operation was cancelled during shutdown"
+            )
+        raise
     except sqlite3.OperationalError as error:
         message = str(error).lower()
         if "locked" in message or "busy" in message:
@@ -134,6 +237,7 @@ async def _execute_owner_task(
 ):
     try:
         return await _run_bounded(
+            request.app.state.task_api_runtime,
             _run_owner_task_operation,
             _database(request),
             token,
@@ -146,9 +250,12 @@ async def _execute_owner_task(
         ) from error
 
 
-async def _read_bounded_body(request: Request) -> bytes:
+async def _read_bounded_body(request: Request, runtime: TaskApiRuntime) -> bytes:
     # Slow clients must not consume admission capacity reserved for SQLite work.
-    if not _TASK_API_BODY_SLOTS.acquire(blocking=False):
+    admission = runtime.acquire_body_slot()
+    if admission == "closed":
+        raise HTTPException(status_code=503, detail="Owner task API is shutting down")
+    if admission == "full":
         raise HTTPException(
             status_code=429,
             detail="Owner task API capacity is temporarily exhausted",
@@ -183,7 +290,7 @@ async def _read_bounded_body(request: Request) -> bytes:
                 status_code=408, detail="Task request body timed out"
             ) from error
     finally:
-        _TASK_API_BODY_SLOTS.release()
+        runtime.release_body_slot()
 
 
 def _safe_task(record) -> dict[str, Any]:
@@ -231,7 +338,7 @@ def create_task_router() -> APIRouter:
         token = _bearer(authorization)
         # Reject unauthenticated callers before buffering any request body.
         await _authorize_owner(request, token)
-        raw_body = await _read_bounded_body(request)
+        raw_body = await _read_bounded_body(request, request.app.state.task_api_runtime)
         try:
             body = TaskCreateBody.model_validate_json(raw_body)
         except ValidationError as error:
