@@ -4472,14 +4472,109 @@ mod tests {
     use super::{
         generate_random_secret, owner_device_id_path, owner_device_list_path,
         parse_cancelled_pairings, parse_owner_initialized, parse_owner_pairing_challenge,
-        password_request_body, protect_session_token, tray_action, CoreHttpResponse, CoreState,
-        ProtectedSessionToken, Secret, TrayAction,
+        password_request_body, protect_session_token, read_bridge_tls_material,
+        tray_action, BridgeTlsFilePicker, CoreHttpResponse, CoreState, ProtectedSessionToken,
+        Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn bridge_tls_file_import_cancellation_returns_no_material_and_does_not_read_partial_selection() {
+        struct CancelCertificate;
+        impl BridgeTlsFilePicker for CancelCertificate {
+            fn pick_certificate(&self) -> Result<Option<PathBuf>, String> {
+                Ok(None)
+            }
+            fn pick_private_key(&self) -> Result<Option<PathBuf>, String> {
+                panic!("private-key picker must not open after certificate cancellation")
+            }
+        }
+        assert!(read_bridge_tls_material(&CancelCertificate).unwrap().is_none());
+
+        struct CancelPrivateKey;
+        impl BridgeTlsFilePicker for CancelPrivateKey {
+            fn pick_certificate(&self) -> Result<Option<PathBuf>, String> {
+                Ok(Some(PathBuf::from("not-read-certificate.pem")))
+            }
+            fn pick_private_key(&self) -> Result<Option<PathBuf>, String> {
+                Ok(None)
+            }
+        }
+        assert!(read_bridge_tls_material(&CancelPrivateKey).unwrap().is_none());
+    }
+
+    #[cfg(windows)]
+    fn bridge_tls_test_path(label: &str) -> PathBuf {
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        std::env::temp_dir().join(format!(
+            "glafira-bridge-tls-{}-{unique}-{label}.pem",
+            std::process::id(),
+        ))
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_pem_reader_accepts_only_bounded_regular_files() {
+        let path = bridge_tls_test_path("valid");
+        let pem = b"-----BEGIN CERTIFICATE-----\nZm9v\n-----END CERTIFICATE-----\n";
+        std::fs::write(&path, pem).unwrap();
+        let loaded = super::read_selected_pem_file(
+            &path,
+            super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
+            "certificate",
+        )
+        .unwrap();
+        assert_eq!(loaded.as_slice(), pem);
+        std::fs::remove_file(&path).unwrap();
+
+        let oversized = bridge_tls_test_path("oversized");
+        std::fs::write(
+            &oversized,
+            vec![b'x'; super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES as usize + 1],
+        )
+        .unwrap();
+        assert!(super::read_selected_pem_file(
+            &oversized,
+            super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
+            "certificate",
+        )
+        .is_err());
+        std::fs::remove_file(&oversized).unwrap();
+
+        assert!(super::read_selected_pem_file(
+            &std::env::temp_dir(),
+            super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
+            "certificate",
+        )
+        .is_err());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_pem_reader_rejects_reparse_point_paths() {
+        use std::os::windows::fs::symlink_file;
+
+        let target = bridge_tls_test_path("target");
+        let link = bridge_tls_test_path("link");
+        std::fs::write(&target, b"not-a-real-certificate").unwrap();
+        if symlink_file(&target, &link).is_ok() {
+            assert!(super::read_selected_pem_file(
+                &link,
+                super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
+                "certificate",
+            )
+            .is_err());
+            let _ = std::fs::remove_file(&link);
+        }
+        std::fs::remove_file(&target).unwrap();
+    }
 
     #[test]
     fn core_recovery_requires_a_previously_ready_process_exit_and_is_bounded() {
