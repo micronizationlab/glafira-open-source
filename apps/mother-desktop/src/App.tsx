@@ -218,6 +218,7 @@ function SharedReadModule({ domain, coreStatus }: { domain: SharedReadDomain; co
       return;
     }
     setPageLoading(true);
+    setMessage("");
     setFreshness(hasSnapshot.current ? "stale" : "loading");
     try {
       const page = parseSharedReadPage(
