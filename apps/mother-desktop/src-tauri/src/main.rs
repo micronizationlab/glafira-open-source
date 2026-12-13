@@ -3297,6 +3297,15 @@ struct BridgeTlsStageRequest<'a> {
     private_key_pem: &'a str,
 }
 
+/// Owns transient PEM and serialized request bytes and clears them on every exit path.
+struct ZeroizingBytes(Vec<u8>);
+
+impl Drop for ZeroizingBytes {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.0);
+    }
+}
+
 #[derive(serde::Serialize)]
 struct BridgeTlsGenerationRequest<'a> {
     generation: &'a str,
@@ -3755,15 +3764,140 @@ fn owner_bridge_tls_status(state: State<'_, Arc<CoreState>>) -> Result<serde_jso
     bridge_status_payload(&status, environment.as_ref(), supervisor_ready)
 }
 
+fn selected_bridge_tls_paths(
+    certificate: Option<PathBuf>,
+    private_key: Option<PathBuf>,
+) -> Option<(PathBuf, PathBuf)> {
+    Some((certificate?, private_key?))
+}
+
+#[cfg(windows)]
+fn read_bridge_tls_file(
+    path: &std::path::Path,
+    maximum_bytes: usize,
+) -> Result<ZeroizingBytes, String> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+
+    if !path.is_absolute() {
+        return Err("Bridge TLS input must be an absolute regular file".to_string());
+    }
+    for component in path.ancestors() {
+        let metadata = std::fs::symlink_metadata(component)
+            .map_err(|_| "Unable to inspect Bridge TLS input file".to_string())?;
+        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err("Bridge TLS input cannot use a symbolic link or reparse point".to_string());
+        }
+    }
+
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|_| "Unable to open Bridge TLS input file".to_string())?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| "Unable to inspect Bridge TLS input file".to_string())?;
+    if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+        return Err("Bridge TLS input must be a regular file, not a link or directory".to_string());
+    }
+    if metadata.len() == 0 || metadata.len() > maximum_bytes as u64 {
+        return Err("Bridge TLS input file is empty or exceeds the size limit".to_string());
+    }
+
+    let mut bytes = ZeroizingBytes(Vec::with_capacity(metadata.len() as usize));
+    let mut bounded = file.take(maximum_bytes as u64 + 1);
+    bounded
+        .read_to_end(&mut bytes.0)
+        .map_err(|_| "Unable to read Bridge TLS input file".to_string())?;
+    if bytes.0.is_empty() || bytes.0.len() > maximum_bytes {
+        return Err("Bridge TLS input file is empty or exceeds the size limit".to_string());
+    }
+    std::str::from_utf8(&bytes.0)
+        .map_err(|_| "Bridge TLS input file must contain UTF-8 PEM text".to_string())?;
+    Ok(bytes)
+}
+
+#[cfg(not(windows))]
+fn read_bridge_tls_file(
+    _path: &std::path::Path,
+    _maximum_bytes: usize,
+) -> Result<ZeroizingBytes, String> {
+    Err("Native Bridge TLS file import is supported only on Windows".to_string())
+}
+
 #[tauri::command]
 fn owner_bridge_tls_rotate(
     state: State<'_, Arc<CoreState>>,
     bind_host: String,
     bind_port: u16,
-    certificate_pem: String,
-    private_key_pem: String,
 ) -> Result<serde_json::Value, String> {
-    let state = state.inner();
+    #[cfg(windows)]
+    {
+        {
+            let native_state = state.inner().as_ref();
+            let _auth_operation = native_state
+                .auth_operation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            ensure_bridge_lifecycle_idle(native_state)?;
+            let _owner_token = owner_bridge_session_token(native_state)?;
+            if !cached_owner_session_status(native_state)? {
+                return Err("Owner session is invalid or expired".to_string());
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    {
+        let _ = (state, bind_host, bind_port);
+        return Err("Native Bridge TLS file import is supported only on Windows".to_string());
+    }
+
+    #[cfg(windows)]
+    {
+        const MAX_CERTIFICATE_PEM_BYTES: usize = 8 * 1024;
+        const MAX_PRIVATE_KEY_PEM_BYTES: usize = 4 * 1024;
+
+        let Some(certificate) = rfd::FileDialog::new()
+            .set_title("Select Bridge TLS certificate")
+            .add_filter("PEM certificate", &["pem", "crt"])
+            .pick_file()
+        else {
+            return Ok(serde_json::json!({ "cancelled": true }));
+        };
+        let Some(private_key) = rfd::FileDialog::new()
+            .set_title("Select Bridge TLS private key")
+            .add_filter("PEM private key", &["pem", "key"])
+            .pick_file()
+        else {
+            return Ok(serde_json::json!({ "cancelled": true }));
+        };
+        let (certificate_path, private_key_path) =
+            selected_bridge_tls_paths(Some(certificate), Some(private_key))
+                .ok_or_else(|| "Both Bridge TLS files must be selected".to_string())?;
+
+        let certificate_bytes = read_bridge_tls_file(&certificate_path, MAX_CERTIFICATE_PEM_BYTES)?;
+        let private_key_bytes = read_bridge_tls_file(&private_key_path, MAX_PRIVATE_KEY_PEM_BYTES)?;
+        owner_bridge_tls_rotate_with_material(
+            state.inner().as_ref(),
+            bind_host,
+            bind_port,
+            certificate_bytes,
+            private_key_bytes,
+        )
+    }
+}
+
+fn owner_bridge_tls_rotate_with_material(
+    state: &CoreState,
+    bind_host: String,
+    bind_port: u16,
+    certificate_bytes: ZeroizingBytes,
+    private_key_bytes: ZeroizingBytes,
+) -> Result<serde_json::Value, String> {
     let _auth_operation = state
         .auth_operation
         .lock()
@@ -3815,40 +3949,31 @@ fn owner_bridge_tls_rotate(
         }
     }
 
-    let mut certificate_bytes = certificate_pem.into_bytes();
-    let mut private_key_bytes = private_key_pem.into_bytes();
-    let stage_body_result = (|| {
-        let certificate_text = std::str::from_utf8(&certificate_bytes)
+    let stage_body = {
+        let certificate_text = std::str::from_utf8(&certificate_bytes.0)
             .map_err(|_| "Bridge certificate PEM must be UTF-8".to_string())?;
-        let private_key_text = std::str::from_utf8(&private_key_bytes)
+        let private_key_text = std::str::from_utf8(&private_key_bytes.0)
             .map_err(|_| "Bridge private-key PEM must be UTF-8".to_string())?;
-        serde_json::to_vec(&BridgeTlsStageRequest {
-            bind_host: &bind_host,
-            bind_port,
-            certificate_pem: certificate_text,
-            private_key_pem: private_key_text,
-        })
-        .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())
-    })();
-    let mut stage_body = match stage_body_result {
-        Ok(body) => body,
-        Err(error) => {
-            certificate_bytes.fill(0);
-            private_key_bytes.fill(0);
-            return Err(error);
-        }
+        ZeroizingBytes(
+            serde_json::to_vec(&BridgeTlsStageRequest {
+                bind_host: &bind_host,
+                bind_port,
+                certificate_pem: certificate_text,
+                private_key_pem: private_key_text,
+            })
+            .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())?,
+        )
     };
     let stage_response = owner_core_call(
         state,
         owner_token.as_bytes(),
         "POST",
         "/bridge/tls/stage",
-        Some(&stage_body),
-    );
-    stage_body.fill(0);
-    certificate_bytes.fill(0);
-    private_key_bytes.fill(0);
-    let stage_response = stage_response?;
+        Some(&stage_body.0),
+    )?;
+    drop(stage_body);
+    drop(certificate_bytes);
+    drop(private_key_bytes);
     let (generation, certificate_path, private_key_path, fingerprint) =
         parse_staged_bridge_tls(&stage_response.body, &data_dir, &bind_host, bind_port)?;
     let next_environment = BridgeEnvironment::from_values(
@@ -3859,8 +3984,6 @@ fn owner_bridge_tls_rotate(
     )?;
 
     if let Err(restart_error) = restart_core_for_bridge(state, Some(next_environment)) {
-        // A failed readiness probe restores the previous supervisor configuration.
-        // Retire the unused staged generation only after the old Core is ready again.
         if should_retire_staged_generation(
             bridge_environment_is_restored(state, &previous_environment),
             cached_owner_session_status(state).unwrap_or(false),
@@ -4329,6 +4452,70 @@ fn main() {
         eprintln!("GLAFIRA Desktop shutdown cleanup reached its bounded wait; exiting");
     }
     std::process::exit(exit_code);
+}
+
+#[cfg(test)]
+mod bridge_tls_file_tests {
+    use super::selected_bridge_tls_paths;
+    use std::path::PathBuf;
+
+    #[test]
+    fn cancelled_certificate_or_key_selection_has_no_file_paths() {
+        assert!(selected_bridge_tls_paths(None, Some(PathBuf::from("key.pem"))).is_none());
+        assert!(selected_bridge_tls_paths(Some(PathBuf::from("cert.pem")), None).is_none());
+        assert_eq!(
+            selected_bridge_tls_paths(
+                Some(PathBuf::from("cert.pem")),
+                Some(PathBuf::from("key.pem")),
+            ),
+            Some((PathBuf::from("cert.pem"), PathBuf::from("key.pem"))),
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bridge_tls_file_reader_accepts_bounded_regular_files_and_rejects_directories() {
+        use super::read_bridge_tls_file;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("glafira-bridge-tls-{suffix}"));
+        std::fs::create_dir_all(&root).expect("create temp directory");
+        let file = root.join("certificate.pem");
+        std::fs::write(&file, b"-----BEGIN CERTIFICATE-----\nexample\n")
+            .expect("write certificate");
+        let contents = read_bridge_tls_file(&file, 128).expect("read bounded PEM file");
+        assert_eq!(contents.0, b"-----BEGIN CERTIFICATE-----\nexample\n");
+        assert!(read_bridge_tls_file(&file, 8).is_err());
+        assert!(read_bridge_tls_file(&root, 128).is_err());
+        drop(contents);
+        std::fs::remove_dir_all(root).expect("remove temp directory");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bridge_tls_file_reader_rejects_reparse_point_inputs() {
+        use super::read_bridge_tls_file;
+        use std::os::windows::fs::symlink_file;
+        use std::time::{SystemTime, UNIX_EPOCH};
+
+        let suffix = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .expect("clock")
+            .as_nanos();
+        let root = std::env::temp_dir().join(format!("glafira-bridge-tls-link-{suffix}"));
+        std::fs::create_dir_all(&root).expect("create temp directory");
+        let target = root.join("target.pem");
+        let link = root.join("link.pem");
+        std::fs::write(&target, b"private key test bytes").expect("write target");
+        if symlink_file(&target, &link).is_ok() {
+            assert!(read_bridge_tls_file(&link, 128).is_err());
+        }
+        std::fs::remove_dir_all(root).expect("remove temp directory");
+    }
 }
 
 #[cfg(test)]
