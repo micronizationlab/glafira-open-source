@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import http.client
@@ -14,9 +15,11 @@ import threading
 import time
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 from pathlib import Path
 
-from glafira_core.app import _stop_backup_scheduler
+from glafira_core.app import _stop_backup_scheduler, create_app
+from glafira_core.config import Settings
 
 
 class CoreProcessShutdownTests(unittest.TestCase):
@@ -41,6 +44,45 @@ class CoreProcessShutdownTests(unittest.TestCase):
         release.join(timeout=1)
         self.assertTrue(backup_finished.is_set())
         self.assertEqual(application.state.backup_readiness["status"], "stopped")
+
+
+    def test_backup_scheduler_shutdown_does_not_block_bridge_event_loop(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            stop_started = threading.Event()
+            release_stop = threading.Event()
+            stop_completed = threading.Event()
+
+            def blocking_stop(_application):
+                stop_started.set()
+                completed = release_stop.wait(timeout=1.0)
+                stop_completed.set()
+                return completed
+
+            async def exercise_lifespan():
+                with (
+                    patch("glafira_core.app._start_backup_scheduler"),
+                    patch("glafira_core.app._stop_backup_scheduler", side_effect=blocking_stop),
+                ):
+                    async with app.router.lifespan_context(app):
+                        async def release_from_event_loop():
+                            await asyncio.to_thread(stop_started.wait, 1.0)
+                            await asyncio.sleep(0.05)
+                            release_stop.set()
+
+                        release_task = asyncio.create_task(release_from_event_loop())
+                    await release_task
+
+            asyncio.run(exercise_lifespan())
+            self.assertTrue(stop_completed.is_set())
+            self.assertTrue(release_stop.is_set())
 
     def test_backup_scheduler_shutdown_outcome_is_logged_without_exception_details(self):
         class IncompleteScheduler:
