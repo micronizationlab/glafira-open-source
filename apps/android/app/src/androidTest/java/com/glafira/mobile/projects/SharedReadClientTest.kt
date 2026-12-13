@@ -22,6 +22,8 @@ private class FakeSharedReadTransport(
     private val errors = mutableMapOf<String, ArrayDeque<BridgeHttpException>>()
     private val responses = mutableMapOf<String, ArrayDeque<String>>()
     private val postResponses = mutableMapOf<String, ArrayDeque<String>>()
+    private val postErrors = mutableMapOf<String, ArrayDeque<BridgeHttpException>>()
+    var pairingIdentityValue: String? = null
     var issuedSessions = 0
         private set
 
@@ -39,7 +41,11 @@ private class FakeSharedReadTransport(
         return queue.removeFirst()
     }
 
+    override fun pairingIdentity(): String? = pairingIdentityValue
+
     override fun postJson(path: String, session: DeviceSession): String {
+        val pendingError = postErrors[path]
+        if (pendingError != null && pendingError.isNotEmpty()) throw pendingError.removeFirst()
         val queue = postResponses[path] ?: throw AssertionError("Unexpected POST path: $path")
         if (queue.isEmpty()) throw AssertionError("No test POST response for $path")
         return queue.removeFirst()
@@ -51,6 +57,10 @@ private class FakeSharedReadTransport(
 
     fun enqueuePostResponse(path: String, response: String) {
         postResponses.getOrPut(path) { ArrayDeque() }.addLast(response)
+    }
+
+    fun enqueuePostError(path: String, error: BridgeHttpException) {
+        postErrors.getOrPut(path) { ArrayDeque() }.addLast(error)
     }
 
     fun enqueueError(path: String, error: BridgeHttpException) {
@@ -166,6 +176,44 @@ class SharedReadClientTest {
         assertEquals(SharedReadFreshness.OFFLINE, restored.freshness)
         assertEquals("Alpha", restored.projects.single().name)
         assertEquals("Ship", restored.tasks.single().title)
+        store.close()
+        testContext.deleteDatabase(name)
+    }
+
+    @Test
+    fun changedBridgePairingClearsOldSharedDataBeforeNewNetworkAttempt() {
+        val name = "shared-read-pairing-" + UUID.randomUUID() + ".db"
+        val store = OutboxStore(testContext, databaseName = name)
+        val originalTransport = FakeSharedReadTransport(listOf(currentSession)).apply {
+            pairingIdentityValue = "bridge-a"
+            enqueuePostResponse(
+                "/bridge/v1/snapshots?limit=250",
+                snapshotJson(
+                    "a".repeat(32), 5L, null, true,
+                    """[{"kind":"entity","domain":"projects","data":{"id":"old-owner-project","version":1,"created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:00:00Z","name":"Old owner"}}]""",
+                ),
+            )
+        }
+        SharedReadClient(
+            { true }, originalTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        ).refresh()
+        assertEquals("old-owner-project", store.cachedEntities("projects", 10).single().aggregateId)
+
+        val replacementTransport = FakeSharedReadTransport(listOf(currentSession)).apply {
+            pairingIdentityValue = "bridge-b"
+            enqueuePostError(
+                "/bridge/v1/snapshots?limit=250",
+                BridgeHttpException(503, "new Bridge is temporarily unavailable"),
+            )
+        }
+        val replacement = SharedReadClient(
+            { true }, replacementTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        ).refresh()
+        assertTrue(replacement.projects.isEmpty())
+        assertTrue(store.cachedEntities("projects", 10).isEmpty())
+        assertNull(store.domainSyncState("projects"))
         store.close()
         testContext.deleteDatabase(name)
     }
