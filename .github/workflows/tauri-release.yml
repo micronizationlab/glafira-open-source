@@ -64,6 +64,7 @@ jobs:
           $config = Get-Content -Raw $configPath | ConvertFrom-Json -AsHashtable
           if (-not $config.plugins -or -not $config.plugins.updater) { throw "Tauri updater configuration is missing." }
           $config.plugins.updater.pubkey = $env:TAURI_UPDATER_PUBLIC_KEY.Trim()
+          $config.bundle.createUpdaterArtifacts = $true
           if ($config.plugins.updater.pubkey -eq "GLAFIRA_UPDATER_PUBLIC_KEY_CONFIGURED_AT_PROTECTED_RELEASE") { throw "Placeholder updater public key cannot be used for a release." }
           $json = ConvertTo-Json -InputObject $config -Depth 64
           [System.IO.File]::WriteAllText((Resolve-Path $configPath), $json + [Environment]::NewLine, [System.Text.UTF8Encoding]::new($false))
