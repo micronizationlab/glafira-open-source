@@ -37,7 +37,7 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertNotIn("run_android_instrumentation.sh", ANDROID_FULL)
 
     def test_instrumentation_runs_after_dependency_baseline_and_jvm_tests(self) -> None:
-        baseline = WORKFLOW.index("Enforce reviewed Gradle dependency fingerprints")
+        baseline = WORKFLOW.index("Verify reviewed Gradle dependency fingerprints before tests")
         jvm_tests = WORKFLOW.index(":app:testDebugUnitTest")
         instrumentation = WORKFLOW.index("Run Android API 33 instrumentation suite")
         self.assertLess(baseline, jvm_tests)
