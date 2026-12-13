@@ -438,7 +438,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
                 </button>
               </div>
               {eventOffset + events.length > TASK_QUEUE_MAX_OFFSET && (
-                <p className="task-queue-safe-note">Достигнут предел истории, доступный текущему API.</p>
+                <p className="task-queue-safe-note">API ограничивает просмотр первыми 1100 событиями; при более длинной истории последующие события недоступны.</p>
               )}
             </>
           )}
