@@ -26,6 +26,7 @@ from .tasks import (
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_API_MAX_BODY_BYTES = 64 * 1024
 _TASK_API_BODY_TIMEOUT_SECONDS = 10.0
+_TASK_API_BODY_SLOTS = threading.BoundedSemaphore(4)
 _TASK_API_SLOTS = threading.BoundedSemaphore(4)
 _TASK_API_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-owner-tasks")
 
@@ -146,7 +147,8 @@ async def _execute_owner_task(
 
 
 async def _read_bounded_body(request: Request) -> bytes:
-    if not _TASK_API_SLOTS.acquire(blocking=False):
+    # Slow clients must not consume admission capacity reserved for SQLite work.
+    if not _TASK_API_BODY_SLOTS.acquire(blocking=False):
         raise HTTPException(
             status_code=429,
             detail="Owner task API capacity is temporarily exhausted",
@@ -181,7 +183,7 @@ async def _read_bounded_body(request: Request) -> bytes:
                 status_code=408, detail="Task request body timed out"
             ) from error
     finally:
-        _TASK_API_SLOTS.release()
+        _TASK_API_BODY_SLOTS.release()
 
 
 def _safe_task(record) -> dict[str, Any]:
@@ -335,6 +337,9 @@ def create_task_router() -> APIRouter:
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
         repository = TaskRepository(_database(request))
+        # Fail invalid sessions before waiting for SQLite's writer lock; the
+        # transaction below still revalidates authority at commit time.
+        await _authorize_owner(request, token)
 
         def cancel(connection):
             current = repository.get(task_id, connection=connection)
@@ -367,6 +372,9 @@ def create_task_router() -> APIRouter:
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
         repository = TaskRepository(_database(request))
+        # Fail invalid sessions before waiting for SQLite's writer lock; the
+        # transaction below still revalidates authority at commit time.
+        await _authorize_owner(request)
 
         def retry(connection):
             current = repository.get(task_id, connection=connection)
