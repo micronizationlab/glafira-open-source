@@ -108,6 +108,9 @@ interface BridgeReadTransport {
     /** POST only to the allowlisted on-demand full-snapshot creation endpoint. */
     fun postJson(path: String, session: DeviceSession): String =
         throw UnsupportedOperationException("Bridge snapshot creation is not supported by this transport")
+
+    /** Stable non-secret identity of the saved pairing, used to isolate local shared caches. */
+    fun pairingIdentity(): String? = null
 }
 
 class BridgeSessionClient(
@@ -191,6 +194,9 @@ class BridgeSessionClient(
             responseLimit = MAX_SHARED_RESPONSE_BYTES,
         )
     }
+
+    override fun pairingIdentity(): String? =
+        connectionStore.load()?.let { it.bridgeUrl + "\n" + it.deviceId + "\n" + it.certificateSha256 }
 
     override fun postJson(path: String, session: DeviceSession): String {
         require(SNAPSHOT_CREATE_PATH_PATTERN.matches(path)) {
