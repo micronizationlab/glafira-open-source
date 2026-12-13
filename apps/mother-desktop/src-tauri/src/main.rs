@@ -3237,16 +3237,28 @@ fn owner_shared_read_path(
 fn parse_pre_update_gate_response(body: &[u8]) -> Result<(), String> {
     let value: serde_json::Value = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned an invalid recovery-gate response".to_string())?;
-    let verified = value.get("update_allowed").and_then(serde_json::Value::as_bool)
+    let verified = value
+        .get("update_allowed")
+        .and_then(serde_json::Value::as_bool)
         == Some(true)
         && value.get("verified").and_then(serde_json::Value::as_bool) == Some(true)
         && value.get("status").and_then(serde_json::Value::as_str) == Some("verified")
         && value.get("kind").and_then(serde_json::Value::as_str) == Some("pre_update")
-        && value.get("integrity_check").and_then(serde_json::Value::as_str) == Some("ok")
-        && value.get("foreign_key_violations").and_then(serde_json::Value::as_u64) == Some(0)
-        && value.get("required_table_count").and_then(serde_json::Value::as_u64)
+        && value
+            .get("integrity_check")
+            .and_then(serde_json::Value::as_str)
+            == Some("ok")
+        && value
+            .get("foreign_key_violations")
+            .and_then(serde_json::Value::as_u64)
+            == Some(0)
+        && value
+            .get("required_table_count")
+            .and_then(serde_json::Value::as_u64)
             .is_some_and(|count| count > 0)
-        && value.get("schema_version").and_then(serde_json::Value::as_u64)
+        && value
+            .get("schema_version")
+            .and_then(serde_json::Value::as_u64)
             .is_some_and(|version| version > 0);
     if verified {
         Ok(())
