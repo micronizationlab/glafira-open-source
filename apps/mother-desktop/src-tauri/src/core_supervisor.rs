@@ -2962,6 +2962,94 @@ mod tests {
     }
 
     #[test]
+    fn model_generation_transport_accepts_a_body_larger_than_the_standard_core_limit() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model transport listener");
+        let address = listener.local_addr().expect("model transport address");
+        let secret = b"a".repeat(64);
+        let server_secret = secret.clone();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept model request");
+            let mut reader = BufReader::with_capacity(1, stream);
+            let mut request_line = String::new();
+            reader.read_line(&mut request_line).expect("read challenge request line");
+            let nonce_hex = request_line
+                .split("nonce=")
+                .nth(1)
+                .and_then(|value| value.split_ascii_whitespace().next())
+                .expect("challenge nonce");
+            let nonce = super::decode_hex(nonce_hex).expect("decode challenge nonce");
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).expect("read challenge header");
+                if header == "\r\n" {
+                    break;
+                }
+            }
+            let mut mac = Hmac::<Sha256>::new_from_slice(&server_secret).expect("HMAC key");
+            mac.update(&nonce);
+            let proof = super::hex_encode(&mac.finalize().into_bytes());
+            let challenge_body = format!("{{\"proof\":\"{proof}\"}}");
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                challenge_body.len(),
+                challenge_body
+            )
+            .expect("write process identity challenge");
+
+            let mut generation_line = String::new();
+            reader.read_line(&mut generation_line).expect("read generation request line");
+            assert_eq!(generation_line, "POST /owner/v1/model/generate HTTP/1.1\r\n");
+            let mut content_length = None;
+            let mut saw_owner_session = false;
+            loop {
+                let mut header = String::new();
+                reader.read_line(&mut header).expect("read generation header");
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(value) = header.strip_prefix("Content-Length: ") {
+                    content_length = value.trim().parse::<usize>().ok();
+                }
+                if header == "Authorization: Bearer owner-session\r\n" {
+                    saw_owner_session = true;
+                }
+            }
+            assert!(saw_owner_session);
+            let length = content_length.expect("generation content length");
+            assert_eq!(length, 32 * 1024);
+            let mut body = vec![0_u8; length];
+            reader.read_exact(&mut body).expect("read generation body");
+            assert_eq!(body.len(), 32 * 1024);
+            let response_body = br#"{"content":"ok","profile":"default","model_id":"local-model","input_tokens":1,"output_tokens":1,"latency_ms":1}"#;
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                response_body.len()
+            )
+            .expect("write model response headers");
+            reader
+                .get_mut()
+                .write_all(response_body)
+                .expect("write model response body");
+        });
+
+        let context = super::CoreRequestContext {
+            address,
+            bridge_secret: Secret::new(secret),
+        };
+        let response = context
+            .request_model_generation(
+                b"owner-session",
+                &vec![b'x'; 32 * 1024],
+                &AtomicBool::new(false),
+            )
+            .expect("model transport accepts a request above the standard 16 KiB limit");
+        assert_eq!(response.status, 200);
+        server.join().expect("join model transport server");
+    }
+
+    #[test]
     fn model_generation_response_reader_observes_cancellation_promptly() {
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
         let address = listener.local_addr().expect("cancellation listener address");
