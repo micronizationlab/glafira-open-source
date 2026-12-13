@@ -24,7 +24,7 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 const SHUTDOWN_PATH: &str = "/internal/bridge/shutdown";
-const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(75);
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(85);
 const READER_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
