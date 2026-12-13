@@ -3868,11 +3868,8 @@ mod shutdown_control_tests {
                 .as_bytes()
                 .chunks_exact(2)
                 .map(|pair| {
-                    u8::from_str_radix(
-                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
-                        16,
-                    )
-                    .expect("nonce is hexadecimal")
+                    u8::from_str_radix(std::str::from_utf8(pair).expect("nonce hex is UTF-8"), 16)
+                        .expect("nonce is hexadecimal")
                 })
                 .collect();
             let mut challenge_auth =
@@ -3923,7 +3920,9 @@ mod shutdown_control_tests {
                 hex_encode(&shutdown_auth.finalize().into_bytes())
             );
             stream
-                .write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .write_all(
+                    b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
                 .expect("write shutdown acceptance");
         });
 
@@ -3973,11 +3972,11 @@ mod shutdown_control_tests {
             }
             let request = String::from_utf8(request).expect("challenge request is UTF-8");
             let request_line = request.lines().next().expect("HTTP request line");
-            let path = request_line.split_whitespace().nth(1).expect("challenge path");
-            let nonce = path
-                .split("nonce=")
+            let path = request_line
+                .split_whitespace()
                 .nth(1)
-                .expect("challenge nonce query");
+                .expect("challenge path");
+            let nonce = path.split("nonce=").nth(1).expect("challenge nonce query");
             let nonce_bytes: Vec<u8> = nonce
                 .as_bytes()
                 .chunks_exact(2)
@@ -4038,5 +4037,4 @@ mod shutdown_control_tests {
         job.terminate().expect("terminate Windows process job");
         assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
     }
-
 }
