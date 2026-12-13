@@ -200,6 +200,7 @@ class _FakeLlamaHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         length = int(self.headers.get("Content-Length", "0"))
         self.server.request_body = self.rfile.read(length)
+        self.server.chat_started.set()
         if self.server.chat_delay:
             time.sleep(self.server.chat_delay)
         self._send(self.server.chat_status, self.server.chat_response)
@@ -213,6 +214,7 @@ class LlamaCppRouterTests(unittest.TestCase):
         self.server.chat_status = 200
         self.server.chat_delay = 0.0
         self.server.request_body = None
+        self.server.chat_started = threading.Event()
         self.server.chat_response = json.dumps({
             "model": "Qwen2.5-14B-Instruct",
             "choices": [{"message": {"role": "assistant", "content": "Hello from local model"}}],
@@ -319,11 +321,12 @@ class LlamaCppRouterTests(unittest.TestCase):
         router = LlamaCppRouter(self.base_url, timeout_seconds=5)
 
         async def run_two_requests():
-            return await asyncio.gather(
-                router.generate(self.request()),
-                router.generate(self.request()),
-                return_exceptions=True,
-            )
+            first = asyncio.create_task(router.generate(self.request()))
+            started = await asyncio.to_thread(self.server.chat_started.wait, 2)
+            if not started:
+                raise AssertionError("first request did not reach the fake model server")
+            second = asyncio.create_task(router.generate(self.request()))
+            return await asyncio.gather(first, second, return_exceptions=True)
 
         results = asyncio.run(run_two_requests())
         self.assertEqual(sum(isinstance(item, ModelResult) for item in results), 1)
