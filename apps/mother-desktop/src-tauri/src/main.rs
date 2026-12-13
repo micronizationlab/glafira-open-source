@@ -702,8 +702,8 @@ impl CoreState {
     }
 
     fn shutdown(&self) {
-        cancel_active_model_generation(self, None);
         self.cancellation.store(true, Ordering::Release);
+        cancel_active_model_generation(self, None);
 
         // Join the monitor and startup workers before taking the supervisor.
         // Startup may still own a just-spawned child and must reap it first.
@@ -3691,11 +3691,13 @@ async fn owner_cancel_model_generation(
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
-        cancel_active_model_generation(&state, None);
         let _auth_operation = state
             .auth_operation
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        // Serialize logout with generation startup, then cancel every request
+        // registered before this auth operation and revoke the session.
+        cancel_active_model_generation(&state, None);
         ensure_auth_available(&state)?;
         reconcile_pending_owner_login(&state, false)?;
         // Move the current session into the retry queue without replacing it
