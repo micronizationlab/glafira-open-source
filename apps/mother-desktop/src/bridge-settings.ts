@@ -47,14 +47,14 @@ function validUtcDate(value: string | null): boolean {
 
 export function validateBridgeBind(hostValue: string, portValue: string): BridgeBindValidation {
   const host = hostValue.trim();
-  if (!host || host !== hostValue.trim()) {
+  if (!host || host !== hostValue) {
     return { ok: false, error: "Укажите IPv4-адрес для Bridge listener." };
   }
 
   const octets = host.split(".");
   if (
     octets.length !== 4 ||
-    octets.some((part) => !/^\\d{1,3}$/.test(part)) ||
+    octets.some((part) => !/^\d{1,3}$/.test(part)) ||
     octets.some((part) => String(Number(part)) !== part || Number(part) > 255)
   ) {
     return { ok: false, error: "Нужен корректный IPv4-адрес без имени хоста." };
@@ -71,7 +71,7 @@ export function validateBridgeBind(hostValue: string, portValue: string): Bridge
     };
   }
 
-  if (!/^\\d+$/.test(portValue)) {
+  if (!/^\d+$/.test(portValue)) {
     return { ok: false, error: "Порт должен быть целым числом от 1 до 65535." };
   }
   const port = Number(portValue);
