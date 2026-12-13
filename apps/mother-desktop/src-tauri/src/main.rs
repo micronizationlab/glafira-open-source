@@ -3327,10 +3327,7 @@ struct BridgeTlsStatus {
     not_valid_after: Option<String>,
 }
 
-fn optional_status_string(
-    value: &serde_json::Value,
-    name: &str,
-) -> Result<Option<String>, String> {
+fn optional_status_string(value: &serde_json::Value, name: &str) -> Result<Option<String>, String> {
     match value.get(name) {
         None | Some(serde_json::Value::Null) => Ok(None),
         Some(serde_json::Value::String(text)) if !text.is_empty() && text.len() <= 64 => {
@@ -3340,9 +3337,7 @@ fn optional_status_string(
     }
 }
 
-fn parse_utc_certificate_timestamp(
-    value: &str,
-) -> Option<(u32, u32, u32, u32, u32, u32, u32)> {
+fn parse_utc_certificate_timestamp(value: &str) -> Option<(u32, u32, u32, u32, u32, u32, u32)> {
     if !value.is_ascii() || !value.ends_with("+00:00") {
         return None;
     }
@@ -3441,17 +3436,28 @@ fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
                     .bytes()
                     .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
             {
-                return Err("Core Lite returned an invalid Bridge certificate fingerprint".to_string());
+                return Err(
+                    "Core Lite returned an invalid Bridge certificate fingerprint".to_string(),
+                );
             }
-            let start = parse_utc_certificate_timestamp(not_before)
-                .ok_or_else(|| "Core Lite returned an invalid Bridge certificate start time".to_string())?;
-            let end = parse_utc_certificate_timestamp(not_after)
-                .ok_or_else(|| "Core Lite returned an invalid Bridge certificate expiry time".to_string())?;
+            let start = parse_utc_certificate_timestamp(not_before).ok_or_else(|| {
+                "Core Lite returned an invalid Bridge certificate start time".to_string()
+            })?;
+            let end = parse_utc_certificate_timestamp(not_after).ok_or_else(|| {
+                "Core Lite returned an invalid Bridge certificate expiry time".to_string()
+            })?;
             if start > end {
-                return Err("Core Lite returned inconsistent Bridge certificate validity".to_string());
+                return Err(
+                    "Core Lite returned inconsistent Bridge certificate validity".to_string(),
+                );
             }
         }
-        _ => return Err("Core Lite returned incomplete or inconsistent Bridge certificate metadata".to_string()),
+        _ => {
+            return Err(
+                "Core Lite returned incomplete or inconsistent Bridge certificate metadata"
+                    .to_string(),
+            )
+        }
     }
     Ok(BridgeTlsStatus {
         active_generation,
@@ -3479,7 +3485,9 @@ fn bridge_status_payload(
         || enabled != status.not_valid_before.is_some()
         || enabled != status.not_valid_after.is_some()
     {
-        return Err("Core Lite returned incomplete or inconsistent Bridge certificate metadata".to_string());
+        return Err(
+            "Core Lite returned incomplete or inconsistent Bridge certificate metadata".to_string(),
+        );
     }
     if !enabled && (status.listener_ready || supervisor_ready) {
         return Err("Disabled Bridge reported an active listener".to_string());
@@ -6224,22 +6232,32 @@ mod tests {
     #[test]
     fn bridge_status_parser_validates_and_forwards_active_certificate_metadata() {
         let valid = br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":"2026-12-01T00:00:00+00:00","not_valid_after":"2027-12-01T00:00:00+00:00"}"#;
-        let status = super::parse_bridge_tls_status(valid).expect("valid active certificate metadata");
+        let status =
+            super::parse_bridge_tls_status(valid).expect("valid active certificate metadata");
         assert_eq!(
             status.certificate_sha256.as_deref(),
             Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
         );
-        assert_eq!(status.not_valid_before.as_deref(), Some("2026-12-01T00:00:00+00:00"));
-        assert_eq!(status.not_valid_after.as_deref(), Some("2027-12-01T00:00:00+00:00"));
+        assert_eq!(
+            status.not_valid_before.as_deref(),
+            Some("2026-12-01T00:00:00+00:00")
+        );
+        assert_eq!(
+            status.not_valid_after.as_deref(),
+            Some("2027-12-01T00:00:00+00:00")
+        );
 
         let generation = "a".repeat(32);
-        let root = std::env::temp_dir().join("glafira-bridge-status-tests").join(&generation);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
         let environment = super::BridgeEnvironment::from_values(
             "192.0.2.10",
             8765,
             &root.join("certificate.pem"),
             &root.join("private-key.pem"),
-        ).expect("valid Bridge environment");
+        )
+        .expect("valid Bridge environment");
         let payload = super::bridge_status_payload(&status, Some(&environment), true)
             .expect("valid active status payload");
         assert_eq!(payload["certificate_sha256"], "a".repeat(64));
@@ -6258,7 +6276,9 @@ mod tests {
         for payload in invalid {
             assert!(super::parse_bridge_tls_status(payload).is_err());
         }
-        assert!(super::parse_utc_certificate_timestamp("2024-02-29T12:00:00.123456789+00:00").is_some());
+        assert!(
+            super::parse_utc_certificate_timestamp("2024-02-29T12:00:00.123456789+00:00").is_some()
+        );
         assert!(super::parse_utc_certificate_timestamp("2023-02-29T12:00:00+00:00").is_none());
     }
 
