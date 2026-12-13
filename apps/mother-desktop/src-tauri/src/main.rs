@@ -260,8 +260,7 @@ impl CoreState {
                 *self
                     .status_snapshot
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner()) =
-                    "shutdown_incomplete".to_string();
+                    .unwrap_or_else(|error| error.into_inner()) = "shutdown_incomplete".to_string();
             }
             return;
         }
@@ -774,10 +773,8 @@ impl CoreState {
         // monitoring is still active, retain their JoinHandles in CoreState;
         // the process-job kill-on-close boundary remains the final fallback.
         let worker_deadline = Instant::now() + Duration::from_secs(20);
-        let status_worker_finished =
-            join_worker_before(&self.status_worker, worker_deadline);
-        let startup_worker_finished =
-            join_worker_before(&self.startup_worker, worker_deadline);
+        let status_worker_finished = join_worker_before(&self.status_worker, worker_deadline);
+        let startup_worker_finished = join_worker_before(&self.startup_worker, worker_deadline);
         if !status_worker_finished || !startup_worker_finished {
             eprintln!("Desktop shutdown worker deadline reached; Core cleanup will use process containment");
             *self
@@ -5141,10 +5138,7 @@ fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secre
     }
 }
 
-fn join_worker_before(
-    slot: &Mutex<Option<JoinHandle<()>>>,
-    deadline: Instant,
-) -> bool {
+fn join_worker_before(slot: &Mutex<Option<JoinHandle<()>>>, deadline: Instant) -> bool {
     loop {
         let finished = {
             let guard = slot.lock().unwrap_or_else(|error| error.into_inner());
