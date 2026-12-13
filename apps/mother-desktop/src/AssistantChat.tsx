@@ -23,9 +23,14 @@ export function AssistantChat({
   const [retryContent, setRetryContent] = useState<string | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const inFlightRef = useRef(false);
+  const mountedRef = useRef(true);
 
-  useEffect(() => () => {
-    controllerRef.current?.abort();
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      controllerRef.current?.abort();
+    };
   }, []);
 
   const sendPrompt = async (rawContent: string, reuseLastUserMessage = false) => {
@@ -59,13 +64,14 @@ export function AssistantChat({
 
     try {
       const result = await generateOwnerModel(invoke, request, controller.signal);
-      if (controller.signal.aborted) return;
+      if (!mountedRef.current || controller.signal.aborted) return;
       setMessages((current) =>
         appendAssistantResponse(current, result.content, crypto.randomUUID()),
       );
       setRetryContent(null);
       setNotice(`Ответ получен от локальной модели ${result.model_id}.`);
     } catch (error) {
+      if (!mountedRef.current) return;
       const failure = assistantErrorMessage(error);
       setNotice(failure.message);
       setRetryContent(failure.retryable ? content : null);
@@ -73,7 +79,7 @@ export function AssistantChat({
     } finally {
       if (controllerRef.current === controller) controllerRef.current = null;
       inFlightRef.current = false;
-      setBusy(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
