@@ -173,9 +173,6 @@ class ModelRouterContractTests(unittest.TestCase):
             ModelRouterError(ModelErrorCode.TIMEOUT, "timed out", retryable=1)  # type: ignore[arg-type]
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 
 class _FakeLlamaHandler(BaseHTTPRequestHandler):
@@ -359,3 +356,7 @@ class LlamaCppRouterTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     load_settings()
 
+
+
+if __name__ == "__main__":
+    unittest.main()
