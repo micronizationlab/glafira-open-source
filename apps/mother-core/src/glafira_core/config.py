@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from platformdirs import PlatformDirs
+
 from .bridge_certificates import BridgeCertificateStore, validate_certificate_pair
 from .model_router import validate_llama_cpp_url
 
@@ -145,13 +147,11 @@ def load_settings() -> Settings:
     if raw_data_dir is not None:
         data_dir = Path(raw_data_dir).expanduser()
     else:
-        local_appdata = os.getenv("LOCALAPPDATA", "").strip()
-        if local_appdata:
-            data_dir = Path(local_appdata) / "GLAFIRA" / "Mother"
-        elif os.name == "nt":
-            data_dir = Path.home() / "AppData" / "Local" / "GLAFIRA" / "Mother"
-        else:
-            data_dir = Path.home() / ".local" / "share" / "GLAFIRA" / "Mother"
+        data_dir = PlatformDirs(
+            appname="Mother",
+            appauthor="GLAFIRA",
+            roaming=False,
+        ).user_data_path
     if not data_dir.is_absolute():
         raise ValueError("GLAFIRA_DATA_DIR must be an absolute path")
 
