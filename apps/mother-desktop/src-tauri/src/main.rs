@@ -5098,7 +5098,7 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-// Covers bounded worker/auth cleanup, best-effort session revocation and the 75-second Core drain.
+// Covers bounded worker/auth cleanup, best-effort session revocation and the 85-second Core drain.
 const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(150);
 
 fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
@@ -5162,18 +5162,25 @@ fn join_worker_before(slot: &Mutex<Option<JoinHandle<()>>>, deadline: Instant) -
     }
 }
 
-fn wait_for_shutdown_worker(worker: JoinHandle<()>, timeout: Duration) -> bool {
+fn wait_for_shutdown_worker(worker: &mut Option<JoinHandle<()>>, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
-    while !worker.is_finished() && Instant::now() < deadline {
+    loop {
+        let finished = match worker.as_ref() {
+            None => return true,
+            Some(handle) => handle.is_finished(),
+        };
+        if finished {
+            if let Some(handle) = worker.take() {
+                let _ = handle.join();
+            }
+            return true;
+        }
+        if Instant::now() >= deadline {
+            // Keep the JoinHandle owned by main until process exit; do not
+            // detach a still-running shutdown worker.
+            return false;
+        }
         thread::sleep(Duration::from_millis(10));
-    }
-    if worker.is_finished() {
-        let _ = worker.join();
-        true
-    } else {
-        // Dropping an unfinished JoinHandle detaches it; the process exits
-        // immediately after this bounded wait, even if CoreSupervisor is stuck.
-        false
     }
 }
 
@@ -5333,7 +5340,8 @@ fn main() {
             let state = Arc::clone(&shutdown_state);
             thread::spawn(move || state.shutdown())
         });
-    if !wait_for_shutdown_worker(shutdown_worker, SHUTDOWN_WORKER_TIMEOUT) {
+    let mut shutdown_worker = Some(shutdown_worker);
+    if !wait_for_shutdown_worker(&mut shutdown_worker, SHUTDOWN_WORKER_TIMEOUT) {
         eprintln!("GLAFIRA Desktop shutdown cleanup reached its bounded wait; exiting");
     }
     std::process::exit(exit_code);
@@ -6757,18 +6765,19 @@ mod tests {
         let (started_tx, started_rx) = std::sync::mpsc::channel();
         let (release_tx, release_rx) = std::sync::mpsc::channel();
         let (finished_tx, finished_rx) = std::sync::mpsc::channel();
-        let worker = std::thread::spawn(move || {
+        let mut worker = Some(std::thread::spawn(move || {
             started_tx.send(()).unwrap();
             release_rx.recv().unwrap();
             finished_tx.send(()).unwrap();
-        });
+        }));
         started_rx
             .recv_timeout(std::time::Duration::from_secs(1))
             .unwrap();
         let started = std::time::Instant::now();
         let completed =
-            super::wait_for_shutdown_worker(worker, std::time::Duration::from_millis(50));
+            super::wait_for_shutdown_worker(&mut worker, std::time::Duration::from_millis(50));
         assert!(!completed);
+        assert!(worker.is_some(), "timed-out shutdown worker handle must remain owned");
         assert!(started.elapsed() >= std::time::Duration::from_millis(50));
         // Keep the worker blocked until the bounded-wait result is captured;
         // the test no longer depends on a second thread being scheduled late.
@@ -6776,6 +6785,11 @@ mod tests {
         finished_rx
             .recv_timeout(std::time::Duration::from_secs(1))
             .unwrap();
+        assert!(super::wait_for_shutdown_worker(
+            &mut worker,
+            std::time::Duration::from_secs(1)
+        ));
+        assert!(worker.is_none());
     }
 
     #[test]
