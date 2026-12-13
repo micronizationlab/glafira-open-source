@@ -1,0 +1,225 @@
+from __future__ import annotations
+
+import base64
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi.testclient import TestClient
+
+from glafira_core.app import create_app
+from glafira_core.config import Settings
+from glafira_core.identity import IdentityStore
+from glafira_core.tasks import TaskRepository
+
+
+class OwnerTaskApiTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        settings = Settings(
+            profile="local",
+            host="127.0.0.1",
+            port=0,
+            data_dir=Path(self.directory.name),
+            allowed_origins=("http://tauri.localhost",),
+        )
+        self.app = create_app(settings=settings)
+        self.client = TestClient(
+            self.app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        )
+        self.client.__enter__()
+        self.store = IdentityStore(self.app.state.database)
+        self.store.setup_owner("a sufficiently long owner password")
+        self.owner_token = self.store.authenticate("a sufficiently long owner password")
+
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Test Android",
+            public_key=base64.b64encode(public_key).decode("ascii"),
+            signature=base64.b64encode(
+                private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.store.approve_device(claim["device_id"], self.owner_token)
+        challenge = self.store.start_device_session_challenge(claim["device_id"])
+        issued = self.store.issue_device_session(
+            challenge["challenge_id"],
+            base64.b64encode(
+                private_key.sign(challenge["signing_message"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        self.device_token = issued["access_token"]
+        self.repository = TaskRepository(self.app.state.database)
+
+    def tearDown(self) -> None:
+        self.client.__exit__(None, None, None)
+        self.directory.cleanup()
+
+    @staticmethod
+    def body(**overrides):
+        value = {
+            "idempotency_key": "owner-task-idem-001",
+            "task_type": "chat.reply",
+            "payload": {"message": "private prompt"},
+        }
+        value.update(overrides)
+        return value
+
+    def post(self, path="/owner/v1/tasks", body=None, token=None, client=None):
+        active_client = self.client if client is None else client
+        headers = {}
+        if token is not None:
+            headers["Authorization"] = f"Bearer {token}"
+        return active_client.post(
+            path,
+            json=self.body() if body is None else body,
+            headers=headers,
+        )
+
+    def test_owner_can_create_and_idempotently_replay_without_exposing_payload(self):
+        first = self.post(token=self.owner_token)
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.headers["cache-control"], "no-store")
+        replay = self.post(token=self.owner_token)
+        self.assertEqual(replay.status_code, 200, replay.text)
+        self.assertEqual(first.json()["task_id"], replay.json()["task_id"])
+        self.assertEqual(first.json()["status"], "pending")
+        self.assertNotIn("payload", first.json())
+        self.assertNotIn("idempotency_key", first.json())
+        self.assertNotIn("lease_token", first.json())
+        self.assertNotIn("worker_id", first.json())
+
+    def test_owner_can_list_get_and_read_append_only_state_events(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        listing = self.client.get("/owner/v1/tasks", headers={"Authorization": f"Bearer {self.owner_token}"})
+        detail = self.client.get(f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"})
+        events = self.client.get(f"/owner/v1/tasks/{task_id}/events", headers={"Authorization": f"Bearer {self.owner_token}"})
+        for response in (listing, detail, events):
+            self.assertEqual(response.status_code, 200, response.text)
+            self.assertEqual(response.headers["cache-control"], "no-store")
+            self.assertNotIn("private prompt", response.text)
+            self.assertNotIn("lease_token", response.text)
+        self.assertEqual(len(events.json()["items"]), 1)
+        self.assertEqual(events.json()["items"][0]["to_status"], "pending")
+
+    def test_device_only_session_cannot_create_list_get_cancel_retry_or_read_events(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertEqual(self.client.get(
+            "/owner/v1/tasks", headers={"Authorization": f"Bearer {self.device_token}"}
+        ).status_code, 401)
+        self.assertEqual(self.client.get(
+            f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.device_token}"}
+        ).status_code, 401)
+        self.assertEqual(self.client.get(
+            f"/owner/v1/tasks/{task_id}/events", headers={"Authorization": f"Bearer {self.device_token}"}
+        ).status_code, 401)
+        for action in ("cancel", "retry"):
+            response = self.post(
+                f"/owner/v1/tasks/{task_id}/{action}",
+                body={},
+                token=self.device_token,
+            )
+            self.assertEqual(response.status_code, 401)
+
+    def test_device_only_session_is_rejected_before_large_body_validation(self):
+        response = self.client.post(
+            "/owner/v1/tasks",
+            content=b"x" * (64 * 1024 + 1),
+            headers={
+                "Authorization": f"Bearer {self.device_token}",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
+    def test_pending_task_can_be_cancelled_and_eligible_failed_task_retried(self):
+        pending = self.post(token=self.owner_token)
+        task_id = pending.json()["task_id"]
+        cancelled = self.post(f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token)
+        self.assertEqual(cancelled.status_code, 200, cancelled.text)
+        self.assertEqual(cancelled.json()["status"], "cancelled")
+        self.assertEqual(
+            self.post(f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token).json()["status"],
+            "cancelled",
+        )
+
+        failed = self.repository.create(
+            task_id="failed-task-001",
+            idempotency_key="failed-task-idem-001",
+            task_type="chat.reply",
+            payload={"message": "retry me"},
+        )
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertEqual(claim.task_id, failed.task_id)
+        self.repository.fail(
+            task_id=claim.task_id,
+            lease_token=claim.lease_token,
+            failure_code="provider.timeout",
+        )
+        retried = self.post(
+            f"/owner/v1/tasks/{failed.task_id}/retry", body={}, token=self.owner_token
+        )
+        self.assertEqual(retried.status_code, 200, retried.text)
+        self.assertEqual(retried.json()["status"], "pending")
+
+    def test_running_task_cannot_be_cancelled_or_have_worker_lease_exposed(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertEqual(claim.task_id, task_id)
+        response = self.post(
+            f"/owner/v1/tasks/{task_id}/cancel", body={}, token=self.owner_token
+        )
+        self.assertEqual(response.status_code, 409)
+        detail = self.client.get(
+            f"/owner/v1/tasks/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"}
+        )
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["status"], "running")
+        for field in ("lease_token", "lease_token_hash", "worker_id", "payload"):
+            self.assertNotIn(field, detail.json())
+
+    def test_body_and_pagination_are_bounded(self):
+        headers = {"Authorization": f"Bearer {self.owner_token}", "Content-Type": "application/json"}
+        oversized = self.client.post(
+            "/owner/v1/tasks",
+            content=b"x" * (64 * 1024 + 1),
+            headers=headers,
+        )
+        self.assertEqual(oversized.status_code, 413)
+        invalid = self.client.post(
+            "/owner/v1/tasks", content=b"{invalid", headers=headers
+        )
+        self.assertEqual(invalid.status_code, 422)
+        self.assertEqual(
+            self.client.get("/owner/v1/tasks?limit=101", headers=headers).status_code,
+            422,
+        )
+        self.assertEqual(
+            self.client.get("/owner/v1/tasks?offset=1001", headers=headers).status_code,
+            422,
+        )
+
+    def test_non_loopback_client_is_rejected(self):
+        remote_client = TestClient(
+            self.app, base_url="http://127.0.0.1", client=("192.0.2.10", 12345)
+        )
+        response = self.post(token=self.owner_token, client=remote_client)
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        remote_client.close()
+
+
+if __name__ == "__main__":
+    unittest.main()
