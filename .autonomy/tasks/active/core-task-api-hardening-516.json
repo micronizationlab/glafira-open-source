@@ -46,7 +46,7 @@
     ".env*"
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
+  "requires_human_approval": true,
   "owner": "@micronizationlab",
   "priority": "P0",
   "dependencies": [
@@ -68,5 +68,6 @@
   ],
   "data_classification": "confidential",
   "external_egress": "denied",
-  "idempotency_key": "core-task-api-hardening-516-v1"
+  "idempotency_key": "core-task-api-hardening-516-v1",
+  "approval_reason": "Explicitly approved by the repository owner in the ChatGPT conversation on 2026-12-13; approval applies to the high-risk Issue #516 task contract and does not waive required checks or review."
 }
