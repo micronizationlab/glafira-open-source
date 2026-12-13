@@ -305,17 +305,27 @@ class MainActivity : Activity() {
         sharedReadInProgress = true
         sharedReadStatus.text = "Connecting securely to Core Lite…"
         Thread({
+            var completionPosted = false
             try {
                 val snapshot = client.refresh(forceSessionRenewal)
                 runOnUiThread {
-                    if (!sharedReadGeneration.isCurrent(requestGeneration)) return@runOnUiThread
-                    if (!isFinishing && !isDestroyed) renderSharedSnapshot(snapshot)
+                    sharedReadInProgress = false
+                    if (sharedReadGeneration.isCurrent(requestGeneration) && !isFinishing && !isDestroyed) {
+                        renderSharedSnapshot(snapshot)
+                    }
+                    if (closeSharedReadStoreWhenIdle) {
+                        sharedReadStore?.close()
+                        sharedReadStore = null
+                    }
                 }
+                completionPosted = true
             } finally {
-                sharedReadInProgress = false
-                if (closeSharedReadStoreWhenIdle) {
-                    sharedReadStore?.close()
-                    sharedReadStore = null
+                if (!completionPosted) {
+                    sharedReadInProgress = false
+                    if (closeSharedReadStoreWhenIdle) {
+                        sharedReadStore?.close()
+                        sharedReadStore = null
+                    }
                 }
             }
         }, "glafira-shared-read").apply {
