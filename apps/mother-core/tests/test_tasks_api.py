@@ -178,12 +178,52 @@ class OwnerTaskApiTests(unittest.TestCase):
         for _ in range(4):
             runtime.acquire_body()
             acquired.append(True)
+        class ImmediateRequest:
+            headers = {}
+            app = SimpleNamespace(state=self.app.state)
+
+            async def stream(self):
+                yield b"{}"
+
         try:
             result = asyncio.run(tasks_api._run_bounded(SimpleNamespace(app=self.app), lambda: "database operation"))
             self.assertEqual(result, "database operation")
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(tasks_api._read_bounded_body(ImmediateRequest()))
+            self.assertEqual(raised.exception.status_code, 429)
         finally:
             for _ in acquired:
                 runtime.release_body()
+
+    def test_app_lifespan_reports_incomplete_task_api_drain(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            client = TestClient(app, base_url="http://127.0.0.1")
+            client.__enter__()
+            started = threading.Event()
+            release = threading.Event()
+            future = app.state.task_api_runtime.submit(
+                lambda: (started.set(), release.wait(2))
+            )
+            self.assertTrue(started.wait(1))
+            try:
+                with patch("glafira_core.app.TASK_API_SHUTDOWN_DRAIN_SECONDS", 0.01):
+                    client.__exit__(None, None, None)
+                self.assertEqual(
+                    app.state.task_api_shutdown["status"],
+                    "shutdown_incomplete",
+                )
+            finally:
+                release.set()
+                future.result(timeout=1)
+                app.state.task_api_runtime.shutdown(timeout=1)
 
     def test_shutdown_waits_for_active_body_reads_and_rejects_new_reads(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=1, max_body_reads=1)
