@@ -90,5 +90,5 @@
   ],
   "data_classification": "confidential",
   "external_egress": "explicitly_approved",
-  "approval_reason": "Issue #293 explicitly records the repository owner's authorization for this high-risk Stage 1 implementation and merge; the coordinator will keep release signing fail-closed until repository signing secrets and the matching public key are configured."
+  "approval_reason": "Issue #293 explicitly records the repository owner's authorization for this high-risk Stage 1 implementation and merge; release signing remains fail-closed until the repository signing secrets and matching public key are configured."
 }
