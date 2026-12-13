@@ -6049,7 +6049,9 @@ mod tests {
     fn bridge_status_payload_fails_closed_on_generation_mismatch() {
         let generation = "b".repeat(32);
         let other_generation = "c".repeat(32);
-        let root = std::env::temp_dir().join("glafira-bridge-status-tests").join(&generation);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
         let environment = super::BridgeEnvironment::from_values(
             "192.0.2.11",
             8766,
