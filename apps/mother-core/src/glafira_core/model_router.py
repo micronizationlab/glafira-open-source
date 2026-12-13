@@ -10,6 +10,7 @@ import asyncio
 import json
 import re
 import socket
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -276,11 +277,23 @@ class LlamaCppRouter:
             urllib.request.ProxyHandler({}),
             _RejectRedirects(),
         )
+        self._request_slot = threading.BoundedSemaphore(1)
 
     async def generate(self, request: ModelRequest) -> ModelResult:
         if not isinstance(request, ModelRequest):
             raise ValueError("llama.cpp router requires a validated ModelRequest")
-        return await asyncio.to_thread(self._generate_sync, request)
+        return await asyncio.to_thread(self._generate_with_slot, request)
+
+    def _generate_with_slot(self, request: ModelRequest) -> ModelResult:
+        if not self._request_slot.acquire(blocking=False):
+            raise ModelAdapterFailure(
+                "Local llama.cpp runtime is busy.",
+                retryable=True,
+            )
+        try:
+            return self._generate_sync(request)
+        finally:
+            self._request_slot.release()
 
     def _open(
         self,
