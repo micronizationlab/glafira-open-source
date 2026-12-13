@@ -27,7 +27,7 @@
     "The lifespan shutdown path has a single explicit task API drain deadline and does not wait indefinitely.",
     "Uvicorn closes task API admission before waiting for in-flight requests and uses a bounded graceful-shutdown timeout.",
     "Queued operations cannot begin after admission closes; cancelled queued requests receive a retryable 503.",
-    "A cleanly drained app can restart with a fresh runtime; an app with an incomplete previous drain fails startup closed until old work finishes."
+    "A FastAPI app instance is single-lifespan: a second startup after shutdown fails closed rather than reporting ready with a closed runtime; a fresh app factory instance receives a new runtime."
   ],
   "allowed_paths": [
     "apps/mother-core/src/glafira_core/__main__.py",
