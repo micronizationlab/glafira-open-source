@@ -71,7 +71,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
   } = props;
 
   const canOperate = coreReady && status !== null && !loading && !busy;
-  const canEditBind = canOperate && status?.state === "disabled";
+  const canEditBind = canOperate && status?.state === "disabled" && pendingAction === null;
   const stateClass = status
     ? `bridge-status bridge-status-${status.state}`
     : "bridge-status bridge-status-unknown";
@@ -111,7 +111,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
           type: "button",
           className: "bridge-secondary-button",
           onClick: onRefresh,
-          disabled: loading || busy,
+          disabled: loading || busy || pendingAction !== null,
         }, loading ? "Проверяем…" : "Обновить состояние"),
       ),
       h(
@@ -273,7 +273,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
               }, "Отмена"),
               h("button", {
                 type: "button",
-                className: pendingAction === "disable" ? "danger-button" : "primary-button",
+                className: pendingAction === "disable" ? "bridge-danger-button" : "bridge-primary-button",
                 onClick: onConfirmAction,
                 disabled: busy || (pendingAction !== "disable" && Boolean(bindError)),
               }, busy ? "Выполняется…" : pendingAction === "disable" ? "Отключить" : "Продолжить"),
