@@ -21,8 +21,8 @@ use tauri::{
 };
 
 use core_supervisor::{
-    generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreRequestContext, CoreSupervisor,
-    Secret,
+    generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreRequestContext,
+    CoreSupervisor, Secret,
 };
 use zeroize::Zeroizing;
 
@@ -3451,9 +3451,13 @@ impl ModelGenerationRequest {
                 let length = value.chars().count();
                 !(1..=64).contains(&length)
             })
-            || self.max_output_tokens.is_some_and(|value| !(1..=8192).contains(&value))
+            || self
+                .max_output_tokens
+                .is_some_and(|value| !(1..=8192).contains(&value))
         {
-            return Err("model_request_invalid: Model request is outside the allowed bounds".to_string());
+            return Err(
+                "model_request_invalid: Model request is outside the allowed bounds".to_string(),
+            );
         }
         let mut content_bytes = 0usize;
         for message in &self.messages {
@@ -3505,9 +3509,9 @@ struct ModelGenerationResponse {
 fn validate_model_generation_request_id(request_id: &str) -> Result<(), String> {
     if request_id.is_empty()
         || request_id.len() > 64
-        || !request_id.bytes().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
-        })
+        || !request_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
     {
         return Err("invalid model-generation request identifier".to_string());
     }
@@ -4953,8 +4957,8 @@ mod tests {
         owner_device_list_path, parse_cancelled_pairings, parse_model_generation_response,
         parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
         protect_session_token, tray_action, validate_model_generation_request_id,
-        CoreHttpResponse, CoreState, ModelGenerationMessage, ModelGenerationRequest,
-        ProtectedSessionToken, Secret, TrayAction, ActiveModelGeneration,
+        ActiveModelGeneration, CoreHttpResponse, CoreState, ModelGenerationMessage,
+        ModelGenerationRequest, ProtectedSessionToken, Secret, TrayAction,
     };
     use std::{
         net::SocketAddr,
@@ -4999,7 +5003,9 @@ mod tests {
         };
         assert!(oversized.validate().is_err());
 
-        assert!(validate_model_generation_request_id("a4d2e7f8-0123-4567-89ab-cdef01234567").is_ok());
+        assert!(
+            validate_model_generation_request_id("a4d2e7f8-0123-4567-89ab-cdef01234567").is_ok()
+        );
         assert!(validate_model_generation_request_id("").is_err());
         assert!(validate_model_generation_request_id("../cancel").is_err());
         assert!(validate_model_generation_request_id(&"a".repeat(65)).is_err());
@@ -5017,7 +5023,10 @@ mod tests {
             cancelled: Arc::clone(&cancelled),
         });
 
-        assert!(!cancel_active_model_generation(&state, Some("another-request")));
+        assert!(!cancel_active_model_generation(
+            &state,
+            Some("another-request")
+        ));
         assert!(!cancelled.load(Ordering::Acquire));
         assert!(cancel_active_model_generation(&state, Some("request-123")));
         assert!(cancelled.load(Ordering::Acquire));
