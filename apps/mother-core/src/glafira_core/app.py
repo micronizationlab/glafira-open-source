@@ -28,6 +28,7 @@ from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
+from .tasks_api import create_task_router
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -576,12 +577,17 @@ def create_app(
     @app.middleware("http")
     async def no_store_model_generation(request: Request, call_next):
         result = await call_next(request)
-        if request.url.path == "/owner/v1/model/generate":
+        if (
+            request.url.path == "/owner/v1/model/generate"
+            or request.url.path == "/owner/v1/tasks"
+            or request.url.path.startswith("/owner/v1/tasks/")
+        ):
             result.headers["Cache-Control"] = "no-store"
         return result
 
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
+    app.include_router(create_task_router())
     app.include_router(create_shared_read_router())
     app.include_router(create_model_router())
     app.include_router(backup_api_router)
