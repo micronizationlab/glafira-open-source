@@ -275,15 +275,17 @@ def _public_entity(row: sqlite3.Row, domain: str) -> dict:
         "created_at": str(row["created_at"]),
         "updated_at": str(row["updated_at"]),
     }
-    string_fields = (
-        {"name", "description"} if domain == "projects"
-        else {"title", "description", "project_id", "status", "due_at"}
+    string_limits = (
+        {"name": 256, "description": 8192} if domain == "projects"
+        else {"title": 256, "description": 8192, "project_id": 128, "status": 64, "due_at": 64}
     )
     for key in allowed:
         if key not in payload:
             continue
         value = payload[key]
-        if key in string_fields and not isinstance(value, str):
+        if key in string_limits and (
+            not isinstance(value, str) or len(value) > string_limits[key]
+        ):
             raise HTTPException(status_code=503, detail="Core shared data is unavailable")
         if key == "labels" and (
             not isinstance(value, list)
