@@ -554,6 +554,9 @@ class SharedReadApiTests(unittest.TestCase):
             for item in all_items
         ))
         self.assertEqual(first_body["feed_generation"], self.feed_generation())
+        serialized_items = json.dumps(all_items)
+        self.assertNotIn("private_note", serialized_items)
+        self.assertNotIn("password", serialized_items)
 
     def test_paged_snapshot_is_bound_to_device_and_rechecks_read_authorization(self) -> None:
         self.grant_read(True)
