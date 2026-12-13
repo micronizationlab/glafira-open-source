@@ -47,7 +47,7 @@ Use a random app-installation identifier, device-bound keys and scoped session c
 
 ### Background work and foreground services
 
-Use the existing bounded background scheduling implementation and tolerate delayed execution, process death and OEM restrictions. WorkManager remains a candidate unless a separate adoption decision and measured need justify migration; do not run two competing schedulers. Use a Foreground Service only for a qualifying, user-visible ongoing operation with the required service type, notification and stop/cancel control. Do not keep generic heartbeat or idle agent work alive.
+Use the existing bounded background scheduling implementation and tolerate delayed execution, process death and OEM restrictions. WorkManager is best-effort and remains a candidate unless a separate adoption decision and measured need justify migration; do not run two competing schedulers. Android OS-authorized personal-phone capabilities remain device-local and require the relevant OS permission. Use a Foreground Service only for a qualifying, user-visible ongoing operation with the required service type, notification and stop/cancel control. Do not keep generic heartbeat or idle agent work alive.
 
 ### Local device capabilities
 
