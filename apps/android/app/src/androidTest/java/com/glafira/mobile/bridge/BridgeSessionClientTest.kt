@@ -127,6 +127,17 @@ class BridgeSessionClientTest {
     fun authenticatedProofBoundSessionPersistsStableOwnerScopeWithoutPersistingBearerToken() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val ownerStore = OwnerContextStore(context).also { it.clear() }
+        val bridgeStore = BridgeConnectionStore(context).also { it.clear() }
+        bridgeStore.save(
+            PairingQrPayload(
+                bridgeUrl = bridgeConnection.bridgeUrl,
+                certificateSha256 = bridgeConnection.certificateSha256,
+                pairingCode = "A".repeat(48),
+                challenge = "B".repeat(48),
+                expiresAt = Instant.now().plusSeconds(120),
+            ),
+            bridgeConnection.deviceId,
+        )
         val ownerScopeId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
         val replies = ArrayDeque(
             listOf(
@@ -136,9 +147,7 @@ class BridgeSessionClientTest {
         )
         val client = BridgeSessionClient(
             identity = FakeBridgeIdentity(),
-            connectionStore = object : BridgeConnectionProvider {
-                override fun load() = bridgeConnection
-            },
+            connectionStore = bridgeStore,
             connectionFactory = { url -> FakeBridgeConnection(url, 201, replies.removeFirst()) },
             onAuthenticatedSession = { ownerScopeId, expectedConnection ->
                 ownerStore.saveAfterAuthenticatedSession(ownerScopeId, expectedConnection)
@@ -159,6 +168,7 @@ class BridgeSessionClientTest {
             }
         } finally {
             ownerStore.clear()
+            bridgeStore.clear()
         }
     }
 
