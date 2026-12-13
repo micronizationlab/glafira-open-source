@@ -77,7 +77,7 @@ export function parseSharedReadPage(
     for (const [key, maximum] of Object.entries(stringLimits)) {
       if (key in raw) {
         const field = raw[key];
-        if (typeof field !== "string" || field.length > maximum) {
+        if (typeof field !== "string" || Array.from(field).length > maximum) {
           throw new Error("Core Lite returned invalid shared-data text metadata.");
         }
         Object.assign(item, { [key]: field });
@@ -87,7 +87,7 @@ export function parseSharedReadPage(
       if (
         !Array.isArray(raw.labels)
         || raw.labels.length > 64
-        || raw.labels.some(label => typeof label !== "string" || label.trim().length === 0 || label.length > 128)
+        || raw.labels.some(label => typeof label !== "string" || label.trim().length === 0 || Array.from(label).length > 128)
       ) {
         throw new Error("Core Lite returned invalid shared-data labels.");
       }
