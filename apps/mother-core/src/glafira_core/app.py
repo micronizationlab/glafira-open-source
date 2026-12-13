@@ -30,8 +30,6 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
-
-logger = logging.getLogger(__name__)
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -41,6 +39,8 @@ from .identity_api import (
     SetupTokenState,
     create_identity_router,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _reject_backup_metadata_reparse_components(path: Path) -> None:
@@ -418,7 +418,11 @@ def create_app(
         }
         if shutdown_control:
             server = request.scope.get("server")
-            server_port = server[1] if isinstance(server, (tuple, list)) and len(server) > 1 else None
+            server_port = (
+                server[1]
+                if isinstance(server, (tuple, list)) and len(server) > 1
+                else None
+            )
             local_control_port = getattr(request.app.state, "local_control_port", None)
             if origin_values or local_control_port is None or server_port != local_control_port:
                 return JSONResponse(
