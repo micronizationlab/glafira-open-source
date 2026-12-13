@@ -1,6 +1,6 @@
 # GLAFIRA Server Desktop
 
-The Stage 1 Windows desktop application is **GLAFIRA Server Desktop**. In Stage 1, Windows Desktop is also the host for the only shared business Core: a separate Python Core Lite process with SQLite. Core Lite now provides the opt-in TLS Bridge and signed device-claim endpoint; Desktop can issue the owner-controlled pairing QR. The Android scanner and client flow are still being implemented.
+The Stage 1 Windows desktop application is **GLAFIRA Server Desktop**. In Stage 1, Windows Desktop is also the host for the only shared business Core: a separate Python Core Lite process with SQLite. Core Lite now provides the opt-in TLS Bridge and signed device-claim endpoint; Desktop can issue the owner-controlled pairing QR. The Android QR scanner, Keystore-backed pairing client and pinned-TLS Bridge flow are implemented in the repository. Runtime acceptance remains pending: the API 33 instrumentation lane and a physical-device pairing run must pass before end-to-end pairing is claimed.
 
 The product name **Server Desktop** describes the Stage 1 host/admin build profile; it does not mean that a separate remote server is required. Stage 2 moves shared authority to the full Mother Core and PostgreSQL. Tauri remains a client/UI shell and does not become a second business Core.
 
