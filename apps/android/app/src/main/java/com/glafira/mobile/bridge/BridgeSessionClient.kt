@@ -33,6 +33,7 @@ class BridgeHttpException(
     val statusCode: Int,
     message: String,
     cause: Throwable? = null,
+    val pairingChanged: Boolean = false,
 ) : IOException(message, cause)
 
 data class DeviceSessionChallenge(
@@ -104,6 +105,13 @@ class AndroidBridgeSessionJsonParser : BridgeSessionJsonParser {
 interface BridgeReadTransport {
     fun issueSession(): DeviceSession
     fun getJson(path: String, session: DeviceSession): String
+
+    /** POST only to the allowlisted on-demand full-snapshot creation endpoint. */
+    fun postJson(path: String, session: DeviceSession): String =
+        throw UnsupportedOperationException("Bridge snapshot creation is not supported by this transport")
+
+    /** Stable non-secret identity of the saved pairing, used to isolate local shared caches. */
+    fun pairingIdentity(): String? = null
 }
 
 class BridgeSessionClient(
@@ -169,7 +177,7 @@ class BridgeSessionClient(
     private fun requireCurrentPairing(expected: BridgeConnection) {
         val current = connectionStore.load()
         if (current != expected) {
-            throw BridgeHttpException(409, "Bridge pairing changed during device-session issuance")
+            throw BridgeHttpException(409, "Bridge pairing changed during device-session issuance", pairingChanged = true)
         }
     }
 
@@ -180,9 +188,32 @@ class BridgeSessionClient(
         val current = connectionStore.load()
             ?: throw IllegalStateException("Android is not paired with a GLAFIRA Bridge")
         if (current != issuedFor) {
-            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session")
+            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session", pairingChanged = true)
         }
-        return requestJson(issuedFor, "GET", path, null, session.accessToken, 200)
+        return requestJson(
+            issuedFor, "GET", path, null, session.accessToken, 200,
+            responseLimit = MAX_SHARED_RESPONSE_BYTES,
+        )
+    }
+
+    override fun pairingIdentity(): String? =
+        connectionStore.load()?.let { it.bridgeUrl + "\n" + it.deviceId + "\n" + it.certificateSha256 }
+
+    override fun postJson(path: String, session: DeviceSession): String {
+        require(SNAPSHOT_CREATE_PATH_PATTERN.matches(path)) {
+            "Bridge snapshot creation path is not allowlisted"
+        }
+        val issuedFor = session.bridgeConnection
+            ?: throw BridgeHttpException(401, "Device session is not bound to a saved Bridge pairing")
+        val current = connectionStore.load()
+            ?: throw IllegalStateException("Android is not paired with a GLAFIRA Bridge")
+        if (current != issuedFor) {
+            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session", pairingChanged = true)
+        }
+        return requestJson(
+            issuedFor, "POST", path, null, session.accessToken, 200,
+            responseLimit = MAX_SHARED_RESPONSE_BYTES,
+        )
     }
 
     private fun requestJson(
@@ -192,6 +223,7 @@ class BridgeSessionClient(
         body: ByteArray?,
         bearerToken: String?,
         expectedStatus: Int,
+        responseLimit: Int = MAX_SESSION_RESPONSE_BYTES,
     ): String {
         val endpoint = URL(bridge.bridgeUrl.trimEnd('/') + path)
         var connection: HttpsURLConnection? = null
@@ -231,11 +263,18 @@ class BridgeSessionClient(
                     else -> "Bridge request failed (HTTP $status)"
                 })
             }
-            val response = active.inputStream.use { input -> readBounded(input, MAX_RESPONSE_BYTES) }
+            val response = active.inputStream.use { input -> readBounded(input, responseLimit) }
             try {
                 val json = String(response, StandardCharsets.UTF_8)
                 if (json.isBlank()) {
                     throw BridgeHttpException(status, "Bridge returned an empty response")
+                }
+                if (connectionStore.load() != bridge) {
+                    throw BridgeHttpException(
+                        409,
+                        "Bridge pairing changed while the request was in flight",
+                        pairingChanged = true,
+                    )
                 }
                 return json
             } finally {
@@ -267,11 +306,19 @@ class BridgeSessionClient(
     companion object {
         private const val SESSION_PATH = "/bridge/v1/session"
         private const val ED25519_SIGNATURE_BYTES = 64
-        private const val MAX_RESPONSE_BYTES = 64 * 1024
+        private const val MAX_SESSION_RESPONSE_BYTES = 64 * 1024
+        private const val MAX_SHARED_RESPONSE_BYTES = 4 * 1024 * 1024
         private const val CONNECT_TIMEOUT_MILLIS = 5000
         private const val READ_TIMEOUT_MILLIS = 8000
         private val READ_PATH_PATTERN = Regex(
-            "^/bridge/v1/(?:(?:projects|tasks)(?:\\?limit=10(?:&cursor=[A-Za-z0-9_-]{1,512})?)?|(?:projects|tasks)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127})$"
+            "^/bridge/v1/(?:" +
+                "(?:projects|tasks)(?:\\?limit=10(?:&cursor=[A-Za-z0-9_-]{1,512})?)?|" +
+                "(?:projects|tasks)/[A-Za-z0-9][A-Za-z0-9._:-]{0,127}|" +
+                "changes/(?:projects|tasks)\\?limit=32(?:&cursor=[A-Za-z0-9_-]{1,512})?|" +
+                "snapshots/[0-9a-f]{32}\\?limit=250(?:&cursor=[A-Za-z0-9_-]{1,512})?" +
+                ")$"
         )
+        private val SNAPSHOT_CREATE_PATH_PATTERN =
+            Regex("^/bridge/v1/snapshots\\?limit=250$")
     }
 }

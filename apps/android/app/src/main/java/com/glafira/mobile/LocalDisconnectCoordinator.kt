@@ -11,6 +11,7 @@ internal sealed class LocalDisconnectResult {
 
 /** Runs local disconnect cleanup in order and stops at the first unconfirmed step. */
 internal class LocalDisconnectCoordinator(
+    private val clearSharedCache: () -> Unit,
     private val clearBridgeMetadata: () -> Unit,
     private val clearOwnerContext: () -> Unit,
     private val deleteDeviceIdentity: () -> Unit,
@@ -18,6 +19,7 @@ internal class LocalDisconnectCoordinator(
     fun disconnect(): LocalDisconnectResult {
         val completed = mutableListOf<String>()
         val steps = listOf(
+            "durable shared-data cache and sync cursors" to clearSharedCache,
             "Bridge pairing metadata and scheduled sync" to clearBridgeMetadata,
             "owner context and scheduled sync" to clearOwnerContext,
             "Android Keystore identity" to deleteDeviceIdentity,

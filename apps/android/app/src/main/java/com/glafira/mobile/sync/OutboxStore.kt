@@ -428,9 +428,490 @@ class OutboxStore(
         }
     }
 
-    fun cachedEntities(): List<SharedEntitySnapshot> =
-        helper.readableDatabase.query(
-            ENTITY_CACHE_TABLE, null, null, null, null, null, "domain ASC, aggregate_id ASC",
+    /** Opaque, domain-bound cursor returned by Core Lite; never decoded by Android. */
+    /**
+     * Bind the shared-data cache to the current saved Bridge pairing. A changed or
+     * previously-unbound pairing clears only shared cache/sync state, never outbox work.
+     */
+    fun ensureSharedCacheBinding(binding: String): Boolean {
+        require(binding.isNotBlank() && binding.length <= 2048) { "Bridge pairing identity is invalid" }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val current = database.rawQuery(
+                "SELECT binding FROM $SHARED_CACHE_BINDING_TABLE WHERE singleton_id = 1",
+                null,
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (current == binding) {
+                database.setTransactionSuccessful()
+                return false
+            }
+            run {
+                database.delete(ENTITY_CACHE_TABLE, null, null)
+                database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+                database.delete(OPAQUE_SYNC_METADATA_TABLE, null, null)
+                database.delete(SYNC_METADATA_TABLE, null, null)
+                val legacyCursor = ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("cursor", 0L)
+                }
+                database.insertOrThrow(SYNC_METADATA_TABLE, null, legacyCursor)
+                clearPagedSnapshot(database)
+                val values = ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("binding", binding)
+                }
+                check(
+                    database.insertWithOnConflict(
+                        SHARED_CACHE_BINDING_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE,
+                    ) != -1L,
+                ) { "unable to persist Bridge pairing identity" }
+            }
+            database.setTransactionSuccessful()
+            return true
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /** Clear shared data when a pairing is removed or cannot be identified. */
+    fun clearSharedCacheBinding() {
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            database.delete(ENTITY_CACHE_TABLE, null, null)
+            database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+            database.delete(OPAQUE_SYNC_METADATA_TABLE, null, null)
+            database.delete(SYNC_METADATA_TABLE, null, null)
+            database.delete(SHARED_CACHE_BINDING_TABLE, null, null)
+            database.insertOrThrow(
+                SYNC_METADATA_TABLE,
+                null,
+                ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("cursor", 0L)
+                },
+            )
+            clearPagedSnapshot(database)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    fun domainSyncState(domain: String): OpaqueDomainSyncState? {
+        require(domain == "projects" || domain == "tasks") { "unsupported shared sync domain" }
+        return readOpaqueSyncState(helper.readableDatabase, domain)
+    }
+
+    /**
+     * Apply one server page and its opaque cursor in the same SQLite transaction.
+     * Numeric sequences are used only for local idempotency/tombstone ordering.
+     */
+    fun applyOpaqueIncrementalPage(
+        domain: String,
+        nextCursor: String,
+        windowWatermark: Long,
+        complete: Boolean,
+        entities: List<SharedEntitySnapshot>,
+        tombstones: List<SharedEntityTombstone>,
+        expectedPairingBinding: String? = null,
+    ) {
+        require(domain == "projects" || domain == "tasks") { "unsupported shared sync domain" }
+        require(OPAQUE_CURSOR_PATTERN.matches(nextCursor)) { "nextCursor is not a valid opaque token" }
+        require(windowWatermark >= 0L) { "windowWatermark must be non-negative" }
+        require(entities.all { it.domain == domain }) { "incremental page contains an entity from another domain" }
+        require(tombstones.all { it.domain == domain }) { "incremental page contains a tombstone from another domain" }
+        entities.forEach(::validateOpaqueEntitySnapshot)
+        tombstones.forEach(::validateTombstone)
+        require(entities.size + tombstones.size <= MAX_INCREMENTAL_PAGE_ITEMS) {
+            "incremental page exceeds its bounded record count"
+        }
+        val events = (entities.map { it.syncSequence to (it as Any) } +
+            tombstones.map { it.syncSequence to (it as Any) }).sortedBy { it.first }
+        require(events.zipWithNext().all { (previous, next) -> previous.first < next.first }) {
+            "incremental page contains duplicate or unordered server sequences"
+        }
+        require(events.all { it.first <= windowWatermark }) {
+            "incremental page item is newer than its server window watermark"
+        }
+
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            requireSharedCacheBinding(database, expectedPairingBinding)
+            val current = readOpaqueSyncState(database, domain)
+                ?: throw IllegalStateException("full snapshot is required before incremental sync")
+            require(windowWatermark >= current.appliedSequence) {
+                "server window watermark cannot move backwards"
+            }
+            events.forEach { (sequence, event) ->
+                if (sequence <= current.appliedSequence) return@forEach
+                when (event) {
+                    is SharedEntitySnapshot -> {
+                        val tombstoneSequence = readSequence(
+                            database, TOMBSTONE_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (tombstoneSequence != null && tombstoneSequence >= sequence) return@forEach
+                        database.delete(
+                            TOMBSTONE_CACHE_TABLE,
+                            "domain = ? AND aggregate_id = ?",
+                            arrayOf(event.domain, event.aggregateId),
+                        )
+                        val existingSequence = readSequence(
+                            database, ENTITY_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (existingSequence == null || existingSequence <= sequence) {
+                            writeEntity(database, event)
+                        }
+                    }
+                    is SharedEntityTombstone -> {
+                        val entitySequence = readSequence(
+                            database, ENTITY_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (entitySequence != null && entitySequence > sequence) return@forEach
+                        database.delete(
+                            ENTITY_CACHE_TABLE,
+                            "domain = ? AND aggregate_id = ?",
+                            arrayOf(event.domain, event.aggregateId),
+                        )
+                        val existingSequence = readSequence(
+                            database, TOMBSTONE_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (existingSequence == null || existingSequence <= sequence) {
+                            writeTombstone(database, event)
+                        }
+                    }
+                }
+            }
+            val pageSequence = maxOf(
+                current.appliedSequence,
+                events.lastOrNull()?.first ?: current.appliedSequence,
+            )
+            val appliedSequence = if (complete) windowWatermark else pageSequence
+            writeOpaqueSyncState(database, domain, nextCursor, appliedSequence)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /** Persist the first page of a full snapshot while keeping partial data invisible. */
+    fun beginPagedSnapshot(
+        snapshotId: String,
+        expiresAt: String,
+        watermarkSequence: Long,
+        retainedFloorSequence: Long,
+        feedGeneration: String,
+        projectsCursor: String,
+        tasksCursor: String,
+        nextCursor: String?,
+        complete: Boolean,
+        entities: List<SharedEntitySnapshot>,
+        tombstones: List<SharedEntityTombstone>,
+        expectedPairingBinding: String? = null,
+    ) {
+        require(SNAPSHOT_ID_PATTERN.matches(snapshotId)) { "snapshotId is invalid" }
+        require(expiresAt.isNotBlank()) { "snapshot expiry is required" }
+        require(
+            watermarkSequence >= 0L &&
+                retainedFloorSequence >= 1L &&
+                retainedFloorSequence - 1L <= watermarkSequence,
+        ) {
+            "snapshot sequence metadata is invalid"
+        }
+        require(FEED_GENERATION_PATTERN.matches(feedGeneration)) { "feedGeneration is invalid" }
+        require(OPAQUE_CURSOR_PATTERN.matches(projectsCursor) && OPAQUE_CURSOR_PATTERN.matches(tasksCursor)) {
+            "snapshot change cursors are invalid"
+        }
+        validateSnapshotPage(nextCursor, complete, watermarkSequence, entities, tombstones)
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            requireSharedCacheBinding(database, expectedPairingBinding)
+            clearPagedSnapshot(database)
+            val values = ContentValues().apply {
+                put("singleton_id", 1)
+                put("snapshot_id", snapshotId)
+                put("expires_at", expiresAt)
+                put("watermark_sequence", watermarkSequence)
+                put("retained_floor_sequence", retainedFloorSequence)
+                put("feed_generation", feedGeneration)
+                put("next_cursor", nextCursor)
+                put("projects_cursor", projectsCursor)
+                put("tasks_cursor", tasksCursor)
+            }
+            check(database.insertOrThrow(PAGED_SNAPSHOT_METADATA_TABLE, null, values) != -1L) {
+                "unable to persist full snapshot metadata"
+            }
+            insertStagedSnapshotItems(database, snapshotId, watermarkSequence, entities, tombstones)
+            if (complete) promotePagedSnapshot(database, snapshotId)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    /** Add a repeatable page; live cache promotion occurs only on the final page. */
+    fun applyPagedSnapshotPage(
+        snapshotId: String,
+        nextCursor: String?,
+        complete: Boolean,
+        entities: List<SharedEntitySnapshot>,
+        tombstones: List<SharedEntityTombstone>,
+        expectedPairingBinding: String? = null,
+    ) {
+        require(SNAPSHOT_ID_PATTERN.matches(snapshotId)) { "snapshotId is invalid" }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            requireSharedCacheBinding(database, expectedPairingBinding)
+            val metadata = readPagedSnapshotMetadata(database)
+                ?: throw IllegalStateException("no full snapshot transfer is staged")
+            require(metadata.snapshotId == snapshotId) { "snapshot page belongs to a different transfer" }
+            validateSnapshotPage(nextCursor, complete, metadata.watermarkSequence, entities, tombstones)
+            insertStagedSnapshotItems(database, snapshotId, metadata.watermarkSequence, entities, tombstones)
+            val values = ContentValues().apply { put("next_cursor", nextCursor) }
+            check(database.update(
+                PAGED_SNAPSHOT_METADATA_TABLE, values, "singleton_id = 1", null,
+            ) == 1) { "full snapshot metadata is missing" }
+            if (complete) promotePagedSnapshot(database, snapshotId)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    fun pagedSnapshotState(): PagedSnapshotState? =
+        readPagedSnapshotMetadata(helper.readableDatabase)
+
+    fun discardPagedSnapshot(expectedPairingBinding: String? = null) {
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            requireSharedCacheBinding(database, expectedPairingBinding)
+            clearPagedSnapshot(database)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
+    private fun validateSnapshotPage(
+        nextCursor: String?,
+        complete: Boolean,
+        watermarkSequence: Long,
+        entities: List<SharedEntitySnapshot>,
+        tombstones: List<SharedEntityTombstone>,
+    ) {
+        require(if (complete) nextCursor == null else nextCursor != null) {
+            "snapshot continuation cursor does not match completion state"
+        }
+        require(nextCursor == null || OPAQUE_CURSOR_PATTERN.matches(nextCursor)) {
+            "snapshot continuation cursor is invalid"
+        }
+        require(entities.size + tombstones.size <= MAX_SNAPSHOT_PAGE_ITEMS) {
+            "snapshot page exceeds its bounded record count"
+        }
+        entities.forEach {
+            validateOpaqueEntitySnapshot(it, allowZeroSequence = true)
+            require(it.syncSequence == watermarkSequence) { "snapshot entity is not at the snapshot watermark" }
+        }
+        tombstones.forEach {
+            validateTombstone(it, allowZeroSequence = true)
+            require(it.syncSequence == watermarkSequence) { "snapshot tombstone is not at the snapshot watermark" }
+        }
+        val identities = HashSet<String>()
+        entities.forEach {
+            require(identities.add(it.domain + ":" + it.aggregateId)) { "duplicate snapshot entity" }
+        }
+        tombstones.forEach {
+            require(identities.add(it.domain + ":" + it.aggregateId)) { "entity and tombstone overlap in snapshot page" }
+        }
+    }
+
+    private fun insertStagedSnapshotItems(
+        database: SQLiteDatabase,
+        snapshotId: String,
+        watermarkSequence: Long,
+        entities: List<SharedEntitySnapshot>,
+        tombstones: List<SharedEntityTombstone>,
+    ) {
+        entities.forEach { entity ->
+            val values = ContentValues().apply {
+                put("snapshot_id", snapshotId)
+                put("domain", entity.domain)
+                put("aggregate_id", entity.aggregateId)
+                put("version", entity.version)
+                put("payload_json", entity.payloadJson)
+                put("updated_at", entity.updatedAt)
+                put("sync_sequence", watermarkSequence)
+            }
+            val inserted = database.insertWithOnConflict(
+                PAGED_SNAPSHOT_ENTITIES_TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE,
+            )
+            if (inserted == -1L) {
+                val same = database.rawQuery(
+                    "SELECT version, payload_json, updated_at, sync_sequence FROM $PAGED_SNAPSHOT_ENTITIES_TABLE WHERE snapshot_id=? AND domain=? AND aggregate_id=?",
+                    arrayOf(snapshotId, entity.domain, entity.aggregateId),
+                ).use { cursor ->
+                    cursor.moveToFirst() &&
+                        cursor.getLong(0) == entity.version &&
+                        cursor.getString(1) == entity.payloadJson &&
+                        cursor.getString(2) == entity.updatedAt &&
+                        cursor.getLong(3) == watermarkSequence
+                }
+                require(same) { "replayed snapshot entity differs from its committed copy" }
+            }
+        }
+        tombstones.forEach { tombstone ->
+            val values = ContentValues().apply {
+                put("snapshot_id", snapshotId)
+                put("domain", tombstone.domain)
+                put("aggregate_id", tombstone.aggregateId)
+                put("version", tombstone.version)
+                put("sync_sequence", watermarkSequence)
+            }
+            val inserted = database.insertWithOnConflict(
+                PAGED_SNAPSHOT_TOMBSTONES_TABLE, null, values, SQLiteDatabase.CONFLICT_IGNORE,
+            )
+            if (inserted == -1L) {
+                val same = database.rawQuery(
+                    "SELECT version, sync_sequence FROM $PAGED_SNAPSHOT_TOMBSTONES_TABLE WHERE snapshot_id=? AND domain=? AND aggregate_id=?",
+                    arrayOf(snapshotId, tombstone.domain, tombstone.aggregateId),
+                ).use { cursor ->
+                    cursor.moveToFirst() &&
+                        cursor.getLong(0) == tombstone.version &&
+                        cursor.getLong(1) == watermarkSequence
+                }
+                require(same) { "replayed snapshot tombstone differs from its committed copy" }
+            }
+        }
+    }
+
+    private fun promotePagedSnapshot(database: SQLiteDatabase, snapshotId: String) {
+        val metadata = readPagedSnapshotMetadata(database)
+            ?: throw IllegalStateException("full snapshot metadata is missing")
+        require(metadata.snapshotId == snapshotId) { "snapshot promotion identity mismatch" }
+        val overlappingIdentity = database.rawQuery(
+            """SELECT 1 FROM $PAGED_SNAPSHOT_ENTITIES_TABLE AS entity
+               INNER JOIN $PAGED_SNAPSHOT_TOMBSTONES_TABLE AS tombstone
+               ON entity.snapshot_id = tombstone.snapshot_id
+               AND entity.domain = tombstone.domain
+               AND entity.aggregate_id = tombstone.aggregate_id
+               WHERE entity.snapshot_id = ? LIMIT 1""",
+            arrayOf(snapshotId),
+        ).use { cursor -> cursor.moveToFirst() }
+        require(!overlappingIdentity) { "full snapshot contains both an entity and tombstone for one identity" }
+        database.delete(ENTITY_CACHE_TABLE, null, null)
+        database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+        database.execSQL(
+            """INSERT INTO $ENTITY_CACHE_TABLE(domain, aggregate_id, version, payload_json, updated_at, sync_sequence)
+               SELECT domain, aggregate_id, version, payload_json, updated_at, sync_sequence
+               FROM $PAGED_SNAPSHOT_ENTITIES_TABLE WHERE snapshot_id = ?""",
+            arrayOf(snapshotId),
+        )
+        database.execSQL(
+            """INSERT INTO $TOMBSTONE_CACHE_TABLE(domain, aggregate_id, version, sync_sequence)
+               SELECT domain, aggregate_id, version, sync_sequence
+               FROM $PAGED_SNAPSHOT_TOMBSTONES_TABLE WHERE snapshot_id = ?""",
+            arrayOf(snapshotId),
+        )
+        writeOpaqueSyncState(database, "projects", metadata.projectsCursor, metadata.watermarkSequence)
+        writeOpaqueSyncState(database, "tasks", metadata.tasksCursor, metadata.watermarkSequence)
+        clearPagedSnapshot(database)
+    }
+
+    private fun clearPagedSnapshot(database: SQLiteDatabase) {
+        database.delete(PAGED_SNAPSHOT_ENTITIES_TABLE, null, null)
+        database.delete(PAGED_SNAPSHOT_TOMBSTONES_TABLE, null, null)
+        database.delete(PAGED_SNAPSHOT_METADATA_TABLE, null, null)
+    }
+
+    private fun requireSharedCacheBinding(database: SQLiteDatabase, expectedBinding: String?) {
+        if (expectedBinding == null) return
+        val current = database.rawQuery(
+            "SELECT binding FROM $SHARED_CACHE_BINDING_TABLE WHERE singleton_id = 1",
+            null,
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        require(current == expectedBinding) {
+            "Bridge pairing changed during synchronization; refusing stale cache write"
+        }
+    }
+    private fun readOpaqueSyncState(database: SQLiteDatabase, domain: String): OpaqueDomainSyncState? =
+        database.rawQuery(
+            "SELECT cursor, applied_sequence FROM $OPAQUE_SYNC_METADATA_TABLE WHERE domain = ?",
+            arrayOf(domain),
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else OpaqueDomainSyncState(
+                domain = domain,
+                cursor = cursor.getString(0),
+                appliedSequence = cursor.getLong(1),
+            )
+        }
+
+    private fun writeOpaqueSyncState(
+        database: SQLiteDatabase,
+        domain: String,
+        cursor: String,
+        appliedSequence: Long,
+    ) {
+        require(OPAQUE_CURSOR_PATTERN.matches(cursor)) { "opaque sync cursor is invalid" }
+        val values = ContentValues().apply {
+            put("domain", domain)
+            put("cursor", cursor)
+            put("applied_sequence", appliedSequence)
+        }
+        check(database.insertWithOnConflict(
+            OPAQUE_SYNC_METADATA_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE,
+        ) != -1L) { "unable to persist opaque sync cursor" }
+    }
+
+    private fun readPagedSnapshotMetadata(database: SQLiteDatabase): PagedSnapshotState? =
+        database.query(
+            PAGED_SNAPSHOT_METADATA_TABLE,
+            arrayOf(
+                "snapshot_id", "expires_at", "watermark_sequence", "retained_floor_sequence",
+                "feed_generation", "next_cursor", "projects_cursor", "tasks_cursor",
+            ),
+            "singleton_id = 1",
+            null,
+            null,
+            null,
+            null,
+        ).use { cursor ->
+            if (!cursor.moveToFirst()) null else PagedSnapshotState(
+                snapshotId = cursor.getString(0),
+                expiresAt = cursor.getString(1),
+                watermarkSequence = cursor.getLong(2),
+                retainedFloorSequence = cursor.getLong(3),
+                feedGeneration = cursor.getString(4),
+                nextCursor = if (cursor.isNull(5)) null else cursor.getString(5),
+                projectsCursor = cursor.getString(6),
+                tasksCursor = cursor.getString(7),
+            )
+        }
+
+    fun cachedEntities(): List<SharedEntitySnapshot> = readCachedEntities(null, null)
+
+    /** Bounded view for UI rendering; the durable cache itself remains complete. */
+    fun cachedEntities(limit: Int): List<SharedEntitySnapshot> = readCachedEntities(null, limit)
+
+    /** Read one domain without allowing a large project list to starve task visibility. */
+    fun cachedEntities(domain: String, limit: Int): List<SharedEntitySnapshot> {
+        require(domain == "projects" || domain == "tasks") { "unsupported shared entity domain" }
+        return readCachedEntities(domain, limit)
+    }
+
+    private fun readCachedEntities(domain: String?, limit: Int?): List<SharedEntitySnapshot> {
+        require(limit == null || limit in 1..MAX_CACHED_ENTITY_READ_LIMIT) {
+            "cache read limit is out of range"
+        }
+        return helper.readableDatabase.query(
+            ENTITY_CACHE_TABLE, null,
+            domain?.let { "domain = ?" },
+            domain?.let { arrayOf(it) },
+            null, null, "domain ASC, aggregate_id ASC", limit?.toString(),
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
@@ -447,6 +928,7 @@ class OutboxStore(
                 }
             }
         }
+    }
 
     fun cachedTombstones(): List<SharedEntityTombstone> =
         helper.readableDatabase.query(
@@ -513,6 +995,24 @@ class OutboxStore(
         }
     }
 
+    private fun validateOpaqueEntitySnapshot(
+        entity: SharedEntitySnapshot,
+        allowZeroSequence: Boolean = false,
+    ) {
+        require(entity.domain == "projects" || entity.domain == "tasks") {
+            "unsupported shared entity domain"
+        }
+        requireIdentifier("aggregateId", entity.aggregateId)
+        require(entity.version >= 1L && (entity.syncSequence >= 1L || (allowZeroSequence && entity.syncSequence == 0L))) {
+            "entity versions and sequences must be positive, except zero-watermark snapshots"
+        }
+        require(entity.updatedAt.isNotBlank()) { "entity updatedAt must not be blank" }
+        require(entity.payloadJson.toByteArray(StandardCharsets.UTF_8).size <= MAX_SHARED_ENTITY_PAYLOAD_BYTES) {
+            "shared entity payload exceeds the bounded cache limit"
+        }
+        JSONObject(entity.payloadJson)
+    }
+
     private fun validateEntitySnapshot(entity: SharedEntitySnapshot) {
         require(entity.domain == "projects" || entity.domain == "tasks") { "unsupported shared entity domain" }
         requireIdentifier("aggregateId", entity.aggregateId)
@@ -524,10 +1024,15 @@ class OutboxStore(
         require(JSONObject(entity.payloadJson).toString().isNotBlank()) { "entity payload must be a JSON object" }
     }
 
-    private fun validateTombstone(tombstone: SharedEntityTombstone) {
+    private fun validateTombstone(
+        tombstone: SharedEntityTombstone,
+        allowZeroSequence: Boolean = false,
+    ) {
         require(tombstone.domain == "projects" || tombstone.domain == "tasks") { "unsupported tombstone domain" }
         requireIdentifier("aggregateId", tombstone.aggregateId)
-        require(tombstone.version >= 1L && tombstone.syncSequence >= 1L) { "tombstone versions and sequences must be positive" }
+        require(tombstone.version >= 1L && (tombstone.syncSequence >= 1L || (allowZeroSequence && tombstone.syncSequence == 0L))) {
+            "tombstone versions and sequences must be positive, except zero-watermark snapshots"
+        }
     }
 
     /** Current logical serialized-byte usage, using the same envelope encoding as admission. */
@@ -688,6 +1193,7 @@ class OutboxStore(
             createCurrentSchema(database)
             createQuarantineTable(database)
             createSyncTables(database)
+            createOpaqueSyncTables(database)
         }
 
         override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -736,11 +1242,39 @@ class OutboxStore(
             if (oldVersion < 6 && newVersion >= 6) {
                 createSyncTables(database)
             }
+            if (oldVersion < 7 && newVersion >= 7) {
+                createOpaqueSyncTables(database)
+            }
+            if (oldVersion < 8 && newVersion >= 8) {
+                rebuildZeroWatermarkSequenceTables(database)
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
         }
 
+        private fun rebuildZeroWatermarkSequenceTables(database: SQLiteDatabase) {
+            val definitions = listOf(
+                ENTITY_CACHE_TABLE to """domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')), aggregate_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), payload_json TEXT NOT NULL, updated_at TEXT NOT NULL, sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0), PRIMARY KEY(domain, aggregate_id)""",
+                TOMBSTONE_CACHE_TABLE to """domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')), aggregate_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0), PRIMARY KEY(domain, aggregate_id)""",
+                PAGED_SNAPSHOT_ENTITIES_TABLE to """snapshot_id TEXT NOT NULL, domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')), aggregate_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), payload_json TEXT NOT NULL, updated_at TEXT NOT NULL, sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0), PRIMARY KEY(snapshot_id, domain, aggregate_id)""",
+                PAGED_SNAPSHOT_TOMBSTONES_TABLE to """snapshot_id TEXT NOT NULL, domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')), aggregate_id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version >= 1), sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0), PRIMARY KEY(snapshot_id, domain, aggregate_id)""",
+            )
+            val columns = mapOf(
+                ENTITY_CACHE_TABLE to "domain, aggregate_id, version, payload_json, updated_at, sync_sequence",
+                TOMBSTONE_CACHE_TABLE to "domain, aggregate_id, version, sync_sequence",
+                PAGED_SNAPSHOT_ENTITIES_TABLE to "snapshot_id, domain, aggregate_id, version, payload_json, updated_at, sync_sequence",
+                PAGED_SNAPSHOT_TOMBSTONES_TABLE to "snapshot_id, domain, aggregate_id, version, sync_sequence",
+            )
+            definitions.forEach { (table, definition) ->
+                val replacement = "${table}_zero_watermark"
+                database.execSQL("CREATE TABLE $replacement ($definition)")
+                val columnList = columns.getValue(table)
+                database.execSQL("INSERT INTO $replacement($columnList) SELECT $columnList FROM $table")
+                database.execSQL("DROP TABLE $table")
+                database.execSQL("ALTER TABLE $replacement RENAME TO $table")
+            }
+        }
         override fun onDowngrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             throw SQLException("outbox database downgrade is not supported: $oldVersion -> $newVersion")
         }
@@ -748,7 +1282,7 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = 8
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
@@ -802,6 +1336,69 @@ class OutboxStore(
         private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val ENTITY_CACHE_TABLE = "shared_entity_cache"
         private const val TOMBSTONE_CACHE_TABLE = "sync_tombstone_cache"
+        private const val OPAQUE_SYNC_METADATA_TABLE = "sync_domain_metadata"
+        private const val SHARED_CACHE_BINDING_TABLE = "sync_shared_cache_binding"
+        private const val PAGED_SNAPSHOT_METADATA_TABLE = "sync_paged_snapshot_metadata"
+        private const val PAGED_SNAPSHOT_ENTITIES_TABLE = "sync_paged_snapshot_entities"
+        private const val PAGED_SNAPSHOT_TOMBSTONES_TABLE = "sync_paged_snapshot_tombstones"
+        private val OPAQUE_CURSOR_PATTERN = Regex("^[A-Za-z0-9_-]{1,512}$")
+        private val SNAPSHOT_ID_PATTERN = Regex("^[0-9a-f]{32}$")
+        private val FEED_GENERATION_PATTERN = Regex("^[0-9a-f]{32}$")
+        private const val MAX_SHARED_ENTITY_PAYLOAD_BYTES = 4 * 1024 * 1024
+        private const val MAX_INCREMENTAL_PAGE_ITEMS = 100
+        private const val MAX_SNAPSHOT_PAGE_ITEMS = 500
+        private const val MAX_CACHED_ENTITY_READ_LIMIT = 500
+
+        private fun createOpaqueSyncTables(database: SQLiteDatabase) {
+            database.execSQL(
+                """CREATE TABLE $SHARED_CACHE_BINDING_TABLE (
+                    singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
+                    binding TEXT NOT NULL CHECK (length(binding) BETWEEN 1 AND 2048)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $OPAQUE_SYNC_METADATA_TABLE (
+                    domain TEXT NOT NULL PRIMARY KEY CHECK (domain IN ('projects', 'tasks')),
+                    cursor TEXT NOT NULL CHECK (length(cursor) BETWEEN 1 AND 512),
+                    applied_sequence INTEGER NOT NULL CHECK (applied_sequence >= 0)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_METADATA_TABLE (
+                    singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
+                    snapshot_id TEXT NOT NULL UNIQUE CHECK (length(snapshot_id) = 32),
+                    expires_at TEXT NOT NULL,
+                    watermark_sequence INTEGER NOT NULL CHECK (watermark_sequence >= 0),
+                    retained_floor_sequence INTEGER NOT NULL CHECK (retained_floor_sequence >= 1),
+                    feed_generation TEXT NOT NULL CHECK (length(feed_generation) = 32),
+                    next_cursor TEXT CHECK (next_cursor IS NULL OR length(next_cursor) BETWEEN 1 AND 512),
+                    projects_cursor TEXT NOT NULL CHECK (length(projects_cursor) BETWEEN 1 AND 512),
+                    tasks_cursor TEXT NOT NULL CHECK (length(tasks_cursor) BETWEEN 1 AND 512)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_ENTITIES_TABLE (
+                    snapshot_id TEXT NOT NULL,
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
+                    PRIMARY KEY(snapshot_id, domain, aggregate_id)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_TOMBSTONES_TABLE (
+                    snapshot_id TEXT NOT NULL,
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
+                    PRIMARY KEY(snapshot_id, domain, aggregate_id)
+                )""",
+            )
+        }
 
         private fun createSyncTables(database: SQLiteDatabase) {
             database.execSQL(
@@ -818,7 +1415,7 @@ class OutboxStore(
                     version INTEGER NOT NULL CHECK (version >= 1),
                     payload_json TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
-                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
                     PRIMARY KEY(domain, aggregate_id)
                 )""",
             )
@@ -827,7 +1424,7 @@ class OutboxStore(
                     domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
                     aggregate_id TEXT NOT NULL,
                     version INTEGER NOT NULL CHECK (version >= 1),
-                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 0),
                     PRIMARY KEY(domain, aggregate_id)
                 )""",
             )
@@ -929,6 +1526,23 @@ data class SharedEntitySnapshot(
     val payloadJson: String,
     val updatedAt: String,
     val syncSequence: Long,
+)
+
+data class OpaqueDomainSyncState(
+    val domain: String,
+    val cursor: String,
+    val appliedSequence: Long,
+)
+
+data class PagedSnapshotState(
+    val snapshotId: String,
+    val expiresAt: String,
+    val watermarkSequence: Long,
+    val retainedFloorSequence: Long,
+    val feedGeneration: String,
+    val nextCursor: String?,
+    val projectsCursor: String,
+    val tasksCursor: String,
 )
 
 /** Durable deletion marker returned by Core; prevents stale entity resurrection. */
