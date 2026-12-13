@@ -67,7 +67,32 @@ class OwnerTaskApiTests(unittest.TestCase):
 
     def tearDown(self) -> None:
         self.client.__exit__(None, None, None)
+        self.assertEqual(
+            self.app.state.task_api_shutdown_result,
+            {"status": "drained", "in_flight": 0},
+        )
         self.directory.cleanup()
+
+    def test_each_app_instance_owns_and_shuts_down_its_own_runtime(self):
+        with tempfile.TemporaryDirectory() as other_directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(other_directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            other_app = create_app(settings=settings)
+            self.assertIsNot(self.runtime, other_app.state.task_api_runtime)
+            with TestClient(other_app) as other_client:
+                self.assertEqual(
+                    other_client.get("/health/ready").status_code, 200
+                )
+            self.assertEqual(
+                other_app.state.task_api_shutdown_result,
+                {"status": "drained", "in_flight": 0},
+            )
+            self.assertTrue(self.runtime.accepting)
 
     @staticmethod
     def body(**overrides):
