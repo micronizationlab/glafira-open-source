@@ -244,5 +244,27 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
         self.assertEqual(third.status_code, 200)
 
 
+    def test_request_body_is_bounded_before_json_parsing_and_authentication_precedes_buffering(self):
+        oversized = b"x" * (1024 * 1024 + 1)
+        response = self.client.post(
+            "/owner/v1/model/generate",
+            content=oversized,
+            headers={
+                "Authorization": f"Bearer {self.owner_token}",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(response.status_code, 413)
+        self.assertEqual(self.router.calls, 0)
+
+        unauthenticated = self.client.post(
+            "/owner/v1/model/generate",
+            content=oversized,
+            headers={"Authorization": "Bearer invalid-owner-session", "Content-Type": "application/json"},
+        )
+        self.assertEqual(unauthenticated.status_code, 401)
+        self.assertEqual(self.router.calls, 0)
+
+
 if __name__ == "__main__":
     unittest.main()
