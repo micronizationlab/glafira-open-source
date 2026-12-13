@@ -1066,7 +1066,7 @@ def create_identity_router(
         request: Request,
         response: Response,
         nonce: str = Query(...),
-        request_proof: str = Header(..., alias="X-GLAFIRA-Bridge-Shutdown-Request"),
+        request_proof: str | None = Header(None, alias="X-GLAFIRA-Bridge-Shutdown-Request"),
     ):
         response.headers["Cache-Control"] = "no-store"
         if len(nonce) != 64 or any(
