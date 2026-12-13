@@ -137,6 +137,7 @@ def create_operation_router() -> APIRouter:
                 operation_id=body.operation_id,
                 idempotency_key=body.idempotency_key,
                 owner_id="1",
+                owner_scope_id=session["owner_scope_id"],
                 device_id=session["device_id"],
                 session_id=session["session_id"],
                 domain=body.domain,

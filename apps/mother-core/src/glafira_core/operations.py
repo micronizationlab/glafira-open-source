@@ -19,6 +19,7 @@ IDEMPOTENCY_HORIZON_DAYS = 90
 _IDENTIFIER = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _DEVICE_REFERENCE = re.compile(r"^[A-Za-z0-9_-]{16,80}$")
 _DEVICE_SESSION_REFERENCE = re.compile(r"^s_[A-Za-z0-9_-]{24}$")
+_OWNER_SCOPE_REFERENCE = re.compile(r"^owner_[A-Za-z0-9_-]{32}$")
 _SECRET_KEY_PARTS = (
     "password", "passwd", "secret", "token", "apikey", "privatekey",
     "credential", "authorization", "bearer", "recovery", "mnemonic",
@@ -197,6 +198,7 @@ class OperationJournal:
         session_id: str, domain: str, aggregate_id: str, operation_type: str,
         schema_version: int, payload: Mapping[str, Any], base_version: int,
         device_sequence: int, causal_parent_id: str | None = None,
+        owner_scope_id: str | None = None,
         require_device_write_grant: bool = False,
     ) -> OperationRecord:
         fields = {
@@ -209,6 +211,10 @@ class OperationJournal:
         }
         fields["device_id"] = _device_reference(device_id, "device_id")
         fields["session_id"] = _device_reference(session_id, "session_id")
+        if owner_scope_id is not None and (
+            not isinstance(owner_scope_id, str) or not _OWNER_SCOPE_REFERENCE.fullmatch(owner_scope_id)
+        ):
+            raise ValueError("owner_scope_id does not match the authenticated owner-scope format")
         if causal_parent_id is not None:
             causal_parent_id = _identifier(causal_parent_id, "causal_parent_id")
         if isinstance(schema_version, bool) or not isinstance(schema_version, int) or schema_version < 1:
@@ -230,6 +236,11 @@ class OperationJournal:
             base_version=base_version, device_sequence=device_sequence,
             causal_parent_id=causal_parent_id,
         )
+        # Android's canonical request envelope names this opaque partition key
+        # "owner_id". Keep the Core database owner_id internal, but hash the
+        # authenticated owner_scope_id under the matching canonical field.
+        if owner_scope_id is not None:
+            fingerprint_data["owner_id"] = owner_scope_id
         fingerprint = hashlib.sha256(
             _json(fingerprint_data, enforce_payload_limit=False).encode("utf-8")
         ).hexdigest()
@@ -254,7 +265,18 @@ class OperationJournal:
             ).fetchone()
             if existing is not None:
                 if existing["request_fingerprint"] != fingerprint:
-                    raise OperationConflict("idempotency key reused with different operation identity or content")
+                    # Rows written before opaque owner-scope binding used the
+                    # internal owner_id in the fingerprint. Permit only an exact
+                    # legacy replay; all newly admitted rows bind the owner scope.
+                    if owner_scope_id is None:
+                        raise OperationConflict("idempotency key reused with different operation identity or content")
+                    legacy_fingerprint_data = dict(fingerprint_data)
+                    legacy_fingerprint_data["owner_id"] = fields["owner_id"]
+                    legacy_fingerprint = hashlib.sha256(
+                        _json(legacy_fingerprint_data, enforce_payload_limit=False).encode("utf-8")
+                    ).hexdigest()
+                    if existing["request_fingerprint"] != legacy_fingerprint:
+                        raise OperationConflict("idempotency key reused with different operation identity or content")
                 return _record(existing)
             # Preserve replay of already-recorded legacy operations before applying
             # the current allowlist to new writes.

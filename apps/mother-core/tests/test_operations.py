@@ -154,6 +154,34 @@ class OperationJournalTests(unittest.TestCase):
         self.assertEqual(replay.operation_id, original.operation_id)
         self.assertEqual(replay.payload, legacy_payload)
 
+    def test_opaque_owner_scope_binds_new_fingerprint_without_replacing_database_owner(self) -> None:
+        scope = "owner_" + "A" * 32
+        operation = self.record(owner_scope_id=scope)
+        with self.database.connection() as connection:
+            row = connection.execute(
+                "SELECT owner_id, request_fingerprint FROM operation_log WHERE operation_id=?",
+                (operation.operation_id,),
+            ).fetchone()
+        self.assertEqual(row["owner_id"], "owner-1")
+        self.assertEqual(row["request_fingerprint"], operation.request_fingerprint)
+
+        replay = self.record(owner_scope_id=scope)
+        self.assertEqual(replay.request_fingerprint, operation.request_fingerprint)
+        with self.assertRaises(OperationConflict):
+            self.record(owner_scope_id="owner_" + "B" * 32)
+
+    def test_invalid_owner_scope_is_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "owner_scope_id"):
+            self.record(owner_scope_id="internal-owner-id")
+
+    def test_legacy_internal_owner_fingerprint_remains_replayable(self) -> None:
+        # Simulate a row written before the authenticated opaque scope was
+        # introduced. The first exact replay after upgrade returns that receipt.
+        original = self.record()
+        replay = self.record(owner_scope_id="owner_" + "C" * 32)
+        self.assertEqual(replay.operation_id, original.operation_id)
+        self.assertEqual(replay.request_fingerprint, original.request_fingerprint)
+
     def test_different_operation_id_for_same_key_conflicts(self) -> None:
         self.record()
         with self.assertRaises(OperationConflict):
