@@ -4640,6 +4640,9 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "active_generation": None,
                     "listener_ready": False,
                     "configuration_error": None,
+                    "certificate_sha256": None,
+                    "not_valid_before": None,
+                    "not_valid_after": None,
                 },
             )
             self.assertEqual(status.headers.get("cache-control"), "no-store")
