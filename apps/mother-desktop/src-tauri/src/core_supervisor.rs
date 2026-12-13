@@ -1438,8 +1438,6 @@ fn write_http_request_with_options(
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
     max_body_bytes: usize,
-)
-    max_body_bytes: usize,
     deadline: Option<Instant>,
     cancelled: Option<&AtomicBool>,
 ) -> Result<(), String> {
