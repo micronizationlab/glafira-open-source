@@ -587,9 +587,9 @@ def create_app(
 
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
+    app.include_router(create_task_router())
     app.include_router(create_shared_read_router())
     app.include_router(create_model_router())
-    app.include_router(create_task_router())
     app.include_router(backup_api_router)
 
     return app
