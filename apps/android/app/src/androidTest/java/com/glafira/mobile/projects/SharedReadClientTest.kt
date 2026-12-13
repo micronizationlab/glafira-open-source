@@ -3,11 +3,15 @@ package com.glafira.mobile.projects
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeReadTransport
 import com.glafira.mobile.bridge.DeviceSession
+import com.glafira.mobile.sync.OutboxStore
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.util.ArrayDeque
+import java.util.UUID
 
 private class FakeSharedReadTransport(
     sessions: List<DeviceSession>,
@@ -15,6 +19,7 @@ private class FakeSharedReadTransport(
     private val sessionQueue = ArrayDeque(sessions)
     private val errors = mutableMapOf<String, ArrayDeque<BridgeHttpException>>()
     private val responses = mutableMapOf<String, ArrayDeque<String>>()
+    private val postResponses = mutableMapOf<String, ArrayDeque<String>>()
     var issuedSessions = 0
         private set
 
@@ -32,8 +37,18 @@ private class FakeSharedReadTransport(
         return queue.removeFirst()
     }
 
+    override fun postJson(path: String, session: DeviceSession): String {
+        val queue = postResponses[path] ?: throw AssertionError("Unexpected POST path: $path")
+        if (queue.isEmpty()) throw AssertionError("No test POST response for $path")
+        return queue.removeFirst()
+    }
+
     fun enqueueResponse(path: String, response: String) {
         responses.getOrPut(path) { ArrayDeque() }.addLast(response)
+    }
+
+    fun enqueuePostResponse(path: String, response: String) {
+        postResponses.getOrPut(path) { ArrayDeque() }.addLast(response)
     }
 
     fun enqueueError(path: String, error: BridgeHttpException) {
@@ -80,6 +95,129 @@ class SharedReadClientTest {
     private fun enqueueOnePage(transport: FakeSharedReadTransport, projectResponse: String = "projects") {
         transport.enqueueResponse("/bridge/v1/projects?limit=10", projectResponse)
         transport.enqueueResponse("/bridge/v1/tasks?limit=10", "tasks")
+    }
+
+    private val testContext: Context = ApplicationProvider.getApplicationContext()
+
+    private fun snapshotJson(
+        snapshotId: String,
+        watermark: Long,
+        nextCursor: String?,
+        complete: Boolean,
+        items: String,
+    ): String {
+        val cursorJson = JSONObject().apply {
+            put("projects", "projects_cursor_$watermark")
+            put("tasks", "tasks_cursor_$watermark")
+        }
+        return JSONObject().apply {
+            put("snapshot_id", snapshotId)
+            put("expires_at", "2026-12-11T11:30:00Z")
+            put("watermark_sequence", watermark)
+            put("retained_floor_sequence", 1)
+            put("feed_generation", "b".repeat(32))
+            put("cursors", cursorJson)
+            put("items", org.json.JSONArray(items))
+            put("next_cursor", nextCursor ?: JSONObject.NULL)
+            put("complete", complete)
+        }.toString()
+    }
+
+    @Test
+    fun durableFullSnapshotIsAppliedAndRestoredFromLocalCache() {
+        val name = "shared-read-test-" + UUID.randomUUID() + ".db"
+        var store = OutboxStore(testContext, databaseName = name)
+        val transport = FakeSharedReadTransport(listOf(currentSession))
+        transport.enqueuePostResponse(
+            "/bridge/v1/snapshots?limit=250",
+            snapshotJson(
+                "a".repeat(32), 5L, null, true,
+                """[
+                    {"kind":"entity","domain":"projects","data":{"id":"project-1","version":3,"created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:01:00Z","name":"Alpha"}},
+                    {"kind":"entity","domain":"tasks","data":{"id":"task-1","version":4,"created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:01:00Z","title":"Ship","status":"todo"}}
+                ]""",
+            ),
+        )
+        val readClient = SharedReadClient(
+            isPaired = { true },
+            transport = transport,
+            parser = AndroidJsonSharedReadParser(),
+            now = { Instant.parse("2026-12-11T11:00:00Z") },
+            syncStore = store,
+        )
+
+        val result = readClient.refresh()
+        assertEquals(SharedReadFreshness.CURRENT, result.freshness)
+        assertEquals("Alpha", result.projects.single().name)
+        assertEquals("Ship", result.tasks.single().title)
+        assertEquals("projects_cursor_5", store.domainSyncState("projects")?.cursor)
+        assertEquals("tasks_cursor_5", store.domainSyncState("tasks")?.cursor)
+        store.close()
+
+        store = OutboxStore(testContext, databaseName = name)
+        val restored = SharedReadClient(
+            isPaired = { true },
+            transport = FakeSharedReadTransport(emptyList()),
+            parser = AndroidJsonSharedReadParser(),
+            syncStore = store,
+        ).snapshot()
+        assertEquals(SharedReadFreshness.OFFLINE, restored.freshness)
+        assertEquals("Alpha", restored.projects.single().name)
+        assertEquals("Ship", restored.tasks.single().title)
+        store.close()
+        testContext.deleteDatabase(name)
+    }
+
+    @Test
+    fun expiredChangeCursorUsesPagedSnapshotAndPromotesOnlyAfterFinalPage() {
+        val name = "shared-read-resync-" + UUID.randomUUID() + ".db"
+        val store = OutboxStore(testContext, databaseName = name)
+        val initialTransport = FakeSharedReadTransport(listOf(currentSession))
+        initialTransport.enqueuePostResponse(
+            "/bridge/v1/snapshots?limit=250",
+            snapshotJson(
+                "a".repeat(32), 5L, null, true,
+                """[{"kind":"entity","domain":"projects","data":{"id":"project-old","version":1,"created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:00:00Z","name":"Old"}}]""",
+            ),
+        )
+        val initialClient = SharedReadClient(
+            { true }, initialTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        )
+        assertEquals(SharedReadFreshness.CURRENT, initialClient.refresh().freshness)
+        assertEquals("project-old", store.cachedEntities("projects", 200).single().aggregateId)
+
+        val transport = FakeSharedReadTransport(listOf(currentSession))
+        transport.enqueueError(
+            "/bridge/v1/changes/projects?limit=100&cursor=projects_cursor_5",
+            BridgeHttpException(410, "resync required"),
+        )
+        val snapshotId = "c".repeat(32)
+        transport.enqueuePostResponse(
+            "/bridge/v1/snapshots?limit=250",
+            snapshotJson(
+                snapshotId, 8L, "snapshot_page_1", false,
+                """[{"kind":"entity","domain":"projects","data":{"id":"project-new","version":1,"created_at":"2026-12-11T10:02:00Z","updated_at":"2026-12-11T10:02:00Z","name":"New"}}]""",
+            ),
+        )
+        transport.enqueueResponse(
+            "/bridge/v1/snapshots/$snapshotId?limit=250&cursor=snapshot_page_1",
+            snapshotJson(
+                snapshotId, 8L, null, true,
+                """[{"kind":"tombstone","domain":"projects","data":{"domain":"projects","id":"project-old","version":2,"deleted_at":"2026-12-11T10:03:00Z"}}]""",
+            ),
+        )
+        val readClient = SharedReadClient(
+            { true }, transport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        )
+        val result = readClient.refresh()
+        assertEquals(SharedReadFreshness.CURRENT, result.freshness)
+        assertEquals(listOf("project-new"), result.projects.map { it.id })
+        assertEquals(listOf("project-old"), store.cachedTombstones().map { it.aggregateId })
+        assertNull(store.pagedSnapshotState())
+        store.close()
+        testContext.deleteDatabase(name)
     }
 
     @Test
