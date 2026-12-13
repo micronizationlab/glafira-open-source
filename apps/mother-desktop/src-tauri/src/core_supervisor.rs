@@ -3196,10 +3196,14 @@ mod tests {
     fn task_queue_post_transport_errors_distinguish_unknown_outcomes() {
         assert!(super::task_queue_transport_error("POST", true, "timed out")
             .starts_with("task_outcome_unknown"));
-        assert!(super::task_queue_transport_error("POST", false, "connect failed")
-            .starts_with("core_unavailable"));
-        assert!(super::task_queue_transport_error("GET", true, "response incomplete")
-            .starts_with("core_unavailable"));
+        assert!(
+            super::task_queue_transport_error("POST", false, "connect failed")
+                .starts_with("core_unavailable")
+        );
+        assert!(
+            super::task_queue_transport_error("GET", true, "response incomplete")
+                .starts_with("core_unavailable")
+        );
     }
 
     #[test]
