@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   canCancelTask,
   canRetryTask,
@@ -44,6 +44,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   const [actionMessage, setActionMessage] = useState("");
   const [errorKind, setErrorKind] = useState<ReturnType<typeof taskQueueErrorKind> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const pageRequestId = useRef(0);
+  const detailRequestId = useRef(0);
+  const actionInFlight = useRef(false);
 
   const handleError = useCallback((error: unknown) => {
     const kind = taskQueueErrorKind(error);
@@ -53,9 +56,12 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   }, [onSessionExpired]);
 
   const loadPage = useCallback(async () => {
+    const requestId = ++pageRequestId.current;
+    detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
     if (coreStatus !== "ready") {
+      setLoading(false);
       setItems([]);
       setHasNext(false);
       setMessage("Core Lite недоступно. Очередь не обновлена.");
@@ -71,14 +77,16 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         offset,
       });
       const page = parseTaskQueuePage(rawPage, TASK_QUEUE_PAGE_SIZE, offset);
+      if (requestId !== pageRequestId.current) return;
       setItems(page.items);
       setHasNext(hasNextTaskQueuePage(page));
     } catch (error) {
+      if (requestId !== pageRequestId.current) return;
       setItems([]);
       setHasNext(false);
       handleError(error);
     } finally {
-      setLoading(false);
+      if (requestId === pageRequestId.current) setLoading(false);
     }
   }, [coreStatus, handleError, invoke, offset]);
 
@@ -87,6 +95,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   }, [loadPage, refreshKey]);
 
   const loadEvents = useCallback(async (task: TaskQueueItem) => {
+    const requestId = ++detailRequestId.current;
     setSelected(task);
     setEvents([]);
     setEventsLoading(true);
@@ -103,20 +112,23 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       ]);
       const detail = parseTaskQueueItem(rawDetail);
       const page = parseTaskQueueEventsPage(rawEvents, task.task_id);
+      if (requestId !== detailRequestId.current) return;
       setSelected(detail);
       setEvents(page.items);
     } catch (error) {
+      if (requestId !== detailRequestId.current) return;
       setEvents([]);
       handleError(error);
     } finally {
-      setEventsLoading(false);
+      if (requestId === detailRequestId.current) setEventsLoading(false);
     }
   }, [handleError, invoke]);
 
   const performTransition = async (task: TaskQueueItem, action: "cancel" | "retry") => {
-    if (busyTaskId !== null) return;
+    if (busyTaskId !== null || actionInFlight.current) return;
     if (action === "cancel" && !canCancelTask(task.status)) return;
     if (action === "retry" && !canRetryTask(task.status)) return;
+    actionInFlight.current = true;
     setBusyTaskId(task.task_id);
     setMessage("");
     setActionMessage("");
@@ -129,6 +141,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       } catch {
         throw new Error("task_outcome_unknown: Core Lite returned invalid task metadata");
       }
+      detailRequestId.current += 1;
       setSelected(null);
       setEvents([]);
       setOffset(0);
@@ -141,11 +154,13 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       setActionMessage(taskQueueErrorLabel(kind));
       handleError(error);
       if (kind === "conflict" || kind === "busy" || kind === "outcome-unknown") {
+        detailRequestId.current += 1;
         setSelected(null);
         setEvents([]);
         setRefreshKey(value => value + 1);
       }
     } finally {
+      actionInFlight.current = false;
       setBusyTaskId(null);
     }
   };
@@ -158,6 +173,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   const changeFilter = (nextFilter: TaskQueueFilter) => {
     setFilter(nextFilter);
     setOffset(0);
+    detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
     setActionMessage("");
@@ -165,6 +181,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
 
   const changeOffset = (nextOffset: number) => {
     setOffset(nextOffset);
+    detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
     setActionMessage("");
