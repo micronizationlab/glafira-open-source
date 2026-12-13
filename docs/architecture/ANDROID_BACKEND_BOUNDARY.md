@@ -26,7 +26,7 @@ Python code and a Python interpreter are not packaged in the Android application
 | Permissions | Request/display scoped permissions; never infer authority from UI or LAN presence | Core Lite evaluates permission at operation execution and commit |
 | Local credential vault | Device-local, owner-unlocked, platform-protected; never synchronized by default | No automatic access to Android secrets |
 | Private notes and drafts | Device-local unless a separate owner-approved sync contract applies | No implicit import or authority over Android-only drafts |
-| Local phone capabilities | Typed allow-listed Android APIs under OS permissions | Core Lite may authorize a specific operation where the owning contract requires it |
+| Local phone capabilities | Typed allow-listed Android OS-authorized personal-phone capabilities; require local owner unlock and the relevant OS permission | Core Lite may authorize a specific operation where the owning contract requires it |
 | Model inference | Local inference only through an explicitly installed and approved local adapter | Model Router selects approved Core-side runtime/provider; no model output grants permission |
 | Backup and recovery | Protect permitted local data and device keys; follow explicit restore authorization | Core Lite owns authoritative backup/restore metadata, integrity and shared-state recovery |
 | Desktop UI preferences/cache | Not applicable | Local to the Desktop client; not shared authority |
@@ -62,7 +62,7 @@ Observe supported battery and thermal signals to defer optional downloads and no
 Android distinguishes internet availability from Windows Core Lite reachability.
 
 1. **Core Lite reachable:** authenticate the device/session, synchronize eligible operations, and display Core-authoritative shared state.
-2. **Internet available, Core Lite unreachable:** local vault, settings, private notes/drafts, permitted files, Android OS-authorized phone operations and explicitly installed local inference remain usable. Cached shared data is read-only; Core-dependent operations remain pending.
+2. **Internet available, Core Lite unreachable:** local vault, settings, private notes/drafts, permitted files, Android OS-authorized personal-phone capabilities (only after local owner unlock and the relevant OS permission) and explicitly installed local inference remain usable. Cached shared data is read-only; Core-dependent operations remain pending.
 3. **No internet and no Core Lite connection:** the same permitted device-local capabilities remain available. Eligible pending operations are retained for later reconciliation.
 
 Offline mode does not create a local Mother Core or grant server permissions. Android must not report shared writes, permission changes, shared-task completion, payment settlement or other Core-owned transitions as complete before durable Core Lite acknowledgement.
