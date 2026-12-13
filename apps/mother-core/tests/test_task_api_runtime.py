@@ -90,6 +90,53 @@ class TaskApiRuntimeLifecycleTests(unittest.TestCase):
         finally:
             release.set()
 
+    def test_operation_capacity_still_returns_429(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=1)
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked():
+            started.set()
+            release.wait()
+            return "finished"
+
+        async def exercise():
+            worker = asyncio.create_task(_run_bounded(runtime, blocked))
+            self.assertTrue(await asyncio.to_thread(started.wait, 1))
+            with self.assertRaises(HTTPException) as raised:
+                await _run_bounded(runtime, lambda: "must not start")
+            self.assertEqual(raised.exception.status_code, 429)
+            release.set()
+            self.assertEqual(await worker, "finished")
+            self.assertEqual((await runtime.shutdown(timeout=1))["status"], "drained")
+
+        try:
+            asyncio.run(exercise())
+        finally:
+            release.set()
+
+    def test_body_read_capacity_still_returns_429(self):
+        runtime = TaskApiRuntime(max_body_reads=1)
+
+        class ImmediateRequest:
+            headers = {}
+
+            async def stream(self):
+                yield b"{}"
+
+        async def exercise():
+            self.assertEqual(runtime.acquire_body_slot(), "acquired")
+            try:
+                from glafira_core.tasks_api import _read_bounded_body
+                with self.assertRaises(HTTPException) as raised:
+                    await _read_bounded_body(ImmediateRequest(), runtime)
+                self.assertEqual(raised.exception.status_code, 429)
+            finally:
+                runtime.release_body_slot()
+            self.assertEqual((await runtime.shutdown(timeout=1))["status"], "drained")
+
+        asyncio.run(exercise())
+
     def test_worker_exception_releases_capacity(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=1)
 
