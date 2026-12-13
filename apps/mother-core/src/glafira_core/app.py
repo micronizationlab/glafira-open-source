@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
+    BridgeShutdownChallengeStore,
     RequestBodyLimitMiddleware,
     SetupTokenState,
     create_identity_router,
@@ -217,6 +218,7 @@ def _stop_backup_scheduler(app: FastAPI) -> None:
     try:
         stopped = scheduler.stop(timeout=60.0)
         if stopped is True:
+            logger.info("backup scheduler shutdown complete")
             app.state.backup_scheduler = None
             app.state.backup_readiness = {
                 "status": "stopped",
@@ -224,12 +226,14 @@ def _stop_backup_scheduler(app: FastAPI) -> None:
                 "scheduler_running": False,
             }
         else:
+            logger.warning("backup scheduler shutdown incomplete")
             app.state.backup_readiness = {
                 "status": "shutdown_incomplete",
                 "key_configured": True,
                 "scheduler_running": True,
             }
-    except Exception:
+    except Exception as error:
+        logger.warning("backup scheduler shutdown error: %s", type(error).__name__)
         app.state.backup_readiness = {
             "status": "shutdown_error",
             "key_configured": True,
@@ -328,6 +332,7 @@ def create_app(
             yield
         finally:
             ready = False
+            app.state.shutdown_started = True
             # Close task admission before stopping shared Core Lite services.
             # A timed-out worker may still be using SQLite, so this path reports
             # incomplete drain and deliberately does not close the database.
@@ -344,7 +349,7 @@ def create_app(
                     "exceeded the %.1f second drain deadline",
                     TASK_API_SHUTDOWN_DRAIN_SECONDS,
                 )
-            _stop_backup_scheduler(app)
+            await asyncio.to_thread(_stop_backup_scheduler, app)
             setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
                 bridge_secret_state[index] = 0
@@ -388,6 +393,10 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     app.state.task_api_runtime = TaskApiRuntime()
+    app.state.shutdown_started = False
+    app.state.shutdown_requested = None
+    app.state.local_control_port = None
+    app.state.bridge_shutdown_challenge_store = BridgeShutdownChallengeStore()
     app.state.task_api_shutdown = {"status": "not_started", "drained": None}
     app.state.backup_key_store = None
     app.state.backup_scheduler = None
@@ -435,6 +444,28 @@ def create_app(
         client_host = request.client.host if request.client else None
         host_values = request.headers.getlist("host")
         origin_values = request.headers.getlist("origin")
+
+        shutdown_control = request.url.path in {
+            "/internal/bridge/shutdown/challenge",
+            "/internal/bridge/shutdown",
+        }
+        if shutdown_control:
+            server = request.scope.get("server")
+            server_port = (
+                server[1]
+                if isinstance(server, (tuple, list)) and len(server) > 1
+                else None
+            )
+            local_control_port = getattr(request.app.state, "local_control_port", None)
+            if (
+                origin_values
+                or local_control_port is None
+                or server_port != local_control_port
+            ):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Desktop shutdown control is local-only"},
+                )
 
         bridge_session_challenge = (
             request.method == "POST"
@@ -593,7 +624,11 @@ def create_app(
     # SQLite busy waits therefore cannot stall the event loop or liveness requests.
     @app.get("/health/ready")
     def readiness():
-        if not ready or not database.check_ready():
+        if (
+            not ready
+            or app.state.shutdown_started
+            or not database.check_ready()
+        ):
             return JSONResponse(status_code=503, content={"status": "not_ready"})
         return {"status": "ready", "storage": "sqlite"}
 
@@ -603,9 +638,26 @@ def create_app(
             active_settings.bridge_host is None
             or not app.state.bridge_listener_ready
             or not ready
+            or app.state.shutdown_started
         ):
             return JSONResponse(status_code=503, content={"status": "bridge_not_ready"})
         return {"status": "ready", "tls": True}
+
+    @app.middleware("http")
+    async def reject_new_work_after_shutdown(request: Request, call_next):
+        if app.state.shutdown_started and request.url.path not in {
+            "/health/live",
+            "/health/ready",
+            "/health/bridge-ready",
+            "/internal/bridge/shutdown/challenge",
+            "/internal/bridge/shutdown",
+        }:
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Core is shutting down"},
+                headers={"Retry-After": "1", "Cache-Control": "no-store"},
+            )
+        return await call_next(request)
 
     @app.middleware("http")
     async def no_store_model_generation(request: Request, call_next):
