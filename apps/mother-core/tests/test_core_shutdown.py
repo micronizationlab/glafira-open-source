@@ -150,7 +150,14 @@ class CoreProcessShutdownTests(unittest.TestCase):
                 connection.request(
                     "GET",
                     f"/internal/bridge/shutdown/challenge?nonce={nonce}",
-                    headers={"Host": host_header},
+                    headers={
+                        "Host": host_header,
+                        "X-GLAFIRA-Bridge-Shutdown-Request": hmac.new(
+                            bridge_secret,
+                            b"GET\\n/internal/bridge/shutdown/challenge\\n" + bytes.fromhex(nonce),
+                            hashlib.sha256,
+                        ).hexdigest(),
+                    },
                 )
                 challenge_response = connection.getresponse()
                 self.assertEqual(challenge_response.status, 200)
