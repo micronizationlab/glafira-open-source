@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import re
 import sqlite3
-import threading
 import uuid
 from typing import Any, Callable
 
@@ -25,7 +24,6 @@ from .tasks import (
 _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_API_MAX_BODY_BYTES = 64 * 1024
 _TASK_API_BODY_TIMEOUT_SECONDS = 10.0
-_TASK_API_BODY_SLOTS = threading.BoundedSemaphore(4)
 
 
 class _OwnerSessionInvalid(RuntimeError):
@@ -141,13 +139,19 @@ async def _execute_owner_task(
 
 
 async def _read_bounded_body(request: Request) -> bytes:
-    # Slow clients must not consume admission capacity reserved for SQLite work.
-    if not _TASK_API_BODY_SLOTS.acquire(blocking=False):
+    runtime = getattr(request.app.state, "task_api_runtime", None)
+    if runtime is None:
+        raise HTTPException(status_code=503, detail="Owner task API is unavailable")
+    try:
+        runtime.acquire_body()
+    except TaskApiShuttingDown as error:
+        raise HTTPException(status_code=503, detail="Owner task API is shutting down") from error
+    except TaskApiCapacityError as error:
         raise HTTPException(
             status_code=429,
             detail="Owner task API capacity is temporarily exhausted",
             headers={"Retry-After": "1"},
-        )
+        ) from error
 
     async def read_body() -> bytes:
         raw_length = request.headers.get("content-length")
@@ -177,7 +181,7 @@ async def _read_bounded_body(request: Request) -> bytes:
                 status_code=408, detail="Task request body timed out"
             ) from error
     finally:
-        _TASK_API_BODY_SLOTS.release()
+        runtime.release_body()
 
 
 def _safe_task(record) -> dict[str, Any]:
