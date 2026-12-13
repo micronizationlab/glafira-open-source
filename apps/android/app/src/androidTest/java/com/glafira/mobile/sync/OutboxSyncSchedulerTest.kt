@@ -133,6 +133,33 @@ class OutboxSyncSchedulerTest {
         assertEquals(replacementDeviceId, job.extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA))
     }
 
+    @Test fun deniedWriteGrantIsCachedUntilExplicitRefresh() {
+        var factoryCalls = 0
+        var denied = true
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            factoryCalls += 1
+            if (denied) {
+                object : OutboxSyncRuntime {
+                    override fun validateReady() { throw DeviceWriteGrantDeniedException() }
+                    override fun runBatch() = OutboxSyncSummary(0, 0, 0, 0, 0)
+                    override fun close() = Unit
+                }
+            } else {
+                FakeRuntime(ready = true)
+            }
+        }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+        assertTrue(OutboxSyncScheduler.isWriteGrantDenied(context, ownerId, deviceId))
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+        assertEquals("A cached denial must not mint more sessions", 1, factoryCalls)
+
+        denied = false
+        assertTrue(OutboxSyncScheduler.schedule(context, ownerId, forceRecheck = true))
+        assertEquals(2, factoryCalls)
+        assertFalse(OutboxSyncScheduler.isWriteGrantDenied(context, ownerId, deviceId))
+    }
+
     @Test fun missingOwnerContextNeverSchedulesNetworkWork() {
         ownerStore.clear()
         assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
