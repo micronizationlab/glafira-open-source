@@ -2367,6 +2367,20 @@ fn clear_owner_session(state: &CoreState) {
         .take();
 }
 
+fn clear_owner_session_if_matches(state: &CoreState, expected_token: &[u8]) {
+    let mut current = state
+        .protected_owner_session_token
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let matches = current
+        .as_ref()
+        .and_then(|protected| unprotect_session_token(protected).ok())
+        .is_some_and(|token| token.as_bytes() == expected_token);
+    if matches {
+        current.take();
+    }
+}
+
 #[tauri::command]
 async fn owner_setup_status(app: tauri::AppHandle) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -3660,7 +3674,7 @@ async fn owner_model_generate(
             return Err("model_generation_cancelled: request was cancelled".to_string());
         }
         if status == 401 {
-            clear_owner_session(&state);
+            clear_owner_session_if_matches(&state, token.as_bytes());
             return Err(model_generation_response_error(status));
         }
         if status != 200 {
