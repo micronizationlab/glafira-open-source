@@ -5086,7 +5086,12 @@ mod tests {
         let extra = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":2,"latency_ms":10,"secret":"no"}"#;
         assert!(parse_model_generation_response(extra).is_err());
         let large_usage = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":8193,"latency_ms":10}"#;
-        assert_eq!(parse_model_generation_response(large_usage).unwrap().output_tokens, Some(8193));
+        assert_eq!(
+            parse_model_generation_response(large_usage)
+                .unwrap()
+                .output_tokens,
+            Some(8193)
+        );
 
         let unicode_model_id = format!(
             r#"{{"content":"hello","profile":"default","model_id":"{}","input_tokens":3,"output_tokens":2,"latency_ms":10}}"#,
