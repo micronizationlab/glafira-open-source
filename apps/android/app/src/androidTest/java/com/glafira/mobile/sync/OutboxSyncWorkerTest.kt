@@ -264,8 +264,7 @@ class OutboxSyncWorkerTest {
             },
             lookupResult = {
                 lookups += 1
-                if (lookups == 1) null
-                else receipt(operation, status = "pending", committedAt = null)
+                receipt(operation, status = "pending", committedAt = null)
             },
         )
 
