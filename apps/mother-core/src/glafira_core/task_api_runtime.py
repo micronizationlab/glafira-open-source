@@ -8,6 +8,14 @@ from functools import partial
 from typing import Callable
 
 
+class TaskApiShuttingDown(RuntimeError):
+    """Raised when task work is submitted after admission has closed."""
+
+
+class TaskApiCapacityError(RuntimeError):
+    """Raised when the bounded task API admission limit is reached."""
+
+
 class TaskApiRuntime:
     """Owns task API admission and worker threads for one FastAPI app instance."""
 
@@ -29,9 +37,9 @@ class TaskApiRuntime:
         """Admit and submit one operation, rejecting work after shutdown starts."""
         with self._lock:
             if self._closed:
-                raise RuntimeError("owner task API is shutting down")
+                raise TaskApiShuttingDown("owner task API is shutting down")
             if not self._slots.acquire(blocking=False):
-                raise RuntimeError("owner task API capacity is exhausted")
+                raise TaskApiCapacityError("owner task API capacity is exhausted")
             try:
                 future = self._executor.submit(partial(operation, *args, **kwargs))
             except BaseException:
