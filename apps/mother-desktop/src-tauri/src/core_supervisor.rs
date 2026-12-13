@@ -1754,8 +1754,12 @@ fn write_http_shutdown_challenge_request(
     let mut request = Secret::new(Vec::with_capacity(512));
     request.0.extend_from_slice(b"GET ");
     request.0.extend_from_slice(path);
-    request.0.extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
-    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request
+        .0
+        .extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
+    request
+        .0
+        .extend_from_slice(address.port().to_string().as_bytes());
     request.0.extend_from_slice(
         b"\r\nConnection: keep-alive\r\nContent-Length: 0\r\nX-GLAFIRA-Bridge-Shutdown-Request: ",
     );
