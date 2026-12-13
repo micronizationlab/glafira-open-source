@@ -563,6 +563,40 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(created.status_code, 200, created.text)
         snapshot_id = created.json()["snapshot_id"]
 
+        other_private_key = Ed25519PrivateKey.generate()
+        other_public_key = other_private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        pairing = self.store.start_pairing(self.owner_token)
+        claim = self.store.claim_pairing(
+            pairing_code=pairing["pairing_code"],
+            device_name="Second snapshot test device",
+            public_key=base64.b64encode(other_public_key).decode("ascii"),
+            signature=base64.b64encode(
+                other_private_key.sign(pairing["challenge"].encode("utf-8"))
+            ).decode("ascii"),
+        )
+        other_device_id = claim["device_id"]
+        self.store.approve_device(other_device_id, self.owner_token)
+        grant = self.client.post(
+            f"/devices/{other_device_id}/projects-read",
+            json={"enabled": True},
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(grant.status_code, 200, grant.text)
+        other_challenge = self.store.start_device_session_challenge(other_device_id)
+        other_signature = base64.b64encode(
+            other_private_key.sign(other_challenge["signing_message"].encode("utf-8"))
+        ).decode("ascii")
+        other_token = self.store.issue_device_session(
+            other_challenge["challenge_id"], other_signature
+        )["access_token"]
+        foreign = self.client.get(
+            f"/bridge/v1/snapshots/{snapshot_id}",
+            headers={"Authorization": f"Bearer {other_token}"},
+        )
+        self.assertEqual(foreign.status_code, 404)
+
         self.grant_read(False)
         denied = self.client.get(
             f"/bridge/v1/snapshots/{snapshot_id}", headers=headers
