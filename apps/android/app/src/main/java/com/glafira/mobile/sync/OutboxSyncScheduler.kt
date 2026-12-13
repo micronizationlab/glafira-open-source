@@ -94,9 +94,9 @@ object OutboxSyncScheduler {
             validated = true
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401) {
-                try { OwnerContextStore(app).clear() } catch (_: Exception) { }
+                try { OwnerContextStore(app).clearIfCurrent(ownerScopeId, bridge) } catch (_: Exception) { }
             } else if (error.statusCode == 403) {
-                markWriteGrantDenied(app, ownerScopeId, bridge.deviceId)
+                markWriteGrantDeniedIfCurrent(app, ownerScopeId, bridge)
             }
             // Network/5xx and other transient failures are not cached as permission denials.
         } catch (_: DeviceWriteGrantDeniedException) {
@@ -168,6 +168,11 @@ object OutboxSyncScheduler {
         markWriteGrantDenied(app, ownerScopeId, expectedConnection.deviceId)
         cancel(app)
         true
+    }
+
+    /** Serialize pairing replacement with authenticated owner-scope persistence. */
+    internal fun <T> withPairingMutation(action: () -> T): T = synchronized(this) {
+        action()
     }
 
     @Synchronized
