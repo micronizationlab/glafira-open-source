@@ -2897,4 +2897,91 @@ mod tests {
 
         let _ = fs::remove_dir_all(&data_dir);
     }
+
+    #[test]
+    fn model_generation_transport_limits_are_exact_and_do_not_widen_other_routes() {
+        let standard = super::RequestLimits::standard("/owner/v1/model/generate");
+        let model = super::RequestLimits::model_generation();
+        assert_eq!(standard.max_request_body_bytes, 16 * 1024);
+        assert_eq!(standard.max_response_body_bytes, 16 * 1024);
+        assert_eq!(standard.response_timeout, Duration::from_secs(4));
+        assert_eq!(model.max_request_body_bytes, 1024 * 1024);
+        assert_eq!(model.max_response_body_bytes, 1024 * 1024);
+        assert_eq!(model.write_timeout, Duration::from_secs(15));
+        assert_eq!(model.response_timeout, Duration::from_secs(600));
+
+        let address: SocketAddr = format!("{LOOPBACK_HOST}:1").parse().expect("loopback address");
+        let secret = b"a".repeat(64);
+        let oversized_standard = super::request_core(
+            address,
+            &secret,
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(b"owner-session"),
+            Some(&vec![b'x'; 16 * 1024 + 1]),
+            None,
+        );
+        assert!(matches!(oversized_standard, Err(error) if error == "local Core request body is too large"));
+
+        let oversized_model = super::request_core_inner(
+            address,
+            None,
+            &secret,
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(b"owner-session"),
+            Some(&vec![b'x'; 1024 * 1024 + 1]),
+            None,
+            model,
+            None,
+        );
+        assert!(matches!(oversized_model, Err(error) if error == "local Core request body is too large"));
+
+        let wrong_route = super::request_core_inner(
+            address,
+            None,
+            &secret,
+            "POST",
+            "/owner/v1/tasks",
+            None,
+            Some(b"owner-session"),
+            Some(b"{}"),
+            None,
+            model,
+            None,
+        );
+        assert!(matches!(wrong_route, Err(error) if error == "invalid local model-generation request"));
+    }
+
+    #[test]
+    fn model_generation_response_reader_observes_cancellation_promptly() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
+        let address = listener.local_addr().expect("cancellation listener address");
+        let server = thread::spawn(move || {
+            let (_stream, _) = listener.accept().expect("accept cancellation client");
+            thread::sleep(Duration::from_secs(1));
+        });
+        let stream = TcpStream::connect(address).expect("connect cancellation client");
+        let mut reader = BufReader::with_capacity(1, stream);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancellation_signal = Arc::clone(&cancelled);
+        let canceller = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            cancellation_signal.store(true, std::sync::atomic::Ordering::Release);
+        });
+        let started = std::time::Instant::now();
+        let line = super::read_http_line(
+            &mut reader,
+            std::time::Instant::now() + Duration::from_secs(5),
+            1024,
+            Some(cancelled.as_ref()),
+        );
+        assert!(line.is_none());
+        assert!(started.elapsed() < Duration::from_secs(1));
+        canceller.join().expect("join cancellation signal");
+        server.join().expect("join cancellation server");
+    }
+
 }
