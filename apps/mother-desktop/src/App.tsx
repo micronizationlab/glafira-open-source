@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
 import { DevicePairingScreen } from "./DevicePairing";
@@ -6,7 +6,7 @@ import { AssistantChat } from "./AssistantChat";
 import { TaskQueueScreen } from "./TaskQueue";
 import { DeviceManagementScreen } from "./DeviceManagement";
 import { BridgeSettingsScreen } from "./BridgeSettings";
-import { fetchAllSharedItems, type SharedReadPage, type SharedReadItem } from "./shared-read";
+import { parseSharedReadPage, SHARED_READ_PAGE_SIZE, type SharedReadItem } from "./shared-read";
 import {
   getModuleGroups,
   getProductName,
@@ -190,68 +190,135 @@ function SharedReadModule({ domain, coreStatus }: { domain: SharedReadDomain; co
   const [freshness, setFreshness] = useState<SharedReadFreshness>("loading");
   const [message, setMessage] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [currentCursor, setCurrentCursor] = useState<string | undefined>(undefined);
+  const [cursorHistory, setCursorHistory] = useState<Array<string | undefined>>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
   const requestGeneration = useRef(0);
+  const detailGeneration = useRef(0);
+  const pageState = useRef<{ cursor: string | undefined; history: Array<string | undefined> }>({
+    cursor: undefined,
+    history: [],
+  });
+  const previousKey = useRef({ domain, refreshKey });
+  const hasSnapshot = useRef(false);
+  hasSnapshot.current = itemsDomain === domain && items.length > 0;
 
-  useEffect(() => {
+  const loadPage = useCallback(async (
+    cursor: string | undefined,
+    history: Array<string | undefined>,
+  ) => {
     const generation = ++requestGeneration.current;
-    let active = true;
-    const hasSnapshot = itemsDomain === domain && items.length > 0;
+    detailGeneration.current += 1;
     setSelected(null);
     if (coreStatus !== "ready") {
-      setFreshness(hasSnapshot ? "stale" : "offline");
+      setPageLoading(false);
+      setFreshness(hasSnapshot.current ? "stale" : "offline");
       setMessage("Core Lite недоступно. Данные не обновлены.");
-      return () => { active = false; requestGeneration.current += 1; };
+      return;
     }
-    setFreshness(hasSnapshot ? "stale" : "loading");
-    void fetchAllSharedItems(request => invoke<SharedReadPage>("owner_shared_read", {
-      domain, aggregateId: null, pageLimit: request.limit, cursor: request.cursor ?? null,
-    })).then(completeItems => {
-      if (!active || requestGeneration.current !== generation) return;
-      setItems(completeItems);
+    setPageLoading(true);
+    setFreshness(hasSnapshot.current ? "stale" : "loading");
+    try {
+      const page = parseSharedReadPage(
+        await invoke<unknown>("owner_shared_read", {
+          domain,
+          aggregateId: null,
+          pageLimit: SHARED_READ_PAGE_SIZE,
+          cursor: cursor ?? null,
+        }),
+        SHARED_READ_PAGE_SIZE,
+      );
+      if (generation !== requestGeneration.current) return;
+      setItems(page.items);
       setItemsDomain(domain);
+      setCurrentCursor(cursor);
+      setCursorHistory(history);
+      setNextCursor(page.next_cursor);
+      pageState.current = { cursor, history };
       setFreshness("current");
       setMessage("");
-    }).catch((error: unknown) => {
-      if (!active || requestGeneration.current !== generation) return;
+    } catch (error) {
+      if (generation !== requestGeneration.current) return;
       const detail = String(error);
       if (detail.includes("owner_session_expired")) {
         setFreshness("session-expired");
         setMessage("Сессия владельца истекла. Войдите снова.");
-      } else if (hasSnapshot) {
+      } else if (hasSnapshot.current) {
         setFreshness("stale");
-        setMessage("Не удалось загрузить все страницы. Показан предыдущий полный снимок.");
+        setMessage("Не удалось загрузить страницу. Показана предыдущая страница.");
       } else {
         setFreshness("error");
-        setMessage("Не удалось получить полный список из Core Lite.");
+        setMessage("Не удалось получить страницу из Core Lite.");
       }
-    });
-    return () => { active = false; requestGeneration.current += 1; };
-  }, [domain, coreStatus, refreshKey]);
+    } finally {
+      if (generation === requestGeneration.current) setPageLoading(false);
+    }
+  }, [domain, coreStatus]);
+
+  useEffect(() => {
+    const reset = previousKey.current.domain !== domain
+      || previousKey.current.refreshKey !== refreshKey;
+    previousKey.current = { domain, refreshKey };
+    if (reset) {
+      pageState.current = { cursor: undefined, history: [] };
+      setCurrentCursor(undefined);
+      setCursorHistory([]);
+      setNextCursor(null);
+    }
+    const page = reset ? { cursor: undefined, history: [] } : pageState.current;
+    void loadPage(page.cursor, page.history);
+    return () => {
+      requestGeneration.current += 1;
+      detailGeneration.current += 1;
+    };
+  }, [domain, refreshKey, coreStatus, loadPage]);
 
   const openDetail = async (item: SharedReadItem) => {
-    const generation = requestGeneration.current;
+    const pageGeneration = requestGeneration.current;
+    const generation = ++detailGeneration.current;
     try {
-      const detail = await invoke<SharedReadItem>("owner_shared_read", { domain, aggregateId: item.id });
-      if (requestGeneration.current !== generation) return;
+      const detail = await invoke<SharedReadItem>("owner_shared_read", {
+        domain,
+        aggregateId: item.id,
+      });
+      if (
+        requestGeneration.current !== pageGeneration
+        || detailGeneration.current !== generation
+      ) return;
       setSelected(detail);
       setMessage("");
     } catch (error) {
-      if (requestGeneration.current !== generation) return;
+      if (
+        requestGeneration.current !== pageGeneration
+        || detailGeneration.current !== generation
+      ) return;
       const detail = String(error);
       if (detail.includes("owner_session_expired")) {
         setFreshness("session-expired");
         setMessage("Сессия владельца истекла. Войдите снова.");
       } else {
-        setFreshness(itemsDomain === domain && items.length > 0 ? "stale" : "offline");
+        setFreshness(hasSnapshot.current ? "stale" : "offline");
         setMessage("Не удалось обновить карточку из Core Lite.");
       }
     }
   };
 
+  const goToPreviousPage = () => {
+    if (pageLoading || cursorHistory.length === 0) return;
+    const previousCursor = cursorHistory[cursorHistory.length - 1];
+    void loadPage(previousCursor, cursorHistory.slice(0, -1));
+  };
+
+  const goToNextPage = () => {
+    if (pageLoading || nextCursor === null) return;
+    void loadPage(nextCursor, [...cursorHistory, currentCursor]);
+  };
+
   const visibleItems = itemsDomain === domain ? items : [];
   const heading = domain === "projects" ? "Проекты" : "Задачи";
-  const statusLabel = freshness === "current" ? "Актуальные данные Core Lite"
-    : freshness === "stale" ? "Устаревшие данные"
+  const statusLabel = freshness === "current" ? "Актуальная страница Core Lite"
+    : freshness === "stale" ? "Показана предыдущая страница"
     : freshness === "session-expired" ? "Сессия истекла"
     : freshness === "loading" ? "Загрузка из Core Lite" : "Core Lite недоступно";
 
@@ -261,15 +328,38 @@ function SharedReadModule({ domain, coreStatus }: { domain: SharedReadDomain; co
         <div className="panel-eyebrow">CORE LITE · READ ONLY</div>
         <div className="shared-read-heading">
           <h2>{heading}</h2>
-          <button className="logout-button" type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={freshness === "loading"}>Обновить</button>
+          <button
+            className="logout-button"
+            type="button"
+            onClick={() => setRefreshKey(value => value + 1)}
+            disabled={pageLoading}
+          >
+            Обновить
+          </button>
         </div>
         <div className="notice-row" role="status">
           <StatusDot ready={freshness === "current"} warning={freshness === "stale" || freshness === "session-expired" || freshness === "error"} />
-          <div><strong>{statusLabel}</strong><span>{message || (freshness === "current" ? "Полный список получен из Core Lite." : " ")}</span></div>
+          <div>
+            <strong>{statusLabel}</strong>
+            <span>
+              {message || (freshness === "current"
+                ? "Показана одна страница; переход между страницами не загружает весь архив."
+                : pageLoading ? "Загружаем страницу…" : " ")}
+            </span>
+          </div>
         </div>
         {selected ? (
           <div className="shared-read-detail">
-            <button className="logout-button" type="button" onClick={() => setSelected(null)}>← К списку</button>
+            <button
+              className="logout-button"
+              type="button"
+              onClick={() => {
+                detailGeneration.current += 1;
+                setSelected(null);
+              }}
+            >
+              ← К списку
+            </button>
             <h3>{selected.name ?? selected.title ?? selected.id}</h3>
             {selected.description && <p>{selected.description}</p>}
             {selected.status && <p>Статус: {selected.status}</p>}
@@ -281,7 +371,13 @@ function SharedReadModule({ domain, coreStatus }: { domain: SharedReadDomain; co
         ) : visibleItems.length > 0 ? (
           <div className="shared-read-list">
             {visibleItems.map(item => (
-              <button className="shared-read-item" type="button" key={item.id} onClick={() => void openDetail(item)}>
+              <button
+                className="shared-read-item"
+                type="button"
+                key={item.id}
+                onClick={() => void openDetail(item)}
+                disabled={pageLoading || coreStatus !== "ready"}
+              >
                 <strong>{item.name ?? item.title ?? item.id}</strong>
                 <span>{item.description ?? item.status ?? item.id}</span>
                 <small>Версия {item.version}</small>
@@ -289,7 +385,30 @@ function SharedReadModule({ domain, coreStatus }: { domain: SharedReadDomain; co
             ))}
           </div>
         ) : (
-          <p className="shared-read-empty">{freshness === "loading" ? "Загружаем данные…" : "Нет доступных данных для отображения."}</p>
+          <p className="shared-read-empty">
+            {pageLoading ? "Загружаем страницу…" : "На этой странице нет доступных данных."}
+          </p>
+        )}
+        {!selected && (
+          <div className="shared-read-pagination">
+            <button
+              className="bridge-secondary-button"
+              type="button"
+              onClick={goToPreviousPage}
+              disabled={pageLoading || cursorHistory.length === 0 || coreStatus !== "ready"}
+            >
+              Назад
+            </button>
+            <span>Страница {cursorHistory.length + 1} · записей: {visibleItems.length}</span>
+            <button
+              className="bridge-secondary-button"
+              type="button"
+              onClick={goToNextPage}
+              disabled={pageLoading || nextCursor === null || coreStatus !== "ready"}
+            >
+              Далее
+            </button>
+          </div>
         )}
       </article>
     </section>
