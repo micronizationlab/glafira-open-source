@@ -64,6 +64,8 @@ jobs:
           $configPath = "apps/mother-desktop/src-tauri/tauri.conf.json"
           $config = Get-Content -Raw $configPath | ConvertFrom-Json -AsHashtable
           if (-not $config.plugins -or -not $config.plugins.updater) { throw "Tauri updater configuration is missing." }
+          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          if ($config.version -ne $tagVersion) { throw "Tauri config version ($($config.version)) must match release tag version ($tagVersion) before signing." }
           $config.plugins.updater.pubkey = $env:TAURI_UPDATER_PUBLIC_KEY.Trim()
           $config.bundle.createUpdaterArtifacts = $true
           if ($config.plugins.updater.pubkey -eq "GLAFIRA_UPDATER_PUBLIC_KEY_CONFIGURED_AT_PROTECTED_RELEASE") { throw "Placeholder updater public key cannot be used for a release." }
