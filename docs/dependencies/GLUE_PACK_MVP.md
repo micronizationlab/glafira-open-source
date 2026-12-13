@@ -1,6 +1,6 @@
 # GLAFIRA Stage 1 Component Register
 
-**Status:** evidence-backed implementation register, not a proposal to add every listed component.  
+**Status:** evidence-backed implementation register, not a proposal to add every listed component.
 **Reviewed:** 2026-12-13 against ADR-0010–ADR-0016, `PRODUCT_TOPOLOGY.md`, current manifests and source call sites.
 
 ## 1. Stage 1 topology
