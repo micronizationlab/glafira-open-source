@@ -529,6 +529,24 @@ fn task_queue_request_allowed(method: &str, path: &str) -> bool {
             return false;
         }
         if let Some(tail) = path.strip_prefix("/owner/v1/task-queue/") {
+            if let Some((task_id, query)) = tail.split_once("/events?limit=") {
+                if !valid_task_queue_id(task_id) {
+                    return false;
+                }
+                if let Some((limit, offset)) = query.split_once("&offset=") {
+                    if offset.contains('&')
+                        || !limit.bytes().all(|byte| byte.is_ascii_digit())
+                        || !offset.bytes().all(|byte| byte.is_ascii_digit())
+                    {
+                        return false;
+                    }
+                    return limit
+                        .parse::<u32>()
+                        .is_ok_and(|value| (1..=100).contains(&value))
+                        && offset.parse::<u32>().is_ok_and(|value| value <= 1000);
+                }
+                return false;
+            }
             if let Some(task_id) = tail.strip_suffix("/events") {
                 return valid_task_queue_id(task_id);
             }
@@ -3153,6 +3171,22 @@ mod tests {
         assert!(task_queue_request_allowed(
             "GET",
             "/owner/v1/task-queue?limit=50&offset=0"
+        ));
+        assert!(task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=100&offset=1000"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=101&offset=0"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=1001"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=0&extra=1"
         ));
         assert!(task_queue_request_allowed(
             "GET",
