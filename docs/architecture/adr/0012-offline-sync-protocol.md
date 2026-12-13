@@ -66,9 +66,9 @@ Keep envelopes, IDs, idempotency, receipts and cursor rules storage-independent.
 ### Snapshot creation and resource boundary
 
 - Snapshot creation is on demand, initiated by an authenticated Bridge request. It is not a daemon, scheduler, or continuously running worker.
-- Use SQLite's online backup API to create one consistent database copy. Read the watermark, feed generation, live entities and retained tombstones from that same immutable copy.
-- The backup runs in bounded SQLite page batches and yields between batches when the source is busy. It must not hold a source read transaction open for the lifetime of the transfer.
-- Store the temporary copy only inside the Core Lite protected data directory, with inherited protection no weaker than the primary database. It is sensitive data and must never be exposed as a file download or path.
+- In one short-lived SQLite read transaction, materialize only the allowlisted project/task entity projections and retained tombstone metadata into a separate temporary SQLite database. Capture the watermark and feed generation in that same source transaction.
+- Stream source rows with bounded `fetchmany(256)` batches. The source read transaction ends when materialization completes; it is never held open while the client downloads pages.
+- Store only the sanitized projection (not the full Core database or private/unrelated tables) inside the Core Lite protected data directory. The temporary database inherits the directory's protection and is never exposed as a file download or path.
 - At most one snapshot build may run at a time. Bound the number of retained snapshots and reject new creation when the configured disk budget or free-space reserve would be exceeded. Do not evict a non-expired snapshot that is actively being transferred.
 - Snapshot lifetime is 30 minutes. The token is unguessable and bound to the requesting trusted device; every page request revalidates the current device session and read permission. Revoked/expired sessions cannot continue.
 - No background cleanup process is required: expire and remove stale snapshots during Core startup and opportunistically on snapshot creation/page access. Shutdown must close snapshot connections. Expired tokens return an explicit restart-required response.
