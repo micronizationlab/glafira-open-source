@@ -3882,8 +3882,6 @@ fn owner_bridge_tls_rotate(
     state: State<'_, Arc<CoreState>>,
     bind_host: String,
     bind_port: u16,
-    certificate_pem: String,
-    private_key_pem: String,
 ) -> Result<serde_json::Value, String> {
     let state = state.inner();
     let _auth_operation = state
@@ -3896,6 +3894,30 @@ fn owner_bridge_tls_rotate(
         return Err("Owner session is invalid or expired".to_string());
     }
 
+    let Some((certificate_bytes, private_key_bytes)) =
+        read_bridge_tls_material(&NativeBridgeTlsFilePicker)?
+    else {
+        return Ok(serde_json::json!({"cancelled": true}));
+    };
+
+    owner_bridge_tls_rotate_with_pem(
+        state,
+        &owner_token,
+        bind_host,
+        bind_port,
+        certificate_bytes,
+        private_key_bytes,
+    )
+}
+
+fn owner_bridge_tls_rotate_with_pem(
+    state: &CoreState,
+    owner_token: &str,
+    bind_host: String,
+    bind_port: u16,
+    certificate_bytes: Zeroizing<Vec<u8>>,
+    private_key_bytes: Zeroizing<Vec<u8>>,
+) -> Result<serde_json::Value, String> {
     let status = owner_core_call(
         state,
         owner_token.as_bytes(),
@@ -3937,12 +3959,10 @@ fn owner_bridge_tls_rotate(
         }
     }
 
-    let mut certificate_bytes = certificate_pem.into_bytes();
-    let mut private_key_bytes = private_key_pem.into_bytes();
     let stage_body_result = (|| {
-        let certificate_text = std::str::from_utf8(&certificate_bytes)
+        let certificate_text = std::str::from_utf8(certificate_bytes.as_slice())
             .map_err(|_| "Bridge certificate PEM must be UTF-8".to_string())?;
-        let private_key_text = std::str::from_utf8(&private_key_bytes)
+        let private_key_text = std::str::from_utf8(private_key_bytes.as_slice())
             .map_err(|_| "Bridge private-key PEM must be UTF-8".to_string())?;
         serde_json::to_vec(&BridgeTlsStageRequest {
             bind_host: &bind_host,
@@ -3952,24 +3972,17 @@ fn owner_bridge_tls_rotate(
         })
         .map_err(|_| "Unable to prepare Bridge TLS staging request".to_string())
     })();
-    let mut stage_body = match stage_body_result {
-        Ok(body) => body,
-        Err(error) => {
-            certificate_bytes.fill(0);
-            private_key_bytes.fill(0);
-            return Err(error);
-        }
-    };
+    let stage_body = Zeroizing::new(stage_body_result?);
     let stage_response = owner_core_call(
         state,
         owner_token.as_bytes(),
         "POST",
         "/bridge/tls/stage",
-        Some(&stage_body),
+        Some(stage_body.as_slice()),
     );
-    stage_body.fill(0);
-    certificate_bytes.fill(0);
-    private_key_bytes.fill(0);
+    drop(stage_body);
+    drop(certificate_bytes);
+    drop(private_key_bytes);
     let stage_response = stage_response?;
     let (generation, certificate_path, private_key_path, fingerprint) =
         parse_staged_bridge_tls(&stage_response.body, &data_dir, &bind_host, bind_port)?;
