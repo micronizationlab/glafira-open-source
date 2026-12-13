@@ -79,7 +79,7 @@ jobs:
       - name: Verify the generated bundle against the configured public key
         shell: pwsh
         run: |
-          cargo install rsign2 --version 0.6.7 --locked
+          cargo install rsign2 --version 0.6.6 --locked
           $bundleDir = "apps/mother-desktop/src-tauri/target/release/bundle/nsis"
           $bundles = @(Get-ChildItem -Path $bundleDir -Filter "*.nsis.zip" -File)
           if ($bundles.Count -ne 1) { throw "Expected exactly one signed NSIS updater bundle; found $($bundles.Count)." }
