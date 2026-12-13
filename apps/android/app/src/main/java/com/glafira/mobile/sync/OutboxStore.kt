@@ -805,7 +805,7 @@ class OutboxStore(
             )
         }
 
-    fun cachedEntities(): List<SharedEntitySnapshot> = cachedEntities(MAX_CACHED_ENTITY_READ_LIMIT)
+    fun cachedEntities(): List<SharedEntitySnapshot> = readCachedEntities(null, null)
 
     /** Bounded view for UI rendering; the durable cache itself remains complete. */
     fun cachedEntities(limit: Int): List<SharedEntitySnapshot> = readCachedEntities(null, limit)
@@ -816,13 +816,15 @@ class OutboxStore(
         return readCachedEntities(domain, limit)
     }
 
-    private fun readCachedEntities(domain: String?, limit: Int): List<SharedEntitySnapshot> {
-        require(limit in 1..MAX_CACHED_ENTITY_READ_LIMIT) { "cache read limit is out of range" }
+    private fun readCachedEntities(domain: String?, limit: Int?): List<SharedEntitySnapshot> {
+        require(limit == null || limit in 1..MAX_CACHED_ENTITY_READ_LIMIT) {
+            "cache read limit is out of range"
+        }
         return helper.readableDatabase.query(
             ENTITY_CACHE_TABLE, null,
             domain?.let { "domain = ?" },
             domain?.let { arrayOf(it) },
-            null, null, "domain ASC, aggregate_id ASC", limit.toString(),
+            null, null, "domain ASC, aggregate_id ASC", limit?.toString(),
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
