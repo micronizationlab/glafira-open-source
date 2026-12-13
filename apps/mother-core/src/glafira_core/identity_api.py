@@ -65,9 +65,8 @@ class BridgeShutdownChallengeStore:
             self._purge_expired(now)
             if nonce in self._entries:
                 return False
-            while len(self._entries) >= self._max_entries:
-                oldest = min(self._entries, key=lambda item: self._entries[item][1])
-                self._entries.pop(oldest, None)
+            if len(self._entries) >= self._max_entries:
+                return False
             self._entries[nonce] = (peer, now + self._ttl_seconds)
             return True
 
@@ -75,8 +74,11 @@ class BridgeShutdownChallengeStore:
         now = time.monotonic()
         with self._lock:
             self._purge_expired(now)
-            entry = self._entries.pop(nonce, None)
-            return bool(entry and entry[0] == peer and entry[1] > now)
+            entry = self._entries.get(nonce)
+            if entry is None or entry[0] != peer or entry[1] <= now:
+                return False
+            self._entries.pop(nonce, None)
+            return True
 
 
 
@@ -296,8 +298,8 @@ class RequestBodyLimitMiddleware:
                 if name.lower() == b"transfer-encoding"
             ]
             if (
-                len(content_length_values) > 1
-                or (content_length_values and content_length_values[0] != "0")
+                len(content_length_values) != 1
+                or content_length_values[0] != "0"
                 or transfer_encoding_values
             ):
                 await Response(status_code=400, content="Shutdown control request must be empty")(
@@ -1101,6 +1103,7 @@ def create_identity_router(
         shutdown_requested = getattr(request.app.state, "shutdown_requested", None)
         if shutdown_requested is None or not callable(getattr(shutdown_requested, "set", None)):
             raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        request.app.state.shutdown_started = True
         if shutdown_requested.is_set():
             return JSONResponse(
                 status_code=202,
@@ -1109,7 +1112,7 @@ def create_identity_router(
             )
 
         def signal_shutdown() -> None:
-            request.app.state.ready = False
+            request.app.state.shutdown_started = True
             shutdown_requested.set()
 
         return JSONResponse(
