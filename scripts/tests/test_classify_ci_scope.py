@@ -39,6 +39,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_completed_agent_task_contracts_are_governance_only(self):
+        self.assert_scope(
+            [
+                ".autonomy/tasks/completed/android-outbox-budget-policy-001.json",
+                ".autonomy/tasks/completed/bridge-tls-private-key-at-rest-001.json",
+            ],
+            set(),
+        )
+
     def test_app_local_markdown_is_documentation_only(self):
         self.assert_scope(
             [
