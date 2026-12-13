@@ -2,7 +2,7 @@
 
 **Baseline:** v0.1 / Stage 1 local integration test build.
 **Architecture baseline:** owner-accepted ADR-0010–ADR-0016, 2026-12-06.
-**Status snapshot:** 2026-12-13, `main` at `92f25f0fbacf3d64298e837b9ff7e05e81866b58`.
+**Status snapshot:** 2026-12-13, `main` at `b20ae0bb750bf2a8836a959e788b961a3151d533`.
 **Meaning:** Active = in Stage 1 delivery scope, not proof implementation is complete. Parked = retained backlog, no Stage 1 implementation. Frozen until v1.0 = explicitly excluded unless the owner changes scope.
 
 ## Architecture consistency status
