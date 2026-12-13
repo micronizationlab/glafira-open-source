@@ -1305,7 +1305,7 @@ pub fn request_core(
 // JSON can expand each control byte in a 1 MiB model result to a six-byte
 // \\u00XX escape. Keep the envelope bounded without rejecting a valid result.
 const MODEL_GENERATION_RESPONSE_BODY_LIMIT: usize = 6 * 1024 * 1024 + 4096;
-const SHARED_READ_RESPONSE_BODY_LIMIT: usize = 4 * 1024 * 1024 + 64 * 1024;
+const SHARED_READ_RESPONSE_BODY_LIMIT: usize = 8 * 1024 * 1024 + 64 * 1024;
 
 #[derive(Clone, Copy)]
 struct RequestLimits {
