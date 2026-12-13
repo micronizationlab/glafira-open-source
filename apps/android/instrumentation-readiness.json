@@ -6,8 +6,82 @@
     "agent_execution_and_task_lifecycle",
     "persistent_owner_memory"
   ],
-  "implemented_features": [],
-  "evidence": [],
+  "implemented_features": [
+    "pairing_qr_payload_validation",
+    "device_identity_algorithm",
+    "device_identity_failure_classification",
+    "bridge_pairing_claim_client",
+    "bridge_tls_certificate_pinning",
+    "device_session_status_presentation",
+    "local_disconnect_ordering",
+    "bridge_operation_submission_client"
+  ],
+  "evidence": [
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/DeviceIdentityAlgorithmTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/DeviceIdentityFailureClassificationTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/BridgePairingClientTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/BridgeTlsPinningTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/projects/DeviceSessionPresenterTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/LocalDisconnectCoordinatorTest.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/sync/BridgeOperationClientTest.kt"
+  ],
+  "remaining_blockers": [
+    {
+      "feature": "real_chat_ui_and_message_lifecycle",
+      "issues": [
+        "#486"
+      ],
+      "status": "architecture and authority design only; Android chat UI and message lifecycle are not implemented",
+      "required_evidence": [
+        "Android conversation/message UI",
+        "owner-authorized message lifecycle tests",
+        "offline/retry/cancel behavior tests",
+        "selected-chat sync and deletion-boundary tests"
+      ]
+    },
+    {
+      "feature": "provider_runtime_with_secret_safe_configuration",
+      "issues": [
+        "#475",
+        "#483"
+      ],
+      "status": "Core Lite local adapter exists; owner-facing runtime configuration is still tracked separately; no Android provider runtime is claimed",
+      "required_evidence": [
+        "owner-authenticated configuration tests",
+        "secret-safe settings persistence tests",
+        "loopback-only runtime connectivity tests",
+        "no-cloud-fallback tests"
+      ]
+    },
+    {
+      "feature": "agent_execution_and_task_lifecycle",
+      "issues": [
+        "#489"
+      ],
+      "status": "durable repository exists but is not exposed through the owner API; #489 explicitly excludes worker/executor implementation",
+      "required_evidence": [
+        "owner-only task create/list/get/event/cancel/retry API tests",
+        "device-session denial tests",
+        "lease/effect isolation tests",
+        "separately scoped worker lifecycle and execution tests"
+      ]
+    },
+    {
+      "feature": "persistent_owner_memory",
+      "issues": [
+        "#485",
+        "#487"
+      ],
+      "status": "owner-managed memory API and its encryption/recovery boundary remain incomplete",
+      "required_evidence": [
+        "owner-consented persistence tests",
+        "encryption-at-rest tests",
+        "recovery and deletion tests",
+        "memory/chat separation tests"
+      ]
+    }
+  ],
   "owner_attestation": null,
-  "notes": "The current MainActivity is a demonstration counter. Do not enable emulator instrumentation until every required feature is implemented, covered by feature-level tests, and this file is updated with evidence and owner attestation."
+  "notes": "The current MainActivity is a legacy Android Views-based MVP, not a demonstration counter and not yet a Jetpack Compose application. Source currently includes device-local private notes, QR pairing, device-session handling, Bridge connectivity and shared project/task reads; this manifest marks only the separately unit-tested pairing, device-identity, TLS-pinning, session-presentation, local-disconnect and operation-client components as implemented. Private notes, shared-read rendering, background refresh and end-to-end Android-to-Core workflows are not counted as test-backed readiness evidence here. Unit tests are not emulator instrumentation evidence. Keep status blocked; do not enable emulator instrumentation until every required feature is implemented and verified and a separate owner attestation is supplied."
 }
