@@ -3500,9 +3500,9 @@ struct ModelGenerationResponse {
     content: String,
     profile: String,
     model_id: String,
-    input_tokens: u64,
-    output_tokens: u64,
-    latency_ms: u64,
+    input_tokens: Option<u64>,
+    output_tokens: Option<u64>,
+    latency_ms: Option<u64>,
 }
 
 fn validate_model_generation_request_id(request_id: &str) -> Result<(), String> {
@@ -3538,7 +3538,7 @@ fn parse_model_generation_response(body: &[u8]) -> Result<ModelGenerationRespons
         || response.profile.len() > 64
         || response.model_id.is_empty()
         || response.model_id.len() > 128
-        || response.output_tokens > 8192
+        || response.output_tokens.is_some_and(|value| value > 8192)
     {
         return Err("Core Lite returned an out-of-bounds model-generation response".to_string());
     }
@@ -5070,6 +5070,8 @@ mod tests {
         assert!(parse_model_generation_response(extra).is_err());
         let too_many_tokens = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":8193,"latency_ms":10}"#;
         assert!(parse_model_generation_response(too_many_tokens).is_err());
+        let optional_usage = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":null,"output_tokens":null,"latency_ms":null}"#;
+        assert!(parse_model_generation_response(optional_usage).is_ok());
     }
 
     #[test]
