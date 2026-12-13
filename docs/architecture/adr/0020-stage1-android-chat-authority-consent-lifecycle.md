@@ -31,8 +31,8 @@ Exact Bridge scope names, claims and endpoint contracts are not selected by this
 - Chat history is a separate domain from persistent owner memory. No automatic extraction, summarization into owner memory, indexing or RAG ingestion is authorized.
 - Only conversations explicitly selected by the owner may synchronize between Android and Core Lite. Unselected conversations and drafts remain device-local.
 - Sync selection is not permission to send the content to an external provider. Every external-provider action still requires separate explicit owner approval under the accepted Model Router and privacy boundaries.
-- Chat content is end-to-end encrypted. Mother/Core analysis of a conversation is denied by default and requires explicit owner consent for that conversation.
-- Consent to analyze one conversation does not authorize access to another conversation, general owner memory, unrelated files or external-provider egress.
+- Chat content is end-to-end encrypted. Mother/Core analysis is denied by default and requires explicit owner consent with a narrowly scoped authorization; the exact consent unit and lifetime remain unresolved.
+- Consent for one approved content scope does not authorize access to unrelated conversations, general owner memory, unrelated files or external-provider egress.
 - Ordinary logs and diagnostics contain metadata only; never record message bodies, bearer tokens, private keys or recovery material.
 
 The E2EE requirement is recorded as a product/privacy boundary only. No cipher suite, key hierarchy, device-key sharing scheme, recovery protocol or cryptographic dependency is selected here.
