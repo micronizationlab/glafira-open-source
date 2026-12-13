@@ -8,15 +8,15 @@
     ".autonomy/tasks/schema.json",
     ".autonomy/README.md",
     "CONTRIBUTING.md",
-    "GitHub Issues #261, #274, #276, #282, #283, #284, #285, #286, #287, #292, #294, #295, #298, #299 and #308"
+    "GitHub Issues #254, #261, #262, #274, #276, #282, #283, #284, #285, #286, #287, #292, #294, #295, #298, #299 and #308"
   ],
   "outputs": [
     ".autonomy/README.md",
     ".autonomy/tasks/completed/README.md",
-    "15 unchanged task JSON files moved from .autonomy/tasks/active/ to .autonomy/tasks/completed/"
+    "17 unchanged task JSON files moved from .autonomy/tasks/active/ to .autonomy/tasks/completed/"
   ],
   "acceptance_criteria": [
-    "All 15 moved task contracts correspond to governing GitHub issues verified closed before the move.",
+    "All 17 moved task contracts correspond to governing GitHub issues verified closed before the move.",
     "Every moved JSON file is byte-for-byte identical to its source file on the base commit.",
     "No task with an open issue, unresolved provenance, or outstanding operational acceptance is moved.",
     ".autonomy/README.md documents active, pending-backend and completed lifecycle states and the completion gate.",
@@ -56,7 +56,11 @@
     ".autonomy/tasks/active/scheduled-encrypted-backup-storage-governor-283.json",
     ".autonomy/tasks/completed/scheduled-encrypted-backup-storage-governor-283.json",
     ".autonomy/tasks/active/windows-dpapi-backup-key-store-282.json",
-    ".autonomy/tasks/completed/windows-dpapi-backup-key-store-282.json"
+    ".autonomy/tasks/completed/windows-dpapi-backup-key-store-282.json",
+    ".autonomy/tasks/active/bridge-tls-cert-lifecycle-001.json",
+    ".autonomy/tasks/completed/bridge-tls-cert-lifecycle-001.json",
+    ".autonomy/tasks/active/core-shared-task-project-operation-transport-001.json",
+    ".autonomy/tasks/completed/core-shared-task-project-operation-transport-001.json"
   ],
   "forbidden_paths": [
     "apps/**",
