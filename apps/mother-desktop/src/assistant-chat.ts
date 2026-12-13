@@ -62,7 +62,7 @@ export function appendAssistantResponse(
   }
   return [
     ...messages,
-    { id, role: "assistant", content },
+    { id, role: "assistant" as const, content },
   ].slice(-MAX_ASSISTANT_VISIBLE_MESSAGES);
 }
 
