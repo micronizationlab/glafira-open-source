@@ -1565,17 +1565,34 @@ fn request_core_inner_with_progress(
     } else {
         format!("/internal/bridge/challenge?nonce={nonce_hex}")
     };
-    write_http_request(
-        reader.get_mut(),
-        address,
-        "GET",
-        &challenge_path,
-        false,
-        None,
-        None,
-        None,
-        None,
-    )?;
+    if is_shutdown_request {
+        let mut authenticator = Hmac::<Sha256>::new_from_slice(bridge_secret)
+            .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
+        authenticator.update(b"GET\\n/internal/bridge/shutdown/challenge\\n");
+        authenticator.update(nonce.as_bytes());
+        let mut challenge_request_proof =
+            Secret::new(hex_encode(&authenticator.finalize().into_bytes()).into_bytes());
+        write_http_shutdown_challenge_request(
+            reader.get_mut(),
+            address,
+            challenge_path.as_bytes(),
+            nonce_hex.as_bytes(),
+            challenge_request_proof.as_bytes(),
+        )?;
+        challenge_request_proof.clear();
+    } else {
+        write_http_request(
+            reader.get_mut(),
+            address,
+            "GET",
+            &challenge_path,
+            false,
+            None,
+            None,
+            None,
+            None,
+        )?;
+    }
     let challenge = read_http_response_with_limits(
         &mut reader,
         Instant::now() + REQUEST_TIMEOUT,
@@ -1690,6 +1707,35 @@ fn write_http_request(
         idempotency_key,
         16 * 1024,
     )
+}
+
+fn write_http_shutdown_challenge_request(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    path: &[u8],
+    nonce_hex: &[u8],
+    request_proof_hex: &[u8],
+) -> Result<(), String> {
+    if !address.ip().is_loopback()
+        || !path.starts_with(b"/internal/bridge/shutdown/challenge?nonce=")
+        || nonce_hex.len() != 64
+        || request_proof_hex.len() != 64
+        || !nonce_hex.iter().all(u8::is_ascii_hexdigit)
+        || !request_proof_hex.iter().all(u8::is_ascii_hexdigit)
+    {
+        return Err("invalid supervised Core shutdown challenge".to_string());
+    }
+    let mut request = Secret::new(Vec::with_capacity(512));
+    request.0.extend_from_slice(b"GET ");
+    request.0.extend_from_slice(path);
+    request.0.extend_from_slice(b" HTTP/1.1\\r\\nHost: 127.0.0.1:");
+    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request.0.extend_from_slice(
+        b"\\r\\nConnection: keep-alive\\r\\nContent-Length: 0\\r\\nX-GLAFIRA-Bridge-Shutdown-Request: ",
+    );
+    request.0.extend_from_slice(request_proof_hex);
+    request.0.extend_from_slice(b"\\r\\n\\r\\n");
+    write_request_bytes(stream, request.as_bytes(), Some(Instant::now() + Duration::from_secs(4)), None)
 }
 
 fn write_http_shutdown_request(
