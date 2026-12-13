@@ -70,6 +70,63 @@ class RequiredCiPublisherLogicTests(unittest.TestCase):
             for item in publisher.required_job_failures(jobs, False)
         ))
 
+    def test_pending_attestation_binds_exact_base_sha_and_run_id(self):
+        run_id = 41
+        base_sha = "b" * 40
+        statuses = [
+            {
+                "context": "required-ci",
+                "state": "pending",
+                "description": f"Trusted pending; base={base_sha}",
+                "target_url": publisher.target_url(run_id),
+                "created_at": "2026-12-13T21:00:00Z",
+            },
+            {
+                "context": "other-check",
+                "state": "success",
+                "description": "unrelated",
+                "target_url": "https://example.invalid",
+                "created_at": "2026-12-13T21:01:00Z",
+            },
+        ]
+        self.assertTrue(publisher.pending_attestation_matches(statuses, base_sha, run_id))
+        self.assertFalse(publisher.pending_attestation_matches(statuses, "c" * 40, run_id))
+        self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id + 1))
+
+    def test_newer_required_status_supersedes_pending_attestation(self):
+        base_sha = "b" * 40
+        run_id = 41
+        statuses = [
+            {
+                "context": "required-ci",
+                "state": "success",
+                "description": f"Trusted final; base={base_sha}; required jobs passed",
+                "target_url": publisher.target_url(run_id),
+                "created_at": "2026-12-13T21:02:00Z",
+            },
+            {
+                "context": "required-ci",
+                "state": "pending",
+                "description": f"Trusted pending; base={base_sha}",
+                "target_url": publisher.target_url(run_id),
+                "created_at": "2026-12-13T21:00:00Z",
+            },
+        ]
+        self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id))
+        self.assertTrue(publisher.final_status_already_published(statuses, base_sha, run_id))
+
+    def test_pending_publisher_rejects_runs_started_before_pr_event(self):
+        event_time = "2026-12-13T21:00:00Z"
+        self.assertTrue(publisher.run_started_after_event(
+            {"created_at": "2026-12-13T21:00:01Z"}, event_time
+        ))
+        self.assertFalse(publisher.run_started_after_event(
+            {"created_at": "2026-12-13T20:59:59Z"}, event_time
+        ))
+        self.assertFalse(publisher.run_started_after_event(
+            {"created_at": "invalid"}, event_time
+        ))
+
     def test_live_pr_must_match_exact_head_source_and_target(self):
         pr = {
             "state": "open", "merged": False,
