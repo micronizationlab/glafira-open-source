@@ -472,6 +472,31 @@ class OutboxStore(
         }
     }
 
+    /** Clear shared data when a pairing is removed or cannot be identified. */
+    fun clearSharedCacheBinding() {
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            database.delete(ENTITY_CACHE_TABLE, null, null)
+            database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+            database.delete(OPAQUE_SYNC_METADATA_TABLE, null, null)
+            database.delete(SYNC_METADATA_TABLE, null, null)
+            database.delete(SHARED_CACHE_BINDING_TABLE, null, null)
+            database.insertOrThrow(
+                SYNC_METADATA_TABLE,
+                null,
+                ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("cursor", 0L)
+                },
+            )
+            clearPagedSnapshot(database)
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     fun domainSyncState(domain: String): OpaqueDomainSyncState? {
         require(domain == "projects" || domain == "tasks") { "unsupported shared sync domain" }
         return readOpaqueSyncState(helper.readableDatabase, domain)
