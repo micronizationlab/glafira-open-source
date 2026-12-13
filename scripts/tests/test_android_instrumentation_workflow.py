@@ -50,7 +50,7 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertIn("if: ${{ inputs.run_android }}", android_job)
         self.assertIn("bash scripts/run_android_instrumentation.sh", android_job)
         step_start = android_job.index("      - name: Run Android API 33 instrumentation suite")
-        step_end = android_job.find("\\n      - name:", step_start + 1)
+        step_end = android_job.find("\n      - name:", step_start + 1)
         if step_end < 0:
             step_end = len(android_job)
         instrumentation_step = android_job[step_start:step_end]
