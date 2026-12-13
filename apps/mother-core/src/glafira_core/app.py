@@ -33,6 +33,7 @@ from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
+    BridgeShutdownChallengeStore,
     RequestBodyLimitMiddleware,
     SetupTokenState,
     create_identity_router,
@@ -367,6 +368,7 @@ def create_app(
     app.state.bridge_tls_error = active_settings.bridge_tls_error
     app.state.bridge_listener_ready = False
     app.state.bridge_secret = bridge_secret_state
+    app.state.bridge_shutdown_challenge_store = BridgeShutdownChallengeStore()
     # A model is optional in Stage 1; explicit local configuration is the only
     # path that enables llama.cpp. No cloud or implicit runtime fallback exists.
     if model_router is not None:
@@ -402,6 +404,20 @@ def create_app(
         client_host = request.client.host if request.client else None
         host_values = request.headers.getlist("host")
         origin_values = request.headers.getlist("origin")
+
+        shutdown_control = request.url.path in {
+            "/internal/bridge/shutdown/challenge",
+            "/internal/bridge/shutdown",
+        }
+        if shutdown_control:
+            server = request.scope.get("server")
+            server_port = server[1] if isinstance(server, (tuple, list)) and len(server) > 1 else None
+            local_control_port = getattr(request.app.state, "local_control_port", None)
+            if origin_values or local_control_port is None or server_port != local_control_port:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Desktop shutdown control is local-only"},
+                )
 
         bridge_session_challenge = (
             request.method == "POST"
