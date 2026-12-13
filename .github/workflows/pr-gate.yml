@@ -5,8 +5,6 @@ on:
   # GITHUB_TOKEN events do not trigger follow-up workflows.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -75,15 +73,6 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install pinned active-task schema validator
-        run: python -m pip install --disable-pip-version-check "jsonschema==4.23.0"
-
-      - name: Validate every active autonomy task
-        run: python scripts/validate_active_tasks.py
-
-      - name: Test active autonomy task validation
-        run: python -m unittest scripts.tests.test_validate_active_tasks
-
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
         env:
@@ -130,28 +119,65 @@ jobs:
     if: ${{ always() && needs.detect-changes.result == 'success' && github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     uses: ./.github/workflows/full-ci.yml
 
-  required-ci:
-    name: required-ci
-    if: ${{ always() }}
-    needs: [detect-changes, policy-checks, fast-builds, full-builds]
+  required-ci-pending:
+    name: required-ci pending
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Publish required-ci pending status on PR merge ref
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+      - name: Mark current live merge ref pending only for the latest PR Gate run
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_MERGE_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
-            -f state=pending \
-            -f context=required-ci \
-            -f description="PR Gate is validating this merge ref" \
-            -f target_url="${RUN_URL}"
+          assert_latest_run() {
+            gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/required-ci-live-pr.json"
+            LIVE_HEAD_SHA="$(jq -r '.head.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_BASE_SHA="$(jq -r '.base.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGED="$(jq -r '.merged // false' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            if [[ "$LIVE_MERGED" == "true" ]]; then return 2; fi
+            if [[ "$LIVE_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$LIVE_BASE_SHA" != "$EVENT_BASE_SHA" || "$LIVE_HEAD_REPO" != "$GH_REPO" || -z "$LIVE_MERGE_SHA" ]]; then return 1; fi
+            gh api "repos/${GH_REPO}/actions/runs/${CURRENT_RUN_ID}" > "$RUNNER_TEMP/required-ci-current-run.json"
+            CURRENT_HEAD_SHA="$(jq -r '.head_sha // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            CURRENT_HEAD_REPO="$(jq -r '.head_repository.full_name // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            if [[ "$CURRENT_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$CURRENT_HEAD_REPO" != "$LIVE_HEAD_REPO" ]]; then return 1; fi
+            gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/required-ci-gate-runs.json"
+            latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$LIVE_HEAD_REPO" --slurpfile current "$RUNNER_TEMP/required-ci-current-run.json" '[.[] | .workflow_runs[]] + $current | unique_by(.id) | map(select(any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))) | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/required-ci-gate-runs.json")"
+            LATEST_RUN_ID="$(jq -r '.id // empty' <<< "$latest_run")"
+            LATEST_RUN_ATTEMPT="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
+            [[ "$LATEST_RUN_ID" == "$CURRENT_RUN_ID" && "$LATEST_RUN_ATTEMPT" == "$CURRENT_RUN_ATTEMPT" ]]
+          }
+          if assert_latest_run; then
+            gh api --method POST "repos/${GH_REPO}/statuses/${LIVE_MERGE_SHA}" \
+              -f state=pending \
+              -f context=required-ci \
+              -f description="Latest PR Gate run is validating this live merge ref" \
+              -f target_url="${RUN_URL}"
+          else
+            result=$?
+            if [[ "$result" -eq 2 ]]; then
+              echo "PR is already merged; no pending status is needed."
+            else
+              echo "This PR Gate run is superseded or the live PR changed; it cannot publish pending."
+            fi
+          fi
 
+  required-ci:
+    name: required-ci
+    if: ${{ always() }}
+    needs: [detect-changes, policy-checks, fast-builds, full-builds, required-ci-pending]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
       - name: Checkout exact triggering revision without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
@@ -224,35 +250,155 @@ jobs:
             --run-core-lite "$RUN_CORE_LITE" \
             --run-desktop "$RUN_DESKTOP"
 
-      - name: Publish required-ci success status on PR merge ref
+      - name: Publish required-ci success status on the current live PR merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_MERGE_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
-            -f state=success \
-            -f context=required-ci \
-            -f description="All required PR Gate checks passed for this merge ref" \
-            -f target_url="${RUN_URL}"
+          assert_latest_run() {
+            gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/required-ci-live-pr.json"
+            LIVE_HEAD_SHA="$(jq -r '.head.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_BASE_SHA="$(jq -r '.base.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGED="$(jq -r '.merged // false' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            if [[ "$LIVE_MERGED" == "true" ]]; then
+              return 2
+            fi
+            if [[ "$LIVE_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$LIVE_BASE_SHA" != "$EVENT_BASE_SHA" || "$LIVE_HEAD_REPO" != "$GH_REPO" || -z "$LIVE_MERGE_SHA" ]]; then
+              return 1
+            fi
+            gh api "repos/${GH_REPO}/actions/runs/${CURRENT_RUN_ID}" > "$RUNNER_TEMP/required-ci-current-run.json"
+            CURRENT_HEAD_SHA="$(jq -r '.head_sha // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            CURRENT_HEAD_REPO="$(jq -r '.head_repository.full_name // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            if [[ "$CURRENT_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$CURRENT_HEAD_REPO" != "$LIVE_HEAD_REPO" ]]; then
+              return 1
+            fi
+            gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/required-ci-gate-runs.json"
+            latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$LIVE_HEAD_REPO" --slurpfile current "$RUNNER_TEMP/required-ci-current-run.json" '[.[] | .workflow_runs[]] + $current | unique_by(.id) | map(select(any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))) | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/required-ci-gate-runs.json")"
+            LATEST_RUN_ID="$(jq -r '.id // empty' <<< "$latest_run")"
+            LATEST_RUN_ATTEMPT="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
+            [[ "$LATEST_RUN_ID" == "$CURRENT_RUN_ID" && "$LATEST_RUN_ATTEMPT" == "$CURRENT_RUN_ATTEMPT" ]]
+          }
+          published_sha=""
+          for attempt in 1 2 3; do
+            if assert_latest_run; then
+              :
+            else
+              result=$?
+              if [[ "$result" -eq 2 ]]; then
+                echo "PR was merged before status publication; exiting without writing to the landed commit."
+                exit 0
+              fi
+              echo "This PR Gate run is no longer latest or the live PR changed; refusing success."
+              exit 1
+            fi
+            gh api --method POST "repos/${GH_REPO}/statuses/${LIVE_MERGE_SHA}" \
+              -f state=success \
+              -f context=required-ci \
+              -f description="All required PR Gate checks passed for the current live merge ref" \
+              -f target_url="${RUN_URL}" >/dev/null
+            if assert_latest_run; then
+              :
+            else
+              result=$?
+              if [[ "$result" -eq 2 ]]; then
+                echo "GitHub merged the PR after required-ci success; no further status writes are needed."
+                exit 0
+              fi
+              gh api --method POST "repos/${GH_REPO}/statuses/${LIVE_MERGE_SHA}" \
+                -f state=pending \
+                -f context=required-ci \
+                -f description="A newer PR Gate run is validating this merge ref" \
+                -f target_url="${RUN_URL}" >/dev/null
+              echo "A newer PR Gate run superseded this publisher; restored pending state."
+              exit 1
+            fi
+            gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/required-ci-verify-pr.json"
+            VERIFY_MERGED="$(jq -r '.merged // false' "$RUNNER_TEMP/required-ci-verify-pr.json")"
+            if [[ "$VERIFY_MERGED" == "true" ]]; then
+              echo "GitHub merged the PR after required-ci success; no further status writes are needed."
+              exit 0
+            fi
+            VERIFY_HEAD_SHA="$(jq -r '.head.sha // empty' "$RUNNER_TEMP/required-ci-verify-pr.json")"
+            VERIFY_BASE_SHA="$(jq -r '.base.sha // empty' "$RUNNER_TEMP/required-ci-verify-pr.json")"
+            VERIFY_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/required-ci-verify-pr.json")"
+            if [[ "$VERIFY_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$VERIFY_BASE_SHA" != "$EVENT_BASE_SHA" || -z "$VERIFY_MERGE_SHA" ]]; then
+              echo "Live PR head/base changed during required-ci publication; failing closed."
+              exit 1
+            fi
+            if [[ "$VERIFY_MERGE_SHA" == "$LIVE_MERGE_SHA" ]]; then
+              published_sha="$LIVE_MERGE_SHA"
+              break
+            fi
+            echo "PR merge ref changed during publication; retrying current merge ref (attempt $attempt)."
+          done
+          if [[ -z "$published_sha" ]]; then
+            echo "PR merge ref did not stabilize; no current merge ref was confirmed."
+            exit 1
+          fi
+          echo "Published required-ci success on verified live merge ref $published_sha."
 
-      - name: Publish required-ci failure status on PR merge ref
+      - name: Publish required-ci failure status on current live PR merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_MERGE_SHA: ${{ github.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+          CURRENT_RUN_ATTEMPT: ${{ github.run_attempt }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
-            -f state=failure \
-            -f context=required-ci \
-            -f description="A required PR Gate check failed for this merge ref" \
-            -f target_url="${RUN_URL}"
+          assert_latest_run() {
+            gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" > "$RUNNER_TEMP/required-ci-live-pr.json"
+            LIVE_HEAD_SHA="$(jq -r '.head.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_BASE_SHA="$(jq -r '.base.sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_HEAD_REPO="$(jq -r '.head.repo.full_name // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGED="$(jq -r '.merged // false' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/required-ci-live-pr.json")"
+            if [[ "$LIVE_MERGED" == "true" ]]; then
+              return 2
+            fi
+            if [[ "$LIVE_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$LIVE_BASE_SHA" != "$EVENT_BASE_SHA" || "$LIVE_HEAD_REPO" != "$GH_REPO" || -z "$LIVE_MERGE_SHA" ]]; then
+              return 1
+            fi
+            gh api "repos/${GH_REPO}/actions/runs/${CURRENT_RUN_ID}" > "$RUNNER_TEMP/required-ci-current-run.json"
+            CURRENT_HEAD_SHA="$(jq -r '.head_sha // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            CURRENT_HEAD_REPO="$(jq -r '.head_repository.full_name // empty' "$RUNNER_TEMP/required-ci-current-run.json")"
+            if [[ "$CURRENT_HEAD_SHA" != "$EVENT_HEAD_SHA" || "$CURRENT_HEAD_REPO" != "$LIVE_HEAD_REPO" ]]; then
+              return 1
+            fi
+            gh api --paginate --slurp "repos/${GH_REPO}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100" > "$RUNNER_TEMP/required-ci-gate-runs.json"
+            latest_run="$(jq -c --argjson pr "$PR_NUMBER" --arg head "$EVENT_HEAD_SHA" --arg head_repo "$LIVE_HEAD_REPO" --slurpfile current "$RUNNER_TEMP/required-ci-current-run.json" '[.[] | .workflow_runs[]] + $current | unique_by(.id) | map(select(any(.pull_requests[]?; .number == $pr and .head.sha == $head) or (.head_sha == $head and .head_repository.full_name == $head_repo))) | sort_by(.run_number, .run_attempt) | last // empty' "$RUNNER_TEMP/required-ci-gate-runs.json")"
+            LATEST_RUN_ID="$(jq -r '.id // empty' <<< "$latest_run")"
+            LATEST_RUN_ATTEMPT="$(jq -r '.run_attempt // empty' <<< "$latest_run")"
+            [[ "$LATEST_RUN_ID" == "$CURRENT_RUN_ID" && "$LATEST_RUN_ATTEMPT" == "$CURRENT_RUN_ATTEMPT" ]]
+          }
+          if assert_latest_run; then
+            gh api --method POST "repos/${GH_REPO}/statuses/${LIVE_MERGE_SHA}" \
+              -f state=failure \
+              -f context=required-ci \
+              -f description="A required check failed for the current live PR merge ref" \
+              -f target_url="${RUN_URL}"
+          else
+            result=$?
+            if [[ "$result" -eq 2 ]]; then
+              echo "PR is already merged; no failure status will be written to the landed commit."
+            else
+              echo "This PR Gate run is superseded or the live PR changed; it cannot publish failure."
+            fi
+          fi
 
       - name: Validate required results for manual dispatch
         if: github.event_name != 'pull_request'

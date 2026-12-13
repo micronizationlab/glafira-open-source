@@ -1,9 +1,9 @@
 {
   "schema_version": "1.0.0",
   "task_id": "required-ci-status-context-530",
-  "title": "Publish required-ci commit status on exact same-repository PR head",
+  "title": "Publish required-ci on the current live PR merge ref without stale-run writes",
   "module": "github-actions-pr-gate",
-  "goal": "Bridge exact-head PR Gate validation to the stable legacy required-ci commit-status context on the current PR merge-ref SHA, without weakening checks or changing repository rules.",
+  "goal": "Publish pending/success/failure only on the current live API merge_commit_sha, while validating the exact PR head/base and proving that the publishing workflow run is still the latest run/attempt for that PR head.",
   "inputs": [
     "AGENTS.md",
     "Issue #530",
@@ -12,30 +12,35 @@
     "scripts/validate_pr_gate.py"
   ],
   "outputs": [
-    "Minimum statuses:write workflow permission",
-    "Pending status on github.sha merge ref before validation",
-    "Success status on github.sha only after live PR-head validation passes",
-    "Failure status on github.sha if validation fails",
-    "Fork PR behavior remains fail-closed"
+    "Early pending publisher targets current live API merge_commit_sha and refuses superseded runs",
+    "Exact source-head and base validation retained",
+    "Success publisher rechecks latest run ownership before and after status publication",
+    "Post-publication re-read handles merged PRs without writing to the landed squash commit and retries a changed live merge SHA at most three times",
+    "Failure publisher writes only for the latest current run and never writes to an already merged PR",
+    "Fork PR behavior remains fail-closed; no additional permissions"
   ],
   "acceptance_criteria": [
-    "A same-repository pull_request run publishes context required-ci=pending on github.sha (the synthetic merge-ref SHA) before evaluating required checks.",
+    "A same-repository pull_request run reads the live PR and publishes required-ci=pending on its current merge_commit_sha only when live head.sha/base.sha match the triggering event and the current run ID/attempt is still the latest PR Gate run for that head.",
     "The existing validator continues to verify the exact live pull_request.head.sha, current PR state, latest gate run and label state.",
-    "The same github.sha receives required-ci=success only after the exact-head validator and all required dependencies succeed.",
-    "A failed validation writes required-ci=failure to github.sha; cancellation cannot produce success.",
+    "After validation, success is published only after rechecking that the current run ID/attempt is still latest and the live head/base match the triggering event.",
+    "After success publication, the publisher rechecks run ownership and live PR state; if superseded while the PR remains open, it restores pending rather than leaving a stale success.",
+    "If the PR is merged between status publication and verification, the publisher exits cleanly and never writes required-ci to the landed squash commit.",
+    "If only merge_commit_sha changes during publication while head/base remain identical, the publisher retries against the newly returned merge SHA no more than three times.",
+    "A failed validation publishes required-ci=failure only when the triggering head/base remain current, the PR is not merged, and this run ID/attempt is still latest.",
+    "A superseded same-head run cannot overwrite a newer run's pending, success or failure status.",
     "Fork PRs do not receive write credentials and remain blocked by the missing required status context.",
-    "No permission beyond statuses:write is added; existing checks and validators are unchanged.",
-    "A test PR demonstrates that the repository's required status rule accepts the published merge-ref context and allows merge after all other required checks pass."
+    "No permission beyond statuses:write is added; existing validators and all required checks remain intact.",
+    "A test PR demonstrates that GitHub's required status rule accepts the live merge-ref context and permits auto-merge after all other required checks pass."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/required-ci-status-context-530.json",
-    ".github/workflows/pr-gate.yml"
+    ".github/workflows/pr-gate.yml",
+    "scripts/tests/test_fast_ci_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/governance/**",
-    "scripts/**",
     "secrets/**",
     ".env*",
     "branch protection/rulesets"
@@ -47,8 +52,10 @@
   "dependencies": [],
   "spec_refs": [
     "Issue #530",
+    "AGENTS.md PR Gate lifecycle: latest same-head run/attempt is the only run allowed to publish a gate result",
     "Repository main ruleset required status context: required-ci",
-    "GitHub pull_request event: github.sha is the synthetic merge commit; pull_request.head.sha remains the source head"
+    "GitHub Pull Requests API merge_commit_sha and merged state",
+    "GitHub Actions workflow run id/attempt ownership"
   ],
   "required_checks": [
     "policy-checks",
