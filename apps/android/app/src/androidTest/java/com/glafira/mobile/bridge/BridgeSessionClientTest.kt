@@ -1,5 +1,6 @@
 package com.glafira.mobile.bridge
 
+import com.glafira.mobile.sync.OutboxSyncScheduler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -158,6 +159,65 @@ class BridgeSessionClientTest {
             }
         } finally {
             ownerStore.clear()
+        }
+    }
+
+    @Test
+    fun pairingReplacementBeforeAuthenticatedScopePersistenceRejectsOldSessionScope() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ownerStore = OwnerContextStore(context).also { it.clear() }
+        val bridgeStore = BridgeConnectionStore(context).also { it.clear() }
+        val replacementScope = "owner_0123456789abcdefghijklmnopqrstuv"
+        val replacementDevice = "device-replacement-123456"
+        val replacementPayload = PairingQrPayload(
+            bridgeUrl = "https://replacement-bridge.example.test:9443",
+            certificateSha256 = "sha256:" + "cd".repeat(32),
+            pairingCode = "E".repeat(48),
+            challenge = "F".repeat(48),
+            expiresAt = Instant.now().plusSeconds(120),
+        )
+        bridgeStore.save(
+            PairingQrPayload(
+                bridgeUrl = bridgeConnection.bridgeUrl,
+                certificateSha256 = bridgeConnection.certificateSha256,
+                pairingCode = "A".repeat(48),
+                challenge = "B".repeat(48),
+                expiresAt = Instant.now().plusSeconds(120),
+            ),
+            bridgeConnection.deviceId,
+        )
+        val ownerScopeId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
+        val replies = ArrayDeque(
+            listOf(
+                """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|challenge","expires_in":60}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"$ownerScopeId","scopes":["device:session:self","device:projects:read"]}""",
+            )
+        )
+        val client = BridgeSessionClient(
+            identity = FakeBridgeIdentity(),
+            connectionStore = bridgeStore,
+            connectionFactory = { url -> FakeBridgeConnection(url, 201, replies.removeFirst()) },
+            onAuthenticatedSession = { staleScope, expectedConnection ->
+                OutboxSyncScheduler.withPairingMutation {
+                    ownerStore.clear()
+                    bridgeStore.save(replacementPayload, replacementDevice)
+                    ownerStore.saveAfterAuthenticatedSession(replacementScope)
+                }
+                ownerStore.saveAfterAuthenticatedSession(staleScope, expectedConnection)
+            },
+        )
+
+        try {
+            try {
+                client.issueSession()
+                throw AssertionError("A session from the replaced pairing must not persist its owner scope")
+            } catch (_: IllegalStateException) {
+            }
+            assertEquals(replacementScope, ownerStore.currentOwnerScopeId())
+            assertEquals(replacementDevice, bridgeStore.load()?.deviceId)
+        } finally {
+            ownerStore.clear()
+            bridgeStore.clear()
         }
     }
 
