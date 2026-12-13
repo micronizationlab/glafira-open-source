@@ -304,6 +304,14 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         nonlocal ready
+        previous_runtime = app.state.task_api_runtime
+        if previous_runtime.is_closed:
+            if not previous_runtime.is_drained:
+                raise RuntimeError(
+                    "Cannot restart Core Lite while the previous task API runtime is still draining"
+                )
+            app.state.task_api_runtime = TaskApiRuntime()
+            app.state.task_api_shutdown = None
         database.initialize()
         cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
