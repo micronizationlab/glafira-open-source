@@ -19,6 +19,7 @@ from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
 from glafira_core.tasks import TaskRepository
+from glafira_core.task_api_runtime import TaskApiRuntime, TaskApiShuttingDown
 from glafira_core import tasks_api
 
 
