@@ -70,7 +70,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
     onCancelAction,
   } = props;
 
-  const canOperate = coreReady && status !== null && !loading && !busy;
+  const canOperate = coreReady && status !== null && !loading && !busy && pendingAction === null;
   const canEditBind = canOperate && status?.state === "disabled" && pendingAction === null;
   const stateClass = status
     ? `bridge-status bridge-status-${status.state}`
