@@ -63,6 +63,21 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(len(self.repository.events(first.task_id)), 1)
 
+    def test_list_is_bounded_and_returns_a_stable_newest_first_page(self) -> None:
+        for index in range(1, 4):
+            self.repository.create(
+                task_id=f"task-{index:03d}",
+                idempotency_key=f"idem-{index:03d}",
+                task_type="chat.reply",
+                payload={"index": index},
+            )
+        page = self.repository.list(limit=2, offset=1)
+        self.assertEqual([task.task_id for task in page], ["task-002", "task-001"])
+        for limit, offset in [(0, 0), (101, 0), (True, 0), (1, -1), (1, 1001), (1, True)]:
+            with self.subTest(limit=limit, offset=offset):
+                with self.assertRaises(ValueError):
+                    self.repository.list(limit=limit, offset=offset)
+
     def test_same_idempotency_key_returns_original_task_even_with_new_candidate_id(self) -> None:
         first = self._create()
         replay = self.repository.create(
