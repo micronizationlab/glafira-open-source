@@ -374,7 +374,7 @@ def create_task_router() -> APIRouter:
         repository = TaskRepository(_database(request))
         # Fail invalid sessions before waiting for SQLite's writer lock; the
         # transaction below still revalidates authority at commit time.
-        await _authorize_owner(request)
+        await _authorize_owner(request, token)
 
         def retry(connection):
             current = repository.get(task_id, connection=connection)
