@@ -19,9 +19,10 @@ class OwnerContextStore(context: Context) {
     }
 
     fun clear() {
-        check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
-        // Logout is also a hard stop for future background delivery.
-        com.glafira.mobile.sync.OutboxSyncScheduler.cancel(context = preferencesContext)
+        // Cancel first and hold the scheduler lock until the owner context is removed.
+        com.glafira.mobile.sync.OutboxSyncScheduler.cancelBeforeMetadataClear(preferencesContext) {
+            check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
+        }
     }
 
     private val preferencesContext: Context
