@@ -1606,7 +1606,7 @@ fn request_core_inner_with_progress(
             .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
         authenticator.update(b"POST\n/internal/bridge/shutdown\n");
         authenticator.update(nonce.as_bytes());
-        Some(hex_encode(authenticator.finalize().into_bytes()))
+        Some(hex_encode(&authenticator.finalize().into_bytes()))
     } else {
         None
     };
