@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -135,6 +137,34 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(accepted.json()["status"], "applied")
         self.assertEqual(accepted.json()["result"]["version"], 1)
         self.assertRegex(accepted.json()["request_fingerprint"], r"^[0-9a-f]{64}$")
+        session = self.store.get_device_session(token)
+        canonical = {
+            "aggregate_id": operation["aggregate_id"],
+            "base_version": operation["base_version"],
+            "causal_parent_id": None,
+            "device_id": self.device_id,
+            "device_sequence": operation["device_sequence"],
+            "domain": operation["domain"],
+            "idempotency_key": operation["idempotency_key"],
+            "operation_id": operation["operation_id"],
+            "operation_type": operation["operation_type"],
+            "owner_id": session["owner_scope_id"],
+            "payload": operation["payload"],
+            "schema_version": operation["schema_version"],
+        }
+        expected_fingerprint = hashlib.sha256(
+            json.dumps(
+                canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+            ).encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(accepted.json()["request_fingerprint"], expected_fingerprint)
+        with self.app.state.database.connection() as connection:
+            stored = connection.execute(
+                "SELECT owner_id FROM operation_log WHERE operation_id=?",
+                (operation["operation_id"],),
+            ).fetchone()
+        self.assertEqual(stored["owner_id"], "1")
+        self.assertNotIn("owner_id", accepted.json())
 
         replay = self.client.post("/bridge/v1/operations", json=operation, headers=headers)
         self.assertEqual(replay.status_code, 200, replay.text)
@@ -196,6 +226,64 @@ class SharedOperationApiTests(unittest.TestCase):
         self.assertEqual(other_device_receipt.status_code, 404)
 
 
+
+    def test_client_cannot_supply_owner_scope_or_internal_owner_id(self) -> None:
+        token = self.issue_session()
+        operation = {
+            "operation_id": "client-owner-scope-operation",
+            "idempotency_key": "client-owner-scope-idempotency",
+            "domain": "projects",
+            "aggregate_id": "client-owner-scope-project",
+            "operation_type": "project.create",
+            "schema_version": 1,
+            "payload": {"name": "Rejected client identity"},
+            "base_version": 0,
+            "device_sequence": 1,
+            "owner_scope_id": "owner_" + "A" * 32,
+            "owner_id": "1",
+        }
+        response = self.client.post(
+            "/bridge/v1/operations",
+            json=operation,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 422)
+        with self.app.state.database.connection() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM operation_log WHERE operation_id=?",
+                (operation["operation_id"],),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_missing_or_invalid_owner_scope_fails_closed_before_operation_admission(self) -> None:
+        token = self.issue_session()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE core_metadata SET value=? WHERE key='owner_scope_id'",
+                ("invalid-owner-scope",),
+            )
+        response = self.client.post(
+            "/bridge/v1/operations",
+            json={
+                "operation_id": "invalid-scope-operation",
+                "idempotency_key": "invalid-scope-idempotency",
+                "domain": "projects",
+                "aggregate_id": "invalid-scope-project",
+                "operation_type": "project.create",
+                "schema_version": 1,
+                "payload": {"name": "Must not be admitted"},
+                "base_version": 0,
+                "device_sequence": 1,
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 401)
+        with self.app.state.database.connection() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM operation_log WHERE operation_id=?",
+                ("invalid-scope-operation",),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
 
     def test_receipt_lookup_requires_the_device_self_session_scope(self) -> None:
         token = self.issue_session()
