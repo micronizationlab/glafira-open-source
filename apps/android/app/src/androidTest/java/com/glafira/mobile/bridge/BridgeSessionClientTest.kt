@@ -92,6 +92,14 @@ class BridgeSessionClientTest {
         assertEquals("owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef", parsed.ownerScopeId)
         assertTrue(parsed.scopes.contains("device:session:self"))
 
+        // Older additive-v1 peers may omit owner_scope_id; shared reads remain compatible,
+        // while the write scheduler independently requires a non-null authenticated scope.
+        val legacy = valid.replace(
+            ",\\"owner_scope_id\\":\\"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef\\"",
+            "",
+        )
+        assertEquals(null, parser.parseSession(legacy).ownerScopeId)
+
         val wrongDevice = valid.replace(bridgeConnection.deviceId, "bad")
         try {
             parser.parseSession(wrongDevice)
