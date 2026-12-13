@@ -3223,7 +3223,12 @@ async fn owner_shared_read(
             .len();
         ensure_no_pending_owner_logout_tokens(pending_revocations)?;
 
-        let path = owner_shared_read_path(&domain, aggregate_id.as_deref(), page_limit, cursor.as_deref())?;
+        let path = owner_shared_read_path(
+            &domain,
+            aggregate_id.as_deref(),
+            page_limit,
+            cursor.as_deref(),
+        )?;
         let token = {
             let token_guard = state
                 .protected_owner_session_token
