@@ -51,3 +51,20 @@ test("rejects invalid and duplicate identifiers and oversized metadata", () => {
   assert.throws(() => parseSharedReadPage({ ...base, items: [{ ...item("one"), description: "x".repeat(8193) }] }), /invalid shared-data text metadata/);
   assert.throws(() => parseSharedReadPage({ ...base, items: [{ ...item("one"), labels: [" "] }] }), /invalid shared-data labels/);
 });
+
+
+test("counts Unicode code points consistently with Core Lite", () => {
+  const base = { limit: SHARED_READ_PAGE_SIZE, next_cursor: null };
+  const accepted = "😀".repeat(129);
+  const rejected = "😀".repeat(257);
+  const page = parseSharedReadPage({
+    ...base,
+    items: [{ ...item("unicode"), title: accepted, labels: [accepted] }],
+  });
+  assert.equal(page.items[0].title, accepted);
+  assert.deepEqual(page.items[0].labels, [accepted]);
+  assert.throws(
+    () => parseSharedReadPage({ ...base, items: [{ ...item("too-long"), title: rejected }] }),
+    /invalid shared-data text metadata/,
+  );
+});
