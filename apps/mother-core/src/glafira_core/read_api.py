@@ -794,6 +794,10 @@ def create_shared_read_router() -> APIRouter:
             if path is not None:
                 path.unlink(missing_ok=True)
             message = str(error).lower()
+            if "database or disk is full" in message or "no space left" in message:
+                raise HTTPException(
+                    status_code=507, detail="Insufficient free disk space for a bounded Bridge snapshot"
+                ) from error
             if "locked" in message or "busy" in message:
                 raise HTTPException(
                     status_code=503, detail="Core database is temporarily busy",
