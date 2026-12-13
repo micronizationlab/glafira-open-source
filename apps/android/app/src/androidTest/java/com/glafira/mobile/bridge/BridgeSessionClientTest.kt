@@ -297,6 +297,57 @@ class BridgeSessionClientTest {
         assertTrue(connections.none { it.url.host == "other-bridge.example.test" })
     }
 
+    @Test
+    fun readTransportAllowsOnlyScopedOpaqueChangeAndSnapshotPaths() {
+        val session = DeviceSession(
+            "test-access-token-0123456789-0123456789",
+            Instant.parse("2026-12-11T12:00:00Z"),
+            setOf("device:projects:read"),
+            bridgeConnection,
+        )
+        val connections = mutableListOf<FakeBridgeConnection>()
+        val client = BridgeSessionClient(
+            identity = FakeBridgeIdentity(),
+            connectionStore = object : BridgeConnectionProvider {
+                override fun load() = bridgeConnection
+            },
+            connectionFactory = { url ->
+                FakeBridgeConnection(url, 200, """{"items":[],"next_cursor":"opaque_cursor_123","complete":true}""")
+                    .also { connections += it }
+            },
+        )
+
+        assertTrue(client.getJson("/bridge/v1/changes/projects?limit=100", session).contains("next_cursor"))
+        assertTrue(
+            client.getJson(
+                "/bridge/v1/snapshots/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?limit=250&cursor=opaque_cursor_123",
+                session,
+            ).contains("next_cursor")
+        )
+        client.postJson("/bridge/v1/snapshots?limit=250", session)
+
+        assertEquals(3, connections.size)
+        assertEquals(listOf("GET", "GET", "POST"), connections.map { it.requestMethod })
+        assertTrue(connections.all { it.getRequestProperty("Cache-Control") == "no-store" })
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun snapshotCreationRejectsUnboundedOrNonAllowlistedPathsBeforeConnecting() {
+        val client = BridgeSessionClient(
+            identity = FakeBridgeIdentity(),
+            connectionStore = object : BridgeConnectionProvider {
+                override fun load() = bridgeConnection
+            },
+            connectionFactory = { throw AssertionError("Connection must not be opened") },
+        )
+        client.postJson("/bridge/v1/snapshots?limit=100000", DeviceSession(
+            "test-access-token-0123456789-0123456789",
+            Instant.parse("2026-12-11T12:00:00Z"),
+            setOf("device:projects:read"),
+            bridgeConnection,
+        ))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun readTransportRejectsNonAllowlistedPathsBeforeConnecting() {
         val client = BridgeSessionClient(
