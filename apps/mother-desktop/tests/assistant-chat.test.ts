@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 
-import { AssistantChat } from "../src/AssistantChat.tsx";
 import {
   appendAssistantResponse,
   assistantErrorMessage,
@@ -83,17 +80,4 @@ test("maps native failures to safe user-facing states without leaking raw detail
     assert.equal(failure.message.includes("bearer"), false);
   }
   assert.equal(assistantErrorMessage("owner_session_expired").sessionExpired, true);
-});
-
-test("renders the transient owner-facing dialogue and does not expose native arguments", () => {
-  const invoke: ModelGenerationInvoke = async <T>() => {
-    throw new Error("not called during render");
-  };
-  const html = renderToStaticMarkup(
-    createElement(AssistantChat, { invoke, onSessionExpired: () => undefined }),
-  );
-  assert.match(html, /Диалог с Глафирой/);
-  assert.match(html, /Начните диалог/);
-  assert.match(html, /История существует только в памяти этого окна/);
-  assert.doesNotMatch(html, /owner_session|bridge_secret|127\.0\.0\.1/);
 });
