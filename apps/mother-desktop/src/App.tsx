@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { check } from "@tauri-apps/plugin-updater";
 import { DevicePairingScreen } from "./DevicePairing";
 import { DeviceManagementScreen } from "./DeviceManagement";
 import { BridgeSettingsScreen } from "./BridgeSettings";
@@ -531,6 +532,9 @@ export default function App() {
   const [recoveryNotice, setRecoveryNotice] = useState("");
   const [recoveryStatusError, setRecoveryStatusError] = useState("");
   const [authBusy, setAuthBusy] = useState(false);
+  const [updaterBusy, setUpdaterBusy] = useState(false);
+  const [updaterMessage, setUpdaterMessage] = useState("");
+  const [pendingUpdate, setPendingUpdate] = useState<Awaited<ReturnType<typeof check>>>(null);
   const [pendingLogout, setPendingLogout] = useState(false);
   const [pendingRecovery, setPendingRecovery] = useState(false);
   const [pendingLogoutError, setPendingLogoutError] = useState("");
@@ -990,7 +994,7 @@ export default function App() {
   };
 
   const handleLogout = async () => {
-    if (authBusy) return;
+    if (authBusy || updaterBusy) return;
     ++authRevisionRef.current;
     setAuthMode("checking");
     setAuthBusy(true);
@@ -1258,6 +1262,56 @@ export default function App() {
     );
   }
 
+  const handleUpdateCheck = async () => {
+    if (updaterBusy || authMode !== "authenticated") return;
+    setUpdaterBusy(true);
+    setUpdaterMessage("");
+    try {
+      const update = await check();
+      setPendingUpdate(update);
+      setUpdaterMessage(update
+        ? "Доступна версия " + update.version + ". Установка не начата — подтвердите её отдельно."
+        : "Установлена последняя доступная версия GLAFIRA.");
+    } catch (error) {
+      setPendingUpdate(null);
+      const detail = error instanceof Error ? error.message : String(error);
+      setUpdaterMessage("Не удалось проверить обновления: " + detail.slice(0, 240));
+    } finally { setUpdaterBusy(false); }
+  };
+
+  const handleUpdateInstall = async () => {
+    const update = pendingUpdate;
+    if (!update || updaterBusy || authMode !== "authenticated") return;
+    setUpdaterBusy(true);
+    try {
+      const authenticated = await invoke<boolean>("owner_session_status");
+      if (typeof authenticated !== "boolean" || !authenticated) {
+        setAuthMode("login");
+        setPendingUpdate(null);
+        setUpdaterMessage("Сессия владельца завершилась. Войдите снова перед установкой обновления.");
+        return;
+      }
+      const confirmed = window.confirm(
+        "Обнаружено подписанное обновление GLAFIRA " + update.version + ". Скачать и установить его сейчас? Приложение может закрыться во время установки.",
+      );
+      if (!confirmed) return;
+      setUpdaterMessage("Загрузка обновления…");
+      await update.download();
+      setUpdaterMessage("Создание и проверка зашифрованной резервной копии Core Lite…");
+      const recoveryGatePassed = await invoke<boolean>("owner_prepare_update");
+      if (recoveryGatePassed !== true) {
+        throw new Error("Core Lite recovery gate did not authorize installation.");
+      }
+      setUpdaterMessage("Резервная копия Core Lite проверена. Запускаю установку подписанного обновления…");
+      await update.install();
+      setPendingUpdate(null);
+      setUpdaterMessage("Установщик запущен. Дождитесь завершения обновления.");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setUpdaterMessage("Установка отклонена или не завершена: " + detail.slice(0, 240));
+    } finally { setUpdaterBusy(false); }
+  };
+
   const allModules = [...moduleGroups.common, ...moduleGroups.server];
   const activeModule = allModules.find((item) => item.id === activePage);
 
@@ -1298,13 +1352,22 @@ export default function App() {
           <div className="breadcrumbs"><span>GLAFIRA</span><span className="crumb-separator">/</span><strong>{productName}</strong></div>
           <div className="topbar-right">
             <span className="environment-pill"><StatusDot ready={coreStatus === "ready"} warning={coreStatus.startsWith("degraded:")} />{coreStatusLabel(coreStatus)}</span>
-            <button className="logout-button" type="button" onClick={() => void handleLogout()} disabled={authBusy}>
+            <button className="logout-button" type="button" onClick={() => void handleUpdateCheck()} disabled={updaterBusy || authMode !== "authenticated"}>
+              {updaterBusy ? "Проверка…" : "Проверить обновления"}
+            </button>
+            {pendingUpdate && (
+              <button className="logout-button" type="button" onClick={() => void handleUpdateInstall()} disabled={updaterBusy || authMode !== "authenticated"}>
+                Установить {pendingUpdate.version}
+              </button>
+            )}
+            <button className="logout-button" type="button" onClick={() => void handleLogout()} disabled={authBusy || updaterBusy}>
               {authBusy ? "Выход…" : "Выйти"}
             </button>
           </div>
         </header>
 
         <div className="page-content">
+          {updaterMessage && <p className="owner-auth-notice" role="status">{updaterMessage}</p>}
           {recoveryNotice && (
             <p className="owner-auth-success" role="status">{recoveryNotice}</p>
           )}
