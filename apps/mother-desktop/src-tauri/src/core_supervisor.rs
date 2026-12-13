@@ -3044,7 +3044,8 @@ mod tests {
             None,
             None,
         )
-        .expect_err("shutdown requires the supervised child handle");
+        .err()
+        .expect("shutdown requires the supervised child handle");
         assert_eq!(error, "invalid supervised Core shutdown request");
         assert!(
             matches!(listener.accept(), Err(error) if error.kind() == std::io::ErrorKind::WouldBlock),
