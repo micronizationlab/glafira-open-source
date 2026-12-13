@@ -4,7 +4,9 @@ import asyncio
 import base64
 import json
 import tempfile
+import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 from pathlib import Path
 
@@ -173,7 +175,7 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
             acquired.append(True)
         try:
-            result = asyncio.run(tasks_api._run_bounded(lambda: "database operation"))
+            result = asyncio.run(tasks_api._run_bounded(SimpleNamespace(app=self.app), lambda: "database operation"))
             self.assertEqual(result, "database operation")
         finally:
             for _ in acquired:
@@ -186,15 +188,22 @@ class OwnerTaskApiTests(unittest.TestCase):
             async def stream(self):
                 yield b"{}"
 
-        acquired = []
-        for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
-            acquired.append(True)
+        runtime = self.app.state.task_api_runtime
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_operation():
+            started.set()
+            release.wait(2)
+
+        futures = [runtime.submit(blocked_operation) for _ in range(4)]
+        self.assertTrue(started.wait(1))
         try:
             self.assertEqual(asyncio.run(tasks_api._read_bounded_body(ImmediateRequest())), b"{}")
         finally:
-            for _ in acquired:
-                tasks_api._TASK_API_SLOTS.release()
+            release.set()
+            for future in futures:
+                future.result(timeout=2)
 
     def test_revoked_owner_is_rejected_before_cancel_waits_for_writer_lock(self):
         created = self.post(token=self.owner_token)
@@ -322,6 +331,16 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.client.get("/owner/v1/task-queue?offset=1001", headers=headers).status_code,
             422,
         )
+
+    def test_each_app_owns_an_independent_task_api_runtime(self):
+        other_app = create_app(settings=self.app.state.settings)
+        try:
+            self.assertIsNot(
+                self.app.state.task_api_runtime,
+                other_app.state.task_api_runtime,
+            )
+        finally:
+            other_app.state.task_api_runtime.shutdown(timeout=1)
 
     def test_non_loopback_client_is_rejected(self):
         remote_client = TestClient(
