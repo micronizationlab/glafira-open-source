@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
+from glafira_core.identity_api import RequestBodyLimitMiddleware
 from glafira_core.model_router import (
     ModelAdapterFailure,
     ModelInvalidResponse,
@@ -146,6 +147,36 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
         self.assertEqual(self.post(token="invalid-owner-session").status_code, 401)
         self.assertEqual(self.post(token=self.device_token).status_code, 401)
         self.assertEqual(self.router.calls, 0)
+
+    def test_device_only_session_is_rejected_before_middleware_reads_request_body(self):
+        received = []
+        sent = []
+
+        async def downstream(scope, receive, send):
+            raise AssertionError("device-only request must not reach downstream app")
+
+        async def receive():
+            received.append(True)
+            return {"type": "http.request", "body": b'{"messages":[]}', "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/owner/v1/model/generate",
+            "headers": [(b"authorization", f"Bearer {self.device_token}".encode("ascii"))],
+            "app": self.app,
+        }
+        asyncio.run(RequestBodyLimitMiddleware(downstream)(scope, receive, send))
+
+        self.assertEqual(received, [])
+        self.assertEqual(sent[0]["status"], 401)
+        self.assertTrue(
+            any(name.lower() == b"cache-control" and value == b"no-store"
+                for name, value in sent[0]["headers"])
+        )
 
     def test_owner_generation_route_remains_loopback_only(self):
         remote = TestClient(

@@ -180,6 +180,14 @@ def _clear_validated_owner_tokens() -> None:
         _VALIDATED_OWNER_TOKEN_CACHE.clear()
 
 
+def _owner_session_is_valid_for_preflight(database, token: str) -> bool:
+    """Validate owner authority before buffering a model-generation request body."""
+    store = IdentityStore(database)
+    with database.connection() as connection:
+        connection.execute("BEGIN")
+        return store.owner_session_is_valid_in_connection(connection, token)
+
+
 def _has_recently_validated_owner_token(token: str) -> bool:
     fingerprint = _owner_token_fingerprint(token)
     now = time.monotonic()
@@ -424,7 +432,8 @@ class RequestBodyLimitMiddleware:
                 is_valid = await _run_auth_with_slot(
                     _AUTH_MODEL_PREFLIGHT_SLOTS,
                     _AUTH_MODEL_PREFLIGHT_EXECUTOR,
-                    IdentityStore(application.state.database).session_is_valid,
+                    _owner_session_is_valid_for_preflight,
+                    application.state.database,
                     token,
                     saturation_detail="Too many concurrent model authentication checks",
                 )
