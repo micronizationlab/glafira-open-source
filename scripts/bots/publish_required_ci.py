@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime
 import os
 import subprocess
 import sys
@@ -180,20 +181,76 @@ def target_url(run_id: int | str) -> str:
     return f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
 
 
+
+def _parse_timestamp(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def run_started_after_event(run: dict[str, Any], event_updated_at: str) -> bool:
+    event_time = _parse_timestamp(event_updated_at)
+    run_time = _parse_timestamp(run.get("created_at"))
+    return event_time is not None and run_time is not None and run_time >= event_time
+
+
+def latest_context_status(statuses: list[dict[str, Any]]) -> dict[str, Any] | None:
+    matching = [item for item in statuses if item.get("context") == STATUS_CONTEXT]
+    if not matching:
+        return None
+    return max(matching, key=lambda item: str(item.get("created_at") or ""))
+
+
+def pending_attestation_matches(
+    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str
+) -> bool:
+    latest = latest_context_status(statuses)
+    return bool(
+        latest
+        and latest.get("state") == "pending"
+        and latest.get("description") == f"Trusted pending; base={base_sha}"
+        and latest.get("target_url") == target_url(run_id)
+    )
+
+
+def final_status_already_published(
+    statuses: list[dict[str, Any]], base_sha: str, run_id: int | str
+) -> bool:
+    latest = latest_context_status(statuses)
+    return bool(
+        latest
+        and latest.get("state") in ("success", "failure")
+        and str(latest.get("description") or "").startswith(
+            f"Trusted final; base={base_sha};"
+        )
+        and latest.get("target_url") == target_url(run_id)
+    )
+
+
 def publish_pending(event: dict[str, Any]) -> int:
     event_pr = event.get("pull_request") or {}
     pr_number = int(event_pr.get("number") or 0)
     event_head_sha = (event_pr.get("head") or {}).get("sha")
     event_head_repo = ((event_pr.get("head") or {}).get("repo") or {}).get("full_name")
-    if not pr_number or not event_head_sha or not event_head_repo:
-        print("Missing PR identity; no status published.")
+    event_head_branch = (event_pr.get("head") or {}).get("ref")
+    event_base_sha = (event_pr.get("base") or {}).get("sha")
+    event_updated_at = event_pr.get("updated_at")
+    if not all((pr_number, event_head_sha, event_head_repo, event_head_branch, event_base_sha, event_updated_at)):
+        print("Missing PR event identity/base timestamp; no status published.")
         return 0
 
-    for attempt in range(12):
+    for attempt in range(30):
         pr = resolve_live_pr(pr_number)
         valid, reason = verified_live_pr(pr, event_head_sha, event_head_repo)
         if not valid:
             print(f"Stale pull_request_target event ignored: {reason}")
+            return 0
+        live_base_sha = (pr.get("base") or {}).get("sha")
+        if live_base_sha != event_base_sha:
+            print("PR base changed after pull_request_target event; no status published.")
             return 0
 
         runs_pages = gh_json(
@@ -205,39 +262,34 @@ def publish_pending(event: dict[str, Any]) -> int:
             pr_number,
             event_head_sha,
             event_head_repo,
-            (event_pr.get("head") or {}).get("ref", ""),
+            event_head_branch,
         )
-        if latest:
-            if latest.get("status") == "completed":
-                print("Latest PR Gate run already completed; pending status is not written.")
+        if latest and run_started_after_event(latest, event_updated_at):
+            statuses = gh_json(
+                f"repos/{REPOSITORY}/commits/{pr['merge_commit_sha']}/statuses?per_page=100"
+            )
+            if final_status_already_published(statuses, live_base_sha, latest["id"]):
+                print("Final trusted status already exists for this run/base; pending not rewritten.")
                 return 0
-            if latest.get("status") in ("queued", "in_progress", "waiting", "requested"):
+            if latest.get("status") in ("queued", "in_progress", "waiting", "requested", "completed"):
                 gh_status(
                     pr["merge_commit_sha"],
                     "pending",
-                    "Trusted publisher: PR Gate validation is running",
+                    f"Trusted pending; base={live_base_sha}",
                     target_url(latest["id"]),
                 )
-                print(f"Published pending for PR #{pr_number}, merge SHA {pr['merge_commit_sha']}.")
+                print(
+                    f"Published trusted pending for PR #{pr_number}, run {latest['id']}, "
+                    f"base {live_base_sha}."
+                )
                 return 0
-        if attempt < 11:
+        if attempt < 29:
             time.sleep(2)
 
-    # Fail closed: show a pending required context if GitHub has not exposed the
-    # corresponding PR Gate run yet. A later completed workflow_run publishes
-    # the final state after independently rechecking the live PR and latest run.
-    pr = resolve_live_pr(pr_number)
-    valid, reason = verified_live_pr(pr, event_head_sha, event_head_repo)
-    if not valid:
-        print(f"Stale pull_request_target event ignored: {reason}")
-        return 0
-    gh_status(
-        pr["merge_commit_sha"],
-        "pending",
-        "Trusted publisher: waiting for the matching PR Gate run",
-        target_url(os.environ.get("GITHUB_RUN_ID", "")),
-    )
-    print(f"Published pending while waiting for PR Gate run for PR #{pr_number}.")
+    # Do not create an unattached pending status. The final publisher will fail
+    # closed unless it can match a trusted pending attestation to this exact
+    # merge SHA, base SHA and completed PR Gate run.
+    print(f"No PR Gate run newer than the PR event was found for PR #{pr_number}; no status published.")
     return 0
 
 
@@ -248,11 +300,11 @@ def publish_final(event: dict[str, Any]) -> int:
         return 0
 
     run_id = int(event_run.get("id") or 0)
-    if not run_id:
-        print("Missing workflow run ID; no status published.")
+    event_attempt = int(event_run.get("run_attempt") or 0)
+    if not run_id or not event_attempt:
+        print("Missing workflow run ID/attempt; no status published.")
         return 0
     run = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
-    event_attempt = int(event_run.get("run_attempt") or 0)
     if (
         run.get("id") != run_id
         or int(run.get("run_attempt") or 0) != event_attempt
@@ -290,6 +342,40 @@ def publish_final(event: dict[str, Any]) -> int:
             print("PR base advanced after this PR Gate run; stale result ignored.")
             return 0
 
+    merge_sha = pr["merge_commit_sha"]
+    base_sha = (pr.get("base") or {}).get("sha")
+    if not base_sha:
+        print("Live PR base SHA is unavailable; no status published.")
+        return 0
+
+    # A pending status written by pull_request_target binds this run ID and
+    # base SHA to the current merge SHA. It prevents a completed run from an
+    # earlier base revision being replayed against a newer merge commit.
+    attested = False
+    for attempt in range(30):
+        statuses = gh_json(
+            f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
+        )
+        if pending_attestation_matches(statuses, base_sha, run_id):
+            attested = True
+            break
+        if attempt < 29:
+            time.sleep(2)
+    if not attested:
+        print("No matching trusted pending attestation for current merge/base/run; stale result ignored.")
+        return 0
+
+    # Recheck the live PR and newest run after the wait; never publish a result
+    # if the head, base, merge SHA, or run attempt changed while waiting.
+    pr = resolve_live_pr(pr_number)
+    valid, reason = verified_live_pr(pr, head_sha, head_repo)
+    if not valid:
+        print(f"PR changed while awaiting pending attestation: {reason}")
+        return 0
+    if pr.get("merge_commit_sha") != merge_sha or (pr.get("base") or {}).get("sha") != base_sha:
+        print("PR merge/base SHA changed while awaiting pending attestation; stale result ignored.")
+        return 0
+
     pages = gh_json(
         "--paginate", "--slurp",
         f"repos/{REPOSITORY}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100",
@@ -297,8 +383,19 @@ def publish_final(event: dict[str, Any]) -> int:
     runs = flatten_run_pages(pages)
     runs.append(run)
     latest = latest_matching_run(runs, pr_number, head_sha, head_repo, head_branch)
-    if not latest or latest.get("id") != run_id or int(latest.get("run_attempt") or 0) != int(run.get("run_attempt") or 0):
+    if (
+        not latest
+        or latest.get("id") != run_id
+        or int(latest.get("run_attempt") or 0) != event_attempt
+    ):
         print("A newer PR Gate run or rerun exists; stale result ignored.")
+        return 0
+
+    statuses = gh_json(
+        f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
+    )
+    if not pending_attestation_matches(statuses, base_sha, run_id):
+        print("Trusted pending attestation was superseded; no final status published.")
         return 0
 
     jobs_pages = gh_json(
@@ -319,12 +416,12 @@ def publish_final(event: dict[str, Any]) -> int:
 
     state = "success" if not failures else "failure"
     description = (
-        "Trusted publisher verified all required PR Gate jobs"
+        f"Trusted final; base={base_sha}; required jobs passed"
         if not failures
-        else "Trusted publisher rejected PR Gate result: " + "; ".join(failures)
+        else f"Trusted final; base={base_sha}; " + "; ".join(failures)
     )
-    gh_status(pr["merge_commit_sha"], state, description[:140], target_url(run_id))
-    print(f"Published {state} for PR #{pr_number}, merge SHA {pr['merge_commit_sha']}.")
+    gh_status(merge_sha, state, description[:140], target_url(run_id))
+    print(f"Published trusted {state} for PR #{pr_number}, merge SHA {merge_sha}.")
     if failures:
         print("\n".join(failures), file=sys.stderr)
     return 0
