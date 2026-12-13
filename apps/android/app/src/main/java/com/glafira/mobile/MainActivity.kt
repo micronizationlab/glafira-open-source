@@ -204,9 +204,11 @@ class MainActivity : Activity() {
             try {
                 val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
                 val replacement = BridgeConnection(payload.bridgeUrl, payload.certificateSha256, claim.deviceId)
-                val previous = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
-                if (previous != replacement) OwnerContextStore(this).clear()
-                bridgeConnectionStore.save(payload, claim.deviceId)
+                OutboxSyncScheduler.withPairingMutation {
+                    val previous = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
+                    if (previous != replacement) OwnerContextStore(this).clear()
+                    bridgeConnectionStore.save(payload, claim.deviceId)
+                }
                 runOnUiThread {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {
@@ -301,8 +303,11 @@ class MainActivity : Activity() {
                     BridgeSessionClient(
                         DeviceIdentityStore(this),
                         bridgeConnectionStore,
-                        onAuthenticatedSession = { ownerScopeId ->
-                            OwnerContextStore(this).saveAfterAuthenticatedSession(ownerScopeId)
+                        onAuthenticatedSession = { ownerScopeId, expectedConnection ->
+                            OwnerContextStore(this).saveAfterAuthenticatedSession(
+                                ownerScopeId,
+                                expectedConnection,
+                            )
                         },
                     ),
                     syncStore = store,
