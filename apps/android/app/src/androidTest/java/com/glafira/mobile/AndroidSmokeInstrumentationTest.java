@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -34,7 +35,13 @@ public class AndroidSmokeInstrumentationTest {
     private UiDevice device;
     private ActivityScenario<MainActivity> activityScenario;
 
-    @Before public void setUp() { device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()); }
+    @Before public void setUp() throws Exception {
+        device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation());
+        device.wakeUp();
+        device.executeShellCommand("wm dismiss-keyguard");
+        device.executeShellCommand("input keyevent 82");
+        device.waitForIdle();
+    }
 
     @After public void tearDown() throws Exception {
         if (activityScenario != null) { activityScenario.close(); activityScenario = null; }
@@ -60,11 +67,18 @@ public class AndroidSmokeInstrumentationTest {
 
     private void launchAndAssertReady() {
         activityScenario = ActivityScenario.launch(MainActivity.class);
+        assertTrue("GLAFIRA title did not appear on the foreground screen",
+            device.wait(Until.hasObject(By.text("GLAFIRA READY")), 5000));
         device.waitForIdle();
         activityScenario.onActivity(activity -> {
             View decor = activity.getWindow().getDecorView();
-            assertTrue("Main activity window is not visible", decor.isShown());
-            assertNotNull("Application did not render its main screen", findReadyTitle(decor));
+            assertTrue("Main activity window is not visible",
+                decor.getWindowVisibility() == View.VISIBLE);
+            View title = findReadyTitle(decor);
+            assertNotNull("Application did not render its main screen", title);
+            Rect visibleTitle = new Rect();
+            assertTrue("GLAFIRA title is not actually visible on screen",
+                title.isShown() && title.getGlobalVisibleRect(visibleTitle) && !visibleTitle.isEmpty());
             assertTrue("Main activity has no laid-out content", decor.getWidth() > 0 && decor.getHeight() > 0);
         });
     }
@@ -101,8 +115,21 @@ public class AndroidSmokeInstrumentationTest {
             assertTrue("Title view is not visible", title.isShown());
             assertTrue("Title view has no rendered layout", title.getWidth() > 0 && title.getHeight() > 0);
         });
+        final int[] titleLocation = new int[2];
+        final int[] titleSize = new int[2];
+        activityScenario.onActivity(activity -> {
+            View title = findReadyTitle(activity.getWindow().getDecorView());
+            assertNotNull("Rendered title view is missing", title);
+            title.getLocationOnScreen(titleLocation);
+            titleSize[0] = title.getWidth();
+            titleSize[1] = title.getHeight();
+        });
         int pixels = 0;
-        for (int y = 0; y < bitmap.getHeight(); y++) for (int x = 0; x < bitmap.getWidth(); x++) {
+        int left = Math.max(0, titleLocation[0]);
+        int top = Math.max(0, titleLocation[1]);
+        int right = Math.min(bitmap.getWidth(), titleLocation[0] + titleSize[0]);
+        int bottom = Math.min(bitmap.getHeight(), titleLocation[1] + titleSize[1]);
+        for (int y = top; y < bottom; y++) for (int x = left; x < right; x++) {
             int pixel = bitmap.getPixel(x, y);
             if (Math.abs(android.graphics.Color.red(pixel) - 24) <= 35
                 && Math.abs(android.graphics.Color.green(pixel) - 75) <= 35
