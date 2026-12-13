@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from glafira_core.app import create_app
-from glafira_core.config import Settings
+from glafira_core.config import Settings, load_settings
+from glafira_core.llama_cpp_router import LlamaCppModelRouter
 from glafira_core.model_router import (
     DisabledModelRouter,
     MAX_RESPONSE_BYTES,
@@ -44,6 +47,78 @@ class ModelRouterContractTests(unittest.TestCase):
             fake = FakeRouter()
             injected = create_app(settings=settings, model_router=fake)
             self.assertIs(injected.state.model_router, fake)
+
+    def test_app_uses_loopback_router_only_when_explicitly_configured(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+                model_url="http://127.0.0.1:8080",
+                model_name="qwen-local",
+                model_timeout_seconds=7,
+            )
+            app = create_app(settings=settings)
+            self.assertIsInstance(app.state.model_router, LlamaCppModelRouter)
+            self.assertEqual(app.state.model_router.model_name, "qwen-local")
+            self.assertEqual(app.state.model_router.timeout_seconds, 7)
+
+    def test_app_rejects_non_loopback_model_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+                model_url="http://model.example:8080",
+                model_name="qwen-local",
+            )
+            with self.assertRaises(ModelPolicyDenied):
+                create_app(settings=settings)
+
+    def test_model_environment_is_opt_in_and_requires_complete_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {"GLAFIRA_DATA_DIR": directory}, clear=True):
+                settings = load_settings()
+            self.assertIsNone(settings.model_url)
+            self.assertIsNone(settings.model_name)
+            self.assertEqual(settings.model_timeout_seconds, 15)
+
+            configured = {
+                "GLAFIRA_DATA_DIR": directory,
+                "GLAFIRA_MODEL_URL": "http://127.0.0.1:8080",
+                "GLAFIRA_MODEL_NAME": "qwen-local",
+                "GLAFIRA_MODEL_TIMEOUT_SECONDS": "9",
+            }
+            with patch.dict(os.environ, configured, clear=True):
+                settings = load_settings()
+            self.assertEqual(settings.model_url, "http://127.0.0.1:8080")
+            self.assertEqual(settings.model_name, "qwen-local")
+            self.assertEqual(settings.model_timeout_seconds, 9)
+
+            with patch.dict(
+                os.environ,
+                {"GLAFIRA_DATA_DIR": directory, "GLAFIRA_MODEL_NAME": "qwen-local"},
+                clear=True,
+            ):
+                with self.assertRaisesRegex(ValueError, "GLAFIRA_MODEL_URL"):
+                    load_settings()
+
+            with patch.dict(
+                os.environ,
+                {
+                    "GLAFIRA_DATA_DIR": directory,
+                    "GLAFIRA_MODEL_URL": "http://127.0.0.1:8080",
+                    "GLAFIRA_MODEL_NAME": "qwen-local",
+                    "GLAFIRA_MODEL_TIMEOUT_SECONDS": "31",
+                },
+                clear=True,
+            ):
+                with self.assertRaisesRegex(ValueError, "between 1 and 30"):
+                    load_settings()
 
     def test_disabled_router_is_the_stage_one_default_and_fails_closed(self) -> None:
         router = DisabledModelRouter()
