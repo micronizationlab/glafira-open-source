@@ -3542,27 +3542,67 @@ fn parse_model_generation_response(body: &[u8]) -> Result<ModelGenerationRespons
     Ok(response)
 }
 
+struct ActiveModelGenerationGuard {
+    state: Arc<CoreState>,
+    request_id: String,
+}
+
+impl Drop for ActiveModelGenerationGuard {
+    fn drop(&mut self) {
+        let mut active = self
+            .state
+            .active_model_generation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if active
+            .as_ref()
+            .is_some_and(|current| current.request_id == self.request_id)
+        {
+            active.take();
+        }
+    }
+}
+
 #[tauri::command]
 async fn owner_model_generate(
     app: tauri::AppHandle,
     request_id: String,
     request: ModelGenerationRequest,
 ) -> Result<ModelGenerationResponse, String> {
+    validate_model_generation_request_id(&request_id)?;
+    let state = Arc::clone(app.state::<Arc<CoreState>>().inner());
+    let cancelled = Arc::new(AtomicBool::new(false));
+    {
+        let mut active = state
+            .active_model_generation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if active.is_some() {
+            return Err("model_busy: another model-generation request is active".to_string());
+        }
+        *active = Some(ActiveModelGeneration {
+            request_id: request_id.clone(),
+            cancelled: Arc::clone(&cancelled),
+        });
+    }
+    let _active_guard = ActiveModelGenerationGuard {
+        state: Arc::clone(&state),
+        request_id,
+    };
+
     tauri::async_runtime::spawn_blocking(move || {
-        validate_model_generation_request_id(&request_id)?;
         request.validate()?;
-        let mut body = ZeroizingBytes(
+        let body = ZeroizingBytes(
             serde_json::to_vec(&request)
                 .map_err(|_| "Unable to serialize the model request".to_string())?,
         );
         if body.0.len() > 1024 * 1024 {
             return Err("model_request_too_large: serialized request exceeds 1 MiB".to_string());
         }
-
-        let state = app.state::<Arc<CoreState>>();
-        if state.cancellation.load(Ordering::Acquire) {
-            return Err("Core shutdown is in progress".to_string());
+        if cancelled.load(Ordering::Acquire) || state.cancellation.load(Ordering::Acquire) {
+            return Err("model_generation_cancelled: request was cancelled".to_string());
         }
+
         let auth_operation = state
             .auth_operation
             .lock()
@@ -3601,55 +3641,24 @@ async fn owner_model_generate(
                 .ok_or_else(|| "Core Lite is not ready".to_string())?;
             supervisor.model_request_context()?
         };
-        if state.cancellation.load(Ordering::Acquire) {
-            return Err("Core shutdown is in progress".to_string());
-        }
-
-        let cancelled = Arc::new(AtomicBool::new(false));
-        {
-            let mut active = state
-                .active_model_generation
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            if active.is_some() {
-                return Err("model_busy: another model-generation request is active".to_string());
-            }
-            *active = Some(ActiveModelGeneration {
-                request_id: request_id.clone(),
-                cancelled: Arc::clone(&cancelled),
-            });
+        if cancelled.load(Ordering::Acquire) || state.cancellation.load(Ordering::Acquire) {
+            return Err("model_generation_cancelled: request was cancelled".to_string());
         }
         drop(auth_operation);
 
-        let result = context.request_model_generation(token.as_bytes(), &body.0, &cancelled);
-        {
-            let mut active = state
-                .active_model_generation
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            if active
-                .as_ref()
-                .is_some_and(|current| current.request_id == request_id)
-            {
-                active.take();
-            }
-        }
+        let response = context.request_model_generation(token.as_bytes(), &body.0, &cancelled)?;
         if cancelled.load(Ordering::Acquire) {
             return Err("model_generation_cancelled: request was cancelled".to_string());
         }
-
-        let response = result?;
-        if response.status == 401 {
+        let status = response.status;
+        let response_body = ZeroizingBytes(response.body);
+        if status == 401 {
             clear_owner_session(&state);
-            return Err(model_generation_response_error(response.status));
-        }
-        if response.status != 200 {
-            let status = response.status;
-            let mut response_body = ZeroizingBytes(response.body);
-            zeroize::Zeroize::zeroize(&mut response_body.0);
             return Err(model_generation_response_error(status));
         }
-        let response_body = ZeroizingBytes(response.body);
+        if status != 200 {
+            return Err(model_generation_response_error(status));
+        }
         parse_model_generation_response(&response_body.0)
     })
     .await
