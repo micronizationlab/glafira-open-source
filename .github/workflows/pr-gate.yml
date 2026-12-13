@@ -131,14 +131,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
+          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
             -f state=pending \
             -f context=required-ci \
-            -f description="PR Gate is validating this commit" \
+            -f description="PR Gate is validating this merge ref" \
             -f target_url="${RUN_URL}"
 
       - name: Checkout exact triggering revision without persisting credentials
@@ -218,14 +218,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
+          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
             -f state=success \
             -f context=required-ci \
-            -f description="All required PR Gate checks passed" \
+            -f description="All required PR Gate checks passed for this merge ref" \
             -f target_url="${RUN_URL}"
 
       - name: Publish required-ci failure status on exact PR head
@@ -233,14 +233,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
+          gh api --method POST "repos/${GH_REPO}/statuses/${PR_MERGE_SHA}" \
             -f state=failure \
             -f context=required-ci \
-            -f description="A required PR Gate check failed" \
+            -f description="A required PR Gate check failed for this merge ref" \
             -f target_url="${RUN_URL}"
 
       - name: Validate required results for manual dispatch
