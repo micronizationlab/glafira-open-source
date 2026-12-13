@@ -820,22 +820,24 @@ impl CoreState {
             .as_str()
             == "shutdown_incomplete";
         let mut core_stopped = !previously_incomplete;
-        if let Some(mut supervisor) = self
+        let mut supervisor_guard = self
             .supervisor
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take()
-        {
+            .unwrap_or_else(|error| error.into_inner());
+        if let Some(supervisor) = supervisor_guard.as_mut() {
             // Logout has the normal four-second Core deadline. Retry one
             // transient transport/overload failure for each retained credential.
             for token in &session_tokens {
-                revoke_session_during_shutdown(&mut supervisor, token);
+                revoke_session_during_shutdown(supervisor, token);
             }
             core_stopped = supervisor.shutdown();
-            if !core_stopped {
-                eprintln!("Desktop shutdown incomplete; Core process termination will be retried");
+            if core_stopped {
+                supervisor_guard.take();
+            } else {
+                eprintln!("Desktop shutdown incomplete; retaining Core process and reader handles");
             }
         }
+        drop(supervisor_guard);
         *self
             .api_address
             .lock()
