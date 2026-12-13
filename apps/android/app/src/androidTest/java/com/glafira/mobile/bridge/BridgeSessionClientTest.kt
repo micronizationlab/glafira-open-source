@@ -95,7 +95,7 @@ class BridgeSessionClientTest {
         // Older additive-v1 peers may omit owner_scope_id; shared reads remain compatible,
         // while the write scheduler independently requires a non-null authenticated scope.
         val legacy = valid.replace(
-            ",\\"owner_scope_id\\":\\"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef\\"",
+            ",\"owner_scope_id\":\"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef\"",
             "",
         )
         assertEquals(null, parser.parseSession(legacy).ownerScopeId)
