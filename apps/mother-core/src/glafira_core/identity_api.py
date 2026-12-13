@@ -367,6 +367,19 @@ class RequestBodyLimitMiddleware:
             ) is not None
         )
         model_generation = method == "POST" and path == "/owner/v1/model/generate"
+        if model_generation:
+            downstream_send = send
+
+            async def send_model_no_store(message) -> None:
+                if message.get("type") == "http.response.start":
+                    headers = list(message.get("headers", []))
+                    if not any(name.lower() == b"cache-control" for name, _ in headers):
+                        headers.append((b"cache-control", b"no-store"))
+                    message = {**message, "headers": headers}
+                await downstream_send(message)
+
+            send = send_model_no_store
+
         if (
             (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read and not model_generation)
             or not (
