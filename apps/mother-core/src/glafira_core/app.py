@@ -29,9 +29,6 @@ from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
-logger = logging.getLogger(__name__)
-
-
 from .tasks_api import (
     TaskApiRuntime,
     _TASK_API_SHUTDOWN_TIMEOUT_SECONDS,
@@ -45,6 +42,8 @@ from .identity_api import (
     SetupTokenState,
     create_identity_router,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _reject_backup_metadata_reparse_components(path: Path) -> None:
