@@ -269,8 +269,20 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(peer_nonce),
                 hashlib.sha256,
             ).hexdigest()
+            other_settings = dataclasses.replace(
+                self.settings,
+                data_dir=self.settings.data_dir / "other-shutdown-test",
+            )
+            other_app = create_app(
+                settings=other_settings, bridge_secret=bytearray(secret)
+            )
+            other_app.state.local_control_port = 80
+            other_app.state.shutdown_requested = asyncio.Event()
+            other_app.state.bridge_shutdown_challenge_store = (
+                app.state.bridge_shutdown_challenge_store
+            )
             with TestClient(
-                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12346)
+                other_app, base_url="http://127.0.0.1", client=("127.0.0.1", 12346)
             ) as other_peer:
                 wrong_peer = other_peer.post(
                     "/internal/bridge/shutdown",
