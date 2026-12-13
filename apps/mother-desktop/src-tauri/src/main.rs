@@ -3234,6 +3234,87 @@ fn owner_shared_read_path(
     Ok(path)
 }
 
+fn parse_pre_update_gate_response(body: &[u8]) -> Result<(), String> {
+    let value: serde_json::Value = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid recovery-gate response".to_string())?;
+    let verified = value.get("update_allowed").and_then(serde_json::Value::as_bool)
+        == Some(true)
+        && value.get("verified").and_then(serde_json::Value::as_bool) == Some(true)
+        && value.get("status").and_then(serde_json::Value::as_str) == Some("verified")
+        && value.get("kind").and_then(serde_json::Value::as_str) == Some("pre_update")
+        && value.get("integrity_check").and_then(serde_json::Value::as_str) == Some("ok")
+        && value.get("foreign_key_violations").and_then(serde_json::Value::as_u64) == Some(0)
+        && value.get("required_table_count").and_then(serde_json::Value::as_u64)
+            .is_some_and(|count| count > 0)
+        && value.get("schema_version").and_then(serde_json::Value::as_u64)
+            .is_some_and(|version| version > 0);
+    if verified {
+        Ok(())
+    } else {
+        Err("Core Lite did not verify a restorable pre-update recovery point".to_string())
+    }
+}
+
+#[tauri::command]
+async fn owner_prepare_update(app: tauri::AppHandle) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<Arc<CoreState>>();
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Err("owner_session_required: sign in before updating GLAFIRA".to_string());
+            };
+            unprotect_session_token(token)?
+        };
+        let mut response = core_request(
+            &state,
+            "POST",
+            "/owner/v1/backup/pre-update",
+            None,
+            Some(token.as_bytes()),
+            None,
+        )?;
+        if response.status == 401 {
+            response.body.fill(0);
+            clear_owner_session(&state);
+            return Err("owner_session_expired: sign in again before updating GLAFIRA".to_string());
+        }
+        if response.status != 200 {
+            response.body.fill(0);
+            return Err(
+                "pre_update_recovery_gate_failed: Core Lite could not verify a pre-update backup; installation was blocked"
+                    .to_string(),
+            );
+        }
+        let result = parse_pre_update_gate_response(&response.body);
+        response.body.fill(0);
+        result?;
+        Ok(true)
+    })
+    .await
+    .map_err(|_| "Core Lite recovery-gate worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_shared_read(
     app: tauri::AppHandle,
@@ -4444,6 +4525,7 @@ fn main() {
             owner_setup,
             owner_login,
             owner_session_status,
+            owner_prepare_update,
             owner_start_device_pairing,
             owner_cancel_device_pairing,
             owner_list_devices,
@@ -6512,6 +6594,25 @@ mod tests {
             super::parse_utc_certificate_timestamp("2024-02-29T12:00:00.123456789+00:00").is_some()
         );
         assert!(super::parse_utc_certificate_timestamp("2023-02-29T12:00:00+00:00").is_none());
+    }
+
+    #[test]
+    fn pre_update_gate_response_requires_a_verified_restorable_pre_update_archive() {
+        let valid = br#"{"update_allowed":true,"verified":true,"status":"verified","kind":"pre_update","integrity_check":"ok","foreign_key_violations":0,"required_table_count":21,"schema_version":1}"#;
+        assert!(super::parse_pre_update_gate_response(valid).is_ok());
+
+        let invalid: [&[u8]; 6] = [
+            &br#"{"update_allowed":false,"verified":true,"status":"verified","kind":"pre_update","integrity_check":"ok","foreign_key_violations":0,"required_table_count":21,"schema_version":1}"#[..],
+            &br#"{"update_allowed":true,"verified":false,"status":"verified","kind":"pre_update","integrity_check":"ok","foreign_key_violations":0,"required_table_count":21,"schema_version":1}"#[..],
+            &br#"{"update_allowed":true,"verified":true,"status":"verified","kind":"automatic","integrity_check":"ok","foreign_key_violations":0,"required_table_count":21,"schema_version":1}"#[..],
+            &br#"{"update_allowed":true,"verified":true,"status":"verified","kind":"pre_update","integrity_check":"failed","foreign_key_violations":0,"required_table_count":21,"schema_version":1}"#[..],
+            &br#"{"update_allowed":true,"verified":true,"status":"verified","kind":"pre_update","integrity_check":"ok","foreign_key_violations":1,"required_table_count":21,"schema_version":1}"#[..],
+            &br#"{"update_allowed":true,"verified":true,"status":"verified","kind":"pre_update","integrity_check":"ok","foreign_key_violations":0,"required_table_count":0,"schema_version":1}"#[..],
+        ];
+        for payload in invalid {
+            assert!(super::parse_pre_update_gate_response(payload).is_err());
+        }
+        assert!(super::parse_pre_update_gate_response(b"not-json").is_err());
     }
 
     #[test]
