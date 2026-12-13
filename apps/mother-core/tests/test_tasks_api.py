@@ -84,7 +84,9 @@ class OwnerTaskApiTests(unittest.TestCase):
             )
             other_app = create_app(settings=settings)
             self.assertIsNot(self.runtime, other_app.state.task_api_runtime)
-            with TestClient(other_app, base_url="http://127.0.0.1") as other_client:
+            with TestClient(
+                other_app, base_url="http://127.0.0.1", client=("127.0.0.1", 12346)
+            ) as other_client:
                 self.assertEqual(
                     other_client.get("/health/ready").status_code, 200
                 )
