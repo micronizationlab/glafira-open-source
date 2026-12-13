@@ -107,6 +107,8 @@ done
 "$ADB" shell settings put global window_animation_scale 0
 "$ADB" shell settings put global transition_animation_scale 0
 "$ADB" shell settings put global animator_duration_scale 0
+"$ADB" shell settings put system screen_off_timeout 1800000
+"$ADB" shell input keyevent 82
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../apps/android"
 timeout --foreground 1200 ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
