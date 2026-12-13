@@ -23,6 +23,7 @@ from glafira_core.model_router import (
     ModelPolicyDenied,
     ModelRequest,
     ModelRequestCancelled,
+    ModelRequestTooLarge,
     ModelResult,
     ModelTimeout,
     ModelUnavailable,
@@ -206,6 +207,7 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
             (ModelTimeout(), 504, "model_timeout"),
             (ModelPolicyDenied(), 403, "model_policy_denied"),
             (ModelInvalidResponse(), 502, "model_invalid_response"),
+            (ModelRequestTooLarge(), 413, "model_request_too_large"),
             (ModelRequestCancelled(), 409, "model_cancelled"),
         )
         for error, status, code in cases:
