@@ -168,10 +168,12 @@ run_instrumentation() {
     return 1
   fi
   printf '%s\n' "$output"
-  if grep -Eq 'INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE: -1' <<< "$output"; then
+  # AndroidJUnitRunner uses Activity.RESULT_OK (-1) when the runner
+  # completes. Individual test failures are reported separately in the stream.
+  if grep -Eq 'INSTRUMENTATION_FAILED|INSTRUMENTATION_STATUS_CODE: -2|FAILURES!!!|Tests run: [0-9]+, Failures: [1-9]' <<< "$output"; then
     return 1
   fi
-  grep -q 'INSTRUMENTATION_CODE: 0' <<< "$output"
+  grep -q 'INSTRUMENTATION_CODE: -1' <<< "$output"
 }
 
 run_instrumentation notClass \
