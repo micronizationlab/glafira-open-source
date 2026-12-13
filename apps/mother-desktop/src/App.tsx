@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
 import { DevicePairingScreen } from "./DevicePairing";
+import { AssistantChat } from "./AssistantChat";
 import { DeviceManagementScreen } from "./DeviceManagement";
 import { BridgeSettingsScreen } from "./BridgeSettings";
 import { fetchAllSharedItems, type SharedReadPage, type SharedReadItem } from "./shared-read";
@@ -1391,6 +1392,14 @@ export default function App() {
             <BridgeSettingsScreen coreStatus={coreStatus} />
           ) : activePage === "projects" || activePage === "tasks" ? (
             <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
+          ) : activePage === "dialogue" ? (
+            <AssistantChat
+              invoke={invoke}
+              onSessionExpired={() => {
+                setAuthMode("login");
+                setAuthError("Сессия владельца истекла. Войдите снова.");
+              }}
+            />
           ) : (
             <SectionPlaceholder item={activeModule} />
           )}
