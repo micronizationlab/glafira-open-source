@@ -275,7 +275,7 @@ class MainActivity : Activity() {
 
     private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
         if (!::sharedReadStatus.isInitialized || pairingInProgress || disconnectInProgress || sharedReadInProgress) return
-        val requestGeneration = sharedReadGeneration.capture()
+        val requestGeneration = sharedReadGeneration.capture().capture()
         val client = try {
             if (sharedReadClient == null) {
                 sharedReadClient = SharedReadClient(
@@ -356,7 +356,7 @@ class MainActivity : Activity() {
 
     private fun showProjectDetail(projectId: String) {
         val client = sharedReadClient ?: return
-        val requestGeneration = sharedReadGeneration
+        val requestGeneration = sharedReadGeneration.capture()
         Thread({
             try {
                 val project = client.projectDetail(projectId)
@@ -379,7 +379,7 @@ class MainActivity : Activity() {
 
     private fun showTaskDetail(taskId: String) {
         val client = sharedReadClient ?: return
-        val requestGeneration = sharedReadGeneration
+        val requestGeneration = sharedReadGeneration.capture()
         Thread({
             try {
                 val task = client.taskDetail(taskId)
