@@ -123,6 +123,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       const kind = taskQueueErrorKind(error);
       handleError(error);
       if (kind === "conflict" || kind === "core-unavailable") {
+        setActionMessage(taskQueueErrorLabel(kind));
         setSelected(null);
         setRefreshKey(value => value + 1);
       }
