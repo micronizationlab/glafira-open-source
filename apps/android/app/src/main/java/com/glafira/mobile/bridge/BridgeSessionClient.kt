@@ -33,6 +33,7 @@ class BridgeHttpException(
     val statusCode: Int,
     message: String,
     cause: Throwable? = null,
+    val pairingChanged: Boolean = false,
 ) : IOException(message, cause)
 
 data class DeviceSessionChallenge(
@@ -187,7 +188,7 @@ class BridgeSessionClient(
         val current = connectionStore.load()
             ?: throw IllegalStateException("Android is not paired with a GLAFIRA Bridge")
         if (current != issuedFor) {
-            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session")
+            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session", pairingChanged = true)
         }
         return requestJson(
             issuedFor, "GET", path, null, session.accessToken, 200,
@@ -267,6 +268,13 @@ class BridgeSessionClient(
                 val json = String(response, StandardCharsets.UTF_8)
                 if (json.isBlank()) {
                     throw BridgeHttpException(status, "Bridge returned an empty response")
+                }
+                if (connectionStore.load() != bridge) {
+                    throw BridgeHttpException(
+                        409,
+                        "Bridge pairing changed while the request was in flight",
+                        pairingChanged = true,
+                    )
                 }
                 return json
             } finally {
