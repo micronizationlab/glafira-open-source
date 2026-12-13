@@ -62,6 +62,9 @@ _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_OWNER_REQUEST_SLOTS = threading.BoundedSemaphore(4)
 # Bounded async session preflight runs before owner-only request slots are held.
 _AUTH_DEVICE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(4)
+# Model-generation uploads are authenticated and bounded before body buffering.
+_AUTH_MODEL_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
+_AUTH_MODEL_REQUEST_SLOTS = threading.BoundedSemaphore(2)
 _AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS = threading.BoundedSemaphore(1)
 _AUTH_DEVICE_REVOKE_TRUSTED_PREFLIGHT_SLOTS = threading.BoundedSemaphore(2)
 # Unauthenticated signed claims are isolated from owner-controlled revocation.
@@ -106,6 +109,9 @@ _AUTH_DEVICE_READ_TRUSTED_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
 )
 _AUTH_DEVICE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=2, thread_name_prefix="glafira-device-preflight"
+)
+_AUTH_MODEL_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
+    max_workers=2, thread_name_prefix="glafira-model-preflight"
 )
 _AUTH_DEVICE_REVOKE_PREFLIGHT_EXECUTOR = ThreadPoolExecutor(
     max_workers=1, thread_name_prefix="glafira-device-revoke-preflight"
@@ -360,10 +366,12 @@ class RequestBodyLimitMiddleware:
                 path,
             ) is not None
         )
+        model_generation = method == "POST" and path == "/owner/v1/model/generate"
         if (
-            (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read)
+            (method not in {"POST", "PUT", "PATCH"} and not bridge_session_read and not model_generation)
             or not (
-                path.startswith("/auth/")
+                model_generation
+                or path.startswith("/auth/")
                 or path.startswith("/v2/auth/")
                 or path.startswith("/devices/")
                 or path.startswith("/bridge/v1/")
@@ -372,7 +380,66 @@ class RequestBodyLimitMiddleware:
             await self.app(scope, receive, send)
             return
 
-        if bridge_session_read:
+        body_limit = self.max_body_bytes
+        if model_generation:
+            # Reject unauthenticated callers before reading or buffering a potentially
+            # large prompt. The route repeats the authoritative owner-session check.
+            authorization_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"authorization"
+            ]
+            if len(authorization_values) != 1:
+                await Response(status_code=401, content="Authentication required")(
+                    scope, receive, send
+                )
+                return
+            try:
+                token = _bearer(authorization_values[0])
+            except HTTPException as error:
+                await Response(status_code=error.status_code, content=error.detail)(
+                    scope, receive, send
+                )
+                return
+            application = scope.get("app")
+            if application is None or not hasattr(application.state, "database"):
+                await Response(status_code=503, content="Core database is unavailable")(
+                    scope, receive, send
+                )
+                return
+            try:
+                is_valid = await _run_auth_with_slot(
+                    _AUTH_MODEL_PREFLIGHT_SLOTS,
+                    _AUTH_MODEL_PREFLIGHT_EXECUTOR,
+                    IdentityStore(application.state.database).session_is_valid,
+                    token,
+                    saturation_detail="Too many concurrent model authentication checks",
+                )
+            except sqlite3.OperationalError as error:
+                http_error = _sqlite_busy(error)
+                await Response(
+                    status_code=http_error.status_code,
+                    content=http_error.detail,
+                    headers=http_error.headers,
+                )(scope, receive, send)
+                return
+            except HTTPException as error:
+                await Response(
+                    status_code=error.status_code,
+                    content=error.detail,
+                    headers=error.headers,
+                )(scope, receive, send)
+                return
+            if not is_valid:
+                _forget_validated_owner_token(token)
+                await Response(status_code=401, content="Session is invalid or expired")(
+                    scope, receive, send
+                )
+                return
+            _remember_validated_owner_token(token)
+            request_slots = _AUTH_MODEL_REQUEST_SLOTS
+            body_limit = 1024 * 1024
+        elif bridge_session_read:
             request_slots = _AUTH_BRIDGE_BODY_REQUEST_SLOTS
         elif path == "/auth/logout":
             request_slots = _AUTH_LOGOUT_REQUEST_SLOTS
@@ -509,7 +576,7 @@ class RequestBodyLimitMiddleware:
                 if declared < 0:
                     await Response(status_code=400, content="Invalid Content-Length")(scope, receive, send)
                     return
-                if declared > self.max_body_bytes:
+                if declared > body_limit:
                     await Response(status_code=413, content="Request body too large")(scope, receive, send)
                     return
 
@@ -548,7 +615,7 @@ class RequestBodyLimitMiddleware:
                     continue
                 chunk = message.get("body", b"")
                 total += len(chunk)
-                if total > self.max_body_bytes:
+                if total > body_limit:
                     await Response(status_code=413, content="Request body too large")(scope, receive, send)
                     return
                 chunks.append(chunk)
