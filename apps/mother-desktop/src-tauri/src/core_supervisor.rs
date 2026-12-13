@@ -3023,10 +3023,10 @@ mod tests {
             let nonce = super::decode_hex(nonce_hex).expect("decode shutdown challenge nonce");
             let mut challenge_mac = Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET)
                 .expect("shutdown challenge HMAC key");
-            challenge_mac.update(b"GET\\n/internal/bridge/shutdown/challenge\\n");
+            challenge_mac.update(b"GET\n/internal/bridge/shutdown/challenge\n");
             challenge_mac.update(&nonce);
             let expected_challenge_request = format!(
-                "X-GLAFIRA-Bridge-Shutdown-Request: {}\\r\\n",
+                "X-GLAFIRA-Bridge-Shutdown-Request: {}\r\n",
                 hex_encode(&challenge_mac.finalize().into_bytes())
             );
             assert!(challenge_line.contains(&expected_challenge_request));
