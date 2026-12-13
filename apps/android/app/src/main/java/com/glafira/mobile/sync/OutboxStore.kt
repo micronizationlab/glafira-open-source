@@ -456,15 +456,12 @@ class OutboxStore(
         require(entities.size + tombstones.size <= MAX_INCREMENTAL_PAGE_ITEMS) {
             "incremental page exceeds its bounded record count"
         }
-        val identities = HashSet<String>()
-        entities.forEach { require(identities.add(it.aggregateId)) { "duplicate entity in incremental page" } }
-        tombstones.forEach {
-            require(identities.add(it.aggregateId)) { "entity and tombstone overlap in incremental page" }
+        val events = (entities.map { it.syncSequence to (it as Any) } +
+            tombstones.map { it.syncSequence to (it as Any) }).sortedBy { it.first }
+        require(events.zipWithNext().all { (previous, next) -> previous.first < next.first }) {
+            "incremental page contains duplicate or unordered server sequences"
         }
-        require(
-            entities.all { it.syncSequence <= windowWatermark } &&
-                tombstones.all { it.syncSequence <= windowWatermark },
-        ) {
+        require(events.all { it.first <= windowWatermark }) {
             "incremental page item is newer than its server window watermark"
         }
 
@@ -476,46 +473,48 @@ class OutboxStore(
             require(windowWatermark >= current.appliedSequence) {
                 "server window watermark cannot move backwards"
             }
-            entities.forEach { entity ->
-                if (entity.syncSequence <= current.appliedSequence) return@forEach
-                val tombstoneSequence = readSequence(
-                    database, TOMBSTONE_CACHE_TABLE, entity.domain, entity.aggregateId,
-                )
-                if (tombstoneSequence != null && tombstoneSequence >= entity.syncSequence) return@forEach
-                database.delete(
-                    TOMBSTONE_CACHE_TABLE,
-                    "domain = ? AND aggregate_id = ?",
-                    arrayOf(entity.domain, entity.aggregateId),
-                )
-                val existingSequence = readSequence(
-                    database, ENTITY_CACHE_TABLE, entity.domain, entity.aggregateId,
-                )
-                if (existingSequence == null || existingSequence <= entity.syncSequence) {
-                    writeEntity(database, entity)
-                }
-            }
-            tombstones.forEach { tombstone ->
-                if (tombstone.syncSequence <= current.appliedSequence) return@forEach
-                val entitySequence = readSequence(
-                    database, ENTITY_CACHE_TABLE, tombstone.domain, tombstone.aggregateId,
-                )
-                if (entitySequence != null && entitySequence > tombstone.syncSequence) return@forEach
-                database.delete(
-                    ENTITY_CACHE_TABLE,
-                    "domain = ? AND aggregate_id = ?",
-                    arrayOf(tombstone.domain, tombstone.aggregateId),
-                )
-                val existingSequence = readSequence(
-                    database, TOMBSTONE_CACHE_TABLE, tombstone.domain, tombstone.aggregateId,
-                )
-                if (existingSequence == null || existingSequence <= tombstone.syncSequence) {
-                    writeTombstone(database, tombstone)
+            events.forEach { (sequence, event) ->
+                if (sequence <= current.appliedSequence) return@forEach
+                when (event) {
+                    is SharedEntitySnapshot -> {
+                        val tombstoneSequence = readSequence(
+                            database, TOMBSTONE_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (tombstoneSequence != null && tombstoneSequence >= sequence) return@forEach
+                        database.delete(
+                            TOMBSTONE_CACHE_TABLE,
+                            "domain = ? AND aggregate_id = ?",
+                            arrayOf(event.domain, event.aggregateId),
+                        )
+                        val existingSequence = readSequence(
+                            database, ENTITY_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (existingSequence == null || existingSequence <= sequence) {
+                            writeEntity(database, event)
+                        }
+                    }
+                    is SharedEntityTombstone -> {
+                        val entitySequence = readSequence(
+                            database, ENTITY_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (entitySequence != null && entitySequence > sequence) return@forEach
+                        database.delete(
+                            ENTITY_CACHE_TABLE,
+                            "domain = ? AND aggregate_id = ?",
+                            arrayOf(event.domain, event.aggregateId),
+                        )
+                        val existingSequence = readSequence(
+                            database, TOMBSTONE_CACHE_TABLE, event.domain, event.aggregateId,
+                        )
+                        if (existingSequence == null || existingSequence <= sequence) {
+                            writeTombstone(database, event)
+                        }
+                    }
                 }
             }
             val pageSequence = maxOf(
                 current.appliedSequence,
-                entities.maxOfOrNull { it.syncSequence } ?: current.appliedSequence,
-                tombstones.maxOfOrNull { it.syncSequence } ?: current.appliedSequence,
+                events.lastOrNull()?.first ?: current.appliedSequence,
             )
             val appliedSequence = if (complete) windowWatermark else pageSequence
             writeOpaqueSyncState(database, domain, nextCursor, appliedSequence)
