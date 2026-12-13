@@ -1277,12 +1277,12 @@ class TaskRepository:
                 (task_id,),
             ).fetchall()
             return tuple(
-            TaskStateEvent(
-                event_id=int(row["event_id"]),
-                task_id=row["task_id"],
-                from_status=TaskStatus(row["from_status"]) if row["from_status"] else None,
-                to_status=TaskStatus(row["to_status"]),
-                occurred_at=row["occurred_at"],
+                TaskStateEvent(
+                    event_id=int(row["event_id"]),
+                    task_id=row["task_id"],
+                    from_status=TaskStatus(row["from_status"]) if row["from_status"] else None,
+                    to_status=TaskStatus(row["to_status"]),
+                    occurred_at=row["occurred_at"],
+                )
+                for row in rows
             )
-            for row in rows
-        )
