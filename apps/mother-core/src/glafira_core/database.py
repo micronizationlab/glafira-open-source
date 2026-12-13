@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -709,6 +709,19 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 19")
 
+    @staticmethod
+    def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
+        """Index task chronology for bounded owner-facing task-queue listings."""
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_tasks_created_task "
+            "ON tasks(created_at DESC, task_id DESC)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "20"),
+        )
+        connection.execute("PRAGMA user_version = 20")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -818,6 +831,9 @@ class Database:
                     if current_version == 18:
                         self._migrate_v18_to_v19(connection)
                         current_version = 19
+                    if current_version == 19:
+                        self._migrate_v19_to_v20(connection)
+                        current_version = 20
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
