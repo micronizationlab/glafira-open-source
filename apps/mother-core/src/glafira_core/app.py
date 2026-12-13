@@ -28,7 +28,11 @@ from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
-from .tasks_api import create_task_router
+from .tasks_api import (
+    TaskApiRuntime,
+    _TASK_API_SHUTDOWN_TIMEOUT_SECONDS,
+    create_task_router,
+)
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -274,6 +278,7 @@ def create_app(
     active_settings = settings if settings is not None else load_settings()
     core_data_dir = active_settings.data_dir if data_dir is None else data_dir
     database = Database(core_data_dir / "mother-core.sqlite3")
+    task_api_runtime = TaskApiRuntime()
     bridge_certificate_store = BridgeCertificateStore(core_data_dir)
     bridge_certificate_sha256: str | None = None
     if active_settings.bridge_host is not None:
@@ -312,12 +317,23 @@ def create_app(
         try:
             yield
         finally:
-            _stop_backup_scheduler(app)
+            # Close task admission before any other shutdown work. Workers that
+            # exceed the drain deadline retain their operation-scoped DB
+            # connections; no shared database resource is closed underneath them.
+            task_api_runtime.close_admission()
             ready = False
-            setup_token_state.consume()
-            for index in range(len(bridge_secret_state)):
-                bridge_secret_state[index] = 0
-            bridge_secret_state.clear()
+            try:
+                _stop_backup_scheduler(app)
+            finally:
+                try:
+                    app.state.task_api_shutdown_result = await task_api_runtime.shutdown(
+                        _TASK_API_SHUTDOWN_TIMEOUT_SECONDS
+                    )
+                finally:
+                    setup_token_state.consume()
+                    for index in range(len(bridge_secret_state)):
+                        bridge_secret_state[index] = 0
+                    bridge_secret_state.clear()
 
     app = FastAPI(
         title="GLAFIRA Mother Core",
@@ -360,6 +376,8 @@ def create_app(
     app.state.backup_scheduler = None
     app.state.backup_readiness = {"status": "not_started", "key_configured": False, "scheduler_running": False}
     app.state.database = database
+    app.state.task_api_runtime = task_api_runtime
+    app.state.task_api_shutdown_result = None
     app.state.data_dir = core_data_dir
     app.state.settings = active_settings
     app.state.bridge_certificate_store = bridge_certificate_store
