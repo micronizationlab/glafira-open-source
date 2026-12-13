@@ -3730,9 +3730,8 @@ async fn owner_task_queue_cancel(
     tauri::async_runtime::spawn_blocking(move || {
         let path = owner_task_queue_item_path(&task_id, "cancel")?;
         let response = owner_task_queue_core_request(&app, "POST", &path)?;
-        parse_owner_task_queue_item(&response.body, Some(&task_id)).map_err(|_| {
-            "task_outcome_unknown: refresh task state before retrying".to_string()
-        })
+        parse_owner_task_queue_item(&response.body, Some(&task_id))
+            .map_err(|_| "task_outcome_unknown: refresh task state before retrying".to_string())
     })
     .await
     .map_err(|_| "Core task queue cancellation worker failed".to_string())?
@@ -3746,9 +3745,8 @@ async fn owner_task_queue_retry(
     tauri::async_runtime::spawn_blocking(move || {
         let path = owner_task_queue_item_path(&task_id, "retry")?;
         let response = owner_task_queue_core_request(&app, "POST", &path)?;
-        parse_owner_task_queue_item(&response.body, Some(&task_id)).map_err(|_| {
-            "task_outcome_unknown: refresh task state before retrying".to_string()
-        })
+        parse_owner_task_queue_item(&response.body, Some(&task_id))
+            .map_err(|_| "task_outcome_unknown: refresh task state before retrying".to_string())
     })
     .await
     .map_err(|_| "Core task queue retry worker failed".to_string())?
