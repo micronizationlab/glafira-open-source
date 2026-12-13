@@ -19,6 +19,8 @@ class TrustedRequiredCiWorkflowTests(unittest.TestCase):
         self.assertIn("publish-required-ci-pending:", self.workflow)
         self.assertIn("publish-required-ci-final:", self.workflow)
         self.assertIn("github.event.workflow_run.event == 'pull_request'", self.workflow)
+        final = self.workflow.split("  publish-required-ci-final:", 1)[1].split("  resolve:", 1)[0]
+        self.assertNotIn("concurrency:", final)
 
     def test_write_permission_is_scoped_to_trusted_publisher_jobs(self):
         pending = self.workflow.split("  publish-required-ci-pending:", 1)[1].split("  publish-required-ci-final:", 1)[0]
@@ -49,6 +51,8 @@ class TrustedRequiredCiWorkflowTests(unittest.TestCase):
         self.assertIn("fork PRs retain the existing no-status behavior", self.publisher)
         self.assertIn("A newer PR Gate run or rerun exists", self.publisher)
         self.assertIn("PR base advanced after this PR Gate run", self.publisher)
+        self.assertIn("Trusted pending; base=", self.publisher)
+        self.assertIn("No matching trusted pending attestation", self.publisher)
         self.assertIn("pull_request_target", self.publisher)
         self.assertIn("workflow_run", self.publisher)
 
