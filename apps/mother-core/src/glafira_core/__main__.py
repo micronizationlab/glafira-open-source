@@ -11,8 +11,22 @@ import sys
 
 import uvicorn
 
-from .app import create_app
+from .app import TASK_API_SHUTDOWN_DRAIN_SECONDS, create_app
 from .config import load_settings
+
+
+class CoreUvicornServer(uvicorn.Server):
+    """Close task admission as soon as Uvicorn begins graceful shutdown."""
+
+    def __init__(self, config: uvicorn.Config, app):
+        self._core_app = app
+        super().__init__(config)
+
+    async def shutdown(self, sockets=None) -> None:
+        runtime = getattr(self._core_app.state, "task_api_runtime", None)
+        if runtime is not None:
+            runtime.close_admission()
+        await super().shutdown(sockets=sockets)
 
 
 def _read_bootstrap_secret(raw_stdin=None) -> bytearray:
@@ -138,17 +152,18 @@ def main() -> None:
         setup_token = None
         bridge_secret = None
 
-        local_server = uvicorn.Server(uvicorn.Config(
+        local_server = CoreUvicornServer(uvicorn.Config(
             app,
             host=settings.host,
             port=int(bound_port),
             log_level="info",
             access_log=False,
             proxy_headers=False,
-        ))
+            timeout_graceful_shutdown=int(TASK_API_SHUTDOWN_DRAIN_SECONDS),
+        ), app)
         bridge_server = None
         if bridge_listener is not None:
-            bridge_server = uvicorn.Server(uvicorn.Config(
+            bridge_server = CoreUvicornServer(uvicorn.Config(
                 app,
                 host=str(bridge_bound_host),
                 port=int(bridge_bound_port),
@@ -159,9 +174,10 @@ def main() -> None:
                 ssl_keyfile=str(settings.tls_key_file),
                 timeout_keep_alive=2,
                 backlog=64,
+                timeout_graceful_shutdown=int(TASK_API_SHUTDOWN_DRAIN_SECONDS),
                 # The loopback server owns the single application lifespan.
                 lifespan="off",
-            ))
+            ), app)
 
         print(
             json.dumps(
