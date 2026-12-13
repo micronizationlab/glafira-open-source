@@ -11,7 +11,7 @@ Stage 1 assigns shared owner memory to the Windows Core Lite SQLite database. Th
 
 Evidence reviewed in the current source:
 
-- Mother Desktop resolves the Core data directory to `%LOCALAPPDATA%\GLAFIRA\Mother` (with a per-user fallback). Core Lite opens `mother-core.sqlite3` as ordinary SQLite and enables WAL mode. No SQLCipher or other database encryption layer is configured.
+- Mother Desktop resolves the Core data directory to `%LOCALAPPDATA%\GLAFIRA\Mother` (with a per-user fallback). Core Lite opens `mother-core.sqlite3` as ordinary SQLite. No SQLCipher or other database encryption layer is configured, and no explicit WAL-mode setting was found in the reviewed bootstrap path.
 - The app does not explicitly create or verify a custom Windows DACL for the data directory. The current protection relies on the inherited per-user `LOCALAPPDATA` ACL. The application must not describe that as a separately enforced or audited ACL until a Windows test verifies the actual directory and file ACLs.
 - `BackupRecoveryKeyStore` stores the backup archive recovery key under `security/backup-recovery-key.dpapi`. It uses Windows DPAPI `CurrentUser`, application-specific entropy, reparse-point checks and atomic temporary-file replacement. The store's own error states that it cannot be opened by another Windows user profile.
 - The backup archive format is separate: `encrypted_backup.py` uses AES-256-GCM, a 32-byte random owner-held recovery key, a 12-byte nonce, a 16-byte authentication tag, canonical authenticated header metadata, chunked I/O and a SHA-256 plaintext integrity check. Backup-key rotation re-encrypts archives; it does not encrypt live SQLite rows.
