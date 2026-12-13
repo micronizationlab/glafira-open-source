@@ -329,6 +329,32 @@ class SettingsTests(unittest.TestCase):
         self.assertIsNone(settings.tls_key_file)
         self.assertIn("Bridge is disabled", settings.bridge_tls_error)
 
+    def test_default_data_directory_uses_platformdirs(self) -> None:
+        from platformdirs import PlatformDirs
+
+        with patch.dict(
+            os.environ,
+            {
+                "GLAFIRA_CORE_PROFILE": "local",
+                "GLAFIRA_CORE_HOST": "127.0.0.1",
+                "GLAFIRA_CORE_PORT": "0",
+            },
+        ):
+            os.environ.pop("GLAFIRA_DATA_DIR", None)
+            settings = load_settings()
+        if os.name == "nt":
+            expected = PlatformDirs(
+                appname="Mother", appauthor="GLAFIRA", roaming=False
+            ).user_data_path
+        else:
+            expected = (
+                PlatformDirs(appname="GLAFIRA", appauthor=False, roaming=False).user_data_path
+                / "Mother"
+            )
+        self.assertEqual(settings.data_dir, expected)
+        if os.name != "nt":
+            self.assertEqual(settings.data_dir.parent.name, "GLAFIRA")
+
     def test_empty_localappdata_uses_home_fallback(self) -> None:
         with patch.dict(
             os.environ,
