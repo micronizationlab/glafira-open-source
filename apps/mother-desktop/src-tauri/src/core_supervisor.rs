@@ -468,7 +468,8 @@ impl CoreRequestContext {
         if !task_queue_request_allowed(method, path) {
             return Err("Task queue request is not allowlisted".to_string());
         }
-        request_core_inner(
+        let request_sent = AtomicBool::new(false);
+        match request_core_inner_with_progress(
             self.address,
             None,
             self.bridge_secret.as_bytes(),
@@ -480,7 +481,23 @@ impl CoreRequestContext {
             None,
             RequestLimits::task_queue(),
             None,
-        )
+            Some(&request_sent),
+        ) {
+            Err(error) => Err(task_queue_transport_error(
+                method,
+                request_sent.load(Ordering::Acquire),
+                &error,
+            )),
+            response => response,
+        }
+    }
+}
+
+fn task_queue_transport_error(method: &str, request_sent: bool, _error: &str) -> String {
+    if method == "POST" && request_sent {
+        "task_outcome_unknown: refresh task state before retrying".to_string()
+    } else {
+        "core_unavailable: local task queue request failed".to_string()
     }
 }
 
@@ -1306,7 +1323,7 @@ impl RequestLimits {
             max_request_body_bytes: 4 * 1024,
             max_response_body_bytes: 64 * 1024,
             write_timeout: Duration::from_secs(4),
-            response_timeout: Duration::from_secs(4),
+            response_timeout: Duration::from_secs(7),
             model_generation: false,
         }
     }
@@ -1323,6 +1340,35 @@ fn response_timeout_for(path: &str) -> Duration {
 
 fn request_core_inner(
     address: SocketAddr,
+    expected_child: Option<&mut Child>,
+    bridge_secret: &[u8],
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    limits: RequestLimits,
+    cancelled: Option<&AtomicBool>,
+) -> Result<CoreHttpResponse, String> {
+    request_core_inner_with_progress(
+        address,
+        expected_child,
+        bridge_secret,
+        method,
+        path,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        limits,
+        cancelled,
+        None,
+    )
+}
+
+fn request_core_inner_with_progress(
+    address: SocketAddr,
     mut expected_child: Option<&mut Child>,
     bridge_secret: &[u8],
     method: &str,
@@ -1333,6 +1379,7 @@ fn request_core_inner(
     idempotency_key: Option<&[u8]>,
     limits: RequestLimits,
     cancelled: Option<&AtomicBool>,
+    request_sent: Option<&AtomicBool>,
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
@@ -1467,6 +1514,9 @@ fn request_core_inner(
         Some(Instant::now() + limits.write_timeout),
         cancelled,
     )?;
+    if let Some(request_sent) = request_sent {
+        request_sent.store(true, Ordering::Release);
+    }
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Err("Model generation was cancelled".to_string());
     }
@@ -3143,12 +3193,22 @@ mod tests {
     }
 
     #[test]
+    fn task_queue_post_transport_errors_distinguish_unknown_outcomes() {
+        assert!(super::task_queue_transport_error("POST", true, "timed out")
+            .starts_with("task_outcome_unknown"));
+        assert!(super::task_queue_transport_error("POST", false, "connect failed")
+            .starts_with("core_unavailable"));
+        assert!(super::task_queue_transport_error("GET", true, "response incomplete")
+            .starts_with("core_unavailable"));
+    }
+
+    #[test]
     fn task_queue_transport_limits_are_bounded_and_separate_from_model_generation() {
         let limits = super::RequestLimits::task_queue();
         assert_eq!(limits.max_request_body_bytes, 4 * 1024);
         assert_eq!(limits.max_response_body_bytes, 64 * 1024);
         assert_eq!(limits.write_timeout, Duration::from_secs(4));
-        assert_eq!(limits.response_timeout, Duration::from_secs(4));
+        assert_eq!(limits.response_timeout, Duration::from_secs(7));
         assert!(!limits.model_generation);
     }
 
