@@ -18,6 +18,7 @@ object OutboxSyncScheduler {
      * Must be called from a background thread after owner authentication. A fresh
      * proof-bound Bridge session with the write scope is verified before scheduling.
      */
+    @Synchronized
     fun schedule(context: Context, ownerId: String): Boolean {
         val app = context.applicationContext
         require(ownerId.isNotBlank() && ownerId.length <= 128)
@@ -68,9 +69,22 @@ object OutboxSyncScheduler {
             existing.extras.getString(DEVICE_ID_EXTRA) == deviceId &&
             OutboxSyncJobService.hasReusableExecution(JOB_ID, ownerId, deviceId)
 
+    @Synchronized
     fun cancel(context: Context) {
         val scheduler = context.applicationContext.getSystemService(Context.JOB_SCHEDULER_SERVICE) as JobScheduler
         scheduler.cancel(JOB_ID)
+    }
+
+    /**
+     * Serialize background scheduling with metadata removal. If cancellation fails,
+     * the metadata mutation is not run; if scheduling was already in progress, it
+     * completes before cancellation, and if it starts later it sees cleared state.
+     */
+    fun cancelBeforeMetadataClear(context: Context, clearMetadata: () -> Unit) {
+        synchronized(this) {
+            cancel(context)
+            clearMetadata()
+        }
     }
 
     fun cancelOnLogout(context: Context) = cancel(context)
