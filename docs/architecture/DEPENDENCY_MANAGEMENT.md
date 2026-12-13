@@ -32,17 +32,17 @@ The dependency ledger contains only actual resolved dependencies. Candidate list
 
 ## 3. Kotlin / Gradle
 
-If Kotlin Multiplatform or Compose is selected, use Gradle Version Catalogs (gradle/libs.versions.toml) for centralized plugin and library aliases. Also commit the Gradle Wrapper, wrapper distribution checksum, dependency lockfiles, and Gradle dependency-verification metadata.
+Jetpack Compose is the accepted Android UI baseline for Stage 1; the current Android shell is still Views-based and should migrate incrementally. When Compose dependencies are introduced, use a Gradle Version Catalog (`gradle/libs.versions.toml`) with exact, verified versions. Do not add speculative Compose versions or bulk-migrate screens in a dependency-only change.
 
-Do not create a catalog containing speculative versions. Populate it only after the corresponding framework/dependency ADR is accepted and the exact artifacts are confirmed in the official repositories.
+Commit the Gradle Wrapper, wrapper distribution checksum, dependency lockfiles and Gradle dependency-verification metadata. The current Android lock/verification gap is tracked separately in [Issue #527](https://github.com/micronizationlab/glafira-open-source/issues/527).
 
 CI must use dependency locking and verification. Review plugin portal dependencies separately from Maven dependencies. Use platform source sets and explicit target declarations; do not assume an Android-compatible artifact is automatically valid for iOS or desktop.
 
 ## 4. Web / Tauri
 
-If a web or Tauri surface is selected, choose one package manager and commit its lockfile (pnpm-lock.yaml for pnpm or package-lock.json for npm). CI must use frozen/clean installation. Pin Node.js and package-manager versions. Keep build-time tooling distinct from runtime dependencies and audit transitive packages.
+Stage 1 has selected Tauri 2 + Rust and React/TypeScript/Vite for the Windows Desktop shell. Use the exact versions declared in the current manifests, keep build-time tooling distinct from runtime dependencies, and audit transitive packages. The npm and Cargo lockfiles are not yet committed; [Issue #513](https://github.com/micronizationlab/glafira-open-source/issues/513) tracks making the Desktop graph reproducible.
 
-Do not introduce Radix UI, Tailwind, React, or Tauri until the relevant desktop/UI ADR is accepted.
+Tailwind, Radix UI and additional UI/state/query frameworks remain unselected. Do not add them merely because React/Tauri are already accepted.
 
 ## 5. Rust / C++ and native engines
 
@@ -61,7 +61,7 @@ Prefer building from audited source in a controlled pipeline. If prebuilt binari
 
 ## 6. Storage, database and vector search
 
-SQLite + FTS5 is a possible MVP baseline to evaluate, not an approved database decision. Vector search must be justified by measured retrieval requirements. For every candidate, verify the exact mobile/desktop bindings, extension loading model, ABI coverage, filtering/ANN behavior, data migration, encryption boundary and maintenance burden.
+SQLite is the selected authoritative persistence layer for the Stage 1 Windows Core Lite profile; Core Lite alone owns the database. FTS5 is not automatically selected. Vector search must be justified by measured retrieval requirements. For every candidate, verify exact mobile/desktop bindings, extension loading model, ABI coverage, filtering/ANN behavior, data migration, encryption boundary and maintenance burden.
 
 Do not assume LanceDB has official supported Kotlin bindings or that sqlite-vec is production-ready on every target. Avoid a custom JNI/FFI bridge until the total maintenance and testing cost is compared with alternatives.
 
@@ -75,20 +75,27 @@ An SBOM complements these ledgers; it does not replace manual license interpreta
 
 ## 8. Stage 1 deployment profile and TaskQueue isolation
 
-Stage 1 server Mother uses the Python 3.12/FastAPI server runtime with PostgreSQL as authoritative persistence. Redis, if retained under the accepted ADR-0001 baseline, is transient coordination only; it is never the durable source of task truth. The server task queue is defined by the Task Queue Contract. Android and Server Desktop are clients and must not package server database drivers, Redis clients, arq or the authoritative task scheduler.
+Stage 1 is the owner-operated Windows local profile defined by [ADR-0010](adr/0010-stage1-authority-model.md), [ADR-0011](adr/0011-core-lite-profile.md) and [Product Topology](PRODUCT_TOPOLOGY.md):
 
-Do not treat the former Mother Local/Mother LAN SQLite queue profiles as Stage 1 deployment profiles. A future standalone local node would require a separate owner-approved topology decision. Keep Android, Server Desktop, server runtime and bot manifests/lockfiles/environments independently resolvable.
+- **Windows Desktop:** Tauri 2 + React/TypeScript UI and narrow Rust-owned OS integration.
+- **Core Lite sidecar:** separate Python 3.12/FastAPI process supervised by the Desktop shell. It owns shared business rules, authorization, durable task/operation state and SQLite.
+- **Android:** authenticated Bridge client; it owns only explicitly device-local data and a bounded outbox.
+- **SQLite:** authoritative Stage 1 Core Lite persistence. The Desktop renderer and Android never access this database directly.
+
+PostgreSQL and the full Mother Core are Stage 2. Redis/Valkey is not required by Stage 1 and may be considered in Stage 2 only for transient coordination; it must never be the sole durable copy of task, checkpoint, attempt or result state. The TaskQueue contract remains vendor-neutral and Core-owned.
+
+Keep Android, Desktop frontend/Rust shell, Core Lite Python sidecar, Stage 2 server runtime and bot manifests/lockfiles/environments independently resolvable. The Core Lite sidecar is a Desktop-bundled local process, not a server-hosted Mother Core.
 
 
 ## 9. Profile-level packaging, SBOM and license gates
 
-- Keep independently resolvable dependency graphs and lockfiles for Android Client, Server Desktop, Server Mother runtime and Bots. A future standalone local node is excluded until separately approved. Do not use one universal Python environment or one combined product manifest.
-- Produce a separate SBOM and license/vulnerability report for each distributable artifact/profile: Android APK, Server Desktop bundle, Server image and bot tooling. An aggregate report may supplement, but never replace, these per-profile outputs.
-- Android and Server Desktop architecture CI must fail if their manifests import or install PostgreSQL drivers/ORMs, Redis clients, arq, pgvector or other server-only packages. This is enforced by `scripts/validate_architecture_contracts.py`, which scans the Android Gradle manifest, Server Desktop npm manifest and Tauri Cargo manifest; missing client manifests fail closed. The validator runs in the existing required PR Gate and has regression tests in `scripts/tests/test_validate_architecture_contracts.py`. Android packaging must not include Python server dependencies. Server image checks must not silently absorb desktop/client dependencies.
+- Keep independently resolvable dependency graphs and lockfiles for the Android APK, Windows Desktop frontend/Rust shell, bundled Core Lite Python sidecar, Stage 2 Mother Core runtime and bots. Do not use one universal Python environment or one combined product manifest.
+- Produce a separate SBOM and license/vulnerability report for each distributable artifact/profile: Android APK, Windows Desktop bundle (including its Core Lite sidecar), Core Lite Python environment/wheel, Stage 2 server image and bot tooling. An aggregate report may supplement, but never replace, these per-profile outputs.
+- Android and Desktop frontend/Rust manifests must not import or package PostgreSQL drivers/ORMs, Redis clients, arq, pgvector or other Stage 2 server-only packages. This is enforced by `scripts/validate_architecture_contracts.py`, which scans Android Gradle, Desktop npm and Tauri Cargo manifests. The Core Lite sidecar has its own Python manifest/lockfile and may use only the Stage 1-approved local dependencies; it must not silently pull in PostgreSQL, Redis or server-only task adapters.
 - A profile with no executable package manifest is not yet testable. CI must report that profile as pending/not present, not as a passed isolation test. Add the profile-specific check as soon as its first manifest is introduced.
-- Review Redis licensing by exact version and distribution method before adoption. Valkey is a candidate alternative, not a pre-approved dependency. External service deployment does not remove operational, network-disclosure or legal review.
+- Review Redis/Valkey licensing by exact version and distribution method before Stage 2 adoption. Neither is required by Stage 1. External service deployment does not remove operational, network-disclosure or legal review.
 - Generate and retain signed backup manifests and checksums; validate integrity and perform clean-host restore tests. Restic repository encryption does not replace backup authenticity/integrity verification.
-- Server Desktop receives no unrestricted shell capability. Any explicitly approved client-side OS helper must be separately scoped through Rust-owned allowlists; it must not start, host or supervise the server Mother Core. The server runtime lifecycle is owned by the server deployment supervisor.
+- The Tauri Rust shell may supervise the bounded local Core Lite sidecar in Stage 1, but the renderer receives no unrestricted shell capability. Any OS helper must be scoped through Rust-owned allowlists. The Desktop shell must not start or supervise the full Stage 2 Mother Core; that runtime is deployed and supervised separately.
 
 ## 10. Contract CI gates and branch protection
 
@@ -96,4 +103,4 @@ Do not treat the former Mother Local/Mother LAN SQLite queue profiles as Stage 1
 - Schemathesis becomes a blocking runtime API test only when a real FastAPI ASGI application can be launched in CI. Until then its result is explicitly pending, not passed.
 - TypeScript generation is active now. Kotlin and Rust generation/check-only jobs must be enabled before those client implementations consume a changed contract; generator choice, pinned version and output policy must be recorded first.
 - Compatibility tests against released client versions become mandatory when such clients exist.
-- A workflow being present or passing does not by itself make it a GitHub required status check. Repository ruleset administration must explicitly require the stable check names; until then, report this as a governance action still outstanding.
+- The main ruleset requires the stable `required-ci` status context. The PR Gate must publish that context on the exact PR head SHA only after its existing validators pass; an Actions job/check-run with a similar name is not sufficient if GitHub still reports the required context as `expected`. This publisher integration is tracked by [Issue #530](https://github.com/micronizationlab/glafira-open-source/issues/530).
