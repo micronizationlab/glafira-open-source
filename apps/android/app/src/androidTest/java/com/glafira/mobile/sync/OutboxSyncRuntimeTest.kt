@@ -139,6 +139,24 @@ class OutboxSyncRuntimeTest {
         }
     }
 
+    @Test
+    fun lateOldRuntimeCannotClearOwnerScopeForReplacementPairing() {
+        val oldPairing = bridgeStore.load() ?: throw AssertionError("pairing setup failed")
+        bridgeStore.save(
+            PairingQrPayload(
+                bridgeUrl = "https://192.168.1.21:9443",
+                certificateSha256 = "sha256:" + "cd".repeat(32),
+                pairingCode = "E".repeat(48),
+                challenge = "F".repeat(48),
+                expiresAt = Instant.now().plusSeconds(120),
+            ),
+            deviceId,
+        )
+
+        assertFalse(ownerStore.clearIfCurrent(ownerId, oldPairing))
+        assertEquals(ownerId, ownerStore.currentOwnerScopeId())
+    }
+
     private fun savePairing() {
         bridgeStore.save(
             PairingQrPayload(
