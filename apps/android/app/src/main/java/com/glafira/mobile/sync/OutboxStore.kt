@@ -688,6 +688,7 @@ class OutboxStore(
             createCurrentSchema(database)
             createQuarantineTable(database)
             createSyncTables(database)
+            createOpaqueSyncTables(database)
         }
 
         override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -736,6 +737,9 @@ class OutboxStore(
             if (oldVersion < 6 && newVersion >= 6) {
                 createSyncTables(database)
             }
+            if (oldVersion < 7 && newVersion >= 7) {
+                createOpaqueSyncTables(database)
+            }
             if (newVersion != DATABASE_VERSION) {
                 throw SQLException("unsupported outbox database migration: $oldVersion -> $newVersion")
             }
@@ -748,7 +752,7 @@ class OutboxStore(
 
     companion object {
         const val DEFAULT_DATABASE_NAME = "glafira_android_outbox.db"
-        const val DATABASE_VERSION = 6
+        const val DATABASE_VERSION = 7
         const val DEFAULT_BATCH_SIZE = 50
         const val MAX_BATCH_SIZE = 100
 
@@ -802,6 +806,58 @@ class OutboxStore(
         private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val ENTITY_CACHE_TABLE = "shared_entity_cache"
         private const val TOMBSTONE_CACHE_TABLE = "sync_tombstone_cache"
+        private const val OPAQUE_SYNC_METADATA_TABLE = "sync_domain_metadata"
+        private const val PAGED_SNAPSHOT_METADATA_TABLE = "sync_paged_snapshot_metadata"
+        private const val PAGED_SNAPSHOT_ENTITIES_TABLE = "sync_paged_snapshot_entities"
+        private const val PAGED_SNAPSHOT_TOMBSTONES_TABLE = "sync_paged_snapshot_tombstones"
+        private val OPAQUE_CURSOR_PATTERN = Regex("^[A-Za-z0-9_-]{1,512}$")
+        private val SNAPSHOT_ID_PATTERN = Regex("^[0-9a-f]{32}$")
+        private val FEED_GENERATION_PATTERN = Regex("^[0-9a-f]{32}$")
+
+        private fun createOpaqueSyncTables(database: SQLiteDatabase) {
+            database.execSQL(
+                """CREATE TABLE $OPAQUE_SYNC_METADATA_TABLE (
+                    domain TEXT NOT NULL PRIMARY KEY CHECK (domain IN ('projects', 'tasks')),
+                    cursor TEXT NOT NULL CHECK (length(cursor) BETWEEN 1 AND 512),
+                    applied_sequence INTEGER NOT NULL CHECK (applied_sequence >= 0)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_METADATA_TABLE (
+                    singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
+                    snapshot_id TEXT NOT NULL UNIQUE CHECK (length(snapshot_id) = 32),
+                    expires_at TEXT NOT NULL,
+                    watermark_sequence INTEGER NOT NULL CHECK (watermark_sequence >= 0),
+                    retained_floor_sequence INTEGER NOT NULL CHECK (retained_floor_sequence >= 1),
+                    feed_generation TEXT NOT NULL CHECK (length(feed_generation) = 32),
+                    next_cursor TEXT CHECK (next_cursor IS NULL OR length(next_cursor) BETWEEN 1 AND 512),
+                    projects_cursor TEXT NOT NULL CHECK (length(projects_cursor) BETWEEN 1 AND 512),
+                    tasks_cursor TEXT NOT NULL CHECK (length(tasks_cursor) BETWEEN 1 AND 512)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_ENTITIES_TABLE (
+                    snapshot_id TEXT NOT NULL,
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    payload_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    PRIMARY KEY(snapshot_id, domain, aggregate_id)
+                )""",
+            )
+            database.execSQL(
+                """CREATE TABLE $PAGED_SNAPSHOT_TOMBSTONES_TABLE (
+                    snapshot_id TEXT NOT NULL,
+                    domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                    aggregate_id TEXT NOT NULL,
+                    version INTEGER NOT NULL CHECK (version >= 1),
+                    sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                    PRIMARY KEY(snapshot_id, domain, aggregate_id)
+                )""",
+            )
+        }
 
         private fun createSyncTables(database: SQLiteDatabase) {
             database.execSQL(
@@ -929,6 +985,23 @@ data class SharedEntitySnapshot(
     val payloadJson: String,
     val updatedAt: String,
     val syncSequence: Long,
+)
+
+data class OpaqueDomainSyncState(
+    val domain: String,
+    val cursor: String,
+    val appliedSequence: Long,
+)
+
+data class PagedSnapshotState(
+    val snapshotId: String,
+    val expiresAt: String,
+    val watermarkSequence: Long,
+    val retainedFloorSequence: Long,
+    val feedGeneration: String,
+    val nextCursor: String?,
+    val projectsCursor: String,
+    val tasksCursor: String,
 )
 
 /** Durable deletion marker returned by Core; prevents stale entity resurrection. */
