@@ -3324,7 +3324,7 @@ fn validate_owner_task_queue_item(
                     || matches!(*byte, b'.' | b'_' | b'-')
             })
     };
-    let failure_code_valid = item.failure_code.as_ref().is_none_or(|value| {
+    let failure_code_valid = item.failure_code.as_ref().map_or(true, |value| {
         let bytes = value.as_bytes();
         !bytes.is_empty()
             && bytes.len() <= 64
@@ -3340,6 +3340,7 @@ fn validate_owner_task_queue_item(
         || !owner_task_queue_timestamp_is_valid(&item.created_at)
         || !owner_task_queue_timestamp_is_valid(&item.updated_at)
         || !failure_code_valid
+        || item.attempt_count > 5
         || expected_task_id.is_some_and(|expected| item.task_id != expected)
         || owner_task_queue_item_path(&item.task_id, "get").is_err()
     {
@@ -3392,7 +3393,7 @@ fn parse_owner_task_queue_events(
         let from_status_valid = event
             .from_status
             .as_ref()
-            .is_none_or(|status| owner_task_queue_status_is_valid(status));
+            .map_or(true, |status| owner_task_queue_status_is_valid(status));
         if event.event_id == 0
             || event.task_id != expected_task_id
             || !owner_task_queue_status_is_valid(&event.to_status)
