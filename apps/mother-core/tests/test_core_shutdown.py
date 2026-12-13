@@ -13,10 +13,47 @@ import tempfile
 import threading
 import time
 import unittest
+from types import SimpleNamespace
 from pathlib import Path
+
+from glafira_core.app import _stop_backup_scheduler
 
 
 class CoreProcessShutdownTests(unittest.TestCase):
+    def test_backup_scheduler_shutdown_outcome_is_logged_without_exception_details(self):
+        class IncompleteScheduler:
+            def stop(self, timeout):
+                self.timeout = timeout
+                return False
+
+        scheduler = IncompleteScheduler()
+        application = SimpleNamespace(
+            state=SimpleNamespace(backup_scheduler=scheduler)
+        )
+        with self.assertLogs("glafira_core.app", level="WARNING") as captured:
+            _stop_backup_scheduler(application)
+        self.assertEqual(scheduler.timeout, 60.0)
+        self.assertEqual(
+            application.state.backup_readiness["status"], "shutdown_incomplete"
+        )
+        self.assertTrue(any("shutdown incomplete" in line for line in captured.output))
+
+    def test_backup_scheduler_shutdown_error_logs_only_error_type(self):
+        class BrokenScheduler:
+            def stop(self, timeout):
+                raise RuntimeError("secret-bearing internal detail")
+
+        application = SimpleNamespace(
+            state=SimpleNamespace(backup_scheduler=BrokenScheduler())
+        )
+        with self.assertLogs("glafira_core.app", level="WARNING") as captured:
+            _stop_backup_scheduler(application)
+        self.assertEqual(
+            application.state.backup_readiness["status"], "shutdown_error"
+        )
+        self.assertTrue(any("RuntimeError" in line for line in captured.output))
+        self.assertFalse(any("secret-bearing" in line for line in captured.output))
+
     def test_supervisor_shutdown_challenge_stops_real_core_process(self):
         with tempfile.TemporaryDirectory() as data_dir:
             environment = os.environ.copy()
