@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import sqlite3
+from contextlib import closing
 import tempfile
 import unittest
 from pathlib import Path
@@ -625,7 +626,7 @@ class SharedReadApiTests(unittest.TestCase):
             self.app.state.database.path.parent / "bridge-snapshots" /
             f"{snapshot_id}.sqlite3"
         )
-        with sqlite3.connect(snapshot_path) as connection:
+        with closing(sqlite3.connect(snapshot_path)) as connection:
             connection.execute(
                 "UPDATE bridge_snapshot_meta SET expires_at='2000-01-01T00:00:00Z' WHERE singleton_id=1"
             )
