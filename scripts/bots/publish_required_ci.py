@@ -54,7 +54,12 @@ def flatten_run_pages(pages: Any) -> list[dict[str, Any]]:
 
 
 def run_matches_pr(
-    run: dict[str, Any], pr_number: int, head_sha: str, head_repo: str, head_branch: str
+    run: dict[str, Any],
+    pr_number: int,
+    head_sha: str,
+    head_repo: str,
+    head_branch: str,
+    base_sha: str,
 ) -> bool:
     if (
         run.get("event") != "pull_request"
@@ -64,17 +69,33 @@ def run_matches_pr(
     ):
         return False
     pull_requests = run.get("pull_requests")
-    if isinstance(pull_requests, list) and pull_requests:
-        return any(item.get("number") == pr_number for item in pull_requests if isinstance(item, dict))
-    return True
+    if not isinstance(pull_requests, list) or len(pull_requests) != 1:
+        return False
+    record = pull_requests[0]
+    if not isinstance(record, dict) or record.get("number") != pr_number:
+        return False
+    record_head = record.get("head") or {}
+    record_base = record.get("base") or {}
+    return bool(
+        record_head.get("sha") == head_sha
+        and record_head.get("ref") == head_branch
+        and (record_head.get("repo") or {}).get("full_name") == head_repo
+        and record_base.get("sha") == base_sha
+        and record_base.get("ref") == "main"
+    )
 
 
 def latest_matching_run(
-    runs: list[dict[str, Any]], pr_number: int, head_sha: str, head_repo: str, head_branch: str
+    runs: list[dict[str, Any]],
+    pr_number: int,
+    head_sha: str,
+    head_repo: str,
+    head_branch: str,
+    base_sha: str,
 ) -> dict[str, Any] | None:
     matches = [
         run for run in runs
-        if run_matches_pr(run, pr_number, head_sha, head_repo, head_branch)
+        if run_matches_pr(run, pr_number, head_sha, head_repo, head_branch, base_sha)
     ]
     if not matches:
         return None
@@ -133,32 +154,15 @@ def resolve_live_pr(pr_number: int) -> dict[str, Any]:
 
 
 def resolve_pr_number_from_run(run: dict[str, Any]) -> int | None:
+    # The workflow_run PR record is the only authority for mapping a completed
+    # run to a PR. Head-branch fallback is identification, not authorization.
     prs = run.get("pull_requests")
-    if isinstance(prs, list):
-        numbers = {
-            int(item["number"])
-            for item in prs
-            if isinstance(item, dict) and item.get("number") is not None
-        }
-        if len(numbers) == 1:
-            return next(iter(numbers))
-        if len(numbers) > 1:
-            return None
-    head_repo = (run.get("head_repository") or {}).get("full_name")
-    head_branch = run.get("head_branch")
-    head_sha = run.get("head_sha")
-    if not head_repo or not head_branch or not head_sha:
+    if not isinstance(prs, list) or len(prs) != 1:
         return None
-    owner = head_repo.split("/", 1)[0]
-    candidates = gh_json(
-        f"repos/{REPOSITORY}/pulls?state=open&base=main&head={owner}:{head_branch}&per_page=100"
-    )
-    matches = [
-        item for item in candidates
-        if (item.get("head") or {}).get("sha") == head_sha
-        and (item.get("head", {}).get("repo") or {}).get("full_name") == head_repo
-    ]
-    return int(matches[0]["number"]) if len(matches) == 1 else None
+    record = prs[0]
+    if not isinstance(record, dict) or not isinstance(record.get("number"), int):
+        return None
+    return record["number"]
 
 
 def verified_live_pr(pr: dict[str, Any], head_sha: str, head_repo: str) -> tuple[bool, str]:
@@ -334,19 +338,28 @@ def publish_final(event: dict[str, Any]) -> int:
         print(f"Completed run is stale or no longer mergeable: {reason}")
         return 0
 
-    run_prs = run.get("pull_requests") or []
-    matching_prs = [item for item in run_prs if item.get("number") == pr_number]
-    if matching_prs:
-        run_base = (matching_prs[0].get("base") or {}).get("sha")
-        live_base = (pr.get("base") or {}).get("sha")
-        if run_base and live_base and run_base != live_base:
-            print("PR base advanced after this PR Gate run; stale result ignored.")
-            return 0
-
     merge_sha = pr["merge_commit_sha"]
     base_sha = (pr.get("base") or {}).get("sha")
     if not base_sha:
         print("Live PR base SHA is unavailable; no status published.")
+        return 0
+    run_prs = run.get("pull_requests")
+    if not isinstance(run_prs, list) or len(run_prs) != 1:
+        print("Completed run must contain exactly one PR identity record; no status published.")
+        return 0
+    record = run_prs[0]
+    record_head = record.get("head") or {} if isinstance(record, dict) else {}
+    record_base = record.get("base") or {} if isinstance(record, dict) else {}
+    if (
+        not isinstance(record, dict)
+        or record.get("number") != pr_number
+        or record_head.get("sha") != head_sha
+        or record_head.get("ref") != head_branch
+        or (record_head.get("repo") or {}).get("full_name") != head_repo
+        or record_base.get("sha") != base_sha
+        or record_base.get("ref") != (pr.get("base") or {}).get("ref")
+    ):
+        print("Completed run lacks an exact matching PR head/base/source record; no status published.")
         return 0
 
     # A pending status written by pull_request_target binds this run ID and
@@ -383,7 +396,7 @@ def publish_final(event: dict[str, Any]) -> int:
     )
     runs = flatten_run_pages(pages)
     runs.append(run)
-    latest = latest_matching_run(runs, pr_number, head_sha, head_repo, head_branch)
+    latest = latest_matching_run(runs, pr_number, head_sha, head_repo, head_branch, base_sha)
     if (
         not latest
         or latest.get("id") != run_id
@@ -395,7 +408,7 @@ def publish_final(event: dict[str, Any]) -> int:
     statuses = gh_json(
         f"repos/{REPOSITORY}/commits/{merge_sha}/statuses?per_page=100"
     )
-    if not pending_attestation_matches(statuses, base_sha, run_id):
+    if not pending_attestation_matches(statuses, base_sha, run_id, event_attempt):
         print("Trusted pending attestation was superseded; no final status published.")
         return 0
 
