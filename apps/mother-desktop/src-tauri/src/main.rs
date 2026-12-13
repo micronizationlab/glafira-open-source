@@ -3328,7 +3328,7 @@ fn validate_owner_task_queue_item(
         let bytes = value.as_bytes();
         !bytes.is_empty()
             && bytes.len() <= 64
-            && bytes[0].is_ascii_lowercase()
+            && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
             && bytes.iter().all(|byte| {
                 byte.is_ascii_lowercase()
                     || byte.is_ascii_digit()
@@ -3341,7 +3341,7 @@ fn validate_owner_task_queue_item(
         || !owner_task_queue_timestamp_is_valid(&item.updated_at)
         || !failure_code_valid
         || item.attempt_count > 5
-        || expected_task_id.is_some_and(|expected| item.task_id != expected)
+        || expected_task_id.is_some_and(|expected| item.task_id.as_str() != expected)
         || owner_task_queue_item_path(&item.task_id, "get").is_err()
     {
         return Err("Core Lite returned invalid task queue metadata".to_string());
@@ -3395,7 +3395,7 @@ fn parse_owner_task_queue_events(
             .as_ref()
             .map_or(true, |status| owner_task_queue_status_is_valid(status));
         if event.event_id == 0
-            || event.task_id != expected_task_id
+            || event.task_id.as_str() != expected_task_id
             || !owner_task_queue_status_is_valid(&event.to_status)
             || !from_status_valid
             || !owner_task_queue_timestamp_is_valid(&event.occurred_at)
