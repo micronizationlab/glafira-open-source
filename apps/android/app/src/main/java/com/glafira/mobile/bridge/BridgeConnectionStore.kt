@@ -49,9 +49,6 @@ class BridgeConnectionStore(context: Context) : BridgeConnectionProvider {
         return BridgeConnection(url, pin, deviceId)
     }
 
-    fun hasStoredMetadata(): Boolean =
-        preferences.contains(BRIDGE_URL) || preferences.contains(CERTIFICATE_PIN) || preferences.contains(DEVICE_ID)
-
     fun clear() {
         com.glafira.mobile.sync.OutboxSyncScheduler.cancelBeforeMetadataClear(contextRef) {
             check(preferences.edit().clear().commit()) { "Unable to clear Bridge connection metadata" }
