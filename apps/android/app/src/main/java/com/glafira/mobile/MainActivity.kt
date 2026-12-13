@@ -322,14 +322,26 @@ class MainActivity : Activity() {
         Thread({
             var completionPosted = false
             try {
-                val snapshot = client.refresh(forceSessionRenewal)
-                if (snapshot.freshness == SharedReadFreshness.SESSION_EXPIRED ||
-                    (snapshot.freshness == SharedReadFreshness.OFFLINE && snapshot.message.contains("pairing changed", ignoreCase = true))
-                ) {
-                    OwnerContextStore(this).clear()
-                } else {
-                    OwnerContextStore(this).currentOwnerScopeId()?.let { ownerScopeId ->
-                        OutboxSyncScheduler.schedule(this, ownerScopeId)
+                var snapshot = client.refresh(forceSessionRenewal)
+                // A stale refresh must never clear or schedule state for a replacement pairing.
+                if (sharedReadGeneration.isCurrent(requestGeneration)) {
+                    try {
+                        if (snapshot.freshness == SharedReadFreshness.SESSION_EXPIRED ||
+                            (snapshot.freshness == SharedReadFreshness.OFFLINE &&
+                                snapshot.message.contains("pairing changed", ignoreCase = true))
+                        ) {
+                            OwnerContextStore(this).clear()
+                        } else {
+                            OwnerContextStore(this).currentOwnerScopeId()?.let { ownerScopeId ->
+                                OutboxSyncScheduler.schedule(this, ownerScopeId)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Preserve the shared-read result; local scheduling/metadata failure is not fatal.
+                        snapshot = snapshot.copy(
+                            freshness = SharedReadFreshness.ERROR,
+                            message = "Unable to update local device-session and sync state",
+                        )
                     }
                 }
                 runOnUiThread {
