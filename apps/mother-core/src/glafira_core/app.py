@@ -27,6 +27,7 @@ from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
+from .model_api import create_model_router
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -331,7 +332,10 @@ def create_app(
         request: Request, error: RequestValidationError
     ):
         path = request.url.path
-        if path in {"/devices", "/bridge/v1/pairing/claim"} or path.startswith(("/auth/", "/v2/auth/", "/devices/", "/bridge/v1/", "/bridge/tls/")):
+        if (
+            path in {"/devices", "/bridge/v1/pairing/claim", "/owner/v1/model/generate"}
+            or path.startswith(("/auth/", "/v2/auth/", "/devices/", "/bridge/v1/", "/bridge/tls/"))
+        ):
             # Pydantic's default validation payload includes the submitted
             # input. Never echo passwords or setup credentials in API errors.
             safe_errors = [
@@ -375,6 +379,7 @@ def create_app(
     else:
         app.state.model_router = DisabledModelRouter()
     app.state.operation_journal = OperationJournal(database)
+    app.state.model_request_slots = threading.BoundedSemaphore(1)
 
     # Register the body guard inside CORS so trusted origins receive a proper
     # CORS response even when a request is rejected for exceeding the limit.
@@ -568,9 +573,17 @@ def create_app(
             return JSONResponse(status_code=503, content={"status": "bridge_not_ready"})
         return {"status": "ready", "tls": True}
 
+    @app.middleware("http")
+    async def no_store_model_generation(request: Request, call_next):
+        result = await call_next(request)
+        if request.url.path == "/owner/v1/model/generate":
+            result.headers["Cache-Control"] = "no-store"
+        return result
+
     app.include_router(create_identity_router(setup_token_state))
     app.include_router(create_operation_router())
     app.include_router(create_shared_read_router())
+    app.include_router(create_model_router())
     app.include_router(backup_api_router)
 
     return app
