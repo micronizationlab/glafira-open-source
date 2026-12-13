@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Publish required-ci only from trusted default-branch workflow code."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+REPOSITORY = os.environ["GITHUB_REPOSITORY"]
+STATUS_CONTEXT = "required-ci"
+WORKFLOW_PATH = ".github/workflows/pr-gate.yml"
+
+
+def gh_json(*args: str) -> Any:
+    completed = subprocess.run(
+        ["gh", "api", *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=os.environ.copy(),
+    )
+    return json.loads(completed.stdout)
+
+
+def gh_status(sha: str, state: str, description: str, target_url: str) -> None:
+    subprocess.run(
+        [
+            "gh", "api", "--method", "POST", f"repos/{REPOSITORY}/statuses/{sha}",
+            "-f", f"state={state}", "-f", f"context={STATUS_CONTEXT}",
+            "-f", f"description={description}", "-f", f"target_url={target_url}",
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        env=os.environ.copy(),
+    )
+
+
+def flatten_run_pages(pages: Any) -> list[dict[str, Any]]:
+    if not isinstance(pages, list):
+        return []
+    return [
+        run
+        for page in pages
+        if isinstance(page, dict)
+        for run in page.get("workflow_runs", [])
+        if isinstance(run, dict)
+    ]
+
+
+def run_matches_pr(
+    run: dict[str, Any], pr_number: int, head_sha: str, head_repo: str, head_branch: str
+) -> bool:
+    if (
+        run.get("event") != "pull_request"
+        or run.get("head_sha") != head_sha
+        or run.get("head_branch") != head_branch
+        or (run.get("head_repository") or {}).get("full_name") != head_repo
+    ):
+        return False
+    pull_requests = run.get("pull_requests")
+    if isinstance(pull_requests, list) and pull_requests:
+        return any(item.get("number") == pr_number for item in pull_requests if isinstance(item, dict))
+    return True
+
+
+def latest_matching_run(
+    runs: list[dict[str, Any]], pr_number: int, head_sha: str, head_repo: str, head_branch: str
+) -> dict[str, Any] | None:
+    matches = [
+        run for run in runs
+        if run_matches_pr(run, pr_number, head_sha, head_repo, head_branch)
+    ]
+    if not matches:
+        return None
+    return max(
+        matches,
+        key=lambda item: (int(item.get("run_number") or 0), int(item.get("run_attempt") or 0)),
+    )
+
+
+def required_job_failures(jobs: list[dict[str, Any]], full_ci_required: bool) -> list[str]:
+    failures: list[str] = []
+    by_name: dict[str, list[dict[str, Any]]] = {}
+    for job in jobs:
+        by_name.setdefault(str(job.get("name") or ""), []).append(job)
+
+    for name in ("detect-changes", "policy-checks", "required-ci"):
+        matches = by_name.get(name, [])
+        if len(matches) != 1:
+            failures.append(f"required job {name!r} is missing or ambiguous")
+        elif matches[0].get("conclusion") != "success":
+            failures.append(f"required job {name!r} concluded {matches[0].get('conclusion')}")
+
+    fast_jobs = [
+        job for name, values in by_name.items()
+        if name.startswith("Fast CI reusable workflow /")
+        for job in values
+    ]
+    if not fast_jobs:
+        failures.append("Fast CI reusable workflow produced no job records")
+    for job in fast_jobs:
+        if job.get("conclusion") not in ("success", "skipped"):
+            failures.append(
+                f"Fast CI job {job.get('name')!r} concluded {job.get('conclusion')}"
+            )
+
+    full_jobs = by_name.get("Full CI when requested", [])
+    if len(full_jobs) != 1:
+        failures.append("Full CI job is missing or ambiguous")
+    elif full_ci_required and full_jobs[0].get("conclusion") != "success":
+        failures.append(
+            f"Full CI is required but concluded {full_jobs[0].get('conclusion')}"
+        )
+    elif not full_ci_required and full_jobs[0].get("conclusion") not in ("success", "skipped"):
+        failures.append(
+            f"optional Full CI concluded {full_jobs[0].get('conclusion')}"
+        )
+    return failures
+
+
+def read_event() -> dict[str, Any]:
+    return json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text(encoding="utf-8"))
+
+
+def resolve_live_pr(pr_number: int) -> dict[str, Any]:
+    return gh_json(f"repos/{REPOSITORY}/pulls/{pr_number}")
+
+
+def resolve_pr_number_from_run(run: dict[str, Any]) -> int | None:
+    prs = run.get("pull_requests")
+    if isinstance(prs, list):
+        numbers = {
+            int(item["number"])
+            for item in prs
+            if isinstance(item, dict) and item.get("number") is not None
+        }
+        if len(numbers) == 1:
+            return next(iter(numbers))
+        if len(numbers) > 1:
+            return None
+    head_repo = (run.get("head_repository") or {}).get("full_name")
+    head_branch = run.get("head_branch")
+    head_sha = run.get("head_sha")
+    if not head_repo or not head_branch or not head_sha:
+        return None
+    owner = head_repo.split("/", 1)[0]
+    candidates = gh_json(
+        f"repos/{REPOSITORY}/pulls?state=open&base=main&head={owner}:{head_branch}&per_page=100"
+    )
+    matches = [
+        item for item in candidates
+        if (item.get("head") or {}).get("sha") == head_sha
+        and (item.get("head", {}).get("repo") or {}).get("full_name") == head_repo
+    ]
+    return int(matches[0]["number"]) if len(matches) == 1 else None
+
+
+def verified_live_pr(pr: dict[str, Any], head_sha: str, head_repo: str) -> tuple[bool, str]:
+    if pr.get("state") != "open" or pr.get("merged"):
+        return False, "PR is no longer open"
+    if (pr.get("base") or {}).get("ref") != "main":
+        return False, "PR no longer targets main"
+    if (pr.get("head") or {}).get("sha") != head_sha:
+        return False, "PR head changed"
+    if ((pr.get("head") or {}).get("repo") or {}).get("full_name") != head_repo:
+        return False, "PR source repository changed"
+    if head_repo != REPOSITORY:
+        return False, "fork PRs retain the existing no-status behavior"
+    if not pr.get("merge_commit_sha"):
+        return False, "live PR has no merge SHA"
+    return True, "live PR identity verified"
+
+
+def target_url(run_id: int | str) -> str:
+    return f"https://github.com/{REPOSITORY}/actions/runs/{run_id}"
+
+
+def publish_pending(event: dict[str, Any]) -> int:
+    event_pr = event.get("pull_request") or {}
+    pr_number = int(event_pr.get("number") or 0)
+    event_head_sha = (event_pr.get("head") or {}).get("sha")
+    event_head_repo = ((event_pr.get("head") or {}).get("repo") or {}).get("full_name")
+    if not pr_number or not event_head_sha or not event_head_repo:
+        print("Missing PR identity; no status published.")
+        return 0
+
+    for attempt in range(12):
+        pr = resolve_live_pr(pr_number)
+        valid, reason = verified_live_pr(pr, event_head_sha, event_head_repo)
+        if not valid:
+            print(f"Stale pull_request_target event ignored: {reason}")
+            return 0
+
+        runs_pages = gh_json(
+            "--paginate", "--slurp",
+            f"repos/{REPOSITORY}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100",
+        )
+        latest = latest_matching_run(
+            flatten_run_pages(runs_pages),
+            pr_number,
+            event_head_sha,
+            event_head_repo,
+            (event_pr.get("head") or {}).get("ref", ""),
+        )
+        if latest:
+            if latest.get("status") == "completed":
+                print("Latest PR Gate run already completed; pending status is not written.")
+                return 0
+            if latest.get("status") in ("queued", "in_progress", "waiting", "requested"):
+                gh_status(
+                    pr["merge_commit_sha"],
+                    "pending",
+                    "Trusted publisher: PR Gate validation is running",
+                    target_url(latest["id"]),
+                )
+                print(f"Published pending for PR #{pr_number}, merge SHA {pr['merge_commit_sha']}.")
+                return 0
+        if attempt < 11:
+            time.sleep(2)
+
+    # Fail closed: show a pending required context if GitHub has not exposed the
+    # corresponding PR Gate run yet. A later completed workflow_run publishes
+    # the final state after independently rechecking the live PR and latest run.
+    pr = resolve_live_pr(pr_number)
+    valid, reason = verified_live_pr(pr, event_head_sha, event_head_repo)
+    if not valid:
+        print(f"Stale pull_request_target event ignored: {reason}")
+        return 0
+    gh_status(
+        pr["merge_commit_sha"],
+        "pending",
+        "Trusted publisher: waiting for the matching PR Gate run",
+        target_url(os.environ.get("GITHUB_RUN_ID", "")),
+    )
+    print(f"Published pending while waiting for PR Gate run for PR #{pr_number}.")
+    return 0
+
+
+def publish_final(event: dict[str, Any]) -> int:
+    event_run = event.get("workflow_run") or {}
+    if event_run.get("name") != "PR Gate" or event_run.get("event") != "pull_request":
+        print("Not a completed PR Gate pull_request run; ignored.")
+        return 0
+
+    run_id = int(event_run.get("id") or 0)
+    if not run_id:
+        print("Missing workflow run ID; no status published.")
+        return 0
+    run = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
+    if (
+        run.get("id") != run_id
+        or run.get("event") != "pull_request"
+        or run.get("path") != WORKFLOW_PATH
+        or run.get("status") != "completed"
+    ):
+        print("Workflow run metadata did not match the trusted PR Gate contract; ignored.")
+        return 0
+
+    pr_number = resolve_pr_number_from_run(run)
+    if not pr_number:
+        print("No unique live PR matches the completed run; no status published.")
+        return 0
+
+    head_sha = run.get("head_sha")
+    head_repo = (run.get("head_repository") or {}).get("full_name")
+    head_branch = run.get("head_branch")
+    if not head_sha or not head_repo or not head_branch:
+        print("Completed run lacks source identity; no status published.")
+        return 0
+
+    pr = resolve_live_pr(pr_number)
+    valid, reason = verified_live_pr(pr, head_sha, head_repo)
+    if not valid:
+        print(f"Completed run is stale or no longer mergeable: {reason}")
+        return 0
+
+    run_prs = run.get("pull_requests") or []
+    matching_prs = [item for item in run_prs if item.get("number") == pr_number]
+    if matching_prs:
+        run_base = (matching_prs[0].get("base") or {}).get("sha")
+        live_base = (pr.get("base") or {}).get("sha")
+        if run_base and live_base and run_base != live_base:
+            print("PR base advanced after this PR Gate run; stale result ignored.")
+            return 0
+
+    pages = gh_json(
+        "--paginate", "--slurp",
+        f"repos/{REPOSITORY}/actions/workflows/pr-gate.yml/runs?event=pull_request&per_page=100",
+    )
+    runs = flatten_run_pages(pages)
+    runs.append(run)
+    latest = latest_matching_run(runs, pr_number, head_sha, head_repo, head_branch)
+    if not latest or latest.get("id") != run_id or int(latest.get("run_attempt") or 0) != int(run.get("run_attempt") or 0):
+        print("A newer PR Gate run or rerun exists; stale result ignored.")
+        return 0
+
+    jobs_pages = gh_json(
+        "--paginate", "--slurp",
+        f"repos/{REPOSITORY}/actions/runs/{run_id}/jobs?per_page=100",
+    )
+    jobs = [
+        job
+        for page in jobs_pages
+        if isinstance(page, dict)
+        for job in page.get("jobs", [])
+        if isinstance(job, dict)
+    ]
+    labels = {item.get("name") for item in pr.get("labels", []) if isinstance(item, dict)}
+    failures = required_job_failures(jobs, "full-ci" in labels)
+    if run.get("conclusion") != "success":
+        failures.append(f"PR Gate workflow concluded {run.get('conclusion')}")
+
+    state = "success" if not failures else "failure"
+    description = (
+        "Trusted publisher verified all required PR Gate jobs"
+        if not failures
+        else "Trusted publisher rejected PR Gate result: " + "; ".join(failures)
+    )
+    gh_status(pr["merge_commit_sha"], state, description[:140], target_url(run_id))
+    print(f"Published {state} for PR #{pr_number}, merge SHA {pr['merge_commit_sha']}.")
+    if failures:
+        print("\n".join(failures), file=sys.stderr)
+    return 0
+
+
+def main() -> int:
+    event = read_event()
+    event_name = os.environ.get("GITHUB_EVENT_NAME")
+    if event_name == "pull_request_target":
+        return publish_pending(event)
+    if event_name == "workflow_run":
+        return publish_final(event)
+    print(f"Unsupported event: {event_name}", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
