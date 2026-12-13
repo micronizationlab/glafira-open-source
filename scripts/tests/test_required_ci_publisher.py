@@ -92,6 +92,7 @@ class RequiredCiPublisherLogicTests(unittest.TestCase):
         self.assertTrue(publisher.pending_attestation_matches(statuses, base_sha, run_id, 1))
         self.assertFalse(publisher.pending_attestation_matches(statuses, "c" * 40, run_id, 1))
         self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id + 1, 1))
+        self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id, 2))
 
     def test_newer_required_status_supersedes_pending_attestation(self):
         base_sha = "b" * 40
@@ -101,18 +102,18 @@ class RequiredCiPublisherLogicTests(unittest.TestCase):
                 "context": "required-ci",
                 "state": "success",
                 "description": f"Trusted final; base={base_sha}; required jobs passed",
-                "target_url": publisher.target_url(run_id),
+                "target_url": publisher.target_url(run_id, 1),
                 "created_at": "2026-12-13T21:02:00Z",
             },
             {
                 "context": "required-ci",
                 "state": "pending",
                 "description": f"Trusted pending; base={base_sha}",
-                "target_url": publisher.target_url(run_id),
+                "target_url": publisher.target_url(run_id, 1),
                 "created_at": "2026-12-13T21:00:00Z",
             },
         ]
-        self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id))
+        self.assertFalse(publisher.pending_attestation_matches(statuses, base_sha, run_id, 1))
         self.assertTrue(publisher.final_status_already_published(statuses, base_sha, run_id, 1))
 
     def test_pending_publisher_rejects_runs_started_before_pr_event(self):
