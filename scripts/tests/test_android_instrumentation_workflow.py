@@ -1,0 +1,57 @@
+from __future__ import annotations
+
+import unittest
+from pathlib import Path
+
+from scripts.classify_ci_scope import classify_paths
+
+
+ROOT = Path(__file__).resolve().parents[2]
+WORKFLOW = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+RUNNER = (ROOT / "scripts/run_android_instrumentation.sh").read_text(encoding="utf-8")
+
+
+class AndroidInstrumentationWorkflowTests(unittest.TestCase):
+    def test_only_android_scoped_paths_select_the_emulator_lane(self) -> None:
+        android = classify_paths(["apps/android/app/src/main/AndroidManifest.xml"])
+        core = classify_paths(["apps/mother-core/src/glafira_core/app.py"])
+        desktop = classify_paths(["apps/mother-desktop/src/App.tsx"])
+
+        self.assertTrue(android["run_android"])
+        self.assertFalse(core["run_android"])
+        self.assertFalse(desktop["run_android"])
+        self.assertTrue(core["run_core_lite"])
+        self.assertTrue(desktop["run_desktop"])
+
+    def test_android_job_installs_the_pinned_api_33_system_image(self) -> None:
+        self.assertIn('"system-images;android-33;google_apis;x86_64"', WORKFLOW)
+        self.assertIn('"platforms;android-33"', WORKFLOW)
+        self.assertIn("timeout-minutes: 60", WORKFLOW)
+
+    def test_instrumentation_runs_after_dependency_baseline_and_jvm_tests(self) -> None:
+        baseline = WORKFLOW.index("Enforce reviewed Gradle dependency baseline")
+        jvm_tests = WORKFLOW.index(":app:testDebugUnitTest")
+        instrumentation = WORKFLOW.index("Run Android API 33 instrumentation suite")
+        self.assertLess(baseline, jvm_tests)
+        self.assertLess(jvm_tests, instrumentation)
+        self.assertIn("bash scripts/run_android_instrumentation.sh", WORKFLOW)
+        self.assertIn(":app:connectedDebugAndroidTest", RUNNER)
+
+    def test_emulator_boot_tests_and_shutdown_are_bounded(self) -> None:
+        self.assertIn("timeout --foreground 300", RUNNER)
+        self.assertIn("timeout --foreground 1200", RUNNER)
+        self.assertIn("timeout --foreground 60", RUNNER)
+        self.assertIn("BOOT_DEADLINE=$((SECONDS + 300))", RUNNER)
+        self.assertIn("trap cleanup EXIT", RUNNER)
+        self.assertIn("capture_failure_diagnostics", RUNNER)
+
+    def test_failure_diagnostics_are_uploaded_without_skipping_the_test(self) -> None:
+        self.assertIn("if: failure()", WORKFLOW)
+        self.assertIn("GLAFIRA-Android-API33-Instrumentation-Failure-", WORKFLOW)
+        self.assertIn("glafira-api33-logcat.txt", WORKFLOW)
+        self.assertIn("androidTests/connected/", WORKFLOW)
+        self.assertNotIn("continue-on-error: true\n        run: bash scripts/run_android_instrumentation.sh", WORKFLOW)
+
+
+if __name__ == "__main__":
+    unittest.main()
