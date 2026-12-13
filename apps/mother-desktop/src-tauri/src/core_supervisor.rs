@@ -1246,7 +1246,8 @@ impl CoreSupervisor {
             &mut self.stderr_reader,
         );
 
-        if stopped {
+        let child_exited = matches!(self.child.try_wait(), Ok(Some(_)));
+        if stopped || child_exited {
             if let Some(mut setup_token) = self.setup_token.take() {
                 setup_token.clear();
             }
@@ -1266,21 +1267,26 @@ impl CoreSupervisor {
 impl Drop for CoreSupervisor {
     fn drop(&mut self) {
         if !self.shutdown() {
-            #[cfg(windows)]
-            if let Err(error) = self._process_job.terminate() {
-                eprintln!("{error}");
-            }
-            let _ = self.child.kill();
-            if wait_for_child_exit(&mut self.child, Duration::from_secs(5)) {
-                join_reader(&mut self.stdout_reader);
-                join_reader(&mut self.stderr_reader);
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                let _ = join_reader(&mut self.stdout_reader);
+                let _ = join_reader(&mut self.stderr_reader);
             } else {
-                eprintln!("Core Lite process did not exit after forced shutdown deadline");
+                #[cfg(windows)]
+                if let Err(error) = self._process_job.terminate() {
+                    eprintln!("{error}");
+                }
+                let _ = self.child.kill();
+                if wait_for_child_exit(&mut self.child, Duration::from_secs(5)) {
+                    let _ = join_reader(&mut self.stdout_reader);
+                    let _ = join_reader(&mut self.stderr_reader);
+                } else {
+                    eprintln!("Core Lite process did not exit after forced shutdown deadline");
+                }
+                if let Some(mut setup_token) = self.setup_token.take() {
+                    setup_token.clear();
+                }
+                self.bridge_secret.clear();
             }
-            if let Some(mut setup_token) = self.setup_token.take() {
-                setup_token.clear();
-            }
-            self.bridge_secret.clear();
         }
     }
 }
@@ -2016,9 +2022,20 @@ fn wait_for_child_exit(child: &mut Child, timeout: Duration) -> bool {
     }
 }
 
-fn join_reader(reader: &mut Option<JoinHandle<()>>) {
-    if let Some(reader) = reader.take() {
-        let _ = reader.join();
+fn join_reader(reader: &mut Option<JoinHandle<()>>) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let finished = reader.as_ref().is_none_or(JoinHandle::is_finished);
+        if finished {
+            if let Some(reader) = reader.take() {
+                let _ = reader.join();
+            }
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
     }
 }
 
@@ -2040,9 +2057,7 @@ fn stop_child_graceful(
     #[cfg(windows)] process_job: &WindowsProcessJob,
 ) -> bool {
     if matches!(child.try_wait(), Ok(Some(_))) {
-        join_reader(stdout_reader);
-        join_reader(stderr_reader);
-        return true;
+        return join_reader(stdout_reader) && join_reader(stderr_reader);
     }
 
     let accepted = request_core_inner(
@@ -2080,9 +2095,7 @@ fn stop_child_graceful(
         }
     }
 
-    join_reader(stdout_reader);
-    join_reader(stderr_reader);
-    true
+    join_reader(stdout_reader) && join_reader(stderr_reader)
 }
 
 fn drain_stderr(mut stderr: impl Read, log_path: PathBuf) {
