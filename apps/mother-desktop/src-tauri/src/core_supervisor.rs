@@ -3819,6 +3819,123 @@ mod shutdown_control_tests {
     }
 
     #[test]
+    fn supervisor_shutdown_uses_same_connection_and_client_hmac() {
+        use std::io::{Read, Write};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let secret = [b'a'; 64];
+        let server_secret = secret;
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept supervised child request");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set listener timeout");
+            let mut challenge_request = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut chunk).expect("read challenge request");
+                if read == 0 {
+                    panic!("client closed before shutdown challenge");
+                }
+                challenge_request.extend_from_slice(&chunk[..read]);
+                if challenge_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let challenge_request =
+                String::from_utf8(challenge_request).expect("challenge request is UTF-8");
+            let challenge_line = challenge_request.lines().next().expect("challenge line");
+            let challenge_path = challenge_line.split_whitespace().nth(1).expect("challenge path");
+            let nonce = challenge_path
+                .split("nonce=")
+                .nth(1)
+                .expect("challenge nonce");
+            let nonce_bytes: Vec<u8> = nonce
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    u8::from_str_radix(
+                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
+                        16,
+                    )
+                    .expect("nonce is hexadecimal")
+                })
+                .collect();
+            let mut challenge_auth =
+                Hmac::<Sha256>::new_from_slice(&server_secret).expect("challenge HMAC key");
+            challenge_auth.update(&nonce_bytes);
+            let challenge_proof = hex_encode(&challenge_auth.finalize().into_bytes());
+            let challenge_body = format!("{{\"proof\":\"{challenge_proof}\"}}");
+            let challenge_response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                challenge_body.len(),
+                challenge_body
+            );
+            stream
+                .write_all(challenge_response.as_bytes())
+                .expect("write challenge response");
+
+            let mut shutdown_request = Vec::new();
+            loop {
+                let read = stream.read(&mut chunk).expect("read shutdown request");
+                if read == 0 {
+                    panic!("client closed before authenticated shutdown request");
+                }
+                shutdown_request.extend_from_slice(&chunk[..read]);
+                if shutdown_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let shutdown_request =
+                String::from_utf8(shutdown_request).expect("shutdown request is UTF-8");
+            assert!(shutdown_request.starts_with(
+                "POST /internal/bridge/shutdown HTTP/1.1\r\n"
+            ));
+            let nonce_header = shutdown_request
+                .lines()
+                .find_map(|line| line.strip_prefix("X-GLAFIRA-Bridge-Shutdown-Nonce: "))
+                .expect("shutdown nonce header");
+            let proof_header = shutdown_request
+                .lines()
+                .find_map(|line| line.strip_prefix("X-GLAFIRA-Bridge-Shutdown-Proof: "))
+                .expect("shutdown proof header");
+            assert_eq!(nonce_header, nonce);
+            let mut shutdown_auth =
+                Hmac::<Sha256>::new_from_slice(&server_secret).expect("shutdown HMAC key");
+            shutdown_auth.update(b"POST\n/internal/bridge/shutdown\n");
+            shutdown_auth.update(&nonce_bytes);
+            assert_eq!(
+                proof_header,
+                hex_encode(&shutdown_auth.finalize().into_bytes())
+            );
+            stream
+                .write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .expect("write shutdown acceptance");
+        });
+
+        let mut child = spawn_test_child(true);
+        let response = request_core_inner(
+            address,
+            Some(&mut child),
+            &secret,
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        )
+        .expect("authenticated shutdown request");
+        assert_eq!(response.status, 202);
+        server.join().expect("supervised child server thread");
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
     fn wrong_child_listener_cannot_authorize_shutdown() {
         use std::io::{Read, Write};
 
