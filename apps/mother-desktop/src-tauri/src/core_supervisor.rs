@@ -1361,7 +1361,7 @@ impl RequestLimits {
 fn request_limits_for_path(path: &str) -> RequestLimits {
     let is_shared_read = ["/owner/v1/projects", "/owner/v1/tasks"].iter().any(|prefix| {
         path == *prefix
-            || path.strip_prefix(prefix).is_some_and(|suffix| {
+            || path.strip_prefix(*prefix).is_some_and(|suffix| {
                 suffix.starts_with('?') || suffix.starts_with('/')
             })
     });
@@ -2272,6 +2272,7 @@ mod tests {
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
         read_http_response_with_limits, request_core, request_limits_for_path, BridgeEnvironment,
         CoreSupervisor, ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
+        SHARED_READ_RESPONSE_BODY_LIMIT,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
