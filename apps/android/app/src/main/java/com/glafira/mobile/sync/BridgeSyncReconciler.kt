@@ -193,7 +193,9 @@ class BridgeSyncReconciler(
                     entities += SharedEntitySnapshot(domain, id, version, data.toString(), updatedAt, watermark)
                 }
                 "tombstone" -> {
-                    if (data.optString("deleted_at").isBlank()) throw IOException("Core Lite snapshot tombstone is incomplete")
+                    if (data.optString("domain") != domain || data.optString("deleted_at").isBlank()) {
+                        throw IOException("Core Lite snapshot tombstone is incomplete")
+                    }
                     tombstones += SharedEntityTombstone(domain, id, version, watermark)
                 }
                 else -> throw IOException("Core Lite snapshot contains an unsupported item kind")
