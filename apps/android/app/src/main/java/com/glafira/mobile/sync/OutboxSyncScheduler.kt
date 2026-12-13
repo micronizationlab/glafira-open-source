@@ -130,10 +130,26 @@ object OutboxSyncScheduler {
      * completes before cancellation, and if it starts later it sees cleared state.
      */
     fun cancelBeforeMetadataClear(context: Context, clearMetadata: () -> Unit) {
-        synchronized(this) {
-            cancel(context)
-            clearMetadata()
-        }
+        cancelBeforeMetadataClearIf(context, { true }, clearMetadata)
+    }
+
+    /** Cancel and mutate owner metadata atomically only while the expected binding is current. */
+    fun cancelBeforeMetadataClearIf(
+        context: Context,
+        shouldClear: () -> Boolean,
+        clearMetadata: () -> Unit,
+    ): Boolean = synchronized(this) {
+        if (!shouldClear()) return@synchronized false
+        cancel(context)
+        clearMetadata()
+        true
+    }
+
+    /** Cancel a persisted job only if the caller still owns its binding. */
+    fun cancelIfCurrent(context: Context, shouldCancel: () -> Boolean): Boolean = synchronized(this) {
+        if (!shouldCancel()) return@synchronized false
+        cancel(context)
+        true
     }
 
     fun cancelOnLogout(context: Context) = cancel(context)
