@@ -1568,7 +1568,7 @@ fn request_core_inner_with_progress(
     if is_shutdown_request {
         let mut authenticator = Hmac::<Sha256>::new_from_slice(bridge_secret)
             .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
-        authenticator.update(b"GET\\n/internal/bridge/shutdown/challenge\\n");
+        authenticator.update(b"GET\n/internal/bridge/shutdown/challenge\n");
         authenticator.update(nonce.as_bytes());
         let mut challenge_request_proof =
             Secret::new(hex_encode(&authenticator.finalize().into_bytes()).into_bytes());
@@ -1728,13 +1728,13 @@ fn write_http_shutdown_challenge_request(
     let mut request = Secret::new(Vec::with_capacity(512));
     request.0.extend_from_slice(b"GET ");
     request.0.extend_from_slice(path);
-    request.0.extend_from_slice(b" HTTP/1.1\\r\\nHost: 127.0.0.1:");
+    request.0.extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
     request.0.extend_from_slice(address.port().to_string().as_bytes());
     request.0.extend_from_slice(
-        b"\\r\\nConnection: keep-alive\\r\\nContent-Length: 0\\r\\nX-GLAFIRA-Bridge-Shutdown-Request: ",
+        b"\r\nConnection: keep-alive\r\nContent-Length: 0\r\nX-GLAFIRA-Bridge-Shutdown-Request: ",
     );
     request.0.extend_from_slice(request_proof_hex);
-    request.0.extend_from_slice(b"\\r\\n\\r\\n");
+    request.0.extend_from_slice(b"\r\n\r\n");
     write_request_bytes(stream, request.as_bytes(), Some(Instant::now() + Duration::from_secs(4)), None)
 }
 
