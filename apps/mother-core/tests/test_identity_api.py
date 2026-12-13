@@ -218,6 +218,118 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             )
             self.assertEqual(unavailable.status_code, 503)
 
+    def test_desktop_shutdown_requires_local_same_peer_one_use_hmac(self) -> None:
+        secret = b"a" * 64
+        app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
+        app.state.local_control_port = 80
+        app.state.shutdown_requested = asyncio.Event()
+        nonce = hashlib.sha256(b"desktop-shutdown-valid").hexdigest()
+        with TestClient(
+            app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        ) as client:
+            challenge = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}"
+            )
+            self.assertEqual(challenge.status_code, 200)
+            expected_server_proof = hmac.new(
+                secret, bytes.fromhex(nonce), hashlib.sha256
+            ).hexdigest()
+            self.assertEqual(challenge.json()["proof"], expected_server_proof)
+
+            client_proof = hmac.new(
+                secret,
+                b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(nonce),
+                hashlib.sha256,
+            ).hexdigest()
+            rejected = client.post(
+                "/internal/bridge/shutdown",
+                headers={
+                    "X-GLAFIRA-Bridge-Shutdown-Nonce": nonce,
+                    "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
+                },
+                content=b"",
+            )
+            self.assertEqual(rejected.status_code, 403)
+            self.assertFalse(app.state.shutdown_requested.is_set())
+
+            replay_nonce = hashlib.sha256(b"desktop-shutdown-replay").hexdigest()
+            replay_challenge = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={replay_nonce}"
+            )
+            self.assertEqual(replay_challenge.status_code, 200)
+            replay_proof = hmac.new(
+                secret,
+                b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(replay_nonce),
+                hashlib.sha256,
+            ).hexdigest()
+            accepted = client.post(
+                "/internal/bridge/shutdown",
+                headers={
+                    "X-GLAFIRA-Bridge-Shutdown-Nonce": replay_nonce,
+                    "X-GLAFIRA-Bridge-Shutdown-Proof": replay_proof,
+                },
+                content=b"",
+            )
+            self.assertEqual(accepted.status_code, 202)
+            self.assertEqual(accepted.json()["status"], "shutting_down")
+            self.assertTrue(app.state.shutdown_requested.is_set())
+
+            replayed = client.post(
+                "/internal/bridge/shutdown",
+                headers={
+                    "X-GLAFIRA-Bridge-Shutdown-Nonce": replay_nonce,
+                    "X-GLAFIRA-Bridge-Shutdown-Proof": replay_proof,
+                },
+                content=b"",
+            )
+            self.assertEqual(replayed.status_code, 403)
+
+    def test_desktop_shutdown_rejects_browser_origin_and_nonlocal_listener(self) -> None:
+        secret = b"b" * 64
+        app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
+        app.state.local_control_port = 80
+        app.state.shutdown_requested = asyncio.Event()
+        nonce = hashlib.sha256(b"desktop-shutdown-origin").hexdigest()
+        with TestClient(
+            app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        ) as client:
+            browser = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}",
+                headers={"Origin": "http://tauri.localhost"},
+            )
+            self.assertEqual(browser.status_code, 403)
+
+        other_app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
+        other_app.state.local_control_port = 80
+        other_app.state.shutdown_requested = asyncio.Event()
+        with TestClient(
+            other_app,
+            base_url="http://127.0.0.1:8081",
+            client=("127.0.0.1", 12346),
+        ) as other_client:
+            wrong_listener = other_client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={nonce}"
+            )
+            self.assertEqual(wrong_listener.status_code, 403)
+
+    def test_desktop_shutdown_rejects_request_body(self) -> None:
+        secret = b"c" * 64
+        app = create_app(settings=self.settings, bridge_secret=bytearray(secret))
+        app.state.local_control_port = 80
+        app.state.shutdown_requested = asyncio.Event()
+        with TestClient(
+            app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
+        ) as client:
+            response = client.post(
+                "/internal/bridge/shutdown",
+                headers={
+                    "X-GLAFIRA-Bridge-Shutdown-Nonce": "0" * 64,
+                    "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
+                },
+                content=b"{}",
+            )
+            self.assertEqual(response.status_code, 400)
+
     def test_desktop_client_id_is_stable_and_replaces_only_its_own_session(self) -> None:
         secret = "d" * 48
         password = "a sufficiently long owner password"
