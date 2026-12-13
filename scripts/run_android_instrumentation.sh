@@ -27,8 +27,8 @@ capture_failure_diagnostics() {
   if [[ -s "$EMULATOR_LOG" ]]; then
     tail -n 3000 "$EMULATOR_LOG" > "$RUNNER_TEMP/glafira-api33-emulator-tail.log"
   fi
-  if [[ -x "$ADB" ]] && timeout --foreground 5 "$ADB" get-state >/dev/null 2>&1; then
-    timeout --foreground 15 "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
+  if [[ -x "$ADB" ]] && timeout --kill-after=5s 5 "$ADB" get-state >/dev/null 2>&1; then
+    timeout --kill-after=5s 15 "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
   fi
 }
 
@@ -49,7 +49,7 @@ cleanup() {
 
   if [[ -n "$EMULATOR_PID" ]]; then
     if emulator_process_is_running; then
-      if ! timeout --foreground 60 "$ADB" emu kill >/dev/null 2>&1; then
+      if ! timeout --kill-after=10s 60 "$ADB" emu kill >/dev/null 2>&1; then
         echo "Emulator did not accept the bounded shutdown command." >&2
         if [[ $status -eq 0 ]]; then status=1; fi
       fi
@@ -106,13 +106,13 @@ for tool in "$AVDMANAGER" "$EMULATOR" "$ADB"; do
   fi
 done
 
-printf 'no\n' | timeout --foreground 120 "$AVDMANAGER" create avd \
+printf 'no\n' | timeout --kill-after=10s 120 "$AVDMANAGER" create avd \
   --name "$AVD_NAME" \
   --package "$SYSTEM_IMAGE" \
   --device pixel_2 \
   --force
 
-timeout --foreground 15 "$ADB" start-server
+timeout --kill-after=5s 15 "$ADB" start-server
 nohup "$EMULATOR" \
   -avd "$AVD_NAME" \
   -no-window \
@@ -120,7 +120,7 @@ nohup "$EMULATOR" \
   -no-boot-anim \
   -no-snapshot \
   -wipe-data \
-  -gpu swiftshader_indirect \
+  -gpu swiftshader \
   -accel auto \
   > "$EMULATOR_LOG" 2>&1 &
 EMULATOR_PID=$!
@@ -128,7 +128,7 @@ EMULATOR_PID=$!
 BOOT_DEADLINE=$((SECONDS + 300))
 while true; do
   boot_completed=""
-  if boot_completed="$(timeout --foreground 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"; then
+  if boot_completed="$(timeout --kill-after=5s 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"; then
     if [[ "$boot_completed" == "1" ]]; then
       break
     fi
@@ -144,13 +144,40 @@ while true; do
   sleep 5
 done
 
-timeout --foreground 15 "$ADB" shell settings put global window_animation_scale 0
-timeout --foreground 15 "$ADB" shell settings put global transition_animation_scale 0
-timeout --foreground 15 "$ADB" shell settings put global animator_duration_scale 0
-timeout --foreground 15 "$ADB" shell settings put system screen_off_timeout 1800000
-timeout --foreground 15 "$ADB" shell input keyevent 82
+timeout --kill-after=5s 15 "$ADB" shell settings put global window_animation_scale 0
+timeout --kill-after=5s 15 "$ADB" shell settings put global transition_animation_scale 0
+timeout --kill-after=5s 15 "$ADB" shell settings put global animator_duration_scale 0
+timeout --kill-after=5s 15 "$ADB" shell settings put system screen_off_timeout 1800000
+timeout --kill-after=5s 15 "$ADB" shell input keyevent 82
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../apps/android"
-timeout --foreground 1200 ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest
+
+# Install both APKs exactly once. Persistence verification must span a host-issued
+# force-stop without Gradle reinstalling either APK between the two test classes.
+timeout --kill-after=15s 120 ./gradlew --no-daemon --stacktrace \
+  :app:installDebug :app:installDebugAndroidTest
+
+INSTRUMENTATION_RUNNER="com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+run_instrumentation() {
+  local filter_name="$1"
+  local filter_value="$2"
+  local output
+  if ! output="$(timeout --kill-after=15s 1200 "$ADB" shell am instrument -w \
+    -e "$filter_name" "$filter_value" "$INSTRUMENTATION_RUNNER" 2>&1)"; then
+    printf '%s\\n' "$output"
+    return 1
+  fi
+  printf '%s\\n' "$output"
+  if grep -Eq 'INSTRUMENTATION_FAILED|INSTRUMENTATION_CODE: -1' <<< "$output"; then
+    return 1
+  fi
+  grep -q 'INSTRUMENTATION_CODE: 0' <<< "$output"
+}
+
+run_instrumentation notClass \
+  "com.glafira.mobile.PersistedStateSeedTest,com.glafira.mobile.PersistedStateVerifyTest"
+run_instrumentation class "com.glafira.mobile.PersistedStateSeedTest"
+timeout --kill-after=5s 15 "$ADB" shell am force-stop com.glafira.mobile
+run_instrumentation class "com.glafira.mobile.PersistedStateVerifyTest"
 
 echo "Android API 33 instrumentation suite completed successfully."
