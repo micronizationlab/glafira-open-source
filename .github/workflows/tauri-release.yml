@@ -6,21 +6,23 @@ on:
       - "v*"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: tauri-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  signed-windows-release:
+  build-signed-windows:
     runs-on: windows-2025
     timeout-minutes: 60
+    permissions:
+      contents: read
     env:
       TAURI_UPDATER_PUBLIC_KEY: ${{ vars.TAURI_UPDATER_PUBLIC_KEY }}
       REF_PROTECTED: ${{ github.ref_protected }}
     steps:
-      - name: Checkout protected release tag without persisting the write token
+      - name: Checkout protected release tag without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
           fetch-depth: 0
@@ -112,12 +114,47 @@ jobs:
           if ((Get-Item -LiteralPath $signature).Length -eq 0) { throw "Tauri signature sidecar is empty." }
           python scripts/create_tauri_update_manifest.py --version "$env:GITHUB_REF_NAME" --repository "$env:GITHUB_REPOSITORY" --artifact "$($bundle.FullName)" --signature "$signature" --output latest.json
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath "latest.json" -PathType Leaf)) { throw "Signed update manifest generation failed." }
-          "GLAFIRA_UPDATER_BUNDLE=$($bundle.FullName)" >> $env:GITHUB_ENV
-          "GLAFIRA_UPDATER_SIGNATURE=$signature" >> $env:GITHUB_ENV
+
+      - name: Upload verified signed updater assets
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Signed-Windows-Update-${{ github.run_id }}
+          path: |
+            apps/mother-desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip
+            apps/mother-desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip.sig
+            latest.json
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-signed-release:
+    needs: build-signed-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified signed updater assets
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: GLAFIRA-Signed-Windows-Update-${{ github.run_id }}
+          path: signed-update
 
       - name: Publish signed assets to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: pwsh
+        shell: bash
         run: |
-          gh release create "$env:GITHUB_REF_NAME" "$env:GLAFIRA_UPDATER_BUNDLE" "$env:GLAFIRA_UPDATER_SIGNATURE" "latest.json" --verify-tag --title "GLAFIRA $env:GITHUB_REF_NAME" --notes "Signed GLAFIRA Windows Desktop update."
+          set -euo pipefail
+          mapfile -t bundles < <(find signed-update -type f -name "*.nsis.zip")
+          if [[ "${#bundles[@]}" -ne 1 ]]; then
+            echo "Expected exactly one signed NSIS updater bundle; found ${#bundles[@]}." >&2
+            exit 1
+          fi
+          bundle="${bundles[0]}"
+          signature="${bundle}.sig"
+          test -s "$signature"
+          test -s signed-update/latest.json
+          gh release create "$GITHUB_REF_NAME" "$bundle" "$signature" signed-update/latest.json \
+            --verify-tag \
+            --title "GLAFIRA $GITHUB_REF_NAME" \
+            --notes "Signed GLAFIRA Windows Desktop update."
