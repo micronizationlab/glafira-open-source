@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "tauri-prerelease-channel-480",
+  "title": "Keep SemVer prerelease tags out of the stable updater channel",
+  "module": "mother-desktop-release",
+  "goal": "Publish valid SemVer prerelease tags as GitHub prereleases while keeping stable version tags in the normal release channel, distinguishing prerelease identifiers from hyphens in build metadata.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #480",
+    ".github/workflows/tauri-release.yml",
+    "scripts/tests/test_tauri_release_workflow.py"
+  ],
+  "outputs": [
+    "Tag-aware GitHub release publication with explicit prerelease flag",
+    "Regression coverage for stable/prerelease tags and build metadata"
+  ],
+  "acceptance_criteria": [
+    "v1.2.3-alpha and v1.2.3-alpha+build-1 are published with --prerelease.",
+    "v1.2.3 and v1.2.3+build-1 are published as stable releases.",
+    "Prerelease detection ignores hyphens that occur only after + build metadata.",
+    "Existing signature verification, tag protection, permissions and artifact publishing checks remain unchanged.",
+    "The diff is limited to this task contract, the signed release workflow and its focused test."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/tauri-prerelease-channel-480.json",
+    ".github/workflows/tauri-release.yml",
+    "scripts/tests/test_tauri_release_workflow.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/**",
+    "apps/android/**",
+    "apps/mother-desktop/src/**",
+    "apps/mother-desktop/src-tauri/**",
+    ".github/workflows/fast-ci.yml",
+    ".github/workflows/full-ci.yml",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #480",
+    "Issue #293",
+    ".github/workflows/tauri-release.yml"
+  ],
+  "required_checks": [
+    "python -m unittest scripts.tests.test_tauri_release_workflow -v",
+    "git diff --check",
+    "policy-checks",
+    "DCO Check",
+    "required-ci"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "tauri-prerelease-channel-480-v1"
+}
