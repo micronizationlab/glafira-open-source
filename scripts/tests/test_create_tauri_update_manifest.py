@@ -22,7 +22,7 @@ class TauriUpdateManifestTests(unittest.TestCase):
         manifest = build_manifest("v1.2.3", "micronizationlab/glafira-open-source", self.artifact, self.signature)
         self.assertEqual(manifest["version"], "1.2.3")
         platform = manifest["platforms"]["windows-x86_64"]
-        self.assertEqual(platform["signature"], self.signature.read_text(encoding="utf-8"))
+        self.assertEqual(platform["signature"], self.signature.read_text(encoding="utf-8").strip())
         self.assertEqual(
             platform["url"],
             "https://github.com/micronizationlab/glafira-open-source/releases/download/v1.2.3/GLAFIRA_1.2.3_x64-setup.nsis.zip",
