@@ -3070,7 +3070,7 @@ mod tests {
             let response_body = vec![b'x'; 32 * 1024];
             write!(
                 reader.get_mut(),
-                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
                 response_body.len()
             )
             .expect("write model response headers");
