@@ -17,7 +17,8 @@
     "Optional llama-server ModelRouter adapter with strict loopback URL validation",
     "Explicit opt-in Core settings for model URL, model name and timeout",
     "Desktop supervisor allowlist for exactly three non-secret model settings",
-    "In-process fake-server tests for health, requests, bounds and normalized failures"
+    "In-process fake-server tests for health, requests, bounds and normalized failures",
+    ".autonomy/tasks/completed/core-lite-llama-server-model-router-475.json (task contract archived on merge)"
   ],
   "acceptance_criteria": [
     "No model URL configured: Core uses DisabledModelRouter exactly as today.",
@@ -28,7 +29,8 @@
     "Network, timeout, HTTP, policy and malformed-response failures map to normalized ModelRouter errors.",
     "No prompts, completions, model payloads or credentials are logged; no proxy, cloud fallback, process spawn, download or external egress is used.",
     "Desktop supervisor forwards only GLAFIRA_MODEL_URL, GLAFIRA_MODEL_NAME and GLAFIRA_MODEL_TIMEOUT_SECONDS, never arbitrary environment variables.",
-    "Core Lite tests, Rust supervisor tests, policy checks and required PR Gate pass."
+    "Core Lite tests, Rust supervisor tests, policy checks and required PR Gate pass.",
+    "The task contract is archived in completed in the merge commit that closes Issue #475."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/core-lite-llama-server-model-router-475.json",
