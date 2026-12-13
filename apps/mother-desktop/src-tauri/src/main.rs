@@ -4946,16 +4946,94 @@ mod bridge_tls_file_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        generate_random_secret, owner_device_id_path, owner_device_list_path,
-        parse_cancelled_pairings, parse_owner_initialized, parse_owner_pairing_challenge,
-        password_request_body, protect_session_token, tray_action, CoreHttpResponse, CoreState,
-        ProtectedSessionToken, Secret, TrayAction,
+        cancel_active_model_generation, generate_random_secret, owner_device_id_path,
+        owner_device_list_path, parse_cancelled_pairings, parse_model_generation_response,
+        parse_owner_initialized, parse_owner_pairing_challenge, password_request_body,
+        protect_session_token, tray_action, validate_model_generation_request_id,
+        CoreHttpResponse, CoreState, ModelGenerationMessage, ModelGenerationRequest,
+        ProtectedSessionToken, Secret, TrayAction, ActiveModelGeneration,
     };
     use std::{
         net::SocketAddr,
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn owner_model_generation_request_validation_is_strict_and_bounded() {
+        let valid = ModelGenerationRequest {
+            purpose: "assistant".to_string(),
+            messages: vec![ModelGenerationMessage {
+                role: "user".to_string(),
+                content: "Hello".to_string(),
+            }],
+            profile: Some("default".to_string()),
+            max_output_tokens: Some(8192),
+        };
+        assert!(valid.validate().is_ok());
+
+        let invalid_role = ModelGenerationRequest {
+            purpose: "assistant".to_string(),
+            messages: vec![ModelGenerationMessage {
+                role: "tool".to_string(),
+                content: "Hello".to_string(),
+            }],
+            profile: None,
+            max_output_tokens: None,
+        };
+        assert!(invalid_role.validate().is_err());
+
+        let oversized = ModelGenerationRequest {
+            purpose: "assistant".to_string(),
+            messages: (0..17)
+                .map(|_| ModelGenerationMessage {
+                    role: "user".to_string(),
+                    content: "x".repeat(64 * 1024),
+                })
+                .collect(),
+            profile: None,
+            max_output_tokens: None,
+        };
+        assert!(oversized.validate().is_err());
+
+        assert!(validate_model_generation_request_id("a4d2e7f8-0123-4567-89ab-cdef01234567").is_ok());
+        assert!(validate_model_generation_request_id("").is_err());
+        assert!(validate_model_generation_request_id("../cancel").is_err());
+        assert!(validate_model_generation_request_id(&"a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn owner_model_generation_cancellation_is_scoped_to_the_active_request() {
+        let state = CoreState::default();
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *state
+            .active_model_generation
+            .lock()
+            .expect("active model-generation lock") = Some(ActiveModelGeneration {
+            request_id: "request-123".to_string(),
+            cancelled: Arc::clone(&cancelled),
+        });
+
+        assert!(!cancel_active_model_generation(&state, Some("another-request")));
+        assert!(!cancelled.load(Ordering::Acquire));
+        assert!(cancel_active_model_generation(&state, Some("request-123")));
+        assert!(cancelled.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn owner_model_generation_response_parser_rejects_unexpected_or_oversized_content() {
+        let valid = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":2,"latency_ms":10}"#;
+        assert_eq!(
+            parse_model_generation_response(valid)
+                .expect("valid model response")
+                .content,
+            "hello"
+        );
+        let extra = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":2,"latency_ms":10,"secret":"no"}"#;
+        assert!(parse_model_generation_response(extra).is_err());
+        let too_many_tokens = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":8193,"latency_ms":10}"#;
+        assert!(parse_model_generation_response(too_many_tokens).is_err());
+    }
 
     #[test]
     fn core_recovery_requires_a_previously_ready_process_exit_and_is_bounded() {
