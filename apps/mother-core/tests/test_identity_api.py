@@ -3359,7 +3359,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 17)
+        self.assertEqual(SCHEMA_VERSION, 18)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -3421,7 +3421,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 17)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 18)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)
@@ -4216,6 +4216,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
                 200,
             )
+            proof = self._device_revoke_proof(client, device_id, headers, password)
             # Occupy both pairing preflight workers. Revocation has a
             # dedicated preflight executor and must remain available.
             preflight_executor = ThreadPoolExecutor(max_workers=2)
@@ -4245,7 +4246,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     preflight_executor,
                 ):
                     revoke_future = caller.submit(
-                        client.post, f"/devices/{device_id}/revoke", headers=headers
+                        client.post,
+                        f"/devices/{device_id}/revoke",
+                        json={"proof": proof},
+                        headers=headers,
                     )
                     revoked = revoke_future.result(timeout=3)
                 self.assertEqual(revoked.status_code, 200)
