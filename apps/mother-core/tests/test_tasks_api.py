@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
-from glafira_core.tasks import TaskRepository, TaskStatus
+from glafira_core.tasks import TaskRepository
 
 
 class OwnerTaskApiTests(unittest.TestCase):
