@@ -4,6 +4,7 @@ import {
   canRetryTask,
   filterTaskQueueItems,
   hasNextTaskQueuePage,
+  hasNextTaskQueueEventPage,
   parseTaskQueueEventsPage,
   parseTaskQueueItem,
   parseTaskQueuePage,
@@ -127,10 +128,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       if (requestId !== detailRequestId.current) return;
       setSelected(detail);
       setEvents(page.items);
-      setEventsHasNext(
-        page.items.length === TASK_QUEUE_EVENT_LIMIT
-          && nextOffset + TASK_QUEUE_EVENT_LIMIT <= TASK_QUEUE_MAX_OFFSET,
-      );
+      setEventsHasNext(hasNextTaskQueueEventPage(page.items.length, nextOffset));
     } catch (error) {
       if (requestId !== detailRequestId.current) return;
       setEvents([]);
