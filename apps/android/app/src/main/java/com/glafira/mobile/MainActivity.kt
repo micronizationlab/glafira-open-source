@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private lateinit var sharedReadItems: LinearLayout
     private var sharedReadClient: SharedReadClient? = null
     private var sharedReadInProgress = false
-    private var sharedReadGeneration = 0L
+    private val sharedReadGeneration = SharedReadRequestGate()
     private lateinit var disconnectButton: Button
     @Volatile private var disconnectInProgress = false
 
@@ -62,7 +62,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        sharedReadGeneration += 1
+        sharedReadGeneration.invalidate()
         if (::notesStore.isInitialized) notesStore.close()
         super.onDestroy()
     }
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         content.addView(pairingStatus, matchWrap())
         disconnectButton = Button(this).apply {
             text = "Disconnect / forget this device"
-            visibility = if (bridgeConnectionStore.hasStoredMetadata()) View.VISIBLE else View.GONE
+            visibility = View.VISIBLE
             setOnClickListener { confirmLocalDisconnect() }
         }
         content.addView(disconnectButton, matchWrap())
@@ -185,7 +185,7 @@ class MainActivity : Activity() {
         if (pairingInProgress || disconnectInProgress) return
         val name = pairingDeviceName.text.toString()
         pairingInProgress = true
-        sharedReadGeneration += 1
+        sharedReadGeneration.invalidate()
         sharedReadInProgress = false
         sharedReadClient = null
         sharedReadStatus.text = "Switching Bridge pairing; previous shared data is no longer current"
@@ -237,7 +237,7 @@ class MainActivity : Activity() {
     private fun disconnectLocally() {
         if (pairingInProgress || disconnectInProgress) return
         disconnectInProgress = true
-        sharedReadGeneration += 1
+        sharedReadGeneration.invalidate()
         sharedReadInProgress = false
         sharedReadClient = null
         sharedReadStatus.text = "Disconnecting local Bridge pairing…"
@@ -275,7 +275,7 @@ class MainActivity : Activity() {
 
     private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
         if (!::sharedReadStatus.isInitialized || pairingInProgress || disconnectInProgress || sharedReadInProgress) return
-        val requestGeneration = sharedReadGeneration
+        val requestGeneration = sharedReadGeneration.capture()
         val client = try {
             if (sharedReadClient == null) {
                 sharedReadClient = SharedReadClient(
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
         Thread({
             val snapshot = client.refresh(forceSessionRenewal)
             runOnUiThread {
-                if (requestGeneration != sharedReadGeneration) return@runOnUiThread
+                if (!sharedReadGeneration.isCurrent(requestGeneration)) return@runOnUiThread
                 sharedReadInProgress = false
                 if (!isFinishing && !isDestroyed) renderSharedSnapshot(snapshot)
             }
@@ -362,7 +362,7 @@ class MainActivity : Activity() {
                 val project = client.projectDetail(projectId)
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed &&
-                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                        sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
                         AlertDialog.Builder(this)
                             .setTitle(project.name)
@@ -393,7 +393,7 @@ class MainActivity : Activity() {
                 }
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed &&
-                        requestGeneration == sharedReadGeneration && client === sharedReadClient
+                        sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
                         AlertDialog.Builder(this)
                             .setTitle(task.title)
@@ -415,7 +415,7 @@ class MainActivity : Activity() {
     ) {
         runOnUiThread {
             if (!isFinishing && !isDestroyed &&
-                requestGeneration == sharedReadGeneration && client === sharedReadClient
+                sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
             ) {
                 renderSharedSnapshot(client.snapshot())
                 val message = when (error) {
