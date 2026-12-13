@@ -34,13 +34,14 @@
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/required-ci-status-context-530.json",
-    ".github/workflows/pr-gate.yml"
+    ".github/workflows/pr-gate.yml",
+    "scripts/tests/test_fast_ci_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/governance/**",
-    "scripts/**",
+    "scripts/** (except scripts/tests/test_fast_ci_workflow.py)",
     "secrets/**",
     ".env*",
     "branch protection/rulesets"
