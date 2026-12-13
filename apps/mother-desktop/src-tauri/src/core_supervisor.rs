@@ -1797,7 +1797,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
     }
 
     let mut reader = BufReader::new(stream);
-    let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+    let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES, None) else {
         return false;
     };
     if !status_line.starts_with(b"HTTP/1.1 200 ") && !status_line.starts_with(b"HTTP/1.0 200 ") {
@@ -1806,7 +1806,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
 
     let mut header_bytes = status_line.len();
     loop {
-        let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+        let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES, None) else {
             return false;
         };
         header_bytes = header_bytes.saturating_add(line.len());
