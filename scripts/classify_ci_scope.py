@@ -40,7 +40,11 @@ def classify_paths(paths: list[str]) -> dict[str, bool]:
 
         # Active machine-readable coding assignments are governance inputs,
         # not application code; do not fan them out to platform builds.
-        if path == ".autonomy/README.md" or path.startswith(".autonomy/tasks/active/"):
+        if (
+            path == ".autonomy/README.md"
+            or path.startswith(".autonomy/tasks/active/")
+            or path.startswith(".autonomy/tasks/completed/")
+        ):
             continue
 
         # Documentation-only changes do not trigger application builds.

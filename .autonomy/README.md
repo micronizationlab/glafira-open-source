@@ -24,6 +24,7 @@
 - If the required runner/assignment capability is unavailable, the task belongs in `tasks/pending-backend/`.
 - After implementation is merged and required post-merge verification is complete, move the unchanged task JSON to `tasks/completed/` only when its governing issue is closed, or when no issue exists and the exact governing merged PR provides unambiguous provenance.
 - A completed task is retained for audit/history only. Never reactivate or edit an archived contract; create a new issue and task contract for follow-up work.
+- CI treats `.autonomy/tasks/completed/**` as governance-only; archive-only changes do not trigger Android/Core Lite/Desktop application build matrices.
 - Do not archive tasks with open issues, unresolved acceptance, unverified provenance or outstanding operational acceptance. In particular, CI evidence does not replace a required physical-device or owner-machine drill.
 - Task JSON files are moved byte-for-byte; lifecycle is represented by directory location rather than mutating the historical contract.
 
