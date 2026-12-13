@@ -3337,6 +3337,16 @@ impl BridgeTlsFilePicker for NativeBridgeTlsFilePicker {
     }
 }
 
+fn read_bridge_tls_material_after_owner_check(
+    owner_session_valid: bool,
+    picker: &dyn BridgeTlsFilePicker,
+) -> Result<Option<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>)>, String> {
+    if !owner_session_valid {
+        return Err("Owner session is invalid or expired".to_string());
+    }
+    read_bridge_tls_material(picker)
+}
+
 fn read_bridge_tls_material(
     picker: &dyn BridgeTlsFilePicker,
 ) -> Result<Option<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>)>, String> {
@@ -3891,12 +3901,12 @@ fn owner_bridge_tls_rotate(
         .unwrap_or_else(|error| error.into_inner());
     ensure_bridge_lifecycle_idle(state)?;
     let owner_token = owner_bridge_session_token(state)?;
-    if !cached_owner_session_status(state)? {
-        return Err("Owner session is invalid or expired".to_string());
-    }
-
+    let owner_session_valid = cached_owner_session_status(state)?;
     let Some((certificate_bytes, private_key_bytes)) =
-        read_bridge_tls_material(&NativeBridgeTlsFilePicker)?
+        read_bridge_tls_material_after_owner_check(
+            owner_session_valid,
+            &NativeBridgeTlsFilePicker,
+        )?
     else {
         return Ok(serde_json::json!({"cancelled": true}));
     };
@@ -4481,6 +4491,22 @@ mod tests {
         path::PathBuf,
         sync::{atomic::Ordering, Arc},
     };
+
+    #[test]
+    fn invalid_owner_session_rejects_import_before_opening_native_file_dialog() {
+        struct NeverOpenPicker;
+        impl BridgeTlsFilePicker for NeverOpenPicker {
+            fn pick_certificate(&self) -> Result<Option<PathBuf>, String> {
+                panic!("file picker must not open without a valid owner session")
+            }
+            fn pick_private_key(&self) -> Result<Option<PathBuf>, String> {
+                panic!("file picker must not open without a valid owner session")
+            }
+        }
+        let error = super::read_bridge_tls_material_after_owner_check(false, &NeverOpenPicker)
+            .unwrap_err();
+        assert!(error.contains("Owner session is invalid or expired"));
+    }
 
     #[test]
     fn bridge_tls_file_import_cancellation_returns_no_material_and_does_not_read_partial_selection() {
