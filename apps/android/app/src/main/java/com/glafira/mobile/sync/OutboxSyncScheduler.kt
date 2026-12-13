@@ -155,6 +155,21 @@ object OutboxSyncScheduler {
             .commit()
     }
 
+    internal fun markWriteGrantDeniedIfCurrent(
+        context: Context,
+        ownerScopeId: String,
+        expectedConnection: com.glafira.mobile.bridge.BridgeConnection,
+    ): Boolean = synchronized(this) {
+        val app = context.applicationContext
+        val currentConnection = try { BridgeConnectionStore(app).load() } catch (_: Exception) { null }
+        if (OwnerContextStore(app).currentOwnerScopeId() != ownerScopeId ||
+            currentConnection != expectedConnection
+        ) return@synchronized false
+        markWriteGrantDenied(app, ownerScopeId, expectedConnection.deviceId)
+        cancel(app)
+        true
+    }
+
     @Synchronized
     fun cancel(context: Context) {
         val scheduler = jobSchedulerFactory(context.applicationContext)
