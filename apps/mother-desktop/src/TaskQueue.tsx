@@ -424,7 +424,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
                   disabled={eventsLoading || eventOffset === 0}
                   onClick={() => void loadEvents(selected, Math.max(0, eventOffset - TASK_QUEUE_EVENT_LIMIT))}
                 >
-                  Новее
+                  Старее
                 </button>
                 <span>
                   История: {eventOffset + 1}–{eventOffset + events.length}
@@ -436,7 +436,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
                   disabled={eventsLoading || !eventsHasNext}
                   onClick={() => void loadEvents(selected, eventOffset + TASK_QUEUE_EVENT_LIMIT)}
                 >
-                  Старее
+                  Новее
                 </button>
               </div>
               {eventOffset + events.length > TASK_QUEUE_MAX_OFFSET && (
