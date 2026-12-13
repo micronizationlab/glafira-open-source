@@ -234,6 +234,1222 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoreError'
+  /bridge/v1/snapshots:
+    post:
+      operationId: createBridgeSnapshot
+      summary: Create a temporary immutable full-resync snapshot and return its first page
+      description: >
+        Materializes only allowlisted project/task records and retained tombstones
+        from one SQLite read transaction. The snapshot token is bound to the
+        authenticated trusted device. Each page revalidates the active session
+        and shared-read grant. The snapshot expires after 30 minutes. Pages are
+        bounded by 500 records and 4 MiB. The server retains tombstones and
+        rejects stale writes; snapshot transfer does not reclaim tombstones.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of records in the first page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 250
+      responses:
+        '200':
+          description: First page of an immutable snapshot with a stable watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeSnapshotPage'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '413':
+          description: A shared record exceeds the bounded page response size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '429':
+          description: The retained snapshot limit has been reached.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Another snapshot is being created or the Core database is temporarily busy.
+          headers:
+            Retry-After:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '507':
+          description: Insufficient free disk space for the bounded snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+  /bridge/v1/snapshots/{snapshotId}:
+    get:
+      operationId: getBridgeSnapshotPage
+      summary: Read the next bounded page of an immutable full-resync snapshot
+      description: >
+        Reads only from the immutable snapshot created for the authenticated
+        trusted device. Retrying the same cursor is idempotent. An expired
+        snapshot requires a new full snapshot; incomplete pages must not be
+        promoted by the client.
+      parameters:
+        - name: snapshotId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: '^[0-9a-f]{32}    get:
+      operationId: motherCoreLiveness
+      summary: Read local Mother Core process liveness
+      description: Local loopback-only health endpoint; it does not establish database readiness.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: local
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read local Mother Core database readiness
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
+      security: []
+      responses:
+        '200':
+          description: SQLite storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: sqlite
+        '503':
+          description: SQLite storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+components:
+  schemas:
+    CoreError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    BridgeProjectRecord:
+      type: object
+      required: [id, version, created_at, updated_at, name]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        description:
+          type: string
+    BridgeTaskRecord:
+      type: object
+      required: [id, version, created_at, updated_at, title]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        project_id:
+          type: [string, 'null']
+        status:
+          type: string
+        due_at:
+          type: [string, 'null']
+        labels:
+          type: array
+          items:
+            type: string
+    BridgeProjectChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeProjectRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: projects
+            type:
+              type: string
+              const: upsert
+    BridgeTaskChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeTaskRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: tasks
+            type:
+              type: string
+              const: upsert
+    BridgeDeleteChange:
+      type: object
+      required: [sequence, domain, id, version, type, deleted_at]
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          const: delete
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeChangePage:
+      type: object
+      required: [items, limit, next_cursor, window_watermark, retained_floor_sequence, complete]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BridgeProjectChange'
+              - $ref: '#/components/schemas/BridgeTaskChange'
+              - $ref: '#/components/schemas/BridgeDeleteChange'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+        next_cursor:
+          type: string
+          maxLength: 512
+        window_watermark:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        complete:
+          type: boolean
+    BridgeTombstone:
+      type: object
+      required: [domain, id, version, deleted_at]
+      properties:
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeCursorSet:
+      type: object
+      required: [projects, tasks]
+      properties:
+        projects:
+          type: string
+          maxLength: 512
+        tasks:
+          type: string
+          maxLength: 512
+    BridgeSnapshot:
+      type: object
+      required: [projects, tasks, tombstones, watermark_sequence, retained_floor_sequence, cursors]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeProjectRecord'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTaskRecord'
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTombstone'
+        watermark_sequence:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        cursors:
+          $ref: '#/components/schemas/BridgeCursorSet'
+    BridgeSnapshotPageEntity:
+      type: object
+      required: [kind, domain, data]
+      properties:
+        kind:
+          type: string
+          const: entity
+        domain:
+          type: string
+          enum: [projects, tasks]
+        data:
+          oneOf:
+            - $ref: '#/components/schemas/BridgeProjectRecord'
+            - $ref: '#/components/schemas/BridgeTaskRecord'
+    BridgeSnapshotPageTombstone:
+      type: object
+      required: [kind, domain, data]
+      properties:
+        kind:
+          type: string
+          const: tombstone
+        domain:
+          type: string
+          enum: [projects, tasks]
+        data:
+          $ref: '#/components/schemas/BridgeTombstone'
+    BridgeSnapshotPage:
+      type: object
+      required:
+        - snapshot_id
+        - expires_at
+        - watermark_sequence
+        - retained_floor_sequence
+        - feed_generation
+        - items
+        - next_cursor
+        - complete
+      properties:
+        snapshot_id:
+          type: string
+          pattern: '^[0-9a-f]{32}      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor bound to this snapshot.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of records in this page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 250
+      responses:
+        '200':
+          description: A repeatable bounded page from the same snapshot watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeSnapshotPage'
+        '400':
+          description: Malformed or snapshot-mismatched page cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '404':
+          description: Snapshot does not exist or belongs to another device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '410':
+          description: Snapshot expired; restart the full-resync transfer.
+          headers:
+            X-GLAFIRA-Resync:
+              description: Indicates that a new full snapshot is required.
+              schema:
+                type: string
+                const: required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '413':
+          description: A shared record exceeds the bounded page response size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Snapshot storage or the Core database is temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+  /health/live:
+    get:
+      operationId: motherCoreLiveness
+      summary: Read local Mother Core process liveness
+      description: Local loopback-only health endpoint; it does not establish database readiness.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: local
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read local Mother Core database readiness
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
+      security: []
+      responses:
+        '200':
+          description: SQLite storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: sqlite
+        '503':
+          description: SQLite storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+components:
+  schemas:
+    CoreError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    BridgeProjectRecord:
+      type: object
+      required: [id, version, created_at, updated_at, name]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        description:
+          type: string
+    BridgeTaskRecord:
+      type: object
+      required: [id, version, created_at, updated_at, title]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        project_id:
+          type: [string, 'null']
+        status:
+          type: string
+        due_at:
+          type: [string, 'null']
+        labels:
+          type: array
+          items:
+            type: string
+    BridgeProjectChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeProjectRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: projects
+            type:
+              type: string
+              const: upsert
+    BridgeTaskChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeTaskRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: tasks
+            type:
+              type: string
+              const: upsert
+    BridgeDeleteChange:
+      type: object
+      required: [sequence, domain, id, version, type, deleted_at]
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          const: delete
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeChangePage:
+      type: object
+      required: [items, limit, next_cursor, window_watermark, retained_floor_sequence, complete]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BridgeProjectChange'
+              - $ref: '#/components/schemas/BridgeTaskChange'
+              - $ref: '#/components/schemas/BridgeDeleteChange'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+        next_cursor:
+          type: string
+          maxLength: 512
+        window_watermark:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        complete:
+          type: boolean
+    BridgeTombstone:
+      type: object
+      required: [domain, id, version, deleted_at]
+      properties:
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeCursorSet:
+      type: object
+      required: [projects, tasks]
+      properties:
+        projects:
+          type: string
+          maxLength: 512
+        tasks:
+          type: string
+          maxLength: 512
+    BridgeSnapshot:
+      type: object
+      required: [projects, tasks, tombstones, watermark_sequence, retained_floor_sequence, cursors]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeProjectRecord'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTaskRecord'
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTombstone'
+        watermark_sequence:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        cursors:
+          $ref: '#/components/schemas/BridgeCursorSet'
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+        expires_at:
+          type: string
+          format: date-time
+        watermark_sequence:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        feed_generation:
+          type: string
+          pattern: '^[0-9a-f]{32}      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor bound to this snapshot.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of records in this page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 250
+      responses:
+        '200':
+          description: A repeatable bounded page from the same snapshot watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeSnapshotPage'
+        '400':
+          description: Malformed or snapshot-mismatched page cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '404':
+          description: Snapshot does not exist or belongs to another device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '410':
+          description: Snapshot expired; restart the full-resync transfer.
+          headers:
+            X-GLAFIRA-Resync:
+              description: Indicates that a new full snapshot is required.
+              schema:
+                type: string
+                const: required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '413':
+          description: A shared record exceeds the bounded page response size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Snapshot storage or the Core database is temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+  /health/live:
+    get:
+      operationId: motherCoreLiveness
+      summary: Read local Mother Core process liveness
+      description: Local loopback-only health endpoint; it does not establish database readiness.
+      security: []
+      responses:
+        '200':
+          description: Process is alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, profile]
+                properties:
+                  status:
+                    type: string
+                    const: alive
+                  profile:
+                    type: string
+                    const: local
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+  /health/ready:
+    get:
+      operationId: motherCoreReadiness
+      summary: Read local Mother Core database readiness
+      description: Local loopback-only endpoint; readiness requires a valid initialized SQLite schema.
+      security: []
+      responses:
+        '200':
+          description: SQLite storage is initialized and readable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, storage]
+                properties:
+                  status:
+                    type: string
+                    const: ready
+                  storage:
+                    type: string
+                    const: sqlite
+        '503':
+          description: SQLite storage is not ready or unavailable.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: not_ready
+        '403':
+          description: Request rejected by the local Host/client/Origin boundary.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [detail]
+                properties:
+                  detail:
+                    type: string
+                    enum: [Local access only, Origin not allowed]
+components:
+  schemas:
+    CoreError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          type: string
+    BridgeProjectRecord:
+      type: object
+      required: [id, version, created_at, updated_at, name]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        name:
+          type: string
+        description:
+          type: string
+    BridgeTaskRecord:
+      type: object
+      required: [id, version, created_at, updated_at, title]
+      properties:
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        title:
+          type: string
+        description:
+          type: string
+        project_id:
+          type: [string, 'null']
+        status:
+          type: string
+        due_at:
+          type: [string, 'null']
+        labels:
+          type: array
+          items:
+            type: string
+    BridgeProjectChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeProjectRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: projects
+            type:
+              type: string
+              const: upsert
+    BridgeTaskChange:
+      allOf:
+        - $ref: '#/components/schemas/BridgeTaskRecord'
+        - type: object
+          required: [sequence, domain, type]
+          properties:
+            sequence:
+              type: integer
+              minimum: 1
+            domain:
+              type: string
+              const: tasks
+            type:
+              type: string
+              const: upsert
+    BridgeDeleteChange:
+      type: object
+      required: [sequence, domain, id, version, type, deleted_at]
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        type:
+          type: string
+          const: delete
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeChangePage:
+      type: object
+      required: [items, limit, next_cursor, window_watermark, retained_floor_sequence, complete]
+      properties:
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BridgeProjectChange'
+              - $ref: '#/components/schemas/BridgeTaskChange'
+              - $ref: '#/components/schemas/BridgeDeleteChange'
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 500
+        next_cursor:
+          type: string
+          maxLength: 512
+        window_watermark:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        complete:
+          type: boolean
+    BridgeTombstone:
+      type: object
+      required: [domain, id, version, deleted_at]
+      properties:
+        domain:
+          type: string
+          enum: [projects, tasks]
+        id:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        deleted_at:
+          type: string
+          format: date-time
+    BridgeCursorSet:
+      type: object
+      required: [projects, tasks]
+      properties:
+        projects:
+          type: string
+          maxLength: 512
+        tasks:
+          type: string
+          maxLength: 512
+    BridgeSnapshot:
+      type: object
+      required: [projects, tasks, tombstones, watermark_sequence, retained_floor_sequence, cursors]
+      properties:
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeProjectRecord'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTaskRecord'
+        tombstones:
+          type: array
+          items:
+            $ref: '#/components/schemas/BridgeTombstone'
+        watermark_sequence:
+          type: integer
+          minimum: 0
+        retained_floor_sequence:
+          type: integer
+          minimum: 1
+        cursors:
+          $ref: '#/components/schemas/BridgeCursorSet'
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+        items:
+          type: array
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/BridgeSnapshotPageEntity'
+              - $ref: '#/components/schemas/BridgeSnapshotPageTombstone'
+        next_cursor:
+          type: [string, 'null']
+          maxLength: 512
+        complete:
+          type: boolean
+    EffectState:
+      type: string
+      description: >
+        Durable effect-journal state. NOT_COMMITTED is an explicit reconciliation
+        result and is retryable only when the original request fingerprint is present.
+      enum:
+        - PREPARED
+        - IN_FLIGHT
+        - COMMITTED
+        - OUTCOME_UNKNOWN
+        - COMPENSATED
+        - NOT_COMMITTED
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+
+        - name: cursor
+          in: query
+          required: false
+          description: Opaque cursor bound to this snapshot.
+          schema:
+            type: string
+            maxLength: 512
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of records in this page.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+            default: 250
+      responses:
+        '200':
+          description: A repeatable bounded page from the same snapshot watermark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BridgeSnapshotPage'
+        '400':
+          description: Malformed or snapshot-mismatched page cursor.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '401':
+          description: Device session is missing, expired or revoked.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '403':
+          description: Owner has not granted the device shared-read access.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '404':
+          description: Snapshot does not exist or belongs to another device.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '410':
+          description: Snapshot expired; restart the full-resync transfer.
+          headers:
+            X-GLAFIRA-Resync:
+              description: Indicates that a new full snapshot is required.
+              schema:
+                type: string
+                const: required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '413':
+          description: A shared record exceeds the bounded page response size.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
+        '503':
+          description: Snapshot storage or the Core database is temporarily unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CoreError'
   /health/live:
     get:
       operationId: motherCoreLiveness
