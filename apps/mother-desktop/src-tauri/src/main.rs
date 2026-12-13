@@ -7396,9 +7396,11 @@ mod tests {
         assert!(super::owner_task_queue_list_path(0, 0).is_err());
         assert!(super::owner_task_queue_list_path(101, 0).is_err());
         assert!(super::owner_task_queue_list_path(50, 1001).is_err());
-        for id in ["", "..", "../secrets", "task/1", "task?x=1", &"a".repeat(129)] {
+        for id in ["", "..", "../secrets", "task/1", "task?x=1"] {
             assert!(super::owner_task_queue_item_path(id, "get").is_err());
         }
+        let too_long = "a".repeat(129);
+        assert!(super::owner_task_queue_item_path(&too_long, "get").is_err());
         assert!(super::owner_task_queue_item_path("task-1", "delete").is_err());
     }
 
