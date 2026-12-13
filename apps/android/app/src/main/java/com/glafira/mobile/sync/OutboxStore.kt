@@ -429,6 +429,44 @@ class OutboxStore(
     }
 
     /** Opaque, domain-bound cursor returned by Core Lite; never decoded by Android. */
+    /**
+     * Bind the shared-data cache to the current saved Bridge pairing. A changed or
+     * previously-unbound pairing clears only shared cache/sync state, never outbox work.
+     */
+    fun ensureSharedCacheBinding(binding: String) {
+        require(binding.isNotBlank() && binding.length <= 2048) { "Bridge pairing identity is invalid" }
+        val database = helper.writableDatabase
+        database.beginTransaction()
+        try {
+            val current = database.rawQuery(
+                "SELECT binding FROM $SHARED_CACHE_BINDING_TABLE WHERE singleton_id = 1",
+                null,
+            ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+            if (current != binding) {
+                database.delete(ENTITY_CACHE_TABLE, null, null)
+                database.delete(TOMBSTONE_CACHE_TABLE, null, null)
+                database.delete(OPAQUE_SYNC_METADATA_TABLE, null, null)
+                database.delete(SYNC_METADATA_TABLE, null, null)
+                val legacyCursor = ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("cursor", 0L)
+                }
+                database.insertOrThrow(SYNC_METADATA_TABLE, null, legacyCursor)
+                clearPagedSnapshot(database)
+                val values = ContentValues().apply {
+                    put("singleton_id", 1)
+                    put("binding", binding)
+                }
+                database.insertWithOnConflict(
+                    SHARED_CACHE_BINDING_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE,
+                )
+            }
+            database.setTransactionSuccessful()
+        } finally {
+            database.endTransaction()
+        }
+    }
+
     fun domainSyncState(domain: String): OpaqueDomainSyncState? {
         require(domain == "projects" || domain == "tasks") { "unsupported shared sync domain" }
         return readOpaqueSyncState(helper.readableDatabase, domain)
@@ -1216,7 +1254,9 @@ class OutboxStore(
         private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val ENTITY_CACHE_TABLE = "shared_entity_cache"
         private const val TOMBSTONE_CACHE_TABLE = "sync_tombstone_cache"
+        private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val OPAQUE_SYNC_METADATA_TABLE = "sync_domain_metadata"
+        private const val SHARED_CACHE_BINDING_TABLE = "sync_shared_cache_binding"
         private const val PAGED_SNAPSHOT_METADATA_TABLE = "sync_paged_snapshot_metadata"
         private const val PAGED_SNAPSHOT_ENTITIES_TABLE = "sync_paged_snapshot_entities"
         private const val PAGED_SNAPSHOT_TOMBSTONES_TABLE = "sync_paged_snapshot_tombstones"
@@ -1229,6 +1269,12 @@ class OutboxStore(
         private const val MAX_CACHED_ENTITY_READ_LIMIT = 500
 
         private fun createOpaqueSyncTables(database: SQLiteDatabase) {
+            database.execSQL(
+                """CREATE TABLE $SHARED_CACHE_BINDING_TABLE (
+                    singleton_id INTEGER NOT NULL PRIMARY KEY CHECK (singleton_id = 1),
+                    binding TEXT NOT NULL CHECK (length(binding) BETWEEN 1 AND 2048)
+                )""",
+            )
             database.execSQL(
                 """CREATE TABLE $OPAQUE_SYNC_METADATA_TABLE (
                     domain TEXT NOT NULL PRIMARY KEY CHECK (domain IN ('projects', 'tasks')),
