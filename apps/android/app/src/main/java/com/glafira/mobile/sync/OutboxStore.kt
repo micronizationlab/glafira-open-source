@@ -805,9 +805,14 @@ class OutboxStore(
             )
         }
 
-    fun cachedEntities(): List<SharedEntitySnapshot> =
-        helper.readableDatabase.query(
-            ENTITY_CACHE_TABLE, null, null, null, null, null, "domain ASC, aggregate_id ASC",
+    fun cachedEntities(): List<SharedEntitySnapshot> = cachedEntities(Int.MAX_VALUE)
+
+    /** Bounded view for UI rendering; the durable cache itself remains complete. */
+    fun cachedEntities(limit: Int): List<SharedEntitySnapshot> {
+        require(limit in 1..MAX_CACHED_ENTITY_READ_LIMIT) { "cache read limit is out of range" }
+        return helper.readableDatabase.query(
+            ENTITY_CACHE_TABLE, null, null, null, null, null,
+            "domain ASC, aggregate_id ASC", limit.toString(),
         ).use { cursor ->
             buildList {
                 while (cursor.moveToNext()) {
@@ -824,6 +829,7 @@ class OutboxStore(
                 }
             }
         }
+    }
 
     fun cachedTombstones(): List<SharedEntityTombstone> =
         helper.readableDatabase.query(
@@ -1208,6 +1214,7 @@ class OutboxStore(
         private const val MAX_SHARED_ENTITY_PAYLOAD_BYTES = 4 * 1024 * 1024
         private const val MAX_INCREMENTAL_PAGE_ITEMS = 100
         private const val MAX_SNAPSHOT_PAGE_ITEMS = 500
+        private const val MAX_CACHED_ENTITY_READ_LIMIT = 500
 
         private fun createOpaqueSyncTables(database: SQLiteDatabase) {
             database.execSQL(
