@@ -138,6 +138,8 @@ def main() -> None:
         setup_token = None
         bridge_secret = None
 
+        app.state.local_control_port = int(bound_port)
+
         local_server = uvicorn.Server(uvicorn.Config(
             app,
             host=settings.host,
@@ -145,6 +147,7 @@ def main() -> None:
             log_level="info",
             access_log=False,
             proxy_headers=False,
+            timeout_graceful_shutdown=70,
         ))
         bridge_server = None
         if bridge_listener is not None:
@@ -158,6 +161,7 @@ def main() -> None:
                 ssl_certfile=str(settings.tls_cert_file),
                 ssl_keyfile=str(settings.tls_key_file),
                 timeout_keep_alive=2,
+                timeout_graceful_shutdown=5,
                 backlog=64,
                 # The loopback server owns the single application lifespan.
                 lifespan="off",
@@ -181,24 +185,52 @@ def main() -> None:
             )
 
         async def serve() -> None:
+            shutdown_requested = asyncio.Event()
+            app.state.shutdown_requested = shutdown_requested
+            shutdown_task = asyncio.create_task(shutdown_requested.wait())
             local_task = asyncio.create_task(local_server.serve(sockets=[listener]))
-            if bridge_server is None:
+
+            async def wait_for_local_exit() -> None:
+                done, _ = await asyncio.wait(
+                    {local_task, shutdown_task},
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if shutdown_task in done and not local_task.done():
+                    local_server.should_exit = True
                 await local_task
+
+            if bridge_server is None:
+                try:
+                    await wait_for_local_exit()
+                finally:
+                    if not shutdown_task.done():
+                        shutdown_task.cancel()
+                    await asyncio.gather(shutdown_task, return_exceptions=True)
                 return
 
-            while not local_server.started:
-                if local_task.done():
-                    await local_task
-                    return
-                await asyncio.sleep(0.01)
-
-            bridge_task = asyncio.create_task(
-                bridge_server.serve(sockets=[bridge_listener])
-            )
+            bridge_task = None
             try:
+                while not local_server.started:
+                    if local_task.done():
+                        await local_task
+                        return
+                    if shutdown_task.done():
+                        local_server.should_exit = True
+                        await local_task
+                        return
+                    await asyncio.sleep(0.01)
+
+                bridge_task = asyncio.create_task(
+                    bridge_server.serve(sockets=[bridge_listener])
+                )
                 while not bridge_server.started:
                     if local_task.done():
                         await local_task
+                        return
+                    if shutdown_task.done():
+                        local_server.should_exit = True
+                        bridge_server.should_exit = True
+                        await asyncio.gather(local_task, bridge_task, return_exceptions=True)
                         return
                     if bridge_task.done():
                         app.state.bridge_tls_error = (
@@ -208,15 +240,20 @@ def main() -> None:
                             await bridge_task
                         except Exception:
                             pass
-                        await local_task
+                        await wait_for_local_exit()
                         return
                     await asyncio.sleep(0.01)
+
                 app.state.bridge_listener_ready = True
                 done, _ = await asyncio.wait(
-                    {local_task, bridge_task},
+                    {local_task, bridge_task, shutdown_task},
                     return_when=asyncio.FIRST_COMPLETED,
                 )
-                if bridge_task in done and not local_task.done():
+                if shutdown_task in done:
+                    local_server.should_exit = True
+                    bridge_server.should_exit = True
+                    await asyncio.gather(local_task, bridge_task, return_exceptions=True)
+                elif bridge_task in done and not local_task.done():
                     app.state.bridge_listener_ready = False
                     app.state.bridge_tls_error = (
                         "Bridge listener stopped; local Core remains available"
@@ -225,12 +262,18 @@ def main() -> None:
                         await bridge_task
                     except Exception:
                         pass
-                    await local_task
+                    await wait_for_local_exit()
             finally:
                 app.state.bridge_listener_ready = False
                 local_server.should_exit = True
                 bridge_server.should_exit = True
-                await asyncio.gather(local_task, bridge_task, return_exceptions=True)
+                if bridge_task is not None:
+                    await asyncio.gather(local_task, bridge_task, return_exceptions=True)
+                else:
+                    await asyncio.gather(local_task, return_exceptions=True)
+                if not shutdown_task.done():
+                    shutdown_task.cancel()
+                await asyncio.gather(shutdown_task, return_exceptions=True)
 
         asyncio.run(serve())
     finally:
