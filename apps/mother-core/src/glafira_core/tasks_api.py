@@ -255,7 +255,7 @@ def create_task_router() -> APIRouter:
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
 
-        def cancel() :
+        def cancel():
             repository = _repository(request)
             current = repository.get(task_id)
             if current.status is TaskStatus.CANCELLED:
@@ -286,7 +286,7 @@ def create_task_router() -> APIRouter:
         if not _TASK_ID.fullmatch(task_id):
             raise HTTPException(status_code=404, detail="Task not found")
 
-        def retry() :
+        def retry():
             repository = _repository(request)
             current = repository.get(task_id)
             if current.status is TaskStatus.PENDING:
