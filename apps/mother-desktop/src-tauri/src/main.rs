@@ -3572,7 +3572,7 @@ impl Drop for ActiveModelGenerationGuard {
 }
 
 #[tauri::command]
-async fn owner_model_generate(
+async async fn owner_model_generate(
     app: tauri::AppHandle,
     request_id: String,
     request: ModelGenerationRequest,
