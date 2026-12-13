@@ -23,6 +23,9 @@ use std::{
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
+const SHUTDOWN_PATH: &str = "/internal/bridge/shutdown";
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(75);
+const READER_JOIN_TIMEOUT: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 struct WindowsProcessJob {
@@ -1203,11 +1206,53 @@ impl CoreSupervisor {
     }
 
     pub fn shutdown(&mut self) {
-        stop_child(
-            &mut self.child,
-            &mut self.stdout_reader,
-            &mut self.stderr_reader,
-        );
+        let deadline = Instant::now() + GRACEFUL_SHUTDOWN_TIMEOUT;
+        let accepted = request_core_inner(
+            self.address,
+            Some(&mut self.child),
+            self.bridge_secret.as_bytes(),
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        )
+        .is_ok_and(|response| response.status == 202);
+
+        let mut exited = matches!(self.child.try_wait(), Ok(Some(_)));
+        if accepted && !exited {
+            exited = wait_for_child_exit(&mut self.child, deadline);
+        }
+        if !exited {
+            eprintln!(
+                "GLAFIRA Core shutdown: graceful request unavailable or deadline exceeded; escalating"
+            );
+            #[cfg(windows)]
+            if let Err(_) = self._process_job.terminate() {
+                let _ = self.child.kill();
+            }
+            #[cfg(not(windows))]
+            let _ = self.child.kill();
+            exited = wait_for_child_exit(
+                &mut self.child,
+                Instant::now() + Duration::from_secs(5),
+            );
+        }
+
+        if exited {
+            eprintln!(
+                "GLAFIRA Core shutdown: {}",
+                if accepted { "graceful" } else { "already stopped or forced" }
+            );
+        } else {
+            eprintln!("GLAFIRA Core shutdown: forced termination did not complete within bound");
+        }
+        join_reader_bounded(&mut self.stdout_reader, READER_JOIN_TIMEOUT);
+        join_reader_bounded(&mut self.stderr_reader, READER_JOIN_TIMEOUT);
+
         if let Some(mut setup_token) = self.setup_token.take() {
             setup_token.clear();
         }
@@ -1336,6 +1381,16 @@ impl RequestLimits {
         }
     }
 
+    fn shutdown() -> Self {
+        Self {
+            max_request_body_bytes: 0,
+            max_response_body_bytes: 4 * 1024,
+            write_timeout: Duration::from_secs(2),
+            response_timeout: Duration::from_secs(4),
+            model_generation: false,
+        }
+    }
+
     fn task_queue() -> Self {
         Self {
             max_request_body_bytes: 4 * 1024,
@@ -1414,6 +1469,17 @@ fn request_core_inner_with_progress(
     if bridge_secret.len() != 64 || !bridge_secret.iter().all(u8::is_ascii_hexdigit) {
         return Err("Core bridge authentication is unavailable".to_string());
     }
+    let is_shutdown_request = method == "POST" && path == SHUTDOWN_PATH;
+    if path == SHUTDOWN_PATH
+        && (!is_shutdown_request
+            || expected_child.is_none()
+            || setup_token.is_some()
+            || session_token.is_some()
+            || body.is_some()
+            || idempotency_key.is_some())
+    {
+        return Err("invalid supervised Core shutdown request".to_string());
+    }
     if limits.model_generation
         && (method != "POST"
             || path != "/owner/v1/model/generate"
@@ -1468,7 +1534,11 @@ fn request_core_inner_with_progress(
     // the identity check and the credential-bearing request.
     let nonce = generate_random_secret(32)?;
     let nonce_hex = hex_encode(nonce.as_bytes());
-    let challenge_path = format!("/internal/bridge/challenge?nonce={nonce_hex}");
+    let challenge_path = if is_shutdown_request {
+        format!("/internal/bridge/shutdown/challenge?nonce={nonce_hex}")
+    } else {
+        format!("/internal/bridge/challenge?nonce={nonce_hex}")
+    };
     write_http_request(
         reader.get_mut(),
         address,
@@ -1518,20 +1588,37 @@ fn request_core_inner_with_progress(
         .get_ref()
         .set_write_timeout(Some(limits.write_timeout))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
-    write_http_request_with_options(
-        reader.get_mut(),
-        address,
-        method,
-        path,
-        true,
-        setup_token,
-        session_token,
-        body,
-        idempotency_key,
-        limits.max_request_body_bytes,
-        Some(Instant::now() + limits.write_timeout),
-        cancelled,
-    )?;
+    let write_deadline = Instant::now() + limits.write_timeout;
+    if is_shutdown_request {
+        let mut authenticator = Hmac::<Sha256>::new_from_slice(bridge_secret)
+            .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
+        authenticator.update(b"POST\n/internal/bridge/shutdown\n");
+        authenticator.update(nonce.as_bytes());
+        let mut shutdown_proof = Secret::new(hex_encode(&authenticator.finalize().into_bytes()).into_bytes());
+        write_http_shutdown_request(
+            reader.get_mut(),
+            address,
+            nonce_hex.as_bytes(),
+            shutdown_proof.as_bytes(),
+            write_deadline,
+        )?;
+        shutdown_proof.clear();
+    } else {
+        write_http_request_with_options(
+            reader.get_mut(),
+            address,
+            method,
+            path,
+            true,
+            setup_token,
+            session_token,
+            body,
+            idempotency_key,
+            limits.max_request_body_bytes,
+            Some(write_deadline),
+            cancelled,
+        )?;
+    }
     if let Some(request_sent) = request_sent {
         request_sent.store(true, Ordering::Release);
     }
@@ -1576,6 +1663,36 @@ fn write_http_request(
         idempotency_key,
         16 * 1024,
     )
+}
+
+fn write_http_shutdown_request(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    nonce_hex: &[u8],
+    proof_hex: &[u8],
+    deadline: Instant,
+) -> Result<(), String> {
+    if !address.ip().is_loopback()
+        || nonce_hex.len() != 64
+        || proof_hex.len() != 64
+        || !nonce_hex.iter().all(u8::is_ascii_hexdigit)
+        || !proof_hex.iter().all(u8::is_ascii_hexdigit)
+    {
+        return Err("invalid supervised Core shutdown authentication".to_string());
+    }
+    let mut request = Secret::new(Vec::with_capacity(512));
+    request.0.extend_from_slice(b"POST ");
+    request.0.extend_from_slice(SHUTDOWN_PATH.as_bytes());
+    request.0.extend_from_slice(b" HTTP/1.1\r\nHost: 127.0.0.1:");
+    request.0.extend_from_slice(address.port().to_string().as_bytes());
+    request.0.extend_from_slice(
+        b"\r\nConnection: close\r\nContent-Length: 0\r\nX-GLAFIRA-Bridge-Shutdown-Nonce: ",
+    );
+    request.0.extend_from_slice(nonce_hex);
+    request.0.extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
+    request.0.extend_from_slice(proof_hex);
+    request.0.extend_from_slice(b"\r\n\r\n");
+    write_request_bytes(stream, request.as_bytes(), Some(deadline), None)
 }
 
 fn write_http_request_with_options(
@@ -1884,6 +2001,41 @@ fn terminate(child: &mut Child) {
         let _ = child.kill();
     }
     let _ = child.wait();
+}
+
+
+fn wait_for_child_exit(child: &mut Child, deadline: Instant) -> bool {
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(
+                    deadline
+                        .saturating_duration_since(Instant::now())
+                        .min(Duration::from_millis(50)),
+                );
+            }
+            Ok(None) | Err(_) => return false,
+        }
+    }
+}
+
+fn join_reader_bounded(reader: &mut Option<JoinHandle<()>>, timeout: Duration) -> bool {
+    let Some(handle) = reader.take() else {
+        return true;
+    };
+    let deadline = Instant::now() + timeout;
+    while !handle.is_finished() && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    if handle.is_finished() {
+        let _ = handle.join();
+        true
+    } else {
+        eprintln!("GLAFIRA Core shutdown: log reader exceeded cleanup bound");
+        drop(handle);
+        false
+    }
 }
 
 fn stop_child(
