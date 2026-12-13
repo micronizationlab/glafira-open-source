@@ -163,7 +163,7 @@ def main() -> None:
         ), app)
         bridge_server = None
         if bridge_listener is not None:
-            bridge_server = CoreUvicornServer(uvicorn.Config(
+            bridge_server = uvicorn.Server(uvicorn.Config(
                 app,
                 host=str(bridge_bound_host),
                 port=int(bridge_bound_port),
