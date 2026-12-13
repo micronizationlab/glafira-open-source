@@ -461,7 +461,10 @@ class OutboxStore(
         tombstones.forEach {
             require(identities.add(it.aggregateId)) { "entity and tombstone overlap in incremental page" }
         }
-        require((entities + tombstones).all { it.syncSequence <= windowWatermark }) {
+        require(
+            entities.all { it.syncSequence <= windowWatermark } &&
+                tombstones.all { it.syncSequence <= windowWatermark },
+        ) {
             "incremental page item is newer than its server window watermark"
         }
 
@@ -538,7 +541,11 @@ class OutboxStore(
     ) {
         require(SNAPSHOT_ID_PATTERN.matches(snapshotId)) { "snapshotId is invalid" }
         require(expiresAt.isNotBlank()) { "snapshot expiry is required" }
-        require(watermarkSequence >= 0L && retainedFloorSequence >= 1L) {
+        require(
+            watermarkSequence >= 0L &&
+                retainedFloorSequence >= 1L &&
+                retainedFloorSequence <= watermarkSequence + 1L,
+        ) {
             "snapshot sequence metadata is invalid"
         }
         require(FEED_GENERATION_PATTERN.matches(feedGeneration)) { "feedGeneration is invalid" }
