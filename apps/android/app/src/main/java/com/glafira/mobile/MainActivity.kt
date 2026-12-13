@@ -140,7 +140,7 @@ class MainActivity : Activity() {
                     DeviceSessionAction.SCAN_PAIRING_QR -> startPairingScan()
                     DeviceSessionAction.REFRESH -> refreshSharedData(forceSessionRenewal = true)
                     DeviceSessionAction.REENROLL -> confirmLocalDisconnect()
-                    null -> Unit
+                    DeviceSessionAction.NONE, null -> Unit
                 }
             }
         }
