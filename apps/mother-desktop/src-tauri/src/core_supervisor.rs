@@ -2011,8 +2011,9 @@ fn with_log(message: String, log_path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
-        BridgeEnvironment, CoreSupervisor, ModelEnvironment, Secret, LOOPBACK_HOST,
+        decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
+        read_http_response_with_limits, request_core, BridgeEnvironment, CoreSupervisor,
+        ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -2026,7 +2027,7 @@ mod tests {
         process::{self, Command, Stdio},
         sync::{atomic::AtomicBool, Arc},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     #[test]
