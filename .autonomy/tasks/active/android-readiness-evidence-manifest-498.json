@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-readiness-evidence-manifest-498",
+  "title": "Reconcile Android instrumentation readiness with implemented and tested capabilities",
+  "module": "android-readiness-governance",
+  "goal": "Correct the Android instrumentation readiness manifest so it describes the current legacy View-based MVP, records only capabilities backed by existing unit tests, maps every remaining required feature to its governing issue and concrete evidence, and preserves the blocked fail-closed state.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/instrumentation-readiness.json",
+    "apps/android/README.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile",
+    "scripts/check_android_instrumentation_readiness.py",
+    "Issue #498"
+  ],
+  "outputs": [
+    "An accurate readiness manifest that lists only test-backed Android components as implemented",
+    "A remaining-blockers map with governing issue references and required feature-level evidence"
+  ],
+  "acceptance_criteria": [
+    "The manifest no longer describes MainActivity as a demonstration counter and accurately describes the current MVP boundary.",
+    "Every implemented_features entry is backed by a named existing unit-test source.",
+    "Every required feature that remains incomplete maps to its governing issue and concrete acceptance/test evidence.",
+    "The status remains blocked, owner_attestation remains null and implemented_features does not satisfy all required_features.",
+    "No emulator instrumentation or physical-device acceptance is claimed or enabled.",
+    "The Android readiness validator and Android-scoped policy/build checks pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-readiness-evidence-manifest-498.json",
+    "apps/android/instrumentation-readiness.json"
+  ],
+  "forbidden_paths": [
+    "apps/android/app/**",
+    "apps/android/gradle/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "scripts/check_android_instrumentation_readiness.py",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #498",
+    "apps/android/README.md",
+    "scripts/check_android_instrumentation_readiness.py"
+  ],
+  "required_checks": [
+    "Android APK",
+    "Android dependency verification",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-readiness-evidence-manifest-498-v1"
+}
