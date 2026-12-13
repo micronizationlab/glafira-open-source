@@ -1223,9 +1223,9 @@ impl CoreSupervisor {
         }
     }
 
-    pub fn shutdown(&mut self) {
+    pub fn shutdown(&mut self) -> bool {
         if self.shutdown_complete {
-            return;
+            return true;
         }
         self.cancellation.store(true, Ordering::Release);
         let deadline = Instant::now() + GRACEFUL_SHUTDOWN_TIMEOUT;
@@ -1281,6 +1281,7 @@ impl CoreSupervisor {
         }
         self.bridge_secret.clear();
         self.shutdown_complete = exited;
+        exited
     }
 
     pub fn diagnostic(&self) -> String {
