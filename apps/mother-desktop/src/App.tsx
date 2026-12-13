@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { DevicePairingScreen } from "./DevicePairing";
 import { DeviceManagementScreen } from "./DeviceManagement";
+import { BridgeSettingsScreen } from "./BridgeSettings";
 import { fetchAllSharedItems, type SharedReadPage, type SharedReadItem } from "./shared-read";
 import {
   getModuleGroups,
@@ -1323,6 +1324,8 @@ export default function App() {
               <DevicePairingScreen />
               <DeviceManagementScreen coreStatus={coreStatus} />
             </>
+          ) : activePage === "bridge" ? (
+            <BridgeSettingsScreen coreStatus={coreStatus} />
           ) : activePage === "projects" || activePage === "tasks" ? (
             <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
           ) : (
