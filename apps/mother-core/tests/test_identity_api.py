@@ -395,13 +395,35 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             response = client.post(
                 "/internal/bridge/shutdown",
                 headers={
-                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": "0" * 64,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
                 },
                 content=b"{}",
             )
             self.assertEqual(response.status_code, 400)
+
+    def test_desktop_shutdown_rejects_body_bytes_with_zero_content_length(self) -> None:
+        sent = []
+
+        async def downstream(scope, receive, send):
+            raise AssertionError("shutdown request with a body reached the router")
+
+        middleware = RequestBodyLimitMiddleware(downstream)
+        scope = {
+            "type": "http",
+            "method": "POST",
+            "path": "/internal/bridge/shutdown",
+            "headers": [(b"content-length", b"0")],
+        }
+
+        async def receive():
+            return {"type": "http.request", "body": b"{}", "more_body": False}
+
+        async def send(message):
+            sent.append(message)
+
+        asyncio.run(middleware(scope, receive, send))
+        self.assertEqual(sent[0]["status"], 400)
 
     def test_desktop_client_id_is_stable_and_replaces_only_its_own_session(self) -> None:
         secret = "d" * 48
