@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import ipaddress
+import logging
 import os
 import stat
 import uuid
@@ -29,8 +31,12 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
+from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
 from .operation_api import create_operation_router
+
+logger = logging.getLogger(__name__)
+TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
@@ -298,6 +304,15 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         nonlocal ready
+        previous_runtime = app.state.task_api_runtime
+        if previous_runtime.is_closed:
+            if not previous_runtime.is_drained:
+                raise RuntimeError(
+                    "Cannot restart Core Lite while the previous task API runtime is still draining"
+                )
+            raise RuntimeError(
+                "Core Lite app lifespan is single-use; create a fresh app with create_app()"
+            )
         database.initialize()
         cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
@@ -312,8 +327,24 @@ def create_app(
         try:
             yield
         finally:
-            _stop_backup_scheduler(app)
             ready = False
+            # Close task admission before stopping shared Core Lite services.
+            # A timed-out worker may still be using SQLite, so this path reports
+            # incomplete drain and deliberately does not close the database.
+            drained = await asyncio.to_thread(
+                app.state.task_api_runtime.shutdown, TASK_API_SHUTDOWN_DRAIN_SECONDS
+            )
+            app.state.task_api_shutdown = {
+                "status": "stopped" if drained else "shutdown_incomplete",
+                "drained": drained,
+            }
+            if not drained:
+                logger.error(
+                    "owner task API shutdown incomplete: active operations or body reads "
+                    "exceeded the %.1f second drain deadline",
+                    TASK_API_SHUTDOWN_DRAIN_SECONDS,
+                )
+            _stop_backup_scheduler(app)
             setup_token_state.consume()
             for index in range(len(bridge_secret_state)):
                 bridge_secret_state[index] = 0
@@ -356,6 +387,8 @@ def create_app(
             return JSONResponse(status_code=422, content={"detail": safe_errors})
         return await request_validation_exception_handler(request, error)
 
+    app.state.task_api_runtime = TaskApiRuntime()
+    app.state.task_api_shutdown = {"status": "not_started", "drained": None}
     app.state.backup_key_store = None
     app.state.backup_scheduler = None
     app.state.backup_readiness = {"status": "not_started", "key_configured": False, "scheduler_running": False}
