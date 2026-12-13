@@ -433,8 +433,8 @@ pub struct CoreRequestContext {
 }
 
 impl CoreRequestContext {
-    /// A generation request is deliberately the only operation exposed by this
-    /// detached context. The same-connection HMAC challenge still proves that
+    /// A generation request is deliberately the only model operation exposed by
+    /// this detached context. The same-connection HMAC challenge proves that
     /// the listener is the exact Core process whose secret was snapshotted.
     pub fn request_model_generation(
         &self,
@@ -456,6 +456,114 @@ impl CoreRequestContext {
             Some(cancelled),
         )
     }
+
+    /// The task queue is exposed only through fixed owner routes. No body,
+    /// arbitrary path, method override or renderer-selected URL is accepted.
+    pub fn request_owner_task_queue(
+        &self,
+        session_token: &[u8],
+        method: &str,
+        path: &str,
+    ) -> Result<CoreHttpResponse, String> {
+        if !task_queue_request_allowed(method, path) {
+            return Err("Task queue request is not allowlisted".to_string());
+        }
+        let request_sent = AtomicBool::new(false);
+        match request_core_inner_with_progress(
+            self.address,
+            None,
+            self.bridge_secret.as_bytes(),
+            method,
+            path,
+            None,
+            Some(session_token),
+            None,
+            None,
+            RequestLimits::task_queue(),
+            None,
+            Some(&request_sent),
+        ) {
+            Err(error) => Err(task_queue_transport_error(
+                method,
+                request_sent.load(Ordering::Acquire),
+                &error,
+            )),
+            response => response,
+        }
+    }
+}
+
+fn task_queue_transport_error(method: &str, request_sent: bool, _error: &str) -> String {
+    if method == "POST" && request_sent {
+        "task_outcome_unknown: refresh task state before retrying".to_string()
+    } else {
+        "core_unavailable: local task queue request failed".to_string()
+    }
+}
+
+fn valid_task_queue_id(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= 128
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-'))
+}
+
+fn task_queue_request_allowed(method: &str, path: &str) -> bool {
+    if method == "GET" {
+        if let Some(query) = path.strip_prefix("/owner/v1/task-queue?limit=") {
+            if let Some((limit, offset)) = query.split_once("&offset=") {
+                if offset.contains('&')
+                    || !limit.bytes().all(|byte| byte.is_ascii_digit())
+                    || !offset.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    return false;
+                }
+                return limit
+                    .parse::<u32>()
+                    .is_ok_and(|value| (1..=100).contains(&value))
+                    && offset.parse::<u32>().is_ok_and(|value| value <= 1000);
+            }
+            return false;
+        }
+        if let Some(tail) = path.strip_prefix("/owner/v1/task-queue/") {
+            if let Some((task_id, query)) = tail.split_once("/events?limit=") {
+                if !valid_task_queue_id(task_id) {
+                    return false;
+                }
+                if let Some((limit, offset)) = query.split_once("&offset=") {
+                    if offset.contains('&')
+                        || !limit.bytes().all(|byte| byte.is_ascii_digit())
+                        || !offset.bytes().all(|byte| byte.is_ascii_digit())
+                    {
+                        return false;
+                    }
+                    return limit
+                        .parse::<u32>()
+                        .is_ok_and(|value| (1..=100).contains(&value))
+                        && offset.parse::<u32>().is_ok_and(|value| value <= 1000);
+                }
+                return false;
+            }
+            if let Some(task_id) = tail.strip_suffix("/events") {
+                return valid_task_queue_id(task_id);
+            }
+            return valid_task_queue_id(tail);
+        }
+    }
+    if method == "POST" {
+        if let Some(tail) = path.strip_prefix("/owner/v1/task-queue/") {
+            if let Some(task_id) = tail.strip_suffix("/cancel") {
+                return valid_task_queue_id(task_id);
+            }
+            if let Some(task_id) = tail.strip_suffix("/retry") {
+                return valid_task_queue_id(task_id);
+            }
+        }
+    }
+    false
 }
 
 const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
@@ -1227,6 +1335,16 @@ impl RequestLimits {
             model_generation: true,
         }
     }
+
+    fn task_queue() -> Self {
+        Self {
+            max_request_body_bytes: 4 * 1024,
+            max_response_body_bytes: 64 * 1024,
+            write_timeout: Duration::from_secs(4),
+            response_timeout: Duration::from_secs(7),
+            model_generation: false,
+        }
+    }
 }
 
 fn response_timeout_for(path: &str) -> Duration {
@@ -1240,6 +1358,35 @@ fn response_timeout_for(path: &str) -> Duration {
 
 fn request_core_inner(
     address: SocketAddr,
+    expected_child: Option<&mut Child>,
+    bridge_secret: &[u8],
+    method: &str,
+    path: &str,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    limits: RequestLimits,
+    cancelled: Option<&AtomicBool>,
+) -> Result<CoreHttpResponse, String> {
+    request_core_inner_with_progress(
+        address,
+        expected_child,
+        bridge_secret,
+        method,
+        path,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        limits,
+        cancelled,
+        None,
+    )
+}
+
+fn request_core_inner_with_progress(
+    address: SocketAddr,
     mut expected_child: Option<&mut Child>,
     bridge_secret: &[u8],
     method: &str,
@@ -1250,6 +1397,7 @@ fn request_core_inner(
     idempotency_key: Option<&[u8]>,
     limits: RequestLimits,
     cancelled: Option<&AtomicBool>,
+    request_sent: Option<&AtomicBool>,
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
@@ -1384,6 +1532,9 @@ fn request_core_inner(
         Some(Instant::now() + limits.write_timeout),
         cancelled,
     )?;
+    if let Some(request_sent) = request_sent {
+        request_sent.store(true, Ordering::Release);
+    }
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Err("Model generation was cancelled".to_string());
     }
@@ -3011,6 +3162,92 @@ mod tests {
         assert!(!supervisor.is_ready());
 
         let _ = fs::remove_dir_all(&data_dir);
+    }
+
+    #[test]
+    fn owner_task_queue_request_paths_are_strictly_allowlisted() {
+        use super::task_queue_request_allowed;
+
+        assert!(task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue?limit=50&offset=0"
+        ));
+        assert!(task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=100&offset=1000"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=101&offset=0"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=1001"
+        ));
+        assert!(!task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=0&extra=1"
+        ));
+        assert!(task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-123"
+        ));
+        assert!(task_queue_request_allowed(
+            "GET",
+            "/owner/v1/task-queue/task-123/events"
+        ));
+        assert!(task_queue_request_allowed(
+            "POST",
+            "/owner/v1/task-queue/task-123/cancel"
+        ));
+        assert!(task_queue_request_allowed(
+            "POST",
+            "/owner/v1/task-queue/task-123/retry"
+        ));
+
+        for (method, path) in [
+            ("POST", "/owner/v1/task-queue"),
+            ("GET", "/owner/v1/task-queue"),
+            ("GET", "/owner/v1/task-queue?limit=0&offset=0"),
+            ("GET", "/owner/v1/task-queue?limit=101&offset=0"),
+            ("GET", "/owner/v1/task-queue?limit=50&offset=1001"),
+            ("GET", "/owner/v1/task-queue?limit=50&offset=0&extra=1"),
+            ("GET", "/owner/v1/task-queue/../secrets"),
+            ("GET", "/owner/v1/task-queue/task-123/cancel"),
+            ("POST", "/owner/v1/task-queue/task-123/events"),
+            ("POST", "/owner/v1/task-queue/task-123/unknown"),
+            ("DELETE", "/owner/v1/task-queue/task-123"),
+            ("GET", "/owner/v1/tasks"),
+        ] {
+            assert!(
+                !task_queue_request_allowed(method, path),
+                "unexpectedly allowed {method} {path}"
+            );
+        }
+    }
+
+    #[test]
+    fn task_queue_post_transport_errors_distinguish_unknown_outcomes() {
+        assert!(super::task_queue_transport_error("POST", true, "timed out")
+            .starts_with("task_outcome_unknown"));
+        assert!(
+            super::task_queue_transport_error("POST", false, "connect failed")
+                .starts_with("core_unavailable")
+        );
+        assert!(
+            super::task_queue_transport_error("GET", true, "response incomplete")
+                .starts_with("core_unavailable")
+        );
+    }
+
+    #[test]
+    fn task_queue_transport_limits_are_bounded_and_separate_from_model_generation() {
+        let limits = super::RequestLimits::task_queue();
+        assert_eq!(limits.max_request_body_bytes, 4 * 1024);
+        assert_eq!(limits.max_response_body_bytes, 64 * 1024);
+        assert_eq!(limits.write_timeout, Duration::from_secs(4));
+        assert_eq!(limits.response_timeout, Duration::from_secs(7));
+        assert!(!limits.model_generation);
     }
 
     #[test]
