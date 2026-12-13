@@ -131,7 +131,7 @@ class BridgeSessionClient(
     },
     private val parser: BridgeSessionJsonParser = AndroidBridgeSessionJsonParser(),
     private val now: () -> Instant = { Instant.now() },
-    private val onAuthenticatedSession: (String) -> Unit = {},
+    private val onAuthenticatedSession: (String, BridgeConnection) -> Unit = { _, _ -> },
 ) : BridgeReadTransport {
     override fun issueSession(): DeviceSession {
         val bridge = connectionStore.load()
@@ -176,7 +176,9 @@ class BridgeSessionClient(
             "Bridge issued a session for a different device or token type"
         }
         requireCurrentPairing(bridge)
-        parsedSession.ownerScopeId?.let(onAuthenticatedSession)
+        parsedSession.ownerScopeId?.let { ownerScopeId ->
+            onAuthenticatedSession(ownerScopeId, bridge)
+        }
         return DeviceSession(
             accessToken = parsedSession.accessToken,
             expiresAt = issuedAt.plusSeconds(parsedSession.expiresInSeconds.toLong()),
