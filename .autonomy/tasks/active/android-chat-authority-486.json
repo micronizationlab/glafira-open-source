@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-chat-authority-486",
+  "title": "Record Stage 1 Android chat authority, consent and lifecycle boundaries",
+  "module": "android-chat-authority",
+  "goal": "Produce a concise proposed ADR that reconciles accepted Stage 1 Core Lite, pairing, offline-sync, model-router, privacy and encryption decisions for Android chat, and explicitly records unresolved owner decisions as implementation blockers.",
+  "inputs": [
+    "AGENTS.md",
+    "docs/architecture/adr/0010-stage1-authority-model.md",
+    "docs/architecture/adr/0011-core-lite-profile.md",
+    "docs/architecture/adr/0012-offline-sync-protocol.md",
+    "docs/architecture/adr/0013-device-pairing-and-session-model.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "docs/architecture/adr/0015-temporary-component-policy.md",
+    "docs/architecture/adr/0016-stage1-owner-authentication-cryptography.md",
+    "docs/architecture/adr/0008-privacy-backup-remote-access-and-contribution-governance.md",
+    "docs/architecture/adr/0009-mother-desktop-sync-encryption-decisions.md",
+    "docs/architecture/LOCAL_FIRST_SYNC_SEMANTICS.md",
+    "docs/architecture/AGENT_PERMISSION_MATRIX.md",
+    "Issue #486"
+  ],
+  "outputs": [
+    "Proposed ADR-0020 for Android chat authority, consent, message lifecycle and sync",
+    "ADR README entry that clearly marks the decision Proposed",
+    "Explicit list of unresolved owner decisions and implementation blockers"
+  ],
+  "acceptance_criteria": [
+    "ADR-0010 through ADR-0016 are treated as the normative Stage 1 topology/security baseline over conflicting historical documents.",
+    "Chat history remains separate from persistent owner memory; no automatic memory extraction or RAG ingestion is authorized.",
+    "Core Lite remains authoritative for synchronized chat and message lifecycle; Android local drafts/outbox never become shared authority offline.",
+    "Only explicitly selected chats may synchronize; pairing alone grants no chat access and device sessions never inherit owner-only authority.",
+    "E2EE content and explicit owner consent for Mother analysis are recorded without inventing a cryptographic implementation or consent lifetime.",
+    "Offline, durable ACK, idempotency, conflict, cancellation and deletion semantics are described consistently with ADR-0012 and ADR-0008.",
+    "Unresolved scope names, consent granularity, key lifecycle and trash/permanent-deletion semantics are explicitly listed as owner decision blockers.",
+    "ADR remains Proposed until blockers are resolved; no implementation or dependency addition is authorized."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-chat-authority-486.json",
+    "docs/architecture/adr/0020-stage1-android-chat-authority-consent-lifecycle.md",
+    "docs/architecture/adr/README.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "ADR-0010–ADR-0016 reviewed",
+    "Issue #486"
+  ],
+  "spec_refs": [
+    "Issue #486",
+    "ADR-0010",
+    "ADR-0012",
+    "ADR-0013",
+    "ADR-0008 §42"
+  ],
+  "required_checks": [
+    "ADR quality/policy checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "android-chat-authority-486-v1"
+}
