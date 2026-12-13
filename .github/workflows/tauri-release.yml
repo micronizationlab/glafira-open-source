@@ -155,6 +155,7 @@ jobs:
           test -s "$signature"
           test -s signed-update/latest.json
           gh release create "$GITHUB_REF_NAME" "$bundle" "$signature" signed-update/latest.json \
+            --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "GLAFIRA $GITHUB_REF_NAME" \
             --notes "Signed GLAFIRA Windows Desktop update."
