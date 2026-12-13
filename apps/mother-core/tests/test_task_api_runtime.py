@@ -58,6 +58,24 @@ class TaskApiRuntimeTests(unittest.TestCase):
         release.set()
         future.result(timeout=1)
 
+    def test_queued_work_cannot_start_after_admission_closes(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=2)
+        started = threading.Event()
+        release = threading.Event()
+        queued_started = threading.Event()
+
+        running = runtime.submit(lambda: (started.set(), release.wait(2)))
+        self.assertTrue(started.wait(1))
+        queued = runtime.submit(queued_started.set)
+        runtime.close_admission()
+        release.set()
+        with self.assertRaises(TaskApiShuttingDown):
+            queued.result(timeout=1)
+        self.assertFalse(queued_started.is_set())
+        self.assertTrue(running.result(timeout=1)[1])
+        self.assertTrue(runtime.shutdown(timeout=1))
+        self.assertTrue(runtime.is_drained)
+
     def test_queued_work_is_cancelled_during_shutdown(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=2)
         started = threading.Event()
