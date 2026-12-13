@@ -188,7 +188,8 @@ class _FakeLlamaHandler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+        except OSError:
+            # Expected when a timeout test closes the client socket first.
             pass
 
     def do_GET(self) -> None:
