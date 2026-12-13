@@ -4593,12 +4593,13 @@ mod tests {
             vec![b'x'; super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES as usize + 1],
         )
         .unwrap();
-        assert!(super::read_selected_pem_file(
+        let oversized_error = super::read_selected_pem_file(
             &oversized,
             super::MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
             "certificate",
         )
-        .is_err());
+        .unwrap_err();
+        assert!(!oversized_error.contains(&oversized.to_string_lossy().to_string()));
         std::fs::remove_file(&oversized).unwrap();
 
         assert!(super::read_selected_pem_file(
