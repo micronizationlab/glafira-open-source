@@ -712,10 +712,16 @@ class Database:
     @staticmethod
     def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
         """Index task chronology for bounded owner-facing task-queue listings."""
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_tasks_created_task "
-            "ON tasks(created_at DESC, task_id DESC)"
-        )
+        task_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
+        }
+        # Some deliberately minimal historical migration fixtures contain only
+        # task_id; do not make those legacy databases fail during unrelated upgrades.
+        if {"created_at", "task_id"}.issubset(task_columns):
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_tasks_created_task "
+                "ON tasks(created_at DESC, task_id DESC)"
+            )
         connection.execute(
             "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
             ("schema_version", "20"),
