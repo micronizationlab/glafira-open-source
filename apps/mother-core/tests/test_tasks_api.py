@@ -4,6 +4,7 @@ import asyncio
 import base64
 import json
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 from pathlib import Path
@@ -31,6 +32,7 @@ class OwnerTaskApiTests(unittest.TestCase):
             allowed_origins=("http://tauri.localhost",),
         )
         self.app = create_app(settings=settings)
+        self.runtime = self.app.state.task_api_runtime
         self.client = TestClient(
             self.app, base_url="http://127.0.0.1", client=("127.0.0.1", 12345)
         )
@@ -205,23 +207,25 @@ class OwnerTaskApiTests(unittest.TestCase):
 
         with patch("glafira_core.tasks_api._TASK_API_BODY_TIMEOUT_SECONDS", 0.001):
             with self.assertRaises(HTTPException) as raised:
-                asyncio.run(tasks_api._read_bounded_body(SlowRequest()))
+                asyncio.run(tasks_api._read_bounded_body(SlowRequest(), self.runtime))
 
         self.assertEqual(raised.exception.status_code, 408)
-        self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
-        tasks_api._TASK_API_BODY_SLOTS.release()
+        self.assertEqual(self.runtime.acquire_body_slot(), "acquired")
+        self.runtime.release_body_slot()
 
     def test_body_admission_does_not_consume_database_operation_slots(self):
         acquired = []
         for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
+            self.assertEqual(self.runtime.acquire_body_slot(), "acquired")
             acquired.append(True)
         try:
-            result = asyncio.run(tasks_api._run_bounded(lambda: "database operation"))
+            result = asyncio.run(
+                tasks_api._run_bounded(self.runtime, lambda: "database operation")
+            )
             self.assertEqual(result, "database operation")
         finally:
             for _ in acquired:
-                tasks_api._TASK_API_BODY_SLOTS.release()
+                self.runtime.release_body_slot()
 
     def test_body_read_does_not_consume_database_operation_admission(self):
         class ImmediateRequest:
@@ -230,15 +234,32 @@ class OwnerTaskApiTests(unittest.TestCase):
             async def stream(self):
                 yield b"{}"
 
-        acquired = []
-        for _ in range(4):
-            self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
-            acquired.append(True)
+        runtime = tasks_api.TaskApiRuntime(max_workers=1, max_in_flight=1)
+
+        started = threading.Event()
+        release = threading.Event()
+
+        def hold_operation():
+            started.set()
+            release.wait()
+            return "finished"
+
+        async def exercise():
+            operation = asyncio.create_task(
+                tasks_api._run_bounded(runtime, hold_operation)
+            )
+            await asyncio.to_thread(started.wait, 1)
+            body = await tasks_api._read_bounded_body(ImmediateRequest(), runtime)
+            self.assertEqual(body, b"{}")
+            release.set()
+            self.assertEqual(await operation, "finished")
+            result = await runtime.shutdown(timeout=1)
+            self.assertEqual(result["status"], "drained")
+
         try:
-            self.assertEqual(asyncio.run(tasks_api._read_bounded_body(ImmediateRequest())), b"{}")
+            asyncio.run(exercise())
         finally:
-            for _ in acquired:
-                tasks_api._TASK_API_SLOTS.release()
+            release.set()
 
     def test_revoked_owner_is_rejected_before_cancel_waits_for_writer_lock(self):
         created = self.post(token=self.owner_token)
