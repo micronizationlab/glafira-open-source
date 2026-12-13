@@ -247,6 +247,30 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(rejected.status_code, 403)
             self.assertFalse(app.state.shutdown_requested.is_set())
 
+            peer_nonce = hashlib.sha256(b"desktop-shutdown-peer").hexdigest()
+            peer_challenge = client.get(
+                f"/internal/bridge/shutdown/challenge?nonce={peer_nonce}"
+            )
+            self.assertEqual(peer_challenge.status_code, 200)
+            peer_proof = hmac.new(
+                secret,
+                b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(peer_nonce),
+                hashlib.sha256,
+            ).hexdigest()
+            with TestClient(
+                app, base_url="http://127.0.0.1", client=("127.0.0.1", 12346)
+            ) as other_peer:
+                wrong_peer = other_peer.post(
+                    "/internal/bridge/shutdown",
+                    headers={
+                        "X-GLAFIRA-Bridge-Shutdown-Nonce": peer_nonce,
+                        "X-GLAFIRA-Bridge-Shutdown-Proof": peer_proof,
+                    },
+                    content=b"",
+                )
+            self.assertEqual(wrong_peer.status_code, 403)
+            self.assertFalse(app.state.shutdown_requested.is_set())
+
             replay_nonce = hashlib.sha256(b"desktop-shutdown-replay").hexdigest()
             replay_challenge = client.get(
                 f"/internal/bridge/shutdown/challenge?nonce={replay_nonce}"
