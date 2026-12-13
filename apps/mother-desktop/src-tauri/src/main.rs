@@ -240,13 +240,23 @@ impl CoreState {
         }
     }
 
+    fn retain_supervisor_if_empty(&self, supervisor: CoreSupervisor) {
+        let mut guard = self
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if guard.is_none() {
+            *guard = Some(supervisor);
+        } else {
+            drop(guard);
+            drop(supervisor);
+        }
+    }
+
     fn set_supervisor(&self, mut supervisor: CoreSupervisor) {
         if self.cancellation.load(Ordering::Acquire) {
             if !supervisor.shutdown() {
-                *self
-                    .supervisor
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                self.retain_supervisor_if_empty(supervisor);
                 *self
                     .status_snapshot
                     .lock()
@@ -264,10 +274,7 @@ impl CoreState {
             if let Err(error) = self.ensure_desktop_instance_lock(&mut supervisor) {
                 if error.starts_with("Another GLAFIRA Desktop process") {
                     if !supervisor.shutdown() {
-                        *self
-                            .supervisor
-                            .lock()
-                            .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                        self.retain_supervisor_if_empty(supervisor);
                     }
                     self.set_unavailable(error);
                     return;
