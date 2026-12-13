@@ -72,7 +72,7 @@ for tool in "$AVDMANAGER" "$EMULATOR" "$ADB"; do
   fi
 done
 
-printf 'no\n' | "$AVDMANAGER" create avd \
+printf 'no\n' | timeout --foreground 120 "$AVDMANAGER" create avd \
   --name "$AVD_NAME" \
   --package "$SYSTEM_IMAGE" \
   --device pixel_2 \
@@ -91,7 +91,6 @@ nohup "$EMULATOR" \
   > "$EMULATOR_LOG" 2>&1 &
 EMULATOR_PID=$!
 
-timeout --foreground 300 "$ADB" wait-for-device
 BOOT_DEADLINE=$((SECONDS + 300))
 until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
   if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
