@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fetchAllSharedItems, MAX_SHARED_READ_PAGES, SHARED_READ_PAGE_SIZE, type SharedReadItem, type SharedReadPage, type SharedReadPageRequest } from "../src/shared-read.ts";
+import { fetchAllSharedItems, parseSharedReadPage, MAX_SHARED_READ_PAGES, SHARED_READ_PAGE_SIZE, type SharedReadItem, type SharedReadPage, type SharedReadPageRequest } from "../src/shared-read.ts";
 const item = (id: string): SharedReadItem => ({ id, version: 1, name: id });
 
 test("loads all pages and forwards opaque cursors unchanged", async () => {
@@ -61,4 +61,42 @@ test("enforces the maximum page count", async () => {
     return { items: [], next_cursor: `cursor_${calls}` };
   }), /exceeded its maximum page count/);
   assert.equal(calls, MAX_SHARED_READ_PAGES);
+});
+
+
+test("parses one bounded shared-read page without accumulating the full inventory", () => {
+  const items = Array.from({ length: SHARED_READ_PAGE_SIZE }, (_, index) => ({
+    id: "task-" + index,
+    version: 1,
+    title: "Task " + index,
+    description: "x".repeat(32),
+    labels: ["local"],
+    private_payload: "must not reach the UI",
+  }));
+  const page = parseSharedReadPage({
+    items,
+    limit: SHARED_READ_PAGE_SIZE,
+    next_cursor: "opaque_cursor_A",
+  });
+  assert.equal(page.items.length, SHARED_READ_PAGE_SIZE);
+  assert.equal(page.next_cursor, "opaque_cursor_A");
+  assert.equal("private_payload" in page.items[0], false);
+});
+
+test("rejects invalid shared-read page cursors and oversized item text", () => {
+  const valid = {
+    items: [item("one")],
+    limit: SHARED_READ_PAGE_SIZE,
+    next_cursor: null,
+  };
+  assert.throws(() => parseSharedReadPage({ ...valid, limit: 10 }), /invalid shared-data page/);
+  assert.throws(() => parseSharedReadPage({ ...valid, next_cursor: "bad/cursor" }), /malformed shared-data cursor/);
+  assert.throws(() => parseSharedReadPage({
+    ...valid,
+    items: [{ ...item("one"), description: "x".repeat(8193) }],
+  }), /invalid shared-data text metadata/);
+  assert.throws(() => parseSharedReadPage({
+    ...valid,
+    items: [item("duplicate"), item("duplicate")],
+  }), /invalid or duplicate shared-data identifier/);
 });
