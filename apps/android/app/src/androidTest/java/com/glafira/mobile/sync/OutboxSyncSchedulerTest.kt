@@ -68,23 +68,26 @@ class OutboxSyncSchedulerTest {
     }
 
 
-    @Test fun existingMatchingJobStillRequiresFreshWriteScopeValidation() {
+    @Test fun existingMatchingJobIsReusedWithoutMintingAnotherDeviceSession() {
         val deterministicScheduler = FakeJobScheduler()
         val previousFactory = OutboxSyncScheduler.jobSchedulerFactory
         OutboxSyncScheduler.jobSchedulerFactory = { deterministicScheduler }
         try {
             assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
+            var factoryCalls = 0
             val denied = FakeRuntime(ready = false)
-            OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> denied }
+            OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+                factoryCalls += 1
+                denied
+            }
 
-            assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+            assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
 
-            assertEquals(1, denied.closeCalls)
-            assertTrue("Failed preflight must cancel a stale persisted job",
-                deterministicScheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID })
-            assertEquals("Failed preflight must not schedule a new job",
-                1, deterministicScheduler.scheduleCalls)
-            assertEquals(1, deterministicScheduler.cancelCalls)
+            assertEquals("A matching persisted job must not create a throwaway runtime", 0, factoryCalls)
+            assertEquals(0, denied.closeCalls)
+            assertEquals(1, deterministicScheduler.allPendingJobs.count { it.id == OutboxSyncScheduler.JOB_ID })
+            assertEquals(1, deterministicScheduler.scheduleCalls)
+            assertEquals(0, deterministicScheduler.cancelCalls)
         } finally {
             OutboxSyncScheduler.jobSchedulerFactory = previousFactory
         }
@@ -98,7 +101,7 @@ class OutboxSyncSchedulerTest {
 
         assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
 
-        assertEquals(1, runtime.closeCalls)
+        assertEquals("An existing matching job must be reused without another preflight runtime", 0, runtime.closeCalls)
         val jobs = scheduler.allPendingJobs.filter { it.id == OutboxSyncScheduler.JOB_ID }
         assertEquals(1, jobs.size)
         assertEquals(original.id, jobs.single().id)
