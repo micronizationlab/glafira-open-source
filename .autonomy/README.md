@@ -5,6 +5,9 @@
 
 ## Canonical structure
 - `tasks/schema.json` and `tasks/examples/`: validated task contracts and illustrative instances.
+- `tasks/active/`: current executable tasks only, with a verified execution backend, confirmed assignee/runner and a current governing task.
+- `tasks/pending-backend/`: tasks awaiting a supported runner or assignment capability; a contract alone does not activate an agent.
+- `tasks/completed/`: immutable historical task contracts whose governing GitHub issue is closed after completion. This directory is non-executable and is never scanned as a task queue.
 - `specs/`: invariants, acceptance criteria and verification/toolchain matrix.
 - `policies/`: permissions, forbidden operations, approvals, data classification and disclaimer templates.
 - `orchestration/`: task state machine and dependency graph.
@@ -15,15 +18,23 @@
 - `releases/`: feature flags, canary and rollback policy.
 - Top-level `specs/`: module specs for Core, Bridge, Android, Desktop, Kadrovik, Commercial, Security and Observability.
 
+## Task lifecycle
+
+- A task enters `tasks/active/` only when its contract validates and its execution backend and assignee are confirmed.
+- If the required runner/assignment capability is unavailable, the task belongs in `tasks/pending-backend/`.
+- After implementation is merged and required post-merge verification is complete, move the unchanged task JSON to `tasks/completed/` only when its governing issue is closed, or when no issue exists and the exact governing merged PR provides unambiguous provenance.
+- A completed task is retained for audit/history only. Never reactivate or edit an archived contract; create a new issue and task contract for follow-up work.
+- Do not archive tasks with open issues, unresolved acceptance, unverified provenance or outstanding operational acceptance. In particular, CI evidence does not replace a required physical-device or owner-machine drill.
+- Task JSON files are moved byte-for-byte; lifecycle is represented by directory location rather than mutating the historical contract.
+
 ## Active and pending assignments
 
-- `tasks/active/` contains only tasks with a verified execution backend and a confirmed assignee/runner.
-- Tasks awaiting a supported bot runner or assignment capability belong in `tasks/pending-backend/`; a task contract alone does not activate an agent.
 - The Design / Stage 2 lane uses sequential roles: Coding worker writes on a GLAFIRA-created branch; Tester validates the exact SHA read-only; Fixer addresses only reproducible findings on a separate branch; Tester re-runs checks against the exact fixer SHA.
 - Each role has a distinct task/branch or read-only workspace and exact path/tool boundaries. No simultaneous writes. One fixer cycle maximum.
 - Bot handoffs include base SHA, candidate SHA, diff, changed paths, exact commands/results and reproducible findings.
 - Bots never create PRs, comment on/review GLAFIRA PRs, merge or release. GLAFIRA performs independent final verification, CI interpretation, PR lifecycle and release.
 - Current backend status: external code-writing/test/fix runners have not yet been demonstrated through this repository connection. Keep these roles disabled until each runner can be invoked and its exact handoff is evidenced.
+
 ## Normative rules
 1. Every executable task validates against the task schema and cites specs, acceptance criteria, paths, checks, risk, data class, budget and approvals.
 2. Deny rules override allows. Task paths narrow, never expand, role capabilities.
