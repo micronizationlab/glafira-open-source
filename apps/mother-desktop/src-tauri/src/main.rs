@@ -21,7 +21,8 @@ use tauri::{
 };
 
 use core_supervisor::{
-    generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreSupervisor, Secret,
+    generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreRequestContext, CoreSupervisor,
+    Secret,
 };
 use zeroize::Zeroizing;
 
@@ -110,8 +111,28 @@ fn should_attempt_core_recovery(
         .is_ok()
 }
 
+struct ActiveModelGeneration {
+    request_id: String,
+    cancelled: Arc<AtomicBool>,
+}
+
+fn cancel_active_model_generation(state: &CoreState, request_id: Option<&str>) -> bool {
+    let active = state
+        .active_model_generation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    if let Some(active) = active.as_ref() {
+        if request_id.is_none_or(|expected| expected == active.request_id) {
+            active.cancelled.store(true, Ordering::Release);
+            return true;
+        }
+    }
+    false
+}
+
 struct CoreState {
     supervisor: Mutex<Option<CoreSupervisor>>,
+    active_model_generation: Mutex<Option<ActiveModelGeneration>>,
     api_address: Mutex<Option<SocketAddr>>,
     setup_token: Mutex<Option<Secret>>,
     setup_token_status_checked: AtomicBool,
@@ -144,6 +165,7 @@ impl Default for CoreState {
     fn default() -> Self {
         Self {
             supervisor: Mutex::new(None),
+            active_model_generation: Mutex::new(None),
             api_address: Mutex::new(None),
             setup_token: Mutex::new(None),
             setup_token_status_checked: AtomicBool::new(true),
@@ -680,6 +702,7 @@ impl CoreState {
     }
 
     fn shutdown(&self) {
+        cancel_active_model_generation(self, None);
         self.cancellation.store(true, Ordering::Release);
 
         // Join the monitor and startup workers before taking the supervisor.
@@ -3399,10 +3422,259 @@ async fn owner_shared_read(
     .map_err(|_| "Core shared-data worker failed".to_string())?
 }
 
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelGenerationMessage {
+    role: String,
+    content: String,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelGenerationRequest {
+    purpose: String,
+    messages: Vec<ModelGenerationMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_output_tokens: Option<u16>,
+}
+
+impl ModelGenerationRequest {
+    fn validate(&self) -> Result<(), String> {
+        let purpose_len = self.purpose.chars().count();
+        if !(1..=64).contains(&purpose_len)
+            || self.messages.is_empty()
+            || self.messages.len() > 128
+            || self.profile.as_ref().is_some_and(|value| {
+                let length = value.chars().count();
+                !(1..=64).contains(&length)
+            })
+            || self.max_output_tokens.is_some_and(|value| !(1..=8192).contains(&value))
+        {
+            return Err("model_request_invalid: Model request is outside the allowed bounds".to_string());
+        }
+        let mut content_bytes = 0usize;
+        for message in &self.messages {
+            if !matches!(message.role.as_str(), "system" | "user" | "assistant")
+                || message.content.is_empty()
+                || message.content.chars().count() > 64 * 1024
+            {
+                return Err("model_request_invalid: Model message is invalid".to_string());
+            }
+            content_bytes = content_bytes
+                .saturating_add(message.content.len())
+                .saturating_add(message.role.len())
+                .saturating_add(4);
+            if content_bytes > 1024 * 1024 {
+                return Err("model_request_too_large: Model request exceeds 1 MiB".to_string());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for ModelGenerationMessage {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.role);
+        zeroize::Zeroize::zeroize(&mut self.content);
+    }
+}
+
+impl Drop for ModelGenerationRequest {
+    fn drop(&mut self) {
+        zeroize::Zeroize::zeroize(&mut self.purpose);
+        if let Some(profile) = self.profile.as_mut() {
+            zeroize::Zeroize::zeroize(profile);
+        }
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelGenerationResponse {
+    content: String,
+    profile: String,
+    model_id: String,
+    input_tokens: u64,
+    output_tokens: u64,
+    latency_ms: u64,
+}
+
+fn validate_model_generation_request_id(request_id: &str) -> Result<(), String> {
+    if request_id.is_empty()
+        || request_id.len() > 64
+        || !request_id.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+        })
+    {
+        return Err("invalid model-generation request identifier".to_string());
+    }
+    Ok(())
+}
+
+fn model_generation_response_error(status: u16) -> String {
+    match status {
+        401 => "owner_session_expired: sign in again before model generation".to_string(),
+        403 => "model_policy_denied: local model policy denied this request".to_string(),
+        413 => "model_request_too_large: model request exceeds the size limit".to_string(),
+        429 => "model_busy: local model is already processing a request".to_string(),
+        502 => "model_adapter_failure: local model request failed".to_string(),
+        503 => "model_unavailable: no local model adapter is available".to_string(),
+        504 => "model_timeout: local model request exceeded its deadline".to_string(),
+        _ => format!("model_generation_failed: Core Lite returned HTTP {status}"),
+    }
+}
+
+fn parse_model_generation_response(body: &[u8]) -> Result<ModelGenerationResponse, String> {
+    let response: ModelGenerationResponse = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid model-generation response".to_string())?;
+    if response.content.len() > 1024 * 1024
+        || response.profile.is_empty()
+        || response.profile.len() > 64
+        || response.model_id.is_empty()
+        || response.model_id.len() > 128
+        || response.output_tokens > 8192
+    {
+        return Err("Core Lite returned an out-of-bounds model-generation response".to_string());
+    }
+    Ok(response)
+}
+
+#[tauri::command]
+async fn owner_model_generate(
+    app: tauri::AppHandle,
+    request_id: String,
+    request: ModelGenerationRequest,
+) -> Result<ModelGenerationResponse, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_model_generation_request_id(&request_id)?;
+        request.validate()?;
+        let mut body = ZeroizingBytes(
+            serde_json::to_vec(&request)
+                .map_err(|_| "Unable to serialize the model request".to_string())?,
+        );
+        if body.0.len() > 1024 * 1024 {
+            return Err("model_request_too_large: serialized request exceeds 1 MiB".to_string());
+        }
+
+        let state = app.state::<Arc<CoreState>>();
+        if state.cancellation.load(Ordering::Acquire) {
+            return Err("Core shutdown is in progress".to_string());
+        }
+        let auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        ensure_auth_available(&state)?;
+        let has_pending_login = state
+            .pending_owner_login
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .is_some();
+        ensure_no_pending_owner_login(has_pending_login)?;
+        let pending_revocations = state
+            .pending_owner_logout_tokens
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .len();
+        ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+
+        let token = {
+            let token_guard = state
+                .protected_owner_session_token
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let Some(token) = token_guard.as_ref() else {
+                return Err("owner_session_expired: sign in before model generation".to_string());
+            };
+            unprotect_session_token(token)?
+        };
+        let context: CoreRequestContext = {
+            let mut supervisor = state
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let supervisor = supervisor
+                .as_mut()
+                .ok_or_else(|| "Core Lite is not ready".to_string())?;
+            supervisor.model_request_context()?
+        };
+        if state.cancellation.load(Ordering::Acquire) {
+            return Err("Core shutdown is in progress".to_string());
+        }
+
+        let cancelled = Arc::new(AtomicBool::new(false));
+        {
+            let mut active = state
+                .active_model_generation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if active.is_some() {
+                return Err("model_busy: another model-generation request is active".to_string());
+            }
+            *active = Some(ActiveModelGeneration {
+                request_id: request_id.clone(),
+                cancelled: Arc::clone(&cancelled),
+            });
+        }
+        drop(auth_operation);
+
+        let result = context.request_model_generation(token.as_bytes(), &body.0, &cancelled);
+        {
+            let mut active = state
+                .active_model_generation
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if active
+                .as_ref()
+                .is_some_and(|current| current.request_id == request_id)
+            {
+                active.take();
+            }
+        }
+        if cancelled.load(Ordering::Acquire) {
+            return Err("model_generation_cancelled: request was cancelled".to_string());
+        }
+
+        let response = result?;
+        if response.status == 401 {
+            clear_owner_session(&state);
+            return Err(model_generation_response_error(response.status));
+        }
+        if response.status != 200 {
+            let status = response.status;
+            let mut response_body = ZeroizingBytes(response.body);
+            zeroize::Zeroize::zeroize(&mut response_body.0);
+            return Err(model_generation_response_error(status));
+        }
+        let response_body = ZeroizingBytes(response.body);
+        parse_model_generation_response(&response_body.0)
+    })
+    .await
+    .map_err(|_| "Core model-generation worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_cancel_model_generation(
+    app: tauri::AppHandle,
+    request_id: String,
+) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        validate_model_generation_request_id(&request_id)?;
+        let state = app.state::<Arc<CoreState>>();
+        Ok(cancel_active_model_generation(&state, Some(&request_id)))
+    })
+    .await
+    .map_err(|_| "Core model-cancellation worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<Arc<CoreState>>();
+        cancel_active_model_generation(&state, None);
         let _auth_operation = state
             .auth_operation
             .lock()
@@ -4559,7 +4831,9 @@ fn main() {
             owner_bridge_tls_rotate,
             owner_bridge_tls_disable,
             owner_logout,
-            owner_shared_read
+            owner_shared_read,
+            owner_model_generate,
+            owner_cancel_model_generation
         ])
         .build(tauri::generate_context!())
         .expect("failed to build GLAFIRA Server Desktop");
