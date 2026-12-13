@@ -131,6 +131,18 @@ class OwnerTaskApiTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 401)
 
+    def test_device_only_session_is_rejected_before_large_body_validation(self):
+        response = self.client.post(
+            "/owner/v1/tasks",
+            content=b"x" * (64 * 1024 + 1),
+            headers={
+                "Authorization": f"Bearer {self.device_token}",
+                "Content-Type": "application/json",
+            },
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+
     def test_pending_task_can_be_cancelled_and_eligible_failed_task_retried(self):
         pending = self.post(token=self.owner_token)
         task_id = pending.json()["task_id"]
