@@ -630,6 +630,7 @@ class SharedReadApiTests(unittest.TestCase):
             connection.execute(
                 "UPDATE bridge_snapshot_meta SET expires_at='2000-01-01T00:00:00Z' WHERE singleton_id=1"
             )
+            connection.commit()
         expired = self.client.get(
             f"/bridge/v1/snapshots/{snapshot_id}", headers=headers
         )
