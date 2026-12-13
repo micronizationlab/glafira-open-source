@@ -34,6 +34,9 @@ class Settings:
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
     bridge_tls_error: str | None = None
+    model_url: str | None = None
+    model_name: str | None = None
+    model_timeout_seconds: int = 15
 
     @property
     def database_path(self) -> Path:
@@ -211,6 +214,25 @@ def load_settings() -> Settings:
     if not 0 <= port <= 65535:
         raise ValueError("GLAFIRA_CORE_PORT must be between 0 and 65535")
 
+    raw_model_url = os.getenv("GLAFIRA_MODEL_URL")
+    raw_model_name = os.getenv("GLAFIRA_MODEL_NAME")
+    raw_model_timeout = os.getenv("GLAFIRA_MODEL_TIMEOUT_SECONDS")
+    model_url = raw_model_url.strip() if raw_model_url and raw_model_url.strip() else None
+    model_name = raw_model_name.strip() if raw_model_name and raw_model_name.strip() else None
+    model_timeout_value = raw_model_timeout.strip() if raw_model_timeout is not None else ""
+    if model_url is None:
+        if model_name is not None or model_timeout_value:
+            raise ValueError("GLAFIRA_MODEL_URL is required when local model settings are supplied")
+        model_timeout_seconds = 15
+    else:
+        if model_name is None:
+            raise ValueError("GLAFIRA_MODEL_NAME is required when GLAFIRA_MODEL_URL is configured")
+        try:
+            model_timeout_seconds = int(model_timeout_value or "15")
+        except ValueError as exc:
+            raise ValueError("GLAFIRA_MODEL_TIMEOUT_SECONDS must be an integer") from exc
+        if not 1 <= model_timeout_seconds <= 30:
+            raise ValueError("GLAFIRA_MODEL_TIMEOUT_SECONDS must be between 1 and 30")
 
     return Settings(
         profile=profile,
@@ -223,4 +245,7 @@ def load_settings() -> Settings:
         tls_cert_file=tls_cert_file,
         tls_key_file=tls_key_file,
         bridge_tls_error=bridge_tls_error,
+        model_url=model_url,
+        model_name=model_name,
+        model_timeout_seconds=model_timeout_seconds,
     )

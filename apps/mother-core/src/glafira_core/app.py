@@ -27,6 +27,7 @@ from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
+from .llama_cpp_router import LlamaCppModelRouter
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -363,7 +364,16 @@ def create_app(
     app.state.bridge_listener_ready = False
     app.state.bridge_secret = bridge_secret_state
     # A model is optional in Stage 1; domain code always depends on this boundary.
-    app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
+    if model_router is not None:
+        app.state.model_router = model_router
+    elif active_settings.model_url is not None:
+        app.state.model_router = LlamaCppModelRouter(
+            active_settings.model_url,
+            active_settings.model_name or "",
+            timeout_seconds=active_settings.model_timeout_seconds,
+        )
+    else:
+        app.state.model_router = DisabledModelRouter()
     app.state.operation_journal = OperationJournal(database)
 
     # Register the body guard inside CORS so trusted origins receive a proper
