@@ -24,6 +24,9 @@ mkdir -p "$RUNNER_TEMP"
 : > "$EMULATOR_LOG"
 
 capture_failure_diagnostics() {
+  if [[ -s "$EMULATOR_LOG" ]]; then
+    tail -n 3000 "$EMULATOR_LOG" > "$RUNNER_TEMP/glafira-api33-emulator-tail.log"
+  fi
   if [[ -x "$ADB" ]] && "$ADB" get-state >/dev/null 2>&1; then
     "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
   fi
