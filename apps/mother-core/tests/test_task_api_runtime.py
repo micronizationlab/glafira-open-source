@@ -1,13 +1,33 @@
 from __future__ import annotations
 
+import asyncio
 import threading
 import time
 import unittest
+from unittest.mock import patch
 
+import uvicorn
+from fastapi import FastAPI
+
+from glafira_core.__main__ import CoreUvicornServer
 from glafira_core.task_api_runtime import TaskApiRuntime, TaskApiShuttingDown
 
 
 class TaskApiRuntimeTests(unittest.TestCase):
+    def test_uvicorn_closes_task_admission_before_waiting_for_requests(self):
+        runtime = TaskApiRuntime(max_workers=1, max_in_flight=1)
+        app = FastAPI()
+        app.state.task_api_runtime = runtime
+        server = CoreUvicornServer(uvicorn.Config(app, lifespan="off"), app)
+
+        async def base_shutdown(server_instance, sockets=None):
+            self.assertTrue(runtime.is_closed)
+
+        with patch.object(uvicorn.Server, "shutdown", new=base_shutdown):
+            asyncio.run(server.shutdown())
+        self.assertTrue(runtime.is_closed)
+        self.assertTrue(runtime.shutdown(timeout=1))
+
     def test_shutdown_closes_admission_before_draining_running_work(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=2)
         started = threading.Event()
