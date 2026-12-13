@@ -433,7 +433,7 @@ class OutboxStore(
      * Bind the shared-data cache to the current saved Bridge pairing. A changed or
      * previously-unbound pairing clears only shared cache/sync state, never outbox work.
      */
-    fun ensureSharedCacheBinding(binding: String) {
+    fun ensureSharedCacheBinding(binding: String): Boolean {
         require(binding.isNotBlank() && binding.length <= 2048) { "Bridge pairing identity is invalid" }
         val database = helper.writableDatabase
         database.beginTransaction()
@@ -442,7 +442,11 @@ class OutboxStore(
                 "SELECT binding FROM $SHARED_CACHE_BINDING_TABLE WHERE singleton_id = 1",
                 null,
             ).use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-            if (current != binding) {
+            if (current == binding) {
+                database.setTransactionSuccessful()
+                return false
+            }
+            run {
                 database.delete(ENTITY_CACHE_TABLE, null, null)
                 database.delete(TOMBSTONE_CACHE_TABLE, null, null)
                 database.delete(OPAQUE_SYNC_METADATA_TABLE, null, null)
@@ -462,6 +466,7 @@ class OutboxStore(
                 )
             }
             database.setTransactionSuccessful()
+            return true
         } finally {
             database.endTransaction()
         }
@@ -1254,7 +1259,6 @@ class OutboxStore(
         private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val ENTITY_CACHE_TABLE = "shared_entity_cache"
         private const val TOMBSTONE_CACHE_TABLE = "sync_tombstone_cache"
-        private const val SYNC_METADATA_TABLE = "sync_metadata"
         private const val OPAQUE_SYNC_METADATA_TABLE = "sync_domain_metadata"
         private const val SHARED_CACHE_BINDING_TABLE = "sync_shared_cache_binding"
         private const val PAGED_SNAPSHOT_METADATA_TABLE = "sync_paged_snapshot_metadata"
