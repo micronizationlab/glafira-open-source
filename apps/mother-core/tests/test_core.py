@@ -342,10 +342,18 @@ class SettingsTests(unittest.TestCase):
         ):
             os.environ.pop("GLAFIRA_DATA_DIR", None)
             settings = load_settings()
-        expected = PlatformDirs(
-            appname="Mother", appauthor="GLAFIRA", roaming=False
-        ).user_data_path
+        if os.name == "nt":
+            expected = PlatformDirs(
+                appname="Mother", appauthor="GLAFIRA", roaming=False
+            ).user_data_path
+        else:
+            expected = (
+                PlatformDirs(appname="GLAFIRA", appauthor=False, roaming=False).user_data_path
+                / "Mother"
+            )
         self.assertEqual(settings.data_dir, expected)
+        if os.name != "nt":
+            self.assertEqual(settings.data_dir.parent.name, "GLAFIRA")
 
     def test_empty_localappdata_uses_home_fallback(self) -> None:
         with patch.dict(
