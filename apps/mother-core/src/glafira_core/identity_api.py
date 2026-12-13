@@ -1111,8 +1111,7 @@ def create_identity_router(
                 headers={"Cache-Control": "no-store"},
             )
 
-        def signal_shutdown() -> None:
-            request.app.state.shutdown_started = True
+        async def signal_shutdown() -> None:
             shutdown_requested.set()
 
         return JSONResponse(
