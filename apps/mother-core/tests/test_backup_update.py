@@ -92,7 +92,8 @@ class BackupUpdateTests(unittest.TestCase):
         staged_database = self.root / "staged-proof-restore.sqlite3"
         shutil.copy2(self.database.path, staged_database)
         created_at = "2026-12-13T00:00:00.000Z"
-        with sqlite3.connect(staged_database) as connection:
+        connection = sqlite3.connect(staged_database)
+        try:
             connection.execute(
                 """INSERT INTO owner_action_proofs(
                        proof_hash, owner_session_token_hash, action, resource_id,
@@ -106,14 +107,20 @@ class BackupUpdateTests(unittest.TestCase):
                     "2026-12-13T00:01:00.000Z",
                 ),
             )
+            connection.commit()
+        finally:
+            connection.close()
 
         _rotate_staged_change_feed_generation(staged_database)
 
-        with sqlite3.connect(staged_database) as connection:
+        connection = sqlite3.connect(staged_database)
+        try:
             self.assertEqual(
                 connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
                 0,
             )
+        finally:
+            connection.close()
 
     def test_restore_verification_requires_owner_action_proof_table(self) -> None:
         missing_table = self.root / "missing-owner-action-proofs.sqlite3"
