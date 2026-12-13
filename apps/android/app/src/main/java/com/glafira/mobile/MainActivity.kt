@@ -19,6 +19,7 @@ import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
+import com.glafira.mobile.bridge.PairingQrPayload
 import com.glafira.mobile.bridge.OwnerContextStore
 import com.glafira.mobile.sync.OutboxStore
 import com.glafira.mobile.sync.OutboxSyncScheduler
@@ -36,8 +37,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var pairingDeviceName: EditText
     private lateinit var pairingStatus: TextView
     private var pairingInProgress = false
+    private val pairingScanFlow = PairingScanFlow(::submitPairingClaim)
     private val pairingScanLauncher = registerForActivityResult(ScanContract()) { result ->
-        when (val outcome = PairingScanFlow(::submitPairingClaim).parse(result.contents)) {
+        when (val outcome = pairingScanFlow.parse(result.contents)) {
             PairingScanOutcome.Cancelled -> {
                 pairingStatus.text = "QR scanning was cancelled or camera permission was not granted"
             }
@@ -54,7 +56,7 @@ class MainActivity : ComponentActivity() {
                     )
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Connect") { _, _ ->
-                        PairingScanFlow(::submitPairingClaim).confirm(outcome.payload)
+                        pairingScanFlow.confirm(outcome.payload)
                     }
                     .show()
             }
