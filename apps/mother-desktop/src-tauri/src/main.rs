@@ -789,6 +789,13 @@ impl CoreState {
                 session_tokens.push(token);
             }
         }
+        let previously_incomplete = self
+            .status_snapshot
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_str()
+            == "shutdown_incomplete";
+        let mut core_stopped = !previously_incomplete;
         if let Some(mut supervisor) = self
             .supervisor
             .lock()
@@ -800,7 +807,10 @@ impl CoreState {
             for token in &session_tokens {
                 revoke_session_during_shutdown(&mut supervisor, token);
             }
-            supervisor.shutdown();
+            core_stopped = supervisor.shutdown();
+            if !core_stopped {
+                eprintln!("Desktop shutdown incomplete; Core process termination will be retried");
+            }
         }
         *self
             .api_address
@@ -826,11 +836,17 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clear();
-        self.release_desktop_instance_lock();
+        if core_stopped {
+            self.release_desktop_instance_lock();
+        }
         *self
             .status_snapshot
             .lock()
-            .unwrap_or_else(|error| error.into_inner()) = "stopped".to_string();
+            .unwrap_or_else(|error| error.into_inner()) = if core_stopped {
+            "stopped".to_string()
+        } else {
+            "shutdown_incomplete".to_string()
+        };
     }
 }
 
