@@ -731,7 +731,7 @@ impl CoreSupervisor {
         self.is_running() && health_ready(self.address)
     }
 
-    fn is_bridge_ready(&mut self) -> bool {
+    pub(crate) fn is_bridge_ready(&mut self) -> bool {
         self.is_running()
             && self
                 .bridge_environment
