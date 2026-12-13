@@ -251,6 +251,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             rejected = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": nonce,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
                 },
@@ -308,6 +309,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             accepted = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": replay_nonce,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": replay_proof,
                 },
@@ -335,6 +337,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             duplicate = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": duplicate_nonce,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": duplicate_proof,
                 },
@@ -345,6 +348,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             replayed = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": replay_nonce,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": replay_proof,
                 },
@@ -391,6 +395,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             response = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "0",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": "0" * 64,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
                 },
