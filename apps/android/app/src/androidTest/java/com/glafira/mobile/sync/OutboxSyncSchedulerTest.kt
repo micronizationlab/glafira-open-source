@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.glafira.mobile.bridge.BridgeConnectionStore
+import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.OwnerContextStore
 import com.glafira.mobile.bridge.PairingQrPayload
 import org.junit.After
@@ -158,6 +159,68 @@ class OutboxSyncSchedulerTest {
         assertTrue(OutboxSyncScheduler.schedule(context, ownerId, forceRecheck = true))
         assertEquals(2, factoryCalls)
         assertFalse(OutboxSyncScheduler.isWriteGrantDenied(context, ownerId, deviceId))
+    }
+
+    @Test fun stalePreflightUnauthorizedResponseCannotClearReplacementOwnerContext() {
+        val replacementOwner = "owner_0123456789abcdefghijklmnopqrstuv"
+        val replacementDevice = "device-replacement-0123456789"
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() {
+                    ownerStore.clear()
+                    bridgeStore.save(
+                        PairingQrPayload(
+                            bridgeUrl = "https://192.168.1.21:9443",
+                            certificateSha256 = "sha256:" + "cd".repeat(32),
+                            pairingCode = "E".repeat(48),
+                            challenge = "F".repeat(48),
+                            expiresAt = Instant.now().plusSeconds(120),
+                        ),
+                        replacementDevice,
+                    )
+                    ownerStore.saveAfterAuthenticatedSession(replacementOwner)
+                    throw BridgeHttpException(401, "stale session")
+                }
+                override fun runBatch() = OutboxSyncSummary(0, 0, 0, 0, 0)
+                override fun close() = Unit
+            }
+        }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+
+        assertEquals(replacementOwner, ownerStore.currentOwnerScopeId())
+        assertEquals(replacementDevice, bridgeStore.load()?.deviceId)
+    }
+
+    @Test fun stalePreflightForbiddenResponseCannotPoisonReplacementWriteGrant() {
+        val replacementOwner = "owner_0123456789abcdefghijklmnopqrstuv"
+        val replacementDevice = "device-replacement-0123456789"
+        OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
+            object : OutboxSyncRuntime {
+                override fun validateReady() {
+                    ownerStore.clear()
+                    bridgeStore.save(
+                        PairingQrPayload(
+                            bridgeUrl = "https://192.168.1.21:9443",
+                            certificateSha256 = "sha256:" + "cd".repeat(32),
+                            pairingCode = "E".repeat(48),
+                            challenge = "F".repeat(48),
+                            expiresAt = Instant.now().plusSeconds(120),
+                        ),
+                        replacementDevice,
+                    )
+                    ownerStore.saveAfterAuthenticatedSession(replacementOwner)
+                    throw BridgeHttpException(403, "stale permission response")
+                }
+                override fun runBatch() = OutboxSyncSummary(0, 0, 0, 0, 0)
+                override fun close() = Unit
+            }
+        }
+
+        assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
+
+        assertEquals(replacementOwner, ownerStore.currentOwnerScopeId())
+        assertFalse(OutboxSyncScheduler.isWriteGrantDenied(context, replacementOwner, replacementDevice))
     }
 
     @Test fun missingOwnerContextNeverSchedulesNetworkWork() {
