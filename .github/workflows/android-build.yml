@@ -132,7 +132,7 @@ jobs:
           path: |
             apps/android/app/build/reports/androidTests/connected/
             apps/android/app/build/outputs/androidTest-results/connected/
-            ${{ runner.temp }}/glafira-api33-emulator.log
+            ${{ runner.temp }}/glafira-api33-emulator-tail.log
             ${{ runner.temp }}/glafira-api33-logcat.txt
           if-no-files-found: warn
           retention-days: 7
