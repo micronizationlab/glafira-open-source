@@ -26,7 +26,7 @@ from .backup_api import router as backup_api_router
 from .bridge_certificates import BridgeCertificateStore
 from .database import Database
 from .operations import OperationJournal
-from .model_router import DisabledModelRouter, ModelRouter
+from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .identity import IdentityStore
 from .operation_api import create_operation_router
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
@@ -362,8 +362,18 @@ def create_app(
     app.state.bridge_tls_error = active_settings.bridge_tls_error
     app.state.bridge_listener_ready = False
     app.state.bridge_secret = bridge_secret_state
-    # A model is optional in Stage 1; domain code always depends on this boundary.
-    app.state.model_router = model_router if model_router is not None else DisabledModelRouter()
+    # A model is optional in Stage 1; explicit local configuration is the only
+    # path that enables llama.cpp. No cloud or implicit runtime fallback exists.
+    if model_router is not None:
+        app.state.model_router = model_router
+    elif active_settings.llama_cpp_url is not None:
+        app.state.model_router = LlamaCppRouter(
+            active_settings.llama_cpp_url,
+            model_id=active_settings.llama_cpp_model,
+            timeout_seconds=active_settings.llama_cpp_timeout_seconds,
+        )
+    else:
+        app.state.model_router = DisabledModelRouter()
     app.state.operation_journal = OperationJournal(database)
 
     # Register the body guard inside CORS so trusted origins receive a proper

@@ -1,0 +1,90 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "llama-cpp-local-model-adapter-475",
+  "title": "Add an optional loopback-only llama.cpp adapter to Core Lite Model Router",
+  "module": "mother-core-model-router",
+  "goal": "Implement an opt-in llama-server adapter behind the existing provider-neutral ModelRouter contract. Preserve DisabledModelRouter as the default. Forward only explicit non-secret configuration through the Desktop supervisor, constrain all network access to literal loopback IPv4, and keep model runtime/weights owner-installed.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-core/README.md",
+    "Issue #475"
+  ],
+  "outputs": [
+    "Optional llama-server OpenAI-compatible non-streaming adapter",
+    "Explicit loopback-only configuration with bounded timeout and model identifier",
+    "Fail-closed health, request, response and normalized error handling",
+    "Desktop supervisor allowlist for only the model URL, model label and timeout",
+    "In-process fake-server regression tests and concise Core Lite configuration documentation",
+    "Single-in-flight-request admission guard for predictable local resource use"
+  ],
+  "acceptance_criteria": [
+    "When GLAFIRA_LLAMA_CPP_URL is unset, Core Lite continues to use DisabledModelRouter and starts without a model runtime.",
+    "When explicitly configured, only a literal 127.0.0.1 IPv4 URL with an optional /v1 path and valid explicit port is accepted; DNS, LAN/public IPs, userinfo, query, fragment, redirects and non-HTTP schemes are rejected.",
+    "The configured llama-server health endpoint must return HTTP 200 before each generation request; a missing/unhealthy runtime returns a normalized unavailable failure without cloud fallback.",
+    "Generation uses the OpenAI-compatible /v1/chat/completions endpoint with stream=false and bounded request/response sizes, configured timeout, existing message bounds and max_output_tokens.",
+    "Assistant content and optional usage metadata are strictly validated; malformed or oversized responses fail closed.",
+    "Timeout, connection, HTTP policy, HTTP server and malformed-response failures map to stable existing ModelRouter error types.",
+    "No prompt, response, request body, credentials or arbitrary model payload is logged.",
+    "The Desktop supervisor forwards only GLAFIRA_LLAMA_CPP_URL, GLAFIRA_LLAMA_CPP_MODEL and GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS; all other inherited environment remains cleared.",
+    "No runtime process is spawned, no model is downloaded or bundled, no external network egress is possible, and no new dependency or public API/contract is introduced.",
+    "In-process fake HTTP server tests cover success, health failure, invalid endpoint, timeouts, HTTP errors, malformed payload and size bounds without requiring real model weights.",
+    "Core Lite unit tests and Windows Rust supervisor tests pass on the exact PR head.",
+    "The adapter admits at most one in-flight inference request; concurrent calls receive a bounded retryable busy error rather than increasing local memory/compute pressure."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/llama-cpp-local-model-adapter-475.json",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_model_router.py",
+    "apps/mother-core/README.md",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/src/**",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/pyproject.toml",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "apps/server/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "Issue #475"
+  ],
+  "required_checks": [
+    "Fast CI reusable workflow / Core Lite wheel and unit tests",
+    "Fast CI reusable workflow / Tauri native build",
+    "Full CI when requested / Windows Core Lite and Tauri full build / windows-python-312",
+    "Full CI when requested / Windows Core Lite and Tauri full build / windows-tauri-desktop",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "llama-cpp-local-model-adapter-475-v1"
+}
