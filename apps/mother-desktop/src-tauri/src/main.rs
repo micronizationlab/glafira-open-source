@@ -4342,6 +4342,7 @@ fn wait_for_shutdown_worker(worker: JoinHandle<()>, timeout: Duration) -> bool {
 
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Arc::new(CoreState::default()))
         .setup(|app| {
             let core_state = app.state::<Arc<CoreState>>();
