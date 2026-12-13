@@ -122,7 +122,7 @@ fn cancel_active_model_generation(state: &CoreState, request_id: Option<&str>) -
         .lock()
         .unwrap_or_else(|error| error.into_inner());
     if let Some(active) = active.as_ref() {
-        if request_id.is_none_or(|expected| expected == active.request_id) {
+        if request_id.is_none_or(|expected| expected == active.request_id.as_str()) {
             active.cancelled.store(true, Ordering::Release);
             return true;
         }
@@ -5030,6 +5030,32 @@ mod tests {
         assert!(!cancelled.load(Ordering::Acquire));
         assert!(cancel_active_model_generation(&state, Some("request-123")));
         assert!(cancelled.load(Ordering::Acquire));
+    }
+
+    #[test]
+    fn dropped_model_generation_command_guard_cancels_and_clears_the_active_request() {
+        let state = Arc::new(CoreState::default());
+        let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        *state
+            .active_model_generation
+            .lock()
+            .expect("active model-generation lock") = Some(ActiveModelGeneration {
+            request_id: "request-456".to_string(),
+            cancelled: Arc::clone(&cancelled),
+        });
+        let guard = super::ActiveModelGenerationGuard {
+            state: Arc::clone(&state),
+            request_id: "request-456".to_string(),
+        };
+
+        drop(guard);
+
+        assert!(cancelled.load(Ordering::Acquire));
+        assert!(state
+            .active_model_generation
+            .lock()
+            .expect("active model-generation lock")
+            .is_none());
     }
 
     #[test]
