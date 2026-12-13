@@ -76,6 +76,20 @@ async def _run_bounded(request: Request, operation, *args, **kwargs):
     future = asyncio.wrap_future(concurrent_future)
     try:
         return await asyncio.shield(future)
+    except asyncio.CancelledError as error:
+        if concurrent_future.cancelled():
+            raise HTTPException(
+                status_code=503,
+                detail="Owner task API is shutting down",
+                headers={"Retry-After": "1"},
+            ) from error
+        raise
+    except TaskApiShuttingDown as error:
+        raise HTTPException(
+            status_code=503,
+            detail="Owner task API is shutting down",
+            headers={"Retry-After": "1"},
+        ) from error
     except sqlite3.OperationalError as error:
         message = str(error).lower()
         if "locked" in message or "busy" in message:
