@@ -43,6 +43,12 @@ class TaskApiRuntime:
         self._futures: set[Future] = set()
         self._active_body_reads = 0
 
+    def close_admission(self) -> None:
+        """Prevent new body reads and operations before server drain begins."""
+        with self._condition:
+            self._closed = True
+            self._condition.notify_all()
+
     def submit(self, operation: Callable, *args, **kwargs) -> Future:
         """Admit and submit one operation, rejecting work after shutdown starts."""
         with self._condition:
@@ -50,8 +56,15 @@ class TaskApiRuntime:
                 raise TaskApiShuttingDown("owner task API is shutting down")
             if not self._slots.acquire(blocking=False):
                 raise TaskApiCapacityError("owner task API capacity is exhausted")
+
+            def run_if_open():
+                with self._condition:
+                    if self._closed:
+                        raise TaskApiShuttingDown("owner task API is shutting down")
+                return operation(*args, **kwargs)
+
             try:
-                future = self._executor.submit(partial(operation, *args, **kwargs))
+                future = self._executor.submit(run_if_open)
             except BaseException:
                 self._slots.release()
                 raise
@@ -88,14 +101,19 @@ class TaskApiRuntime:
         with self._condition:
             return self._closed
 
+    @property
+    def is_drained(self) -> bool:
+        with self._condition:
+            return not self._futures and self._active_body_reads == 0
+
     def shutdown(self, timeout: float = 5.0) -> bool:
         """Close all admission and drain operations/body reads to one deadline."""
         if type(timeout) not in (int, float) or timeout < 0 or timeout > 60:
             raise ValueError("timeout must be between zero and 60 seconds")
 
         deadline = time.monotonic() + float(timeout)
+        self.close_admission()
         with self._condition:
-            self._closed = True
             pending = tuple(self._futures)
 
         # Queued work is cancelled; running work is allowed to finish without
