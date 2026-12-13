@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import logging
 import os
 import stat
 import uuid
@@ -28,6 +29,9 @@ from .database import Database
 from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
+logger = logging.getLogger(__name__)
+
+
 from .tasks_api import (
     TaskApiRuntime,
     _TASK_API_SHUTDOWN_TIMEOUT_SECONDS,
@@ -329,6 +333,11 @@ def create_app(
                     app.state.task_api_shutdown_result = await task_api_runtime.shutdown(
                         _TASK_API_SHUTDOWN_TIMEOUT_SECONDS
                     )
+                    if app.state.task_api_shutdown_result["status"] != "drained":
+                        logger.warning(
+                            "owner task API shutdown drain incomplete; in_flight=%d",
+                            app.state.task_api_shutdown_result["in_flight"],
+                        )
                 finally:
                     setup_token_state.consume()
                     for index in range(len(bridge_secret_state)):
