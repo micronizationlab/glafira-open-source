@@ -154,7 +154,7 @@ class CoreProcessShutdownTests(unittest.TestCase):
                         "Host": host_header,
                         "X-GLAFIRA-Bridge-Shutdown-Request": hmac.new(
                             bridge_secret,
-                            b"GET\\n/internal/bridge/shutdown/challenge\\n" + bytes.fromhex(nonce),
+                            b"GET\n/internal/bridge/shutdown/challenge\n" + bytes.fromhex(nonce),
                             hashlib.sha256,
                         ).hexdigest(),
                     },
