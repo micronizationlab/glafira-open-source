@@ -28,7 +28,9 @@ import com.glafira.mobile.projects.SharedReadFreshness
 import com.glafira.mobile.projects.SharedReadSnapshot
 import com.glafira.mobile.projects.DeviceSessionAction
 import com.glafira.mobile.projects.DeviceSessionPresenter
-import com.google.zxing.integration.android.IntentIntegrator
+import androidx.activity.result.ActivityResultLauncher
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 
 class MainActivity : Activity() {
     private lateinit var notesStore: PrivateNotesStore
@@ -36,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var pairingDeviceName: EditText
     private lateinit var pairingStatus: TextView
     private var pairingInProgress = false
+    private lateinit var pairingScanLauncher: ActivityResultLauncher<ScanOptions>
     private lateinit var bridgeConnectionStore: BridgeConnectionStore
     private lateinit var sharedReadStatus: TextView
     private lateinit var deviceSessionStatus: TextView
@@ -51,6 +54,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pairingScanLauncher = registerForActivityResult(ScanContract()) { result ->
+            handlePairingScan(result.contents)
+        }
         notesStore = PrivateNotesStore(this)
         bridgeConnectionStore = BridgeConnectionStore(this)
         renderList()
@@ -174,43 +180,39 @@ class MainActivity : Activity() {
     }
 
     private fun startPairingScan() {
-        IntentIntegrator(this).apply {
-            setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+        val options = ScanOptions().apply {
+            setDesiredBarcodeFormats(ScanOptions.QR_CODE)
             setPrompt("Scan the QR code shown by GLAFIRA Windows Mother")
             setBeepEnabled(false)
             setOrientationLocked(false)
-            initiateScan()
         }
+        pairingScanLauncher.launch(options)
     }
 
-    @Deprecated("Deprecated in Android API; retained for the scanner Activity result contract")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
-        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
-        if (scan != null) {
-            val rawPayload = scan.contents
-            if (rawPayload == null) {
+    private fun handlePairingScan(contents: String?) {
+        when (val scan = parsePairingScanResult(contents)) {
+            PairingScanResult.Cancelled -> {
                 pairingStatus.text = "QR scanning was cancelled or camera permission was not granted"
-                return
             }
-            val payload = try {
-                PairingQrPayload.parse(rawPayload)
-            } catch (error: IllegalArgumentException) {
-                pairingStatus.text = error.message ?: "Invalid pairing QR code"
-                return
+            is PairingScanResult.Invalid -> {
+                pairingStatus.text = scan.message
             }
-            AlertDialog.Builder(this)
-                .setTitle("Connect to GLAFIRA Windows Mother?")
-                .setMessage(
-                    "A one-time pairing request will be sent to " + payload.bridgeUrl + ". " +
-                        "The device will remain pending until the owner approves it. " +
-                        "The QR code expires at " + payload.expiresAt + "."
-                )
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Connect") { _, _ -> submitPairingClaim(payload) }
-                .show()
-            return
+            is PairingScanResult.Ready -> {
+                val payload = scan.payload
+                // Scanning only validates and previews the request. The network claim
+                // remains behind the owner's explicit confirmation below.
+                AlertDialog.Builder(this)
+                    .setTitle("Connect to GLAFIRA Windows Mother?")
+                    .setMessage(
+                        "A one-time pairing request will be sent to " + payload.bridgeUrl + ". " +
+                            "The device will remain pending until the owner approves it. " +
+                            "The QR code expires at " + payload.expiresAt + "."
+                    )
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Connect") { _, _ -> submitPairingClaim(payload) }
+                    .show()
+            }
         }
-        super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun submitPairingClaim(payload: PairingQrPayload) {
