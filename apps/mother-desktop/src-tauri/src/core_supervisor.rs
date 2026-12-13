@@ -3052,16 +3052,16 @@ mod tests {
             let mut body = vec![0_u8; length];
             reader.read_exact(&mut body).expect("read generation body");
             assert_eq!(body.len(), 32 * 1024);
-            let response_body = br#"{"content":"ok","profile":"default","model_id":"local-model","input_tokens":1,"output_tokens":1,"latency_ms":1}"#;
+            let response_body = vec![b'x'; 32 * 1024];
             write!(
                 reader.get_mut(),
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
                 response_body.len()
             )
             .expect("write model response headers");
             reader
                 .get_mut()
-                .write_all(response_body)
+                .write_all(&response_body)
                 .expect("write model response body");
         });
 
@@ -3077,6 +3077,7 @@ mod tests {
             )
             .expect("model transport accepts a request above the standard 16 KiB limit");
         assert_eq!(response.status, 200);
+        assert_eq!(response.body.len(), 32 * 1024);
         server.join().expect("join model transport server");
     }
 
