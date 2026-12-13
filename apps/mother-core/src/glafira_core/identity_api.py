@@ -1060,7 +1060,11 @@ def create_identity_router(
         ):
             raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
         if not store.issue(nonce, (peer.host, peer.port)):
-            raise HTTPException(status_code=409, detail="Desktop shutdown challenge was already used")
+            raise HTTPException(
+                status_code=429,
+                detail="Desktop shutdown challenge is temporarily unavailable",
+                headers={"Retry-After": "1"},
+            )
         proof = hmac.new(
             bridge_secret, bytes.fromhex(nonce), hashlib.sha256
         ).hexdigest()
