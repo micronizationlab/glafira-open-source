@@ -45,9 +45,23 @@ export async function generateOwnerModel(
   if (signal?.aborted) throw abortError();
   const requestId = globalThis.crypto.randomUUID();
   let cancellationRequested = false;
+  let generationSettled = false;
+  let cancellationRetry: ReturnType<typeof setTimeout> | undefined;
+  const requestCancellation = async (): Promise<void> => {
+    try {
+      const accepted = await invoke<boolean>("owner_cancel_model_generation", { requestId });
+      if (!accepted && !generationSettled) {
+        cancellationRetry = setTimeout(() => void requestCancellation(), 50);
+      }
+    } catch {
+      if (!generationSettled) {
+        cancellationRetry = setTimeout(() => void requestCancellation(), 50);
+      }
+    }
+  };
   const cancel = () => {
     cancellationRequested = true;
-    void invoke<boolean>("owner_cancel_model_generation", { requestId }).catch(() => false);
+    void requestCancellation();
   };
   signal?.addEventListener("abort", cancel, { once: true });
   try {
@@ -61,6 +75,8 @@ export async function generateOwnerModel(
     if (cancellationRequested) throw abortError();
     throw error;
   } finally {
+    generationSettled = true;
+    if (cancellationRetry !== undefined) clearTimeout(cancellationRetry);
     signal?.removeEventListener("abort", cancel);
   }
 }
