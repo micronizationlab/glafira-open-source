@@ -3,7 +3,7 @@
   "task_id": "required-ci-status-context-530",
   "title": "Publish required-ci commit status on exact same-repository PR head",
   "module": "github-actions-pr-gate",
-  "goal": "Bridge the existing exact-head PR Gate validation result to the stable legacy commit-status context required by the main ruleset, without weakening checks or changing repository rules.",
+  "goal": "Bridge exact-head PR Gate validation to the stable legacy required-ci commit-status context on the current PR merge-ref SHA, without weakening checks or changing repository rules.",
   "inputs": [
     "AGENTS.md",
     "Issue #530",
@@ -13,18 +13,19 @@
   ],
   "outputs": [
     "Minimum statuses:write workflow permission",
-    "Pending status on exact PR head before validation",
-    "Success status only after exact-head validation passes",
-    "Failure status on validation failure",
+    "Pending status on github.sha merge ref before validation",
+    "Success status on github.sha only after live PR-head validation passes",
+    "Failure status on github.sha if validation fails",
     "Fork PR behavior remains fail-closed"
   ],
   "acceptance_criteria": [
-    "Same-repository PR Gate writes context required-ci= pending to pull_request.head.sha before evaluating required checks.",
-    "The exact same SHA receives required-ci=success only after validate_pr_gate.py and all dependencies succeed.",
-    "A failed validation writes required-ci=failure; cancellation cannot produce a success status.",
+    "A same-repository pull_request run publishes context required-ci=pending on github.sha (the synthetic merge-ref SHA) before evaluating required checks.",
+    "The existing validator continues to verify the exact live pull_request.head.sha, current PR state, latest gate run and label state.",
+    "The same github.sha receives required-ci=success only after the exact-head validator and all required dependencies succeed.",
+    "A failed validation writes required-ci=failure to github.sha; cancellation cannot produce success.",
     "Fork PRs do not receive write credentials and remain blocked by the missing required status context.",
-    "No other permission beyond statuses:write is added; existing checks and validators are unchanged.",
-    "A test PR proves the repository's required status check accepts the exact context and allows merge after all other gates pass."
+    "No permission beyond statuses:write is added; existing checks and validators are unchanged.",
+    "A test PR demonstrates that the repository's required status rule accepts the published merge-ref context and allows merge after all other required checks pass."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/required-ci-status-context-530.json",
@@ -46,7 +47,8 @@
   "dependencies": [],
   "spec_refs": [
     "Issue #530",
-    "Repository main ruleset required status context: required-ci"
+    "Repository main ruleset required status context: required-ci",
+    "GitHub pull_request event: github.sha is the synthetic merge commit; pull_request.head.sha remains the source head"
   ],
   "required_checks": [
     "policy-checks",
