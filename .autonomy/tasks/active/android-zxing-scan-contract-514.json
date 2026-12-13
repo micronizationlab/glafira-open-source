@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-zxing-scan-contract-514",
+  "title": "Migrate Android pairing QR scan to ZXing Activity Result contract",
+  "module": "android-pairing-qr-scan",
+  "goal": "Replace deprecated IntentIntegrator/startActivityForResult usage with the already-installed ZXing 4.3.0 ScanContract and registerForActivityResult while preserving QR-only scanning, orientation behavior, silent scan, cancellation, strict payload validation, expiry checks, and explicit owner confirmation before any pairing claim.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #514",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/PairingQrPayloadTest.kt",
+    "ZXing Android Embedded 4.3.0 ScanContract API"
+  ],
+  "outputs": [
+    "Activity Result launcher using ScanContract and ScanOptions",
+    "Pure pairing scan result parser with cancellation and invalid-payload outcomes",
+    "Testable owner-confirmation gate ensuring claim callback runs only after explicit confirmation",
+    "JVM regression tests for valid, cancelled, malformed, expired and unconfirmed scan outcomes"
+  ],
+  "acceptance_criteria": [
+    "MainActivity uses ComponentActivity and registers ScanContract through registerForActivityResult; no IntentIntegrator or onActivityResult remains.",
+    "Scanner options remain QR-only, no-beep, and orientation-unlocked with the existing prompt.",
+    "A cancelled scan reports the existing safe cancellation status and never starts a pairing claim.",
+    "Malformed and expired QR payloads are rejected by the existing strict PairingQrPayload parser before any confirmation or network call.",
+    "A valid scan displays the existing owner confirmation dialog; the claim callback is not invoked until the positive Connect action is selected.",
+    "No ZXing, camera, Compose or other dependency is added or replaced.",
+    "Android JVM tests, APK build, policy checks, contract compatibility, DCO and required PR Gate pass on the exact head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-zxing-scan-contract-514.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/PairingScanFlow.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/PairingScanFlowTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #514",
+    "ADR-0013",
+    "ADR-0015",
+    "JourneyApps ZXing Android Embedded 4.3.0 README — ScanContract"
+  ],
+  "required_checks": [
+    "Android JVM unit tests",
+    "Android APK build",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-zxing-scan-contract-514-v1"
+}
