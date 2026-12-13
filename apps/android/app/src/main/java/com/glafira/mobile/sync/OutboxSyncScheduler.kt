@@ -42,8 +42,10 @@ object OutboxSyncScheduler {
     private const val BACKOFF_MILLIS = 30_000L
 
     /**
-     * Must be called from a background thread after owner authentication. A fresh
-     * proof-bound Bridge session with the write scope is verified before scheduling.
+     * Must be called from a background thread after owner authentication. A new
+     * persisted job requires a fresh proof-bound write session. A matching existing
+     * job is reused without minting throwaway sessions; JobService revalidates the
+     * live session and grant immediately before processing each batch.
      */
     @Synchronized
     fun schedule(context: Context, ownerScopeId: String): Boolean {
@@ -59,27 +61,29 @@ object OutboxSyncScheduler {
             scheduler.cancel(JOB_ID)
             return false
         }
+
+        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
+        if (shouldReuseExistingJob(existing, ownerScopeId, bridge.deviceId)) return true
+        // A job bound to a different owner or pairing must never survive a rebind.
+        if (existing != null) scheduler.cancel(JOB_ID)
+
         val runtime = try {
             OutboxSyncRuntimeRegistry.factory?.create(app, ownerScopeId, bridge.deviceId)
         } catch (_: Exception) {
             null
-        }
-        if (runtime == null) {
-            scheduler.cancel(JOB_ID)
-            return false
-        }
+        } ?: return false
+
         var validated = false
         var closed = false
-        var ownerRevoked = false
         try {
             runtime.validateReady()
             validated = true
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401) {
-                OwnerContextStore(app).clear()
-                ownerRevoked = true
+                try { OwnerContextStore(app).clear() } catch (_: Exception) { }
             }
-            // 403 means the device lacks the write grant; other errors fail closed below.
+            // 403 is a permanent missing/revoked write grant. Network/5xx and other
+            // transient failures leave no new job but must not erase a matching one.
         } catch (_: Exception) {
             // A failed preflight must never register background network work.
         } finally {
@@ -87,17 +91,11 @@ object OutboxSyncScheduler {
                 runtime.close()
                 closed = true
             } catch (_: Exception) {
-                // A cleanup failure is a failed preflight; do not leak it to callers
-                // or schedule work while runtime resources may still be held.
+                // A cleanup failure is a failed preflight; do not schedule work
+                // while runtime resources may still be held.
             }
         }
-        if (!validated || !closed) {
-            if (!ownerRevoked) scheduler.cancel(JOB_ID)
-            return false
-        }
-
-        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
-        if (shouldReuseExistingJob(existing, ownerScopeId, bridge.deviceId)) return true
+        if (!validated || !closed) return false
 
         val extras = PersistableBundle().apply {
             putString(OWNER_SCOPE_ID_EXTRA, ownerScopeId)
@@ -118,8 +116,7 @@ object OutboxSyncScheduler {
             existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
             existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
             existing.extras.getString(OWNER_SCOPE_ID_EXTRA) == ownerScopeId &&
-            existing.extras.getString(DEVICE_ID_EXTRA) == deviceId &&
-            OutboxSyncJobService.hasReusableExecution(JOB_ID, ownerScopeId, deviceId)
+            existing.extras.getString(DEVICE_ID_EXTRA) == deviceId
 
     @Synchronized
     fun cancel(context: Context) {
