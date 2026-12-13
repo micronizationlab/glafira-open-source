@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-owner-chat-497",
+  "title": "Add a minimal owner-facing local assistant conversation page",
+  "module": "mother-desktop-owner-chat",
+  "goal": "Connect the existing Dialogue navigation page to the native owner-authenticated model-generation bridge with bounded transient messages, one in-flight request, cancellation, safe retry and explicit local-model/error states.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src/product.ts",
+    "apps/mother-desktop/src/model-generation.ts",
+    "apps/mother-desktop/tests/model-generation.test.ts",
+    "Issue #497"
+  ],
+  "outputs": [
+    "A Dialogue/Assistant page in Mother Desktop",
+    "A bounded transient conversation/request helper with safe error mapping",
+    "Frontend tests for request bounds, response append, error states and bridge UI rendering"
+  ],
+  "acceptance_criteria": [
+    "The existing Dialogue navigation entry renders an owner-facing assistant page.",
+    "Messages are transient UI state only and are not persisted or synced.",
+    "Only the typed owner_model_generate native command is used; no WebView direct HTTP or credentials.",
+    "Only one generation is in flight; cancellation uses owner_cancel_model_generation and retry does not duplicate the user message.",
+    "Input is capped at 8000 characters, model context at 12 messages/32 KiB, and visible transcript at 40 messages.",
+    "No-model, busy, timeout, request-size, policy-denied, owner-session-expired and cancellation states are presented without exposing raw native errors.",
+    "Owner-session expiry returns the app to its login screen.",
+    "Frontend tests cover request bounds, message lifecycle, normalized errors, rendering and no credential leakage.",
+    "Desktop typecheck/build/tests and required PR gates pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-owner-chat-497.json",
+    "apps/mother-desktop/src/App.tsx",
+    "apps/mother-desktop/src/AssistantChat.tsx",
+    "apps/mother-desktop/src/assistant-chat.ts",
+    "apps/mother-desktop/src/styles.css",
+    "apps/mother-desktop/tests/assistant-chat.test.ts"
+  ],
+  "forbidden_paths": [
+    "apps/mother-desktop/src-tauri/**",
+    "apps/mother-desktop/src/model-generation.ts",
+    "apps/mother-desktop/src/product.ts",
+    "apps/mother-core/**",
+    "apps/android/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #493 merged"
+  ],
+  "spec_refs": [
+    "Issue #497",
+    "apps/mother-desktop/src/model-generation.ts",
+    "apps/mother-desktop/src/product.ts"
+  ],
+  "required_checks": [
+    "Desktop typecheck",
+    "Desktop frontend tests",
+    "Tauri native build",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-owner-chat-497-v1"
+}
