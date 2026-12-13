@@ -3422,7 +3422,6 @@ async fn owner_shared_read(
     .map_err(|_| "Core shared-data worker failed".to_string())?
 }
 
-
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ModelGenerationMessage {
