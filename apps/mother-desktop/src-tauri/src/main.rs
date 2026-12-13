@@ -3306,7 +3306,7 @@ fn owner_task_queue_status_is_valid(status: &str) -> bool {
 }
 
 fn owner_task_queue_timestamp_is_valid(value: &str) -> bool {
-    !value.is_empty() && value.len() <= 64 && value.is_ascii()
+    value.len() <= 64 && is_rfc3339_datetime(value)
 }
 
 fn validate_owner_task_queue_item(
@@ -3340,7 +3340,7 @@ fn validate_owner_task_queue_item(
         || !owner_task_queue_timestamp_is_valid(&item.created_at)
         || !owner_task_queue_timestamp_is_valid(&item.updated_at)
         || !failure_code_valid
-        || item.attempt_count > 5
+        || item.attempt_count > 100
         || expected_task_id.is_some_and(|expected| item.task_id.as_str() != expected)
         || owner_task_queue_item_path(&item.task_id, "get").is_err()
     {
@@ -3410,7 +3410,7 @@ fn owner_task_queue_core_request(
     path: &str,
 ) -> Result<CoreHttpResponse, String> {
     let state = Arc::clone(app.state::<Arc<CoreState>>().inner());
-    let auth_operation = state
+    let _auth_operation = state
         .auth_operation
         .lock()
         .unwrap_or_else(|error| error.into_inner());
@@ -3440,14 +3440,21 @@ fn owner_task_queue_core_request(
             .ok_or_else(|| "core_unavailable: Core Lite is not ready".to_string())?;
         supervisor.model_request_context()?
     };
-    drop(auth_operation);
-
     let response = context
         .request_owner_task_queue(token.as_bytes(), method, path)
-        .map_err(|_| "core_unavailable: local task queue request failed".to_string())?;
+        .map_err(|error| {
+            if error.starts_with("task_outcome_unknown:") {
+                error
+            } else {
+                "core_unavailable: local task queue request failed".to_string()
+            }
+        })?;
     if response.status == 401 {
         clear_owner_session_if_matches(&state, token.as_bytes());
         return Err("owner_session_expired: sign in again to manage local tasks".to_string());
+    }
+    if method == "POST" && matches!(response.status, 500 | 502 | 504) {
+        return Err("task_outcome_unknown: refresh task state before retrying".to_string());
     }
     if !(200..300).contains(&response.status) {
         return Err(owner_task_queue_status_error(response.status));
@@ -3723,7 +3730,9 @@ async fn owner_task_queue_cancel(
     tauri::async_runtime::spawn_blocking(move || {
         let path = owner_task_queue_item_path(&task_id, "cancel")?;
         let response = owner_task_queue_core_request(&app, "POST", &path)?;
-        parse_owner_task_queue_item(&response.body, Some(&task_id))
+        parse_owner_task_queue_item(&response.body, Some(&task_id)).map_err(|_| {
+            "task_outcome_unknown: refresh task state before retrying".to_string()
+        })
     })
     .await
     .map_err(|_| "Core task queue cancellation worker failed".to_string())?
@@ -3737,7 +3746,9 @@ async fn owner_task_queue_retry(
     tauri::async_runtime::spawn_blocking(move || {
         let path = owner_task_queue_item_path(&task_id, "retry")?;
         let response = owner_task_queue_core_request(&app, "POST", &path)?;
-        parse_owner_task_queue_item(&response.body, Some(&task_id))
+        parse_owner_task_queue_item(&response.body, Some(&task_id)).map_err(|_| {
+            "task_outcome_unknown: refresh task state before retrying".to_string()
+        })
     })
     .await
     .map_err(|_| "Core task queue retry worker failed".to_string())?
