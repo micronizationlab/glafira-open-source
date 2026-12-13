@@ -7720,7 +7720,6 @@ mod tests {
     }
 }
 
-
 #[cfg(test)]
 mod shutdown_worker_tests {
     use super::join_worker_before;
