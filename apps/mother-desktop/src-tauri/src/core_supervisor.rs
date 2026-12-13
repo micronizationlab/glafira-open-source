@@ -1253,7 +1253,8 @@ impl CoreSupervisor {
                 "GLAFIRA Core shutdown: graceful request unavailable or deadline exceeded; escalating"
             );
             #[cfg(windows)]
-            if let Err(_) = self._process_job.terminate() {
+            {
+                let _ = self._process_job.terminate();
                 let _ = self.child.kill();
             }
             #[cfg(not(windows))]
