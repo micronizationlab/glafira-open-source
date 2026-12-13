@@ -31,6 +31,20 @@ class OwnerContextStore(context: Context) {
         }
     }
 
+    /** A late response from an old runtime must not clear a replacement pairing's owner scope. */
+    fun clearIfCurrent(ownerScopeId: String, expectedConnection: BridgeConnection): Boolean =
+        com.glafira.mobile.sync.OutboxSyncScheduler.cancelBeforeMetadataClearIf(
+            contextRef,
+            shouldClear = {
+                currentOwnerScopeId() == ownerScopeId &&
+                    try { BridgeConnectionStore(contextRef).load() == expectedConnection }
+                    catch (_: Exception) { false }
+            },
+            clearMetadata = {
+                check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
+            },
+        )
+
     companion object {
         private const val PREFERENCES = "glafira_owner_context"
         private const val OWNER_SCOPE_ID = "authenticated_owner_scope_id"
