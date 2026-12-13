@@ -252,8 +252,10 @@ def publish_final(event: dict[str, Any]) -> int:
         print("Missing workflow run ID; no status published.")
         return 0
     run = gh_json(f"repos/{REPOSITORY}/actions/runs/{run_id}")
+    event_attempt = int(event_run.get("run_attempt") or 0)
     if (
         run.get("id") != run_id
+        or int(run.get("run_attempt") or 0) != event_attempt
         or run.get("event") != "pull_request"
         or run.get("path") != WORKFLOW_PATH
         or run.get("status") != "completed"
