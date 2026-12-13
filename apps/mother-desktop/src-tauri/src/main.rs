@@ -3322,6 +3322,77 @@ struct BridgeTlsStatus {
     active_generation: Option<String>,
     listener_ready: bool,
     configuration_error: Option<String>,
+    certificate_sha256: Option<String>,
+    not_valid_before: Option<String>,
+    not_valid_after: Option<String>,
+}
+
+fn optional_status_string(value: &serde_json::Value, name: &str) -> Result<Option<String>, String> {
+    match value.get(name) {
+        None | Some(serde_json::Value::Null) => Ok(None),
+        Some(serde_json::Value::String(text)) if !text.is_empty() && text.len() <= 64 => {
+            Ok(Some(text.clone()))
+        }
+        _ => Err("Core Lite returned invalid Bridge TLS certificate metadata".to_string()),
+    }
+}
+
+fn parse_utc_certificate_timestamp(value: &str) -> Option<(u32, u32, u32, u32, u32, u32, u32)> {
+    if !value.is_ascii() || !value.ends_with("+00:00") {
+        return None;
+    }
+    let core = &value[..value.len().checked_sub(6)?];
+    let bytes = core.as_bytes();
+    if bytes.len() < 19
+        || bytes.get(4) != Some(&b'-')
+        || bytes.get(7) != Some(&b'-')
+        || bytes.get(10) != Some(&b'T')
+        || bytes.get(13) != Some(&b':')
+        || bytes.get(16) != Some(&b':')
+    {
+        return None;
+    }
+    let digits = |start: usize, end: usize| -> Option<u32> {
+        let slice = bytes.get(start..end)?;
+        if !slice.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        std::str::from_utf8(slice).ok()?.parse().ok()
+    };
+    let year = digits(0, 4)?;
+    let month = digits(5, 7)?;
+    let day = digits(8, 10)?;
+    let hour = digits(11, 13)?;
+    let minute = digits(14, 16)?;
+    let second = digits(17, 19)?;
+    if year == 0 || !(1..=12).contains(&month) || hour > 23 || minute > 59 || second > 59 {
+        return None;
+    }
+    let leap_year = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days_in_month = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap_year => 29,
+        2 => 28,
+        _ => return None,
+    };
+    if day == 0 || day > days_in_month {
+        return None;
+    }
+    let nanos = if bytes.len() == 19 {
+        0
+    } else {
+        if bytes.get(19) != Some(&b'.') {
+            return None;
+        }
+        let fraction = bytes.get(20..)?;
+        if fraction.is_empty() || fraction.len() > 9 || !fraction.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        let parsed: u32 = std::str::from_utf8(fraction).ok()?.parse().ok()?;
+        parsed * 10_u32.pow((9 - fraction.len()) as u32)
+    };
+    Some((year, month, day, hour, minute, second, nanos))
 }
 
 fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
@@ -3349,10 +3420,52 @@ fn parse_bridge_tls_status(body: &[u8]) -> Result<BridgeTlsStatus, String> {
     if enabled != active_generation.is_some() {
         return Err("Core Lite returned inconsistent Bridge TLS status".to_string());
     }
+    let certificate_sha256 = optional_status_string(&value, "certificate_sha256")?;
+    let not_valid_before = optional_status_string(&value, "not_valid_before")?;
+    let not_valid_after = optional_status_string(&value, "not_valid_after")?;
+    match (
+        enabled,
+        certificate_sha256.as_deref(),
+        not_valid_before.as_deref(),
+        not_valid_after.as_deref(),
+    ) {
+        (false, None, None, None) => {}
+        (true, Some(fingerprint), Some(not_before), Some(not_after)) => {
+            if fingerprint.len() != 64
+                || !fingerprint
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+            {
+                return Err(
+                    "Core Lite returned an invalid Bridge certificate fingerprint".to_string(),
+                );
+            }
+            let start = parse_utc_certificate_timestamp(not_before).ok_or_else(|| {
+                "Core Lite returned an invalid Bridge certificate start time".to_string()
+            })?;
+            let end = parse_utc_certificate_timestamp(not_after).ok_or_else(|| {
+                "Core Lite returned an invalid Bridge certificate expiry time".to_string()
+            })?;
+            if start > end {
+                return Err(
+                    "Core Lite returned inconsistent Bridge certificate validity".to_string(),
+                );
+            }
+        }
+        _ => {
+            return Err(
+                "Core Lite returned incomplete or inconsistent Bridge certificate metadata"
+                    .to_string(),
+            )
+        }
+    }
     Ok(BridgeTlsStatus {
         active_generation,
         listener_ready,
         configuration_error,
+        certificate_sha256,
+        not_valid_before,
+        not_valid_after,
     })
 }
 
@@ -3368,6 +3481,14 @@ fn bridge_status_payload(
         );
     }
     let enabled = status.active_generation.is_some();
+    if enabled != status.certificate_sha256.is_some()
+        || enabled != status.not_valid_before.is_some()
+        || enabled != status.not_valid_after.is_some()
+    {
+        return Err(
+            "Core Lite returned incomplete or inconsistent Bridge certificate metadata".to_string(),
+        );
+    }
     if !enabled && (status.listener_ready || supervisor_ready) {
         return Err("Disabled Bridge reported an active listener".to_string());
     }
@@ -3400,7 +3521,10 @@ fn bridge_status_payload(
         "bind_host": bind_host,
         "bind_port": bind_port,
         "active_generation": status.active_generation,
-        "configuration_error": status.configuration_error
+        "configuration_error": status.configuration_error,
+        "certificate_sha256": status.certificate_sha256,
+        "not_valid_before": status.not_valid_before,
+        "not_valid_after": status.not_valid_after
     }))
 }
 
@@ -5991,6 +6115,9 @@ mod tests {
             active_generation: None,
             listener_ready: false,
             configuration_error: None,
+            certificate_sha256: None,
+            not_valid_before: None,
+            not_valid_after: None,
         };
         let disabled_value =
             super::bridge_status_payload(&disabled, None, false).expect("disabled Bridge status");
@@ -6014,6 +6141,9 @@ mod tests {
             active_generation: Some(generation.clone()),
             listener_ready: false,
             configuration_error: None,
+            certificate_sha256: Some("a".repeat(64)),
+            not_valid_before: Some("2026-12-01T00:00:00+00:00".to_string()),
+            not_valid_after: Some("2027-12-01T00:00:00+00:00".to_string()),
         };
         let configured_value = super::bridge_status_payload(&configured, Some(&environment), false)
             .expect("configured Bridge status");
@@ -6025,6 +6155,9 @@ mod tests {
             active_generation: Some(generation.clone()),
             listener_ready: true,
             configuration_error: None,
+            certificate_sha256: Some("a".repeat(64)),
+            not_valid_before: Some("2026-12-01T00:00:00+00:00".to_string()),
+            not_valid_after: Some("2027-12-01T00:00:00+00:00".to_string()),
         };
         let ready_value = super::bridge_status_payload(&ready, Some(&environment), true)
             .expect("ready Bridge status");
@@ -6035,6 +6168,9 @@ mod tests {
             active_generation: Some(generation),
             listener_ready: false,
             configuration_error: Some("certificate listener unavailable".to_string()),
+            certificate_sha256: Some("a".repeat(64)),
+            not_valid_before: Some("2026-12-01T00:00:00+00:00".to_string()),
+            not_valid_after: Some("2027-12-01T00:00:00+00:00".to_string()),
         };
         let degraded_value = super::bridge_status_payload(&degraded, Some(&environment), false)
             .expect("degraded Bridge status");
@@ -6063,6 +6199,9 @@ mod tests {
             active_generation: Some(other_generation),
             listener_ready: true,
             configuration_error: None,
+            certificate_sha256: None,
+            not_valid_before: None,
+            not_valid_after: None,
         };
         assert!(super::bridge_status_payload(&status, Some(&environment), true).is_err());
         assert!(super::bridge_status_payload(&status, None, false).is_err());
@@ -6085,6 +6224,62 @@ mod tests {
         .expect("valid disabled status");
         assert!(status.active_generation.is_none());
         assert!(status.configuration_error.is_none());
+        assert!(status.certificate_sha256.is_none());
+        assert!(status.not_valid_before.is_none());
+        assert!(status.not_valid_after.is_none());
+    }
+
+    #[test]
+    fn bridge_status_parser_validates_and_forwards_active_certificate_metadata() {
+        let valid = br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":"2026-12-01T00:00:00+00:00","not_valid_after":"2027-12-01T00:00:00+00:00"}"#;
+        let status =
+            super::parse_bridge_tls_status(valid).expect("valid active certificate metadata");
+        assert_eq!(
+            status.certificate_sha256.as_deref(),
+            Some("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        );
+        assert_eq!(
+            status.not_valid_before.as_deref(),
+            Some("2026-12-01T00:00:00+00:00")
+        );
+        assert_eq!(
+            status.not_valid_after.as_deref(),
+            Some("2027-12-01T00:00:00+00:00")
+        );
+
+        let generation = "a".repeat(32);
+        let root = std::env::temp_dir()
+            .join("glafira-bridge-status-tests")
+            .join(&generation);
+        let environment = super::BridgeEnvironment::from_values(
+            "192.0.2.10",
+            8765,
+            &root.join("certificate.pem"),
+            &root.join("private-key.pem"),
+        )
+        .expect("valid Bridge environment");
+        let payload = super::bridge_status_payload(&status, Some(&environment), true)
+            .expect("valid active status payload");
+        assert_eq!(payload["certificate_sha256"], "a".repeat(64));
+        assert_eq!(payload["not_valid_before"], "2026-12-01T00:00:00+00:00");
+        assert_eq!(payload["not_valid_after"], "2027-12-01T00:00:00+00:00");
+
+        let incomplete = br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null}"#;
+        assert!(super::parse_bridge_tls_status(incomplete).is_err());
+        let invalid: [&[u8]; 5] = [
+            &br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","not_valid_before":"2026-12-01T00:00:00+00:00","not_valid_after":"2027-12-01T00:00:00+00:00"}"#[..],
+            &br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":"2026-02-30T00:00:00+00:00","not_valid_after":"2027-12-01T00:00:00+00:00"}"#[..],
+            &br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":"2027-12-01T00:00:00+00:00","not_valid_after":"2026-12-01T00:00:00+00:00"}"#[..],
+            &br#"{"enabled":true,"active_generation":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","listener_ready":true,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":"2026-12-01T00:00:00Z","not_valid_after":"2027-12-01T00:00:00+00:00"}"#[..],
+            &br#"{"enabled":false,"active_generation":null,"listener_ready":false,"configuration_error":null,"certificate_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","not_valid_before":null,"not_valid_after":null}"#[..],
+        ];
+        for payload in invalid {
+            assert!(super::parse_bridge_tls_status(payload).is_err());
+        }
+        assert!(
+            super::parse_utc_certificate_timestamp("2024-02-29T12:00:00.123456789+00:00").is_some()
+        );
+        assert!(super::parse_utc_certificate_timestamp("2023-02-29T12:00:00+00:00").is_none());
     }
 
     #[test]
