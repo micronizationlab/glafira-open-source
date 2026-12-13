@@ -69,6 +69,25 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
         self.assertIsNotNone(token)
         return token
 
+    def _device_revoke_proof(
+        self,
+        client: TestClient,
+        device_id: str,
+        headers: dict[str, str],
+        password: str,
+    ) -> str:
+        response = client.post(
+            f"/devices/{device_id}/revoke-proof",
+            json={"password": password},
+            headers=headers,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers.get("cache-control"), "no-store")
+        proof = response.json()["proof"]
+        self.assertIsInstance(proof, str)
+        self.assertLessEqual(response.json()["expires_in_seconds"], 60)
+        return proof
+
     def test_setup_token_state_owns_an_independent_zeroizable_buffer(self) -> None:
         original = bytearray(b"f" * 48)
         state = identity_api_module.SetupTokenState(original)
@@ -3252,7 +3271,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 with self.assertRaises(IdentityError):
                     store.approve_device(invalid, owner_token)
                 with self.assertRaises(IdentityError):
-                    store.revoke_device(invalid, owner_token)
+                    store.revoke_device(invalid, owner_token, "p" * 43)
                 with self.assertRaises(IdentityError):
                     store.device_events(invalid, owner_token)
 
@@ -3283,7 +3302,11 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(approved_at, approved_event_at)
 
-        store.revoke_device(device_id, owner_token)
+        proof = store.issue_owner_action_proof(
+            device_id, owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        store.revoke_device(device_id, owner_token, proof)
         with database.connection() as connection:
             revoked_at = connection.execute(
                 "SELECT revoked_at FROM trusted_devices WHERE device_id=?",
@@ -3336,7 +3359,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
     def test_identity_schema_migrates_from_v9_without_losing_operation_journal(self) -> None:
         database = Database(Path(self.directory.name) / "mother-core.sqlite3")
         database.initialize()
-        self.assertEqual(SCHEMA_VERSION, 17)
+        self.assertEqual(SCHEMA_VERSION, 18)
         with database.connection() as connection:
             connection.execute(
                 """INSERT INTO operation_log(
@@ -3398,7 +3421,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     "SELECT name FROM sqlite_master WHERE type='table'"
                 )
             }
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 17)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 18)
             self.assertIn("operation_log", tables)
             self.assertIn("operation_tombstones", tables)
             self.assertIn("owner_credentials", tables)
@@ -3575,8 +3598,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 ["device_claimed", "device_approved"],
             )
 
+            proof = self._device_revoke_proof(
+                client, device_id, owner_headers, password
+            )
             revoked = client.post(
-                f"/devices/{device_id}/revoke", headers=owner_headers
+                f"/devices/{device_id}/revoke",
+                json={"proof": proof},
+                headers=owner_headers,
             )
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")
@@ -3586,6 +3614,138 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 if item["device_id"] == device_id
             )
             self.assertEqual(final_device["status"], "revoked")
+
+    def test_device_revocation_requires_password_proof_bound_to_session_and_device(self) -> None:
+        password = "a sufficiently long owner password"
+        with self.client() as client:
+            store = IdentityStore(client.app.state.database)
+            owner_token = self._owner_session(store)
+            headers = {"Authorization": f"Bearer {owner_token}"}
+            pairing = store.start_pairing(owner_token)
+            private_key = Ed25519PrivateKey.generate()
+            public_key = private_key.public_key().public_bytes(
+                encoding=serialization.Encoding.Raw,
+                format=serialization.PublicFormat.Raw,
+            )
+            claim = store.claim_pairing(
+                pairing_code=pairing["pairing_code"],
+                device_name="Step-up test Android",
+                public_key=base64.b64encode(public_key).decode("ascii"),
+                signature=base64.b64encode(
+                    private_key.sign(pairing["challenge"].encode("utf-8"))
+                ).decode("ascii"),
+            )
+            device_id = claim["device_id"]
+            store.approve_device(device_id, owner_token)
+            store.set_device_operations_write(device_id, True, owner_token)
+            store.set_device_shared_read(device_id, True, owner_token)
+
+            with client.app.state.database.connection() as connection:
+                sessions_before = connection.execute(
+                    "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL"
+                ).fetchone()[0]
+                pending_before = connection.execute(
+                    "SELECT COUNT(*) FROM core_metadata WHERE key LIKE 'desktop_login_pending:%'"
+                ).fetchone()[0]
+
+            missing_proof = client.post(
+                f"/devices/{device_id}/revoke",
+                headers=headers,
+            )
+            self.assertEqual(missing_proof.status_code, 422)
+
+            wrong_password = client.post(
+                f"/devices/{device_id}/revoke-proof",
+                json={"password": "a definitely incorrect password"},
+                headers=headers,
+            )
+            self.assertEqual(wrong_password.status_code, 403)
+            with client.app.state.database.connection() as connection:
+                self.assertEqual(
+                    connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
+                    0,
+                )
+
+            proof_response = client.post(
+                f"/devices/{device_id}/revoke-proof",
+                json={"password": password},
+                headers=headers,
+            )
+            self.assertEqual(proof_response.status_code, 200)
+            self.assertEqual(proof_response.headers.get("cache-control"), "no-store")
+            proof = proof_response.json()["proof"]
+            proof_hash = hashlib.sha256(proof.encode("utf-8")).hexdigest()
+
+            with client.app.state.database.connection() as connection:
+                sessions_after = connection.execute(
+                    "SELECT COUNT(*) FROM auth_sessions WHERE revoked_at IS NULL"
+                ).fetchone()[0]
+                pending_after = connection.execute(
+                    "SELECT COUNT(*) FROM core_metadata WHERE key LIKE 'desktop_login_pending:%'"
+                ).fetchone()[0]
+                stored = connection.execute(
+                    """SELECT proof_hash, owner_session_token_hash, action, resource_id,
+                              consumed_at
+                       FROM owner_action_proofs"""
+                ).fetchone()
+            self.assertEqual(sessions_after, sessions_before)
+            self.assertEqual(pending_after, pending_before)
+            self.assertEqual(stored["proof_hash"], proof_hash)
+            self.assertEqual(
+                stored["owner_session_token_hash"],
+                hashlib.sha256(owner_token.encode("utf-8")).hexdigest(),
+            )
+            self.assertNotEqual(stored["proof_hash"], proof)
+            self.assertEqual(stored["action"], "device.revoke")
+            self.assertEqual(stored["resource_id"], device_id)
+            self.assertIsNone(stored["consumed_at"])
+
+            wrong_device = client.post(
+                f"/devices/{'z' * 24}/revoke",
+                json={"proof": proof},
+                headers=headers,
+            )
+            self.assertEqual(wrong_device.status_code, 403)
+            with client.app.state.database.connection() as connection:
+                self.assertIsNone(
+                    connection.execute(
+                        "SELECT consumed_at FROM owner_action_proofs WHERE proof_hash=?",
+                        (proof_hash,),
+                    ).fetchone()["consumed_at"]
+                )
+
+            revoked = client.post(
+                f"/devices/{device_id}/revoke",
+                json={"proof": proof},
+                headers=headers,
+            )
+            self.assertEqual(revoked.status_code, 200)
+            replay = client.post(
+                f"/devices/{device_id}/revoke",
+                json={"proof": proof},
+                headers=headers,
+            )
+            self.assertEqual(replay.status_code, 403)
+
+            with client.app.state.database.connection() as connection:
+                self.assertIsNotNone(
+                    connection.execute(
+                        "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
+                        (device_id,),
+                    ).fetchone()["revoked_at"]
+                )
+                self.assertIsNotNone(
+                    connection.execute(
+                        "SELECT revoked_at FROM device_shared_read_grants WHERE device_id=?",
+                        (device_id,),
+                    ).fetchone()["revoked_at"]
+                )
+                self.assertIsNotNone(
+                    connection.execute(
+                        "SELECT consumed_at FROM owner_action_proofs WHERE proof_hash=?",
+                        (proof_hash,),
+                    ).fetchone()["consumed_at"]
+                )
 
     def test_device_claim_rejects_bad_proof_and_redacts_validation_input(self) -> None:
         secret = "e" * 48
@@ -3846,11 +4006,14 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             self.assertEqual(rejected_events.status_code, 401)
 
             headers = login_headers()
+            proof = self._device_revoke_proof(client, device_id, headers, password)
             with patch.object(
                 identity_api_module, "_require_owner_async", new=revoke_after_preflight
             ):
                 rejected_revoke = client.post(
-                    f"/devices/{device_id}/revoke", headers=headers
+                    f"/devices/{device_id}/revoke",
+                    json={"proof": proof},
+                    headers=headers,
                 )
             self.assertEqual(rejected_revoke.status_code, 401)
             with client.app.state.database.connection() as connection:
@@ -4053,6 +4216,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 client.post(f"/devices/{device_id}/approve", headers=headers).status_code,
                 200,
             )
+            proof = self._device_revoke_proof(client, device_id, headers, password)
             # Occupy both pairing preflight workers. Revocation has a
             # dedicated preflight executor and must remain available.
             preflight_executor = ThreadPoolExecutor(max_workers=2)
@@ -4082,7 +4246,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                     preflight_executor,
                 ):
                     revoke_future = caller.submit(
-                        client.post, f"/devices/{device_id}/revoke", headers=headers
+                        client.post,
+                        f"/devices/{device_id}/revoke",
+                        json={"proof": proof},
+                        headers=headers,
                     )
                     revoked = revoke_future.result(timeout=3)
                 self.assertEqual(revoked.status_code, 200)
@@ -4161,6 +4328,7 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 def release(self) -> None:
                     self.delegate.release()
 
+            proof = self._device_revoke_proof(client, device_id, headers, password)
             revoke_slots = RecordingSemaphore()
             with patch.object(
                 identity_api_module, "_AUTH_DEVICE_REVOKE_REQUEST_SLOTS", revoke_slots
@@ -4200,7 +4368,10 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                         claim_executor,
                     ):
                         revoke_future = caller.submit(
-                            client.post, f"/devices/{device_id}/revoke", headers=headers
+                            client.post,
+                            f"/devices/{device_id}/revoke",
+                            json={"proof": proof},
+                            headers=headers,
                         )
                         revoked = revoke_future.result(timeout=3)
                     self.assertEqual(revoked.status_code, 200)
@@ -4252,15 +4423,18 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
                 200,
             )
 
-            # The login has already validated this token. Saturating the
-            # untrusted preflight lane must not block its owner revocation.
+            # Issue the proof while the owner session is fresh, then verify
+            # the reserved preflight lane still admits the final transaction.
+            proof = self._device_revoke_proof(client, device_id, headers, password)
             with patch.object(
                 identity_api_module,
                 "_AUTH_DEVICE_REVOKE_PREFLIGHT_SLOTS",
                 identity_api_module.threading.BoundedSemaphore(0),
             ):
                 revoked = client.post(
-                    f"/devices/{device_id}/revoke", headers=headers
+                    f"/devices/{device_id}/revoke",
+                    json={"proof": proof},
+                    headers=headers,
                 )
             self.assertEqual(revoked.status_code, 200)
             self.assertEqual(revoked.json()["status"], "revoked")

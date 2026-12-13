@@ -44,7 +44,38 @@ class DatabaseTests(unittest.TestCase):
                     1,
                 )
 
-    def test_schema_v17_migration_adds_change_feed_without_losing_shared_state(self) -> None:
+    def test_schema_v17_to_v18_adds_hashed_owner_action_proofs(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            database = Database(Path(directory) / "owner-action-proofs.sqlite3")
+            database.initialize()
+            with database.connection() as connection:
+                connection.execute("DROP TABLE owner_action_proofs")
+                connection.execute(
+                    "UPDATE core_metadata SET value='17' WHERE key='schema_version'"
+                )
+                connection.execute("PRAGMA user_version = 17")
+
+            database.initialize()
+
+            with database.connection() as connection:
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 18)
+                columns = {
+                    row["name"] for row in connection.execute("PRAGMA table_info(owner_action_proofs)")
+                }
+                self.assertEqual(
+                    columns,
+                    {
+                        "proof_hash", "owner_session_token_hash", "action",
+                        "resource_id", "created_at", "expires_at", "consumed_at",
+                    },
+                )
+                indexes = {
+                    row["name"] for row in connection.execute("PRAGMA index_list(owner_action_proofs)")
+                }
+                self.assertIn("idx_owner_action_proofs_expiry", indexes)
+                self.assertIn("idx_owner_action_proofs_scope", indexes)
+
+    def test_schema_v18_migration_adds_change_feed_without_losing_shared_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
             database = Database(path)
@@ -73,7 +104,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 17)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 18)
                 self.assertIsNotNone(connection.execute(
                     "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
                 ).fetchone())

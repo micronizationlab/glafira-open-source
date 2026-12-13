@@ -4,18 +4,23 @@ import base64
 import hashlib
 import tempfile
 import unittest
+from datetime import timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from fastapi.testclient import TestClient
 
+import glafira_core.identity as identity_module
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.database import Database, SCHEMA_VERSION
 from glafira_core.identity import (
+    IdentityActionProofInvalidError,
     IdentityDeviceSessionInvalidError,
     IdentityError,
+    IdentitySessionInvalidError,
     IdentityStore,
 )
 
@@ -250,7 +255,9 @@ class DeviceSessionStoreTests(unittest.TestCase):
                 old_token, challenge["challenge_id"], signature
             )
 
-    def test_device_revocation_invalidates_every_active_session(self) -> None:
+    def test_device_revocation_invalidates_sessions_and_both_permission_grants(self) -> None:
+        self.store.set_device_operations_write(self.device_id, True, self.owner_token)
+        self.store.set_device_shared_read(self.device_id, True, self.owner_token)
         first = self._issue()
         second = self._issue()
         first_token = str(first["access_token"])
@@ -258,12 +265,265 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertIsNotNone(self.store.get_device_session(first_token))
         self.assertIsNotNone(self.store.get_device_session(second_token))
 
-        self.store.revoke_device(self.device_id, self.owner_token)
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        self.store.revoke_device(self.device_id, self.owner_token, proof)
 
         self.assertIsNone(self.store.get_device_session(first_token))
         self.assertIsNone(self.store.get_device_session(second_token))
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.start_device_session_renewal_challenge(first_token)
+        with self.database.connection() as connection:
+            operation_grant = connection.execute(
+                "SELECT revoked_at FROM device_operation_grants WHERE device_id=?",
+                (self.device_id,),
+            ).fetchone()
+            read_grant = connection.execute(
+                "SELECT revoked_at FROM device_shared_read_grants WHERE device_id=?",
+                (self.device_id,),
+            ).fetchone()
+            operation_events = connection.execute(
+                "SELECT action FROM device_operation_grant_events WHERE device_id=? ORDER BY rowid",
+                (self.device_id,),
+            ).fetchall()
+            read_events = connection.execute(
+                "SELECT action FROM device_shared_read_grant_events WHERE device_id=? ORDER BY rowid",
+                (self.device_id,),
+            ).fetchall()
+        self.assertIsNotNone(operation_grant["revoked_at"])
+        self.assertIsNotNone(read_grant["revoked_at"])
+        self.assertEqual([row["action"] for row in operation_events], ["granted", "revoked"])
+        self.assertEqual([row["action"] for row in read_events], ["granted", "revoked"])
+
+    def test_device_revocation_proof_is_session_bound_one_use_and_replay_safe(self) -> None:
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        second_owner_token = self.store.authenticate("a sufficiently long owner password")
+        self.assertIsNotNone(second_owner_token)
+
+        with self.assertRaises(IdentityActionProofInvalidError):
+            self.store.revoke_device(self.device_id, second_owner_token, proof)
+        self.assertEqual(self.store.list_devices(self.owner_token)[0]["status"], "trusted")
+
+        self.store.revoke_device(self.device_id, self.owner_token, proof)
+        with self.assertRaises(IdentityActionProofInvalidError):
+            self.store.revoke_device(self.device_id, self.owner_token, proof)
+
+    def test_device_revocation_rejects_proof_bound_to_another_action(self) -> None:
+        wrong_action_proof = identity_module.secrets.token_urlsafe(32)
+        with self.database.connection() as connection:
+            connection.execute("PRAGMA ignore_check_constraints = ON")
+            connection.execute(
+                """INSERT INTO owner_action_proofs(
+                       proof_hash, owner_session_token_hash, action, resource_id,
+                       created_at, expires_at, consumed_at
+                   ) VALUES (?, ?, 'device.read', ?, ?, ?, NULL)""",
+                (
+                    identity_module._token_hash(wrong_action_proof),
+                    identity_module._token_hash(self.owner_token),
+                    self.device_id,
+                    identity_module._stamp(),
+                    identity_module._stamp(identity_module._now() + timedelta(seconds=60)),
+                ),
+            )
+
+        with self.assertRaises(IdentityActionProofInvalidError):
+            self.store.revoke_device(
+                self.device_id, self.owner_token, wrong_action_proof
+            )
+        self.assertEqual(self.store.list_devices(self.owner_token)[0]["status"], "trusted")
+
+    def test_concurrent_replay_of_one_device_revocation_proof_has_one_winner(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(self.store.revoke_device, self.device_id, self.owner_token, proof)
+                for _ in range(2)
+            ]
+            outcomes = []
+            for future in futures:
+                try:
+                    future.result(timeout=4)
+                    outcomes.append("revoked")
+                except IdentityActionProofInvalidError:
+                    outcomes.append("replay_rejected")
+        self.assertCountEqual(outcomes, ["revoked", "replay_rejected"])
+
+    def test_device_revocation_proof_expiry_is_sampled_after_writer_lock(self) -> None:
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        proof_hash = identity_module._token_hash(proof)
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE owner_action_proofs SET expires_at=? WHERE proof_hash=?",
+                (
+                    identity_module._stamp(identity_module._now() + timedelta(milliseconds=500)),
+                    proof_hash,
+                ),
+            )
+
+        with self.database.connection() as blocker:
+            blocker.execute("BEGIN IMMEDIATE")
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                pending = executor.submit(
+                    self.store.revoke_device, self.device_id, self.owner_token, proof
+                )
+                time.sleep(0.7)
+                blocker.rollback()
+                with self.assertRaises(IdentityActionProofInvalidError):
+                    pending.result(timeout=4)
+
+        self.assertEqual(self.store.list_devices(self.owner_token)[0]["status"], "trusted")
+
+    def test_password_change_during_step_up_verification_does_not_issue_proof(self) -> None:
+        database = self.database
+
+        class ChangePasswordDuringVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                with database.connection() as connection:
+                    connection.execute(
+                        "UPDATE owner_credentials SET password_hash='changed-hash' WHERE singleton_id=1"
+                    )
+                return True
+
+        with patch.object(identity_module, "_PASSWORDS", ChangePasswordDuringVerify()):
+            proof = self.store.issue_owner_action_proof(
+                self.device_id, self.owner_token, "a sufficiently long owner password"
+            )
+        self.assertIsNone(proof)
+        with self.database.connection() as connection:
+            self.assertEqual(
+                connection.execute("SELECT COUNT(*) FROM owner_action_proofs").fetchone()[0],
+                0,
+            )
+
+    def test_logout_before_revoke_invalidates_an_issued_action_proof(self) -> None:
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        self.assertTrue(self.store.revoke_session(self.owner_token))
+
+        with self.assertRaises(IdentitySessionInvalidError):
+            self.store.revoke_device(self.device_id, self.owner_token, proof)
+        with self.database.connection() as connection:
+            proof_state = connection.execute(
+                "SELECT consumed_at FROM owner_action_proofs WHERE proof_hash=?",
+                (identity_module._token_hash(proof),),
+            ).fetchone()
+        self.assertIsNone(proof_state["consumed_at"])
+        replacement_owner_token = self.store.authenticate(
+            "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(replacement_owner_token)
+        self.assertEqual(
+            self.store.list_devices(replacement_owner_token)[0]["status"],
+            "trusted",
+        )
+
+    def test_concurrent_owner_logout_and_device_revoke_have_one_serialized_outcome(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+
+        proof = self.store.issue_owner_action_proof(
+            self.device_id, self.owner_token, "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(proof)
+        barrier = Barrier(3)
+
+        def revoke():
+            barrier.wait()
+            try:
+                self.store.revoke_device(self.device_id, self.owner_token, proof)
+                return "revoked"
+            except IdentitySessionInvalidError:
+                return "session_invalid"
+
+        def logout():
+            barrier.wait()
+            return self.store.revoke_session(self.owner_token)
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            revoke_future = executor.submit(revoke)
+            logout_future = executor.submit(logout)
+            barrier.wait()
+            revoke_result = revoke_future.result(timeout=4)
+            logout_result = logout_future.result(timeout=4)
+
+        self.assertTrue(logout_result)
+        replacement_owner_token = self.store.authenticate(
+            "a sufficiently long owner password"
+        )
+        self.assertIsNotNone(replacement_owner_token)
+        status = self.store.list_devices(replacement_owner_token)[0]["status"]
+        with self.database.connection() as connection:
+            consumed_at = connection.execute(
+                "SELECT consumed_at FROM owner_action_proofs WHERE proof_hash=?",
+                (identity_module._token_hash(proof),),
+            ).fetchone()["consumed_at"]
+        if revoke_result == "revoked":
+            self.assertEqual(status, "revoked")
+            self.assertIsNotNone(consumed_at)
+        else:
+            self.assertEqual(revoke_result, "session_invalid")
+            self.assertEqual(status, "trusted")
+            self.assertIsNone(consumed_at)
+
+    def test_step_up_password_verification_obeys_existing_cooldown_policy(self) -> None:
+        password = "a sufficiently long owner password"
+
+        class RejectVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return False
+
+        with patch.object(identity_module, "_PASSWORDS", RejectVerify()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ):
+            for _ in range(5):
+                self.assertIsNone(
+                    self.store.issue_owner_action_proof(
+                        self.device_id, self.owner_token, "an incorrect owner password"
+                    )
+                )
+
+        with self.database.connection() as connection:
+            locked = connection.execute(
+                "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        self.assertEqual(locked["failed_attempts"], 5)
+        self.assertIsNotNone(locked["locked_until"])
+
+        class AcceptVerify:
+            def verify(self, encoded: str, candidate: str) -> bool:
+                return candidate == password
+
+        with patch.object(identity_module, "_PASSWORDS", AcceptVerify()), patch.object(
+            identity_module, "_COOLDOWN_VERIFY_INTERVAL_SECONDS", 0.0
+        ):
+            proof = self.store.issue_owner_action_proof(
+                self.device_id, self.owner_token, password
+            )
+        self.assertIsNotNone(proof)
+        with self.database.connection() as connection:
+            unlocked = connection.execute(
+                "SELECT failed_attempts, locked_until FROM owner_credentials WHERE singleton_id=1"
+            ).fetchone()
+        self.assertEqual(unlocked["failed_attempts"], 0)
+        self.assertIsNone(unlocked["locked_until"])
 
     def test_expired_challenge_cannot_issue_a_session(self) -> None:
         challenge = self.store.start_device_session_challenge(self.device_id)
@@ -278,7 +538,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v17_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v18_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
@@ -300,11 +560,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 17)
+        self.assertEqual(SCHEMA_VERSION, 18)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 17
+                connection.execute("PRAGMA user_version").fetchone()[0], 18
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",

@@ -422,6 +422,11 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
 .device-scope-controls label { display:flex; gap:.55rem; align-items:flex-start; }
 .device-scope-controls input { margin-top:.2rem; }
 .device-actions { display:flex; flex-wrap:wrap; gap:.6rem; margin-top:.9rem; }
+.device-revoke-step-up { display:grid; gap:.65rem; margin-top:.85rem; padding:.9rem; border:1px solid var(--border,#d8e0da); border-radius:10px; }
+.device-revoke-step-up p { margin:0; color:var(--muted,#69756d); font-size:.85rem; line-height:1.5; }
+.device-revoke-step-up label { display:grid; gap:.35rem; font-size:.82rem; }
+.device-revoke-step-up input { min-height:40px; width:100%; padding:.55rem .7rem; border:1px solid var(--border,#d8e0da); border-radius:8px; background:var(--surface,#fff); color:inherit; }
+
 .device-empty-state { padding:1rem 0; color:var(--muted,#69756d); }
 
 .device-id-value {

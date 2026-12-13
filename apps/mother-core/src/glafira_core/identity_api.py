@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .bridge_certificates import BridgeCertificateMismatchError
 from .identity import (
+    IdentityActionProofInvalidError,
     IdentityBusyError,
     IdentityError,
     IdentityLoginSupersededError,
@@ -390,7 +391,7 @@ class RequestBodyLimitMiddleware:
         elif (
             path in {"/devices/pairing", "/devices/pairing/cancel"}
             or path.startswith("/bridge/tls/")
-            or (path.startswith("/devices/") and path.endswith(("/approve", "/revoke")))
+            or (path.startswith("/devices/") and path.endswith(("/approve", "/revoke", "/revoke-proof")))
         ):
             # Authenticate before reserving owner-only slots or buffering a
             # request body. The lookup is offloaded and separately bounded, so
@@ -420,7 +421,7 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
-            is_revoke = path.startswith("/devices/") and path.endswith("/revoke")
+            is_revoke = path.startswith("/devices/") and path.endswith(("/revoke", "/revoke-proof"))
             recently_validated = is_revoke and _has_recently_validated_owner_token(token)
             if is_revoke and recently_validated:
                 # A recently validated owner gets a reserved lane that invalid
@@ -478,7 +479,7 @@ class RequestBodyLimitMiddleware:
                 await downstream_send(message)
 
             send = send_and_reconcile_owner_cache
-            if path.startswith("/devices/") and path.endswith("/revoke"):
+            if path.startswith("/devices/") and path.endswith(("/revoke", "/revoke-proof")):
                 request_slots = _AUTH_DEVICE_REVOKE_REQUEST_SLOTS
             else:
                 request_slots = _AUTH_DEVICE_OWNER_REQUEST_SLOTS
@@ -683,6 +684,11 @@ class DeviceSessionProofBody(BaseModel):
 class DeviceOperationAccessBody(BaseModel):
     model_config = ConfigDict(extra="forbid")
     enabled: StrictBool
+
+
+class DeviceRevocationProofBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    proof: str = Field(min_length=40, max_length=128, pattern=r"^[A-Za-z0-9_-]{40,128}$")
 
 
 def _store(request: Request) -> IdentityStore:
@@ -1441,24 +1447,66 @@ def create_identity_router(
             **grant_result,
         }
 
-    @router.post("/devices/{device_id}/revoke")
-    async def revoke_device(
+    @router.post("/devices/{device_id}/revoke-proof")
+    async def issue_device_revoke_proof(
         device_id: str,
+        body: PasswordBody,
         request: Request,
+        response: Response,
         authorization: str | None = Header(default=None),
     ):
         owner_token = await _require_owner_async(
             request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
         )
+        response.headers["Cache-Control"] = "no-store"
+        try:
+            proof = await _run_auth(
+                _AUTH_DEVICE_REVOKE_EXECUTOR,
+                _store(request).issue_owner_action_proof,
+                device_id,
+                owner_token,
+                body.password,
+            )
+        except IdentitySessionInvalidError as error:
+            raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityBusyError as error:
+            raise HTTPException(
+                status_code=503,
+                detail="Owner authentication capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        except IdentityError as error:
+            raise HTTPException(status_code=404, detail="Device not found or not trusted") from error
+        except sqlite3.OperationalError as error:
+            raise _sqlite_busy(error) from error
+        if proof is None:
+            raise HTTPException(status_code=403, detail="Owner password verification failed")
+        return {"proof": proof, "expires_in_seconds": 60}
+
+    @router.post("/devices/{device_id}/revoke")
+    async def revoke_device(
+        device_id: str,
+        body: DeviceRevocationProofBody,
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        owner_token = await _require_owner_async(
+            request, authorization, executor=_AUTH_DEVICE_REVOKE_EXECUTOR
+        )
+        response.headers["Cache-Control"] = "no-store"
         try:
             await _run_auth(
                 _AUTH_DEVICE_REVOKE_EXECUTOR,
                 _store(request).revoke_device,
                 device_id,
                 owner_token,
+                body.proof,
             )
         except IdentitySessionInvalidError as error:
             raise HTTPException(status_code=401, detail="Session is invalid or expired") from error
+        except IdentityActionProofInvalidError as error:
+            raise HTTPException(status_code=403, detail="Fresh owner authentication is required") from error
         except IdentityError as error:
             raise HTTPException(status_code=404, detail="Device not found") from error
         except sqlite3.OperationalError as error:

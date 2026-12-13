@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 17
+SCHEMA_VERSION = 18
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -665,6 +665,36 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 17")
 
+    @staticmethod
+    def _migrate_v17_to_v18(connection: sqlite3.Connection) -> None:
+        """Persist only hashed, short-lived, one-use owner action proofs."""
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS owner_action_proofs (
+                proof_hash TEXT PRIMARY KEY CHECK (length(proof_hash) = 64),
+                owner_session_token_hash TEXT NOT NULL CHECK (length(owner_session_token_hash) = 64),
+                action TEXT NOT NULL CHECK (action IN ('device.revoke')),
+                resource_id TEXT NOT NULL CHECK (length(resource_id) BETWEEN 16 AND 80),
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                consumed_at TEXT,
+                CHECK (expires_at > created_at),
+                CHECK (consumed_at IS NULL OR consumed_at >= created_at)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_owner_action_proofs_expiry "
+            "ON owner_action_proofs(expires_at, consumed_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_owner_action_proofs_scope "
+            "ON owner_action_proofs(owner_session_token_hash, action, resource_id, consumed_at)"
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "18"),
+        )
+        connection.execute("PRAGMA user_version = 18")
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -768,6 +798,9 @@ class Database:
                     if current_version == 16:
                         self._migrate_v16_to_v17(connection)
                         current_version = 17
+                    if current_version == 17:
+                        self._migrate_v17_to_v18(connection)
+                        current_version = 18
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
