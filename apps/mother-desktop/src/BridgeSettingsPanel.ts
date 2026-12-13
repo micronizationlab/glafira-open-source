@@ -101,7 +101,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
         "div",
         { className: "bridge-settings-heading" },
         h("div", null,
-          h("p", { className: "section-kicker" }, "ANDROID BRIDGE"),
+          h("p", { className: "panel-eyebrow" }, "ANDROID BRIDGE"),
           h("h2", null, "TLS listener"),
           h("p", { className: "bridge-settings-description" },
             "Управление сетевым listener, сертификатом и фактической готовностью Bridge.",
@@ -109,7 +109,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
         ),
         h("button", {
           type: "button",
-          className: "secondary-button",
+          className: "bridge-secondary-button",
           onClick: onRefresh,
           disabled: loading || busy,
         }, loading ? "Проверяем…" : "Обновить состояние"),
@@ -214,7 +214,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
         status?.state === "disabled"
           ? h("button", {
               type: "button",
-              className: "primary-button",
+              className: "bridge-primary-button",
               onClick: onRequestEnable,
               disabled: !canEditBind || Boolean(bindError),
             }, "Включить и выбрать сертификат")
@@ -222,7 +222,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
         status?.enabled && status.state !== "degraded"
           ? h("button", {
               type: "button",
-              className: "primary-button",
+              className: "bridge-primary-button",
               onClick: onRequestRotate,
               disabled: !canOperate,
             }, "Сменить сертификат")
@@ -230,7 +230,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
         status?.enabled
           ? h("button", {
               type: "button",
-              className: "danger-button",
+              className: "bridge-danger-button",
               onClick: onRequestDisable,
               disabled: !canOperate,
             }, "Отключить listener")
@@ -267,7 +267,7 @@ export function BridgeSettingsPanel(props: BridgeSettingsPanelProps) {
             h("div", { className: "bridge-actions" },
               h("button", {
                 type: "button",
-                className: "secondary-button",
+                className: "bridge-secondary-button",
                 onClick: onCancelAction,
                 disabled: busy,
               }, "Отмена"),
