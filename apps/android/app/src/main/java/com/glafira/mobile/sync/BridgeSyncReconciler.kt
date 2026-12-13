@@ -58,7 +58,7 @@ class BridgeSyncReconciler(
                     resumeSnapshot(staged, session)
                     return
                 } catch (error: BridgeHttpException) {
-                    if (error.statusCode != RESYNC_REQUIRED) throw error
+                    if (error.statusCode != RESYNC_REQUIRED && error.statusCode != SNAPSHOT_NOT_FOUND) throw error
                     store.discardPagedSnapshot()
                 }
             }
@@ -247,6 +247,7 @@ class BridgeSyncReconciler(
         private const val MAX_CHANGE_PAGES = 256
         private const val MAX_SNAPSHOT_PAGES = 256
         private const val RESYNC_REQUIRED = 410
+        private const val SNAPSHOT_NOT_FOUND = 404
         private val IDENTIFIER_PATTERN = Regex("^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
         private val CURSOR_PATTERN = Regex("^[A-Za-z0-9_-]{1,512}$")
         private val SNAPSHOT_ID_PATTERN = Regex("^[0-9a-f]{32}$")
