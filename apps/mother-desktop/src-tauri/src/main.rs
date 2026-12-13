@@ -3250,11 +3250,7 @@ fn owner_task_queue_item_path(task_id: &str, action: &str) -> Result<String, Str
     }
 }
 
-fn owner_task_queue_events_path(
-    task_id: &str,
-    limit: u16,
-    offset: u32,
-) -> Result<String, String> {
+fn owner_task_queue_events_path(task_id: &str, limit: u16, offset: u32) -> Result<String, String> {
     if !(1..=100).contains(&limit) || offset > 1000 {
         return Err("Invalid task event pagination".to_string());
     }
@@ -3730,11 +3726,8 @@ async fn owner_task_queue_events(
     offset: Option<u32>,
 ) -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let path = owner_task_queue_events_path(
-            &task_id,
-            limit.unwrap_or(100),
-            offset.unwrap_or(0),
-        )?;
+        let path =
+            owner_task_queue_events_path(&task_id, limit.unwrap_or(100), offset.unwrap_or(0))?;
         let response = owner_task_queue_core_request(&app, "GET", &path)?;
         parse_owner_task_queue_events(&response.body, &task_id)
     })
