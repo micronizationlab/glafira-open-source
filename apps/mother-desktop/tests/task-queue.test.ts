@@ -152,6 +152,7 @@ test("server pagination stops at the documented maximum offset", () => {
 
 test("task queue errors remain distinct and explain safe recovery", () => {
   assert.equal(taskQueueErrorKind("owner_session_expired"), "session-expired");
+  assert.equal(taskQueueErrorKind("task_queue_access_denied"), "session-expired");
   assert.equal(taskQueueErrorKind("core_unavailable"), "core-unavailable");
   assert.equal(taskQueueErrorKind("task_queue_busy"), "busy");
   assert.equal(taskQueueErrorKind("task_conflict"), "conflict");
