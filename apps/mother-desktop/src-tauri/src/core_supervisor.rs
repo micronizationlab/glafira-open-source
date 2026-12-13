@@ -1227,6 +1227,7 @@ impl CoreSupervisor {
         if self.shutdown_complete {
             return;
         }
+        self.cancellation.store(true, Ordering::Release);
         let deadline = Instant::now() + GRACEFUL_SHUTDOWN_TIMEOUT;
         let accepted = request_core_inner(
             self.address,
