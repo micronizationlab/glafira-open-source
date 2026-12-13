@@ -40,7 +40,7 @@ class TauriReleaseWorkflowTests(unittest.TestCase):
         self.assertIn('semver_core="${tag_version%%+*}"', PUBLISH_JOB)
         self.assertIn('if [[ "$semver_core" == *-* ]]; then', PUBLISH_JOB)
         self.assertIn("release_args+=(--prerelease)", PUBLISH_JOB)
-        self.assertIn('"\${release_args[@]}"', PUBLISH_JOB)
+        self.assertIn('"${release_args[@]}"', PUBLISH_JOB)
 
     def test_only_verified_assets_are_uploaded_to_the_publish_job(self) -> None:
         verify = BUILD_JOB.index("Verify the generated bundle against the configured public key")
