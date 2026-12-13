@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-zxing-scan-contract-514",
+  "title": "Migrate Android pairing QR scan to ZXing ScanContract",
+  "module": "android",
+  "goal": "Replace the deprecated IntentIntegrator/startActivityForResult scanner flow with ZXing 4.3.0 ScanContract and ActivityResultLauncher while preserving QR-only configuration, cancellation behavior, strict payload validation, and explicit owner confirmation before any network claim.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "GitHub issue #514",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgePairingClient.kt"
+  ],
+  "outputs": [
+    "Activity Result based QR scan flow",
+    "Side-effect-free pairing scan result mapper",
+    "Focused JVM tests for valid, cancelled, malformed and expired scan results"
+  ],
+  "acceptance_criteria": [
+    "MainActivity uses ZXing ScanContract through registerForActivityResult and no longer overrides onActivityResult or uses IntentIntegrator.",
+    "The scanner remains QR-only, silent and orientation-unlocked with the same prompt.",
+    "A null scanner result is handled as cancellation without a network request.",
+    "Malformed and expired payloads are rejected before any network request.",
+    "A valid payload is only previewed; BridgePairingClient.claim remains reachable only from the explicit Connect confirmation action.",
+    "Existing PairingQrPayload validation and BridgePairingClient behavior are unchanged.",
+    "Android JVM tests and debug APK build pass; no emulator or physical-device success is claimed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-zxing-scan-contract-514.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/PairingScanResult.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/PairingScanResultTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/workflows/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "secrets/**",
+    "release/**",
+    "deployment/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [],
+  "spec_refs": [
+    "apps/android/README.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt",
+    "GitHub issue #514"
+  ],
+  "required_checks": [
+    "Android debug APK assembly",
+    "Android JVM unit tests",
+    "Architecture and security policy checks",
+    "Required PR Gate",
+    "DCO"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "review_roles": [
+    "glafira-coordinator"
+  ]
+}
