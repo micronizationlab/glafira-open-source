@@ -1,135 +1,126 @@
-# GLAFIRA Android ↔ Server Mother Core responsibility contract
+# GLAFIRA Android ↔ Windows Mother Core Lite responsibility contract
 
-**Normative decisions:** ADR-0001 for the Core stack/runtime; ADR-0002 for the Android/backend technology boundary; ADR-0003 for first-release platform scope; ADR-0004 for account isolation; ADR-0005 through ADR-0007 and the P0.1 canonical ADR/topology baseline for the owner-approved Stage 1 server-hosted topology.
+**Status:** Stage 1 responsibility summary; implementation status is tracked separately.
 
-**Scope:** architecture and responsibility boundaries. Listed capabilities are requirements or design targets, not claims of implementation.
+**Normative decisions:** [ADR-0010](adr/0010-stage1-authority-model.md) through [ADR-0016](adr/0016-stage1-owner-authentication-cryptography.md), especially ADR-0010 (authority/topology), ADR-0011 (Core Lite profile), ADR-0012 (offline synchronization), ADR-0013 (pairing and device sessions), ADR-0014 (Model Router boundary), ADR-0015 (component policy) and ADR-0016 (owner authentication). API/Bridge and domain contracts remain authoritative for wire formats and operation-specific permissions.
 
-> **OWNER-APPROVED STAGE 1 TOPOLOGY — 2026-12-05.** There are exactly two user-facing Stage 1 applications: GLAFIRA Android and GLAFIRA Server Desktop. Both are authenticated clients of the server-hosted GLAFIRA Mother main Core. The server hosts the authoritative Core, the three owner-selected autonomous language models, persistent memory/data storage, bot containers and isolated workspaces. Android does not contain a separate authoritative Core and does not become an authority when disconnected. The server is infrastructure, not a third user-facing application.
+> **STAGE 1 TOPOLOGY — OWNER-ACCEPTED.** The owner-operated Windows PC hosts Mother Desktop (Tauri 2 + React/TypeScript), a separate Python 3.12/FastAPI Core Lite process and its SQLite database. GLAFIRA Android is an authenticated client connected through the Bridge. Core Lite is the sole authority for shared/project data, shared task lifecycle, device enrollment, permissions, accepted operations and durable receipts. There is no mandatory rented server, hosted database or automatic authority failover. **STAGE 2** may move shared authority and persistence to full Mother Core/PostgreSQL behind the same domain and operation semantics.
+
+The capabilities below are responsibility boundaries and acceptance targets, not claims that every feature is implemented.
 
 ## 1. Runtime and authority boundary
 
-Android contains Kotlin application logic, presentation, Android platform adapters, device-bound credential handling, permitted local UI state, explicitly allowed cache, drafts and bounded pending/outbox state where the approved API contract permits them.
+### Windows Mother Desktop and Core Lite
 
-The server hosts the Python/FastAPI Mother Core and authoritative persistence. It owns server-side identity and account isolation, policy, permissions, task orchestration, provider/model routing, shared memory/data, audit records and domain-specific authoritative transitions.
+- Mother Desktop is the user-facing Windows shell and control surface. It is not a second business-logic authority.
+- Core Lite owns shared state, domain rules, owner/device identity, sessions, permissions, task lifecycle, accepted operation receipts and audit records.
+- Core Lite owns the SQLite database and is the only process that writes authoritative shared data.
+- Core Lite must start and remain useful without an LLM, PostgreSQL, Redis, Docker, GPU or paid service.
+- The local Model Router may use an explicitly configured local adapter such as llama.cpp. No silent cloud fallback, automatic provider egress or model-generated authorization is allowed.
+- The Desktop shell communicates with Core Lite over the native loopback boundary. The Android client reaches Core Lite through the authenticated Bridge over the owner's local network; exact endpoints and transport details belong to the API/Bridge contracts.
 
-- Python code and a Python interpreter are not packaged in the Android application.
-- Kotlin/Android is the native client boundary; Compose is the presentation layer, not a replacement for Android platform services.
-- Android is not a second Mother Core and does not maintain an independently authoritative task, policy, identity or ledger domain.
-- Bridge is the authenticated transport/synchronization boundary. It does not become an independent authority.
-- Server API/Bridge endpoints, schemas, authentication flow and event protocol must be defined by their owning contracts. This document does not invent endpoint paths or wire formats.
-- A server outage never causes silent authority failover to Android.
+### Android client
+
+Android owns only:
+- device-local owner vault material protected by Android Keystore;
+- private notes/drafts and device settings;
+- permitted local files and Android OS-authorized device state;
+- presentation/navigation state and freshness-bounded read-only cache;
+- a bounded durable outbox for operations explicitly allowed by their owning contracts.
+
+Android is not a second Core. Local cache, drafts and queued operations do not become shared authority merely because they exist on the device. A shared mutation becomes authoritative only after Core Lite validates and durably commits it and Android verifies the corresponding acknowledgement.
+
+Python and the Python interpreter are not packaged in the Android application. Kotlin is the native application boundary; Jetpack Compose is the intended presentation layer, not a replacement for Android platform services.
 
 ## 2. Responsibility matrix
 
-| Capability | GLAFIRA Android client | Server Mother Core / server infrastructure |
+| Capability | GLAFIRA Android | Windows Mother / Core Lite |
 |---|---|---|
-| VPN | Android VpnService lifecycle, OS consent, local tunnel state and user controls | Authenticate device; issue, validate, expire and revoke entitlement/configuration; authoritative policy |
-| Foreground service | Qualifying user-visible ongoing work with required notification | Accept task state and cancellation; never depend on an always-on phone process |
-| Device identity | Random app-installation identifier; device-bound credential protected by Android Keystore; minimal session signals | Pair, authenticate, scope, audit, quarantine and revoke devices |
-| Secure storage | Keystore-backed device keys; protect permitted local drafts/cache; redacted logs | Authoritative server secrets and persistent data in server-side protected storage |
-| Battery / thermal governor | Observe system signals; defer optional downloads, sync and local UI work | Advertise workload requirements and accept client deferral/capability state |
-| Heartbeat | Bounded liveness signal when platform scheduling permits | Track last-seen, session expiry, liveness and revocation |
-| Task execution | Present task state; perform only explicitly approved native device capabilities | Own task assignment, policy, lifecycle, capability scope and authoritative completion |
-| Payments | Display exact quote and obtain user confirmation; show verified status | Validate quote, integrate provider, verify payment, enforce idempotency and record settlement |
-| Backup / restore | Select/prepare permitted local data and perform authorized client-side steps | Coordinate authoritative backup metadata, retention, restore authorization and cross-device consistency |
-| Chat / AI | Capture input, render responses, manage permitted drafts and session UI | Route approved inference, enforce data/policy boundaries and orchestrate agents/models |
+| Owner/device identity | Device-bound key material, pairing UX, local session signals and protected local state | Owner profile, device registry, session issuance/validation, permission policy, audit and revocation |
+| Pairing | Scan/confirm QR and protect device credentials with Android Keystore | Create/validate pairing challenge, enroll device, issue scoped session and record trust state |
+| Shared project data | Authenticated reads; submit only explicitly allowed typed operations | Sole authority; validate and durably commit shared changes |
+| Shared tasks / task queue | Render safe task metadata; perform only operations granted by a versioned Bridge contract | Own task records, lifecycle, durable state events, authorization and receipts; executor is a separate capability |
+| Private notes and drafts | Device-local by default | No access or sync unless a separate owner-approved contract explicitly permits it |
+| Offline outbox | Retain eligible operations with stable IDs/idempotency keys; reconcile unknown outcomes | Revalidate session/device/policy; deduplicate; commit operation and receipt transactionally; return durable ACK |
+| Local model | Optional installed on-device inference for explicitly local tasks, subject to device resource limits | Local Model Router configuration and inference boundary; no automatic cloud fallback |
+| Chat / AI | Future client UX; chat history remains separate from owner memory | Core Lite authority for approved shared chat operations; implementation remains blocked by Proposed ADR-0020 and owner decisions in #522 |
+| VPN, payments and other privileged domains | Only typed, explicitly approved native capabilities when their domain contract permits | Authoritative policy and domain transitions; outside this generic Android/Bridge contract unless separately in Stage 1 scope |
 
-## 3. Transport and service contracts
+## 3. Pairing, sessions and authority
 
-- **HTTPS request/response:** authentication, pairing, task submission/status, configuration, backup metadata, payment quote/status and ordinary commands.
-- **SSE:** server-to-client task progress and event streams when one-way streaming is sufficient.
-- **WebSocket:** genuinely bidirectional low-latency sessions; not the default for every API call.
-- All transports use TLS, authenticated sessions, versioned payloads, per-operation authorization, bounded message sizes and timeouts.
-- Reconnect resumes from an opaque cursor/sequence where supported. Duplicate events are safe; side effects require idempotency keys.
-- Heartbeats and telemetry never contain secrets, full private prompts or unrestricted personal memory.
-- Exact choice and use of transport per operation is determined by the accepted API/Bridge contract, not by this general list.
+- Pairing uses the approved QR challenge and explicit owner confirmation. Pairing is enrollment, not blanket permission.
+- Device sessions are distinct from owner sessions. A device session never inherits owner-only authority or may call an owner-only route.
+- Device permissions are default-deny and operation-scoped. Core Lite revalidates the device, session, permission, expiry and revocation at operation acceptance/commit.
+- Revoking a device blocks future privileged operations and synchronization. An offline device cannot learn about a new revocation and must reauthenticate before further Core-authoritative work.
+- Device identifiers are not secrets and do not replace authentication. Do not use IMEI, serial number, MAC address or other restricted hardware identifiers as persistent identity.
+- Store device key material using Android Keystore-backed APIs. Never log keys, session credentials, recovery material or Bridge secrets.
 
-## Owner-approved local autonomy clarification — 2026-12-06
+Exact permission names, scopes, claims, API paths and request/response schemas must be defined by their owning contracts. This document does not invent them.
 
-Internet access and Mother-server connectivity are separate states. Android must remain useful when the internet works but the owner's computer/server is switched off, unreachable or disconnected. The device-local owner credential vault, local settings, notes/drafts, permitted files and Android OS-authorized personal-phone capabilities do not require Mother Core. These operations require local owner unlock and the relevant Android permission; they do not grant server permissions or create a local Mother Core. Secrets remain device-local by default and are excluded from model context, logs and synchronization.
+## 4. Offline and reconnect behavior
 
-A locally installed llama.cpp model may execute explicitly local tasks. Server-only orchestration and shared-state operations remain pending until the owner-operated server is reachable.
+Internet availability and Windows Core Lite reachability are separate states.
 
-## 4. Android lifecycle and device capabilities
-
-### VPN
-
-Use Android VpnService for tunnel lifecycle and OS permission flow. Validate a current server-issued entitlement and configuration before activation; react to revocation/expiry; never expose VPN keys in logs or UI. A connected UI state is not proof of valid entitlement.
-
-### Foreground service
-
-Use a foreground service only for work qualifying under current Android platform rules and meaningfully user-visible, such as an explicitly started VPN or ongoing user-requested transfer, subject to service type and permission. Show the required notification and support stop/cancel. Do not keep a generic heartbeat or idle agent alive this way.
-
-### Device identity and secure storage
-
-Use a random app-installation identifier and scoped/session credentials. Do not derive persistent identity from IMEI, serial number, MAC address or other restricted hardware identifiers. Store key material using Android Keystore-backed APIs; protect permitted local records and redact diagnostics. Server-owned secrets remain server-side.
-
-### Battery and thermal governor
-
-Use supported battery/thermal signals, including PowerManager and thermal status APIs where available, to defer optional downloads and non-urgent synchronization. Critical security actions, revocation and user-visible cancellation must not be silently disabled. Record decisions with bounded, privacy-safe metadata.
-
-### Heartbeat and background work
-
-Heartbeat is bounded liveness, not a permanent service. WorkManager is best-effort: Android does not guarantee immediate execution, and Doze, battery optimization, network state and OEM policies may delay or stop scheduled work. The outbox and retry protocol must tolerate delayed execution and process death. Distinguish server-unreachable, internet-unavailable, delayed, expired and revoked states. Do not promise fixed intervals.
-
-For a qualifying long-running, user-visible operation (for example, a user-started transfer), use a Foreground Service only where current Android rules permit it, with the required service type, visible notification and stop/cancel control. A Foreground Service is not a universal workaround for background restrictions and must not keep generic idle work alive.
-
-### Native device capabilities
-
-A local Android operation is a typed, allow-listed device capability, not arbitrary code. Validate schema, target, expiry, permission and resource budget. Support pause/cancel and report evidence to the server when connected. The server owns task assignment, policy and authoritative completion. Model output never authorizes an operation.
-
-### Payments and backup
-
-Payment confirmation binds to exact quote, amount, currency, payee and expiry. Server verification is authoritative; client success callbacks are not settlement evidence. Backup/restore requires explicit account/device authorization, integrity checks and recoverable failure states. Restore is complete only after verification by the owning service.
-
-## 5. Offline and reconnect behavior
-
-When Mother Core is unavailable, Android distinguishes internet availability from server reachability. In both outage cases (internet available/server unreachable, or both unavailable), it may use the owner-only local credential vault, local settings, notes/drafts, permitted files, Android OS-authorized phone operations and an installed local model for explicitly local tasks. It may also read freshness-bounded server cache and retain bounded server-bound operations under the synchronization contract. It must not report server tasks, shared-memory writes, permission changes or other server-owned operations as completed.
-
-Server-owned tasks, model inference, policy decisions, account/device administration, payments, entitlement changes and other authoritative operations remain pending or unavailable. Android must not claim they completed.
+1. **Core Lite reachable:** Android may use authenticated Bridge operations that are explicitly allowed by the current device session and domain contract.
+2. **Internet available, Core Lite unreachable:** Android may continue local vault access, local settings, private notes/drafts, permitted local files and Android OS-authorized device operations. Freshness-bounded cached shared data is read-only. Core-dependent operations remain pending or unavailable.
+3. **No internet and no Core Lite connection:** the same permitted local capabilities remain available; eligible Core-bound operations remain in the bounded outbox for later reconciliation.
 
 On reconnect:
+- reauthenticate and revalidate the device/session;
+- reconcile unknown outcomes with the same operation ID/idempotency key before retrying side effects;
+- retain pending operations until a verified durable Core Lite acknowledgement;
+- apply authoritative state, tombstones and domain-specific conflict rules;
+- label cached/stale data accurately.
 
-- authenticate and revalidate the session/device;
-- reconcile pending operations using stable operation IDs and idempotency keys;
-- retain pending state until durable server acknowledgement;
-- query uncertain outcomes before retrying side effects;
-- apply server responses according to domain-specific version/conflict rules;
-- label cached content and stale data accurately.
+The accepted ADR-0012 protocol governs operation identity, at-least-once delivery, durable ACK, tombstones, conflict policy, the 90-day retry/idempotency horizon and the Android 1 MiB configurable outbox/queue-full behavior. No generic last-write-wins, client-wins rule or automatic authority failover is permitted. Queue pressure may block only new operations requiring synchronization; unrelated local application work remains usable.
 
-No blanket last-write-wins or client-wins rule is established here. Domain-specific conflict resolution belongs to the authoritative data/API contract. Android-only ephemeral drafts remain local until explicitly submitted; they do not become authoritative shared records merely by existing on the device.
+## 5. Model and data boundary
 
-## 6. Security invariants
+- Core Lite can run with no model configured. Core startup, pairing, local data and ordinary app operation must not depend on an LLM.
+- Model-backed requests use the local Model Router boundary and explicit owner configuration. No automatic cloud fallback, silent external provider use or automatic model download.
+- External provider access requires separate explicit owner consent for the specific action and data scope.
+- Model output is untrusted. It cannot grant permissions, enroll devices, authorize task execution, mutate shared state or bypass owner confirmation.
+- Chat history is separate from persistent owner memory. Automatic memory extraction or RAG ingestion is not authorized.
+- Android chat implementation remains blocked until ADR-0020 is accepted and the owner decisions in #522 are resolved. No E2EE dependency, key hierarchy, chat scope or message endpoint is selected by this summary.
 
-1. Server Mother Core is authoritative for server-owned identity, policy, permissions, task orchestration, shared memory/data, payment settlement and entitlements.
-2. Android local state, cache and outbox are not an independent Core or source of authority.
-3. Offline mode does not grant permissions and does not enable authority failover.
-4. Device/session identifiers are not secrets and do not replace authentication.
-5. VPN activation requires a current server-issued entitlement.
-6. No unrestricted shell, arbitrary code download or model-generated executable command.
-7. Side effects are typed, scoped, auditable and idempotent.
-8. Keys remain in platform/server secure storage and are never logged.
-9. Heartbeat and diagnostics contain bounded metadata only.
-10. Revocation, cancellation and expiry are enforced by the authoritative service.
-11. Local device processing and server processing are visibly distinguished; remote context is task-scoped and minimized.
-12. Account and tenant isolation is enforced by the server, not by client-side UI filtering.
+## 6. Lifecycle and resource constraints
 
-## 7. Verification matrix
+- Use Android foreground services only for qualifying user-visible work under current Android platform rules, with the required service type, notification and stop/cancel control. Do not keep generic heartbeat or idle-agent work alive.
+- WorkManager is best-effort; Doze, battery optimization, network state and OEM policy may delay execution. The outbox and retry protocol must tolerate process death and delayed scheduling.
+- Use supported battery/thermal signals to defer optional downloads and non-urgent work. Do not silently disable revocation, security actions or user-visible cancellation.
+- Keep caches, pending operations, payloads, logs and network requests bounded. File/attachment transfer is a separate explicit operation with its own authorization, integrity, size, retention and retry rules.
+- Do not promise fixed heartbeat intervals or guaranteed background execution.
+
+## 7. Security invariants
+
+1. Windows Core Lite is the sole Stage 1 shared-state authority.
+2. Offline Android state never promotes itself to shared authority.
+3. Pairing does not grant blanket chat, task-write or owner permissions.
+4. Device sessions never become owner sessions.
+5. Core Lite revalidates permission, device trust, expiry and revocation when accepting operations.
+6. Side effects are typed, scoped, idempotent and auditable.
+7. No unrestricted shell, arbitrary code download or model-generated executable command.
+8. Secrets and private content are excluded from ordinary logs and operation metadata.
+9. Local and Core-authoritative processing are visibly distinguished.
+10. Backup/restore, chat E2EE and other domain-specific behavior must follow their own accepted ADRs and contracts.
+
+## 8. Verification matrix
 
 | Area | Minimum evidence |
 |---|---|
-| Build/runtime | APK contains no Python runtime; Kotlin/Android build and instrumentation pass |
-| API | OpenAPI/schema validation and Android contract fixtures |
-| Network | TLS/auth tests; reconnect and duplicate-event handling; WebSocket authorization if used |
-| VPN | Permission, activation, expiry, revocation, reconnect and no-entitlement negative tests |
-| Foreground service | Correct notification, service-type/permission behavior, stop/cancel and process lifecycle |
-| Identity/storage | Reinstall/revoke behavior, Keystore failure handling, no sensitive logs |
-| Resource governor | Battery/thermal transitions, bounded work, no silent security downgrade |
-| Tasks | Allow-list denial, expiry, cancellation, idempotent retry and unknown-outcome reconciliation |
-| Payments | Forged success rejected; duplicate callback idempotency; exact quote and server verification |
-| Backup/restore | Integrity, authorization, interrupted restore and post-restore verification |
-| Authority boundary | Offline Android cannot mutate server-owned state or report server tasks as completed; reconnect reconciles pending operations |
+| Topology | Windows Core Lite + SQLite is the only Stage 1 shared authority; Android cannot promote local state |
+| Offline | Local vault/notes/drafts remain usable while Core Lite is unreachable; shared operations remain pending |
+| Pairing/identity | QR enrollment, wrong-device/session denial, expiry and remote revocation |
+| Synchronization | Duplicate delivery, lost ACK, same-key retry, unknown-outcome reconciliation, tombstone anti-resurrection and queue-full behavior |
+| Tasks | Android cannot claim task completion or access worker/lease internals without an explicit contract |
+| Model boundary | No-model startup; local adapter only when configured; no silent cloud fallback or secret-bearing prompt |
+| Resource lifecycle | Doze, process death, thermal/battery deferral, bounded outbox and cancellation |
+| Privacy | No secrets or unauthorized message content in logs, diagnostics, cache or external-provider requests |
 
-## 8. Explicit non-goals
+## 9. Stage 2 migration and explicit non-goals
 
-This boundary does not select exact dependency versions, hosting provider, server hardware/OS, payment provider, VPN protocol, backup destination, exact model identities, inference routing, API endpoints, heartbeat interval or device-trust scoring formula. Each requires evidence and, where applicable, a separate ADR and owner/security/legal approval.
+Stage 2 may move shared authority from Windows Core Lite/SQLite to full Mother Core/PostgreSQL. The migration must preserve domain semantics, operation IDs, idempotency outcomes, durable receipts, tombstones, device authority and audit provenance. Android remains a client.
+
+This document does not select a hosting provider, server hardware/OS, payment provider, VPN protocol, exact model identities, heartbeat interval, API endpoint, cryptographic suite or device-trust scoring formula. Those require separate evidence, owner approval and, where applicable, a dedicated ADR and contract.
+
+Historical server-hosted Mother Core/PostgreSQL statements describe the deferred Stage 2 target only. They are not Stage 1 requirements and must not override ADR-0010–ADR-0016.
