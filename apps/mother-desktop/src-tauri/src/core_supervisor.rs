@@ -427,6 +427,102 @@ pub struct CoreSupervisor {
     _process_job: WindowsProcessJob,
 }
 
+const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
+    "GLAFIRA_LLAMA_CPP_URL",
+    "GLAFIRA_LLAMA_CPP_MODEL",
+    "GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ModelEnvironment {
+    url: String,
+    model: String,
+    timeout_seconds: String,
+}
+
+impl ModelEnvironment {
+    fn from_lookup(
+        mut lookup: impl FnMut(&str) -> Option<OsString>,
+    ) -> Result<Option<Self>, String> {
+        let values = MODEL_ENVIRONMENT_KEYS.map(|name| lookup(name));
+        if values.iter().all(Option::is_none) {
+            return Ok(None);
+        }
+        let mut values = values.into_iter();
+        let url = values
+            .next()
+            .flatten()
+            .and_then(|value| value.into_string().ok())
+            .ok_or_else(|| "Local model URL configuration is invalid".to_string())?;
+        let model = values
+            .next()
+            .flatten()
+            .and_then(|value| value.into_string().ok())
+            .unwrap_or_else(|| "local-model".to_string());
+        let timeout_seconds = values
+            .next()
+            .flatten()
+            .and_then(|value| value.into_string().ok())
+            .unwrap_or_else(|| "120".to_string());
+
+        let Some(port_and_path) = url.strip_prefix("http://127.0.0.1:") else {
+            return Err("Local model URL must use IPv4 loopback".to_string());
+        };
+        let (port, path) = match port_and_path.split_once('/') {
+            Some((port, path)) => (port, path),
+            None => (port_and_path, ""),
+        };
+        let port = port
+            .parse::<u16>()
+            .map_err(|_| "Local model URL port is invalid".to_string())?;
+        if port == 0 || !matches!(path, "" | "v1") {
+            return Err("Local model URL path or port is invalid".to_string());
+        }
+        if model.is_empty()
+            || model.len() > 128
+            || !model
+                .bytes()
+                .enumerate()
+                .all(|(index, byte)| {
+                    byte.is_ascii_alphanumeric()
+                        || (index > 0 && b"._:/-".contains(&byte))
+                })
+        {
+            return Err("Local model identifier is invalid".to_string());
+        }
+        let timeout = timeout_seconds
+            .parse::<u16>()
+            .map_err(|_| "Local model timeout is invalid".to_string())?;
+        if !(1..=600).contains(&timeout) {
+            return Err("Local model timeout is outside the permitted range".to_string());
+        }
+        Ok(Some(Self {
+            url: format!("http://127.0.0.1:{port}"),
+            model,
+            timeout_seconds: timeout.to_string(),
+        }))
+    }
+
+    fn apply_to(&self, command: &mut Command) {
+        command
+            .env("GLAFIRA_LLAMA_CPP_URL", &self.url)
+            .env("GLAFIRA_LLAMA_CPP_MODEL", &self.model)
+            .env("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS", &self.timeout_seconds);
+    }
+}
+
+fn model_environment_for_start(
+    lookup: impl FnMut(&str) -> Option<OsString>,
+) -> Option<ModelEnvironment> {
+    match ModelEnvironment::from_lookup(lookup) {
+        Ok(environment) => environment,
+        Err(_) => {
+            eprintln!("Optional local model disabled because its explicit configuration was rejected");
+            None
+        }
+    }
+}
+
 fn bridge_environment_for_start(
     data_dir: &Path,
     lookup: impl FnMut(&str) -> Option<OsString>,
@@ -489,6 +585,12 @@ impl CoreSupervisor {
             .env("GLAFIRA_CORE_PORT", "0")
             .env("GLAFIRA_DATA_DIR", data_dir)
             .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
+
+        if let Some(model_environment) =
+            model_environment_for_start(|name| std::env::var_os(name))
+        {
+            model_environment.apply_to(&mut command);
+        }
 
         if let Some(bridge_environment) = bridge_environment.as_ref() {
             bridge_environment.apply_to(&mut command);
@@ -2031,6 +2133,74 @@ mod tests {
         assert_eq!(
             forwarded.get("GLAFIRA_BRIDGE_TLS_KEY_FILE"),
             Some(&Some("C:\\keys\\bridge.key".to_string()))
+        );
+        assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
+    }
+
+    #[test]
+    fn local_model_environment_is_disabled_when_not_explicitly_configured() {
+        let environment =
+            ModelEnvironment::from_lookup(|_| None).expect("unset model configuration is valid");
+        assert_eq!(environment, None);
+    }
+
+    #[test]
+    fn local_model_environment_rejects_non_loopback_and_invalid_values() {
+        for url in [
+            "http://localhost:8080",
+            "http://192.168.1.10:8080",
+            "https://127.0.0.1:8080",
+            "http://127.0.0.1:0",
+            "http://127.0.0.1:8080/admin",
+        ] {
+            let result = ModelEnvironment::from_lookup(|name| match name {
+                "GLAFIRA_LLAMA_CPP_URL" => Some(OsString::from(url)),
+                _ => None,
+            });
+            assert!(result.is_err(), "unexpectedly accepted {url}");
+        }
+    }
+
+    #[test]
+    fn local_model_environment_forwards_only_the_explicit_allowlist() {
+        use std::collections::HashMap;
+
+        let environment = [
+            ("GLAFIRA_LLAMA_CPP_URL", OsString::from("http://127.0.0.1:8080/v1")),
+            ("GLAFIRA_LLAMA_CPP_MODEL", OsString::from("Qwen2.5-14B-Instruct")),
+            ("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS", OsString::from("90")),
+            ("UNRELATED_PARENT_SECRET", OsString::from("must-not-be-forwarded")),
+        ]
+        .into_iter()
+        .collect::<HashMap<_, _>>();
+        let model = ModelEnvironment::from_lookup(|name| environment.get(name).cloned())
+            .expect("valid local model configuration")
+            .expect("explicit local model opt-in");
+
+        let mut command = Command::new("core-lite-test");
+        command.env_clear();
+        model.apply_to(&mut command);
+        let forwarded = command
+            .get_envs()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(forwarded.len(), 3);
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_URL"),
+            Some(&Some("http://127.0.0.1:8080".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_MODEL"),
+            Some(&Some("Qwen2.5-14B-Instruct".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS"),
+            Some(&Some("90".to_string()))
         );
         assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
     }

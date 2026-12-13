@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .bridge_certificates import BridgeCertificateStore, validate_certificate_pair
+from .model_router import validate_llama_cpp_url
 
 
 DEFAULT_ALLOWED_ORIGINS = (
@@ -34,6 +35,9 @@ class Settings:
     tls_cert_file: Path | None = None
     tls_key_file: Path | None = None
     bridge_tls_error: str | None = None
+    llama_cpp_url: str | None = None
+    llama_cpp_model: str = "local-model"
+    llama_cpp_timeout_seconds: int = 120
 
     @property
     def database_path(self) -> Path:
@@ -204,6 +208,29 @@ def load_settings() -> Settings:
     if not 0 <= bridge_port <= 65535 or (bridge_host is not None and bridge_port == 0):
         raise ValueError("GLAFIRA_BRIDGE_PORT must be between 1 and 65535 when Bridge is enabled")
 
+    raw_llama_cpp_url = os.getenv("GLAFIRA_LLAMA_CPP_URL")
+    raw_llama_cpp_model = os.getenv("GLAFIRA_LLAMA_CPP_MODEL")
+    raw_llama_cpp_timeout = os.getenv("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS")
+    llama_cpp_url: str | None = None
+    llama_cpp_model = "local-model"
+    llama_cpp_timeout_seconds = 120
+    if raw_llama_cpp_url is None or not raw_llama_cpp_url.strip():
+        if raw_llama_cpp_model is not None or raw_llama_cpp_timeout is not None:
+            raise ValueError("GLAFIRA_LLAMA_CPP_MODEL and timeout require GLAFIRA_LLAMA_CPP_URL")
+    else:
+        llama_cpp_url = validate_llama_cpp_url(raw_llama_cpp_url.strip())
+        if raw_llama_cpp_model is not None:
+            llama_cpp_model = raw_llama_cpp_model.strip()
+            if not llama_cpp_model or len(llama_cpp_model) > 128:
+                raise ValueError("GLAFIRA_LLAMA_CPP_MODEL must be 1 to 128 characters")
+        if raw_llama_cpp_timeout is not None:
+            try:
+                llama_cpp_timeout_seconds = int(raw_llama_cpp_timeout)
+            except ValueError as exc:
+                raise ValueError("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS must be an integer") from exc
+            if not 1 <= llama_cpp_timeout_seconds <= 600:
+                raise ValueError("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS must be between 1 and 600")
+
     try:
         port = int(os.getenv("GLAFIRA_CORE_PORT", "0"))
     except ValueError as exc:
@@ -223,4 +250,7 @@ def load_settings() -> Settings:
         tls_cert_file=tls_cert_file,
         tls_key_file=tls_key_file,
         bridge_tls_error=bridge_tls_error,
+        llama_cpp_url=llama_cpp_url,
+        llama_cpp_model=llama_cpp_model,
+        llama_cpp_timeout_seconds=llama_cpp_timeout_seconds,
     )

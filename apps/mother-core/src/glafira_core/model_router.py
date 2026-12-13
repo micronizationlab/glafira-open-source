@@ -6,9 +6,17 @@ introducing provider SDKs into domain code.
 """
 from __future__ import annotations
 
+import asyncio
+import json
+import re
+import socket
+import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from enum import Enum
 from typing import Literal, Protocol, runtime_checkable
+from urllib.parse import urlsplit
 
 
 MessageRole = Literal["system", "user", "assistant"]
@@ -199,3 +207,221 @@ class DisabledModelRouter:
         raise ModelUnavailable(
             "No model adapter is enabled. Core Lite remains fully operational without an LLM."
         )
+
+
+
+MAX_MODEL_REQUEST_BYTES = 1024 * 1024
+MAX_MODEL_HEALTH_BYTES = 4096
+_MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$")
+
+
+def validate_llama_cpp_url(value: str) -> str:
+    """Return a canonical /v1 URL, accepting only literal IPv4 loopback."""
+    if not isinstance(value, str) or not value or len(value) > 256:
+        raise ValueError("llama.cpp URL must be a non-empty bounded string")
+    if any(ord(character) < 0x20 or ord(character) == 0x7F for character in value):
+        raise ValueError("llama.cpp URL contains invalid characters")
+    try:
+        parsed = urlsplit(value)
+        port = parsed.port
+    except ValueError as error:
+        raise ValueError("llama.cpp URL is invalid") from error
+    if (
+        parsed.scheme != "http"
+        or parsed.hostname != "127.0.0.1"
+        or port is None
+        or not 1 <= port <= 65535
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+        or parsed.path not in ("", "/", "/v1")
+        or parsed.netloc != f"127.0.0.1:{port}"
+    ):
+        raise ValueError("llama.cpp URL must be an explicit HTTP 127.0.0.1 endpoint")
+    return f"http://127.0.0.1:{port}/v1"
+
+
+class _RejectRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, request, file_pointer, code, message, headers, new_url):
+        del request, file_pointer, code, message, headers, new_url
+        return None
+
+
+class LlamaCppRouter:
+    """Opt-in, loopback-only adapter for an owner-installed llama-server."""
+
+    def __init__(
+        self,
+        base_url: str,
+        *,
+        model_id: str = "local-model",
+        timeout_seconds: int = 120,
+    ) -> None:
+        self.base_url = validate_llama_cpp_url(base_url)
+        if not isinstance(model_id, str) or not _MODEL_ID_PATTERN.fullmatch(model_id):
+            raise ValueError("llama.cpp model identifier is invalid")
+        if (
+            isinstance(timeout_seconds, bool)
+            or not isinstance(timeout_seconds, int)
+            or not 1 <= timeout_seconds <= 600
+        ):
+            raise ValueError("llama.cpp timeout must be between 1 and 600 seconds")
+        self.model_id = model_id
+        self.timeout_seconds = timeout_seconds
+        self.health_url = "http://127.0.0.1:{}/health".format(
+            urlsplit(self.base_url).port
+        )
+        self._opener = urllib.request.build_opener(
+            urllib.request.ProxyHandler({}),
+            _RejectRedirects(),
+        )
+
+    async def generate(self, request: ModelRequest) -> ModelResult:
+        if not isinstance(request, ModelRequest):
+            raise ValueError("llama.cpp router requires a validated ModelRequest")
+        return await asyncio.to_thread(self._generate_sync, request)
+
+    def _open(
+        self,
+        url: str,
+        *,
+        method: str,
+        body: bytes | None,
+        max_bytes: int,
+    ) -> tuple[int, bytes]:
+        headers = {"Accept": "application/json"}
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(
+            url,
+            data=body,
+            headers=headers,
+            method=method,
+        )
+        try:
+            with self._opener.open(request, timeout=self.timeout_seconds) as response:
+                status = int(response.status)
+                payload = response.read(max_bytes + 1)
+        except urllib.error.HTTPError as error:
+            try:
+                status = int(error.code)
+                payload = error.read(max_bytes + 1)
+            finally:
+                error.close()
+        except urllib.error.URLError as error:
+            if isinstance(error.reason, (TimeoutError, socket.timeout)):
+                raise ModelTimeout("Local llama.cpp runtime timed out.") from None
+            raise ModelUnavailable("Local llama.cpp runtime is unavailable.") from None
+        except (TimeoutError, socket.timeout):
+            raise ModelTimeout("Local llama.cpp runtime timed out.") from None
+        except OSError:
+            raise ModelUnavailable("Local llama.cpp runtime is unavailable.") from None
+        if len(payload) > max_bytes:
+            raise ModelInvalidResponse("Local llama.cpp response exceeded the size limit.")
+        return status, payload
+
+    @staticmethod
+    def _raise_http_error(status: int) -> None:
+        if status in (301, 302, 303, 307, 308, 401, 403):
+            raise ModelPolicyDenied("Local llama.cpp request was redirected or denied.")
+        if status == 404:
+            raise ModelUnavailable("Local llama.cpp endpoint is not available.")
+        if status == 408:
+            raise ModelTimeout("Local llama.cpp runtime timed out.")
+        if status == 429 or status >= 500:
+            raise ModelAdapterFailure(
+                "Local llama.cpp runtime returned a temporary HTTP failure.",
+                retryable=True,
+            )
+        raise ModelAdapterFailure("Local llama.cpp runtime rejected the request.")
+
+    @staticmethod
+    def _usage_count(usage: object, key: str) -> int | None:
+        if not isinstance(usage, dict) or key not in usage:
+            return None
+        value = usage[key]
+        if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+            raise ModelInvalidResponse("Local llama.cpp usage metadata is invalid.")
+        return value
+
+    def _generate_sync(self, request: ModelRequest) -> ModelResult:
+        started = time.perf_counter()
+        health_status, _ = self._open(
+            self.health_url,
+            method="GET",
+            body=None,
+            max_bytes=MAX_MODEL_HEALTH_BYTES,
+        )
+        if health_status != 200:
+            raise ModelUnavailable("Local llama.cpp runtime is not ready.")
+
+        request_payload = {
+            "model": self.model_id,
+            "messages": [
+                {"role": message.role, "content": message.content}
+                for message in request.messages
+            ],
+            "max_tokens": request.max_output_tokens,
+            "stream": False,
+        }
+        try:
+            encoded_request = json.dumps(
+                request_payload,
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        except (TypeError, UnicodeEncodeError):
+            raise ModelInvalidResponse("Model request could not be encoded safely.") from None
+        if len(encoded_request) > MAX_MODEL_REQUEST_BYTES:
+            raise ModelInvalidResponse("Model request exceeded the size limit.")
+
+        status, response_body = self._open(
+            self.base_url + "/chat/completions",
+            method="POST",
+            body=encoded_request,
+            max_bytes=MAX_RESPONSE_BYTES,
+        )
+        if status != 200:
+            self._raise_http_error(status)
+        try:
+            payload = json.loads(response_body)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise ModelInvalidResponse("Local llama.cpp returned invalid JSON.") from None
+        if not isinstance(payload, dict):
+            raise ModelInvalidResponse("Local llama.cpp response must be an object.")
+        choices = payload.get("choices")
+        if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+            raise ModelInvalidResponse("Local llama.cpp response has no completion choice.")
+        message = choices[0].get("message")
+        if not isinstance(message, dict):
+            raise ModelInvalidResponse("Local llama.cpp response has no assistant message.")
+        content = message.get("content")
+        if not isinstance(content, str) or not content.strip():
+            raise ModelInvalidResponse("Local llama.cpp returned empty assistant content.")
+        response_model = payload.get("model", self.model_id)
+        if (
+            not isinstance(response_model, str)
+            or not response_model
+            or len(response_model) > 128
+        ):
+            raise ModelInvalidResponse("Local llama.cpp model metadata is invalid.")
+        if any(ord(character) < 0x20 or ord(character) == 0x7F for character in response_model):
+            raise ModelInvalidResponse("Local llama.cpp model metadata is invalid.")
+        if "usage" in payload and not isinstance(payload["usage"], dict):
+            raise ModelInvalidResponse("Local llama.cpp usage metadata is invalid.")
+        usage = payload.get("usage")
+        input_tokens = self._usage_count(usage, "prompt_tokens")
+        output_tokens = self._usage_count(usage, "completion_tokens")
+        latency_ms = max(0, int((time.perf_counter() - started) * 1000))
+        try:
+            return ModelResult(
+                content=content,
+                profile=request.profile or "default",
+                model_id=response_model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                latency_ms=latency_ms,
+            )
+        except ValueError:
+            raise ModelInvalidResponse("Local llama.cpp completion metadata is invalid.") from None

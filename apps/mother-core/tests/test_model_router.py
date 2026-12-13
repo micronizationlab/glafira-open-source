@@ -1,17 +1,25 @@
 from __future__ import annotations
 
 import asyncio
+import json
+import os
 import tempfile
+import threading
+import time
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 from glafira_core.app import create_app
-from glafira_core.config import Settings
+from glafira_core.config import Settings, load_settings
 from glafira_core.model_router import (
     DisabledModelRouter,
     MAX_RESPONSE_BYTES,
     ModelAdapterFailure,
     ModelErrorCode,
+    LlamaCppRouter,
+    ModelInvalidResponse,
     ModelMessage,
     ModelPolicyDenied,
     ModelRequest,
@@ -167,3 +175,187 @@ class ModelRouterContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+class _FakeLlamaHandler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        del format, args
+
+    def _send(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        if status in (301, 302, 303, 307, 308):
+            self.send_header("Location", "http://example.com/redirect")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_GET(self) -> None:
+        if self.path != "/health":
+            self._send(404, b"{}")
+            return
+        self._send(self.server.health_status, b'{"status":"ok"}')
+
+    def do_POST(self) -> None:
+        length = int(self.headers.get("Content-Length", "0"))
+        self.server.request_body = self.rfile.read(length)
+        if self.server.chat_delay:
+            time.sleep(self.server.chat_delay)
+        self._send(self.server.chat_status, self.server.chat_response)
+
+
+class LlamaCppRouterTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), _FakeLlamaHandler)
+        self.server.daemon_threads = True
+        self.server.health_status = 200
+        self.server.chat_status = 200
+        self.server.chat_delay = 0.0
+        self.server.request_body = None
+        self.server.chat_response = json.dumps({
+            "model": "Qwen2.5-14B-Instruct",
+            "choices": [{"message": {"role": "assistant", "content": "Hello from local model"}}],
+            "usage": {"prompt_tokens": 4, "completion_tokens": 5},
+        }).encode("utf-8")
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}/v1"
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    @staticmethod
+    def request(*, message: str = "Hello", max_output_tokens: int = 17) -> ModelRequest:
+        return ModelRequest(
+            purpose="assistant_reply",
+            messages=(ModelMessage(role="user", content=message),),
+            profile="general",
+            max_output_tokens=max_output_tokens,
+        )
+
+    def test_local_adapter_generates_bounded_non_streaming_completion(self) -> None:
+        router = LlamaCppRouter(
+            self.base_url,
+            model_id="Qwen2.5-14B-Instruct",
+            timeout_seconds=5,
+        )
+        result = asyncio.run(router.generate(self.request()))
+        self.assertEqual(result.content, "Hello from local model")
+        self.assertEqual(result.profile, "general")
+        self.assertEqual(result.model_id, "Qwen2.5-14B-Instruct")
+        self.assertEqual(result.input_tokens, 4)
+        self.assertEqual(result.output_tokens, 5)
+        sent = json.loads(self.server.request_body)
+        self.assertEqual(sent["model"], "Qwen2.5-14B-Instruct")
+        self.assertEqual(sent["max_tokens"], 17)
+        self.assertFalse(sent["stream"])
+        self.assertEqual(sent["messages"], [{"role": "user", "content": "Hello"}])
+
+    def test_adapter_checks_runtime_health_before_generation(self) -> None:
+        self.server.health_status = 503
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelUnavailable):
+            asyncio.run(router.generate(self.request()))
+        self.assertIsNone(self.server.request_body)
+
+    def test_adapter_rejects_redirects_without_following_external_location(self) -> None:
+        self.server.chat_status = 302
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(router.generate(self.request()))
+
+    def test_adapter_normalizes_http_policy_and_server_errors(self) -> None:
+        self.server.chat_status = 403
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        with self.assertRaises(ModelPolicyDenied):
+            asyncio.run(router.generate(self.request()))
+        self.server.chat_status = 503
+        with self.assertRaises(ModelAdapterFailure) as raised:
+            asyncio.run(router.generate(self.request()))
+        self.assertTrue(raised.exception.retryable)
+
+    def test_adapter_normalizes_local_runtime_timeout(self) -> None:
+        self.server.chat_delay = 1.5
+        router = LlamaCppRouter(self.base_url, timeout_seconds=1)
+        with self.assertRaises(ModelTimeout):
+            asyncio.run(router.generate(self.request()))
+
+    def test_adapter_rejects_malformed_and_oversized_responses(self) -> None:
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        self.server.chat_response = b"not-json"
+        with self.assertRaises(ModelInvalidResponse):
+            asyncio.run(router.generate(self.request()))
+        self.server.chat_response = b"x" * (MAX_RESPONSE_BYTES + 1)
+        with self.assertRaises(ModelInvalidResponse):
+            asyncio.run(router.generate(self.request()))
+
+    def test_adapter_rejects_oversized_requests_before_posting(self) -> None:
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        request = ModelRequest(
+            purpose="assistant_reply",
+            messages=tuple(
+                ModelMessage(role="user", content="x" * (64 * 1024))
+                for _ in range(17)
+            ),
+        )
+        with self.assertRaises(ModelInvalidResponse):
+            asyncio.run(router.generate(request))
+        self.assertIsNone(self.server.request_body)
+
+    def test_adapter_rejects_non_loopback_and_ambiguous_urls(self) -> None:
+        for url in (
+            "http://localhost:8080",
+            "http://192.168.1.10:8080",
+            "https://127.0.0.1:8080",
+            "http://127.0.0.1:0",
+            "http://user@127.0.0.1:8080",
+            "http://127.0.0.1:8080/admin",
+            "http://127.0.0.1:8080/v1?redirect=1",
+        ):
+            with self.subTest(url=url):
+                with self.assertRaises(ValueError):
+                    LlamaCppRouter(url)
+
+    def test_app_enables_local_adapter_only_with_explicit_valid_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+                llama_cpp_url=self.base_url,
+                llama_cpp_model="Qwen2.5-14B-Instruct",
+                llama_cpp_timeout_seconds=45,
+            )
+            app = create_app(settings=settings)
+            self.assertIsInstance(app.state.model_router, LlamaCppRouter)
+
+    def test_settings_validate_explicit_local_model_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            environment = {
+                "GLAFIRA_CORE_PROFILE": "local",
+                "GLAFIRA_CORE_HOST": "127.0.0.1",
+                "GLAFIRA_CORE_PORT": "0",
+                "GLAFIRA_DATA_DIR": directory,
+                "GLAFIRA_LLAMA_CPP_URL": self.base_url,
+                "GLAFIRA_LLAMA_CPP_MODEL": "Qwen2.5-14B-Instruct",
+                "GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS": "45",
+            }
+            with patch.dict(os.environ, environment, clear=True):
+                settings = load_settings()
+            self.assertEqual(settings.llama_cpp_url, self.base_url)
+            self.assertEqual(settings.llama_cpp_model, "Qwen2.5-14B-Instruct")
+            self.assertEqual(settings.llama_cpp_timeout_seconds, 45)
+
+            environment["GLAFIRA_LLAMA_CPP_URL"] = "http://192.168.1.20:8080"
+            with patch.dict(os.environ, environment, clear=True):
+                with self.assertRaises(ValueError):
+                    load_settings()
+
