@@ -312,10 +312,7 @@ impl CoreState {
             core_status_from_probe(running_before, ready, running_after, diagnostic.as_deref());
         if self.cancellation.load(Ordering::Acquire) {
             if !supervisor.shutdown() {
-                *self
-                    .supervisor
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                self.retain_supervisor_if_empty(supervisor);
                 *self
                     .status_snapshot
                     .lock()
@@ -338,10 +335,7 @@ impl CoreState {
             drop(supervisor_guard);
             drop(setup_guard);
             if !supervisor.shutdown() {
-                *self
-                    .supervisor
-                    .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(supervisor);
+                self.retain_supervisor_if_empty(supervisor);
                 *self
                     .status_snapshot
                     .lock()
