@@ -21,7 +21,7 @@
   "outputs": [
     "Transactional owner authorization for task API operations",
     "Bounded body streaming with concurrency admission and deadline",
-    "Metadata-only task summaries and chronology index migration",
+    "Metadata-only task summaries and idempotent chronology index",
     "Regression tests for revocation race, slow body, metadata projection and index usage"
   ],
   "acceptance_criteria": [
