@@ -181,6 +181,31 @@ class OwnerTaskApiTests(unittest.TestCase):
             for _ in acquired:
                 tasks_api._TASK_API_BODY_SLOTS.release()
 
+    def test_task_api_capacity_remains_retryable_429(self):
+        runtime = self.app.state.task_api_runtime
+        started = threading.Event()
+        release = threading.Event()
+
+        def blocked_operation():
+            started.set()
+            release.wait(2)
+
+        futures = [runtime.submit(blocked_operation) for _ in range(4)]
+        self.assertTrue(started.wait(1))
+        try:
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(
+                    tasks_api._run_bounded(
+                        SimpleNamespace(app=self.app), lambda: "not admitted"
+                    )
+                )
+            self.assertEqual(raised.exception.status_code, 429)
+            self.assertEqual(raised.exception.headers["Retry-After"], "1")
+        finally:
+            release.set()
+            for future in futures:
+                future.result(timeout=2)
+
     def test_body_read_does_not_consume_database_operation_admission(self):
         class ImmediateRequest:
             headers = {}
