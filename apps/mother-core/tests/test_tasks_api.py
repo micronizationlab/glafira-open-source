@@ -164,8 +164,52 @@ class OwnerTaskApiTests(unittest.TestCase):
                 asyncio.run(tasks_api._read_bounded_body(SlowRequest()))
 
         self.assertEqual(raised.exception.status_code, 408)
-        self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
-        tasks_api._TASK_API_SLOTS.release()
+        self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
+        tasks_api._TASK_API_BODY_SLOTS.release()
+
+    def test_body_admission_does_not_consume_database_operation_slots(self):
+        acquired = []
+        for _ in range(4):
+            self.assertTrue(tasks_api._TASK_API_BODY_SLOTS.acquire(blocking=False))
+            acquired.append(True)
+        try:
+            result = asyncio.run(tasks_api._run_bounded(lambda: "database operation"))
+            self.assertEqual(result, "database operation")
+        finally:
+            for _ in acquired:
+                tasks_api._TASK_API_BODY_SLOTS.release()
+
+    def test_body_read_does_not_consume_database_operation_admission(self):
+        class ImmediateRequest:
+            headers = {}
+
+            async def stream(self):
+                yield b"{}"
+
+        acquired = []
+        for _ in range(4):
+            self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
+            acquired.append(True)
+        try:
+            self.assertEqual(asyncio.run(tasks_api._read_bounded_body(ImmediateRequest())), b"{}")
+        finally:
+            for _ in acquired:
+                tasks_api._TASK_API_SLOTS.release()
+
+    def test_revoked_owner_is_rejected_before_cancel_waits_for_writer_lock(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        self.assertTrue(self.store.revoke_session(self.owner_token))
+
+        with self.app.state.database.connection() as blocker:
+            blocker.execute("BEGIN IMMEDIATE")
+            response = self.post(
+                f"/owner/v1/task-queue/{task_id}/cancel",
+                body={},
+                token=self.owner_token,
+            )
+
+        self.assertEqual(response.status_code, 401, response.text)
 
     def test_task_listing_uses_metadata_projection_and_chronology_index(self):
         record = self.repository.create(
