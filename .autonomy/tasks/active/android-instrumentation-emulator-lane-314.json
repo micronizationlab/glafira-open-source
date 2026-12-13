@@ -3,16 +3,16 @@
   "task_id": "android-instrumentation-emulator-lane-314",
   "title": "Run Android instrumentation tests on a pinned API 33 emulator in Android-scoped CI",
   "module": "android-ci",
-  "goal": "Extend the existing Android-only CI lane to boot a deterministic Android 13/API 33 emulator and execute connectedDebugAndroidTest, without starting an emulator for Core Lite-only or Desktop-only changes. Preserve exact dependency baseline verification and fail closed on boot/test failure.",
+  "goal": "Extend the Android-only Fast CI lane to boot a deterministic Android 13/API 33 emulator and execute connectedDebugAndroidTest. Keep the broader Full CI Android build emulator-free so Core Lite-only and Desktop-only Full CI runs do not pay emulator cost. Preserve exact dependency baseline verification and fail closed on boot/test failure.",
   "inputs": [
     "AGENTS.md",
     "CONTRIBUTING.md",
     "Issue #314",
     "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
-    ".github/workflows/android-build.yml",
     "scripts/classify_ci_scope.py",
     "apps/android/app/build.gradle",
-    "apps/android/app/src/androidTest/**"
+    "apps/android/app/src/androidTest/**",
+    ".github/workflows/fast-ci.yml"
   ],
   "outputs": [
     "API 33 Google APIs x86_64 emulator setup in the existing Android CI job",
@@ -22,7 +22,7 @@
   ],
   "acceptance_criteria": [
     "Android-scoped PRs build app-debug.apk and app-debug-androidTest.apk and execute :app:connectedDebugAndroidTest on the pinned Android 13/API 33 Google APIs x86_64 system image.",
-    "The existing path classifier continues to select the Android workflow only for Android-scoped changes; Core Lite-only and Desktop-only PRs do not start an emulator.",
+    "The emulator is launched only by the Android-scoped Fast CI job selected by the existing fail-closed path classifier; the broader Full CI Android build remains emulator-free, so Core Lite-only and Desktop-only PRs do not start an emulator.",
     "Emulator boot, instrumentation execution and shutdown each have explicit timeouts; boot or test failures fail the job and are never silently skipped.",
     "The existing reviewed Gradle dependency baseline and fingerprint checks run before instrumentation tests; no checksum verification is weakened.",
     "On failure, upload connected test reports, bounded emulator startup logs and bounded logcat diagnostics.",
@@ -30,9 +30,9 @@
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/android-instrumentation-emulator-lane-314.json",
-    ".github/workflows/android-build.yml",
     "scripts/run_android_instrumentation.sh",
-    "scripts/tests/test_android_instrumentation_workflow.py"
+    "scripts/tests/test_android_instrumentation_workflow.py",
+    ".github/workflows/fast-ci.yml"
   ],
   "forbidden_paths": [
     "apps/android/**",
