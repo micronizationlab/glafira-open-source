@@ -145,6 +145,22 @@ class SharedReadApiTests(unittest.TestCase):
         self.assertEqual(tasks.json()["items"][0]["title"], "Ship")
         self.assertNotIn("private_note", tasks.text)
 
+    def test_shared_read_rejects_oversized_public_text_fields(self) -> None:
+        self.grant_read(True)
+        token = self.issue_session()
+        self.seed()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE shared_entities SET payload_json=? WHERE domain='tasks' AND aggregate_id='task-a'",
+                (json.dumps({"title": "Ship", "description": "x" * 8193}),),
+            )
+        response = self.client.get(
+            "/bridge/v1/tasks",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertNotIn("x" * 128, response.text)
+
     def test_detail_and_invalid_cursor_fail_closed(self) -> None:
         self.grant_read(True)
         token = self.issue_session()
