@@ -32,6 +32,13 @@ capture_failure_diagnostics() {
   fi
 }
 
+emulator_process_is_running() {
+  [[ -n "$EMULATOR_PID" ]] || return 1
+  local process_state
+  process_state="$(ps -o stat= -p "$EMULATOR_PID" 2>/dev/null | tr -d '[:space:]')"
+  [[ -n "$process_state" && "$process_state" != Z* ]]
+}
+
 cleanup() {
   local status=$?
   trap - EXIT
@@ -40,20 +47,20 @@ cleanup() {
     capture_failure_diagnostics
   fi
 
-  if [[ -n "$EMULATOR_PID" ]] && kill -0 "$EMULATOR_PID" 2>/dev/null; then
+  if emulator_process_is_running; then
     if ! timeout --foreground 60 "$ADB" emu kill >/dev/null 2>&1; then
       echo "Emulator did not accept the bounded shutdown command." >&2
       if [[ $status -eq 0 ]]; then status=1; fi
     fi
 
     for _ in $(seq 1 30); do
-      if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+      if ! emulator_process_is_running; then
         break
       fi
       sleep 1
     done
 
-    if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+    if emulator_process_is_running; then
       echo "Emulator did not exit within 30 seconds; terminating its process." >&2
       kill "$EMULATOR_PID" 2>/dev/null || true
       if [[ $status -eq 0 ]]; then status=1; fi
@@ -93,7 +100,7 @@ EMULATOR_PID=$!
 
 BOOT_DEADLINE=$((SECONDS + 300))
 until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
-  if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+  if ! emulator_process_is_running; then
     echo "Android emulator exited before completing boot." >&2
     exit 1
   fi
