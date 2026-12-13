@@ -34,6 +34,22 @@ struct WindowsProcessJob {
 
 #[cfg(windows)]
 impl WindowsProcessJob {
+    fn terminate(&self) -> Result<(), String> {
+        use windows_sys::Win32::{
+            Foundation::{GetLastError, HANDLE},
+            System::JobObjects::TerminateJobObject,
+        };
+        let terminated = unsafe { TerminateJobObject(self.handle as HANDLE, 1) };
+        if terminated == 0 {
+            Err(format!(
+                "cannot terminate Core Lite Windows process job: {}",
+                unsafe { GetLastError() }
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     fn assign(child: &Child) -> Result<Self, String> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
@@ -1046,7 +1062,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; update was not started".to_string());
+        }
 
         let digest_matches = hash_update_candidate(&candidate_executable)
             .map(|digest| digest == expected_sha256)
@@ -1109,7 +1127,9 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; restart was not started".to_string());
+        }
 
         let replacement = Self::start_ready(
             &executable,
@@ -1169,7 +1189,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let previous_bridge_environment = self.bridge_environment.clone();
         let previous_bridge_ready = self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; Bridge reconfiguration was not started".to_string());
+        }
 
         match Self::start_ready(
             &executable,
@@ -1205,16 +1227,32 @@ impl CoreSupervisor {
         }
     }
 
-    pub fn shutdown(&mut self) {
-        stop_child(
+    pub fn shutdown(&mut self) -> bool {
+        #[cfg(windows)]
+        let stopped = stop_child_graceful(
             &mut self.child,
+            self.address,
+            self.bridge_secret.as_bytes(),
+            &mut self.stdout_reader,
+            &mut self.stderr_reader,
+            &self._process_job,
+        );
+        #[cfg(not(windows))]
+        let stopped = stop_child_graceful(
+            &mut self.child,
+            self.address,
+            self.bridge_secret.as_bytes(),
             &mut self.stdout_reader,
             &mut self.stderr_reader,
         );
-        if let Some(mut setup_token) = self.setup_token.take() {
-            setup_token.clear();
+
+        if stopped {
+            if let Some(mut setup_token) = self.setup_token.take() {
+                setup_token.clear();
+            }
+            self.bridge_secret.clear();
         }
-        self.bridge_secret.clear();
+        stopped
     }
 
     pub fn diagnostic(&self) -> String {
@@ -1227,7 +1265,23 @@ impl CoreSupervisor {
 
 impl Drop for CoreSupervisor {
     fn drop(&mut self) {
-        self.shutdown();
+        if !self.shutdown() {
+            #[cfg(windows)]
+            if let Err(error) = self._process_job.terminate() {
+                eprintln!("{error}");
+            }
+            let _ = self.child.kill();
+            if wait_for_child_exit(&mut self.child, Duration::from_secs(5)) {
+                join_reader(&mut self.stdout_reader);
+                join_reader(&mut self.stderr_reader);
+            } else {
+                eprintln!("Core Lite process did not exit after forced shutdown deadline");
+            }
+            if let Some(mut setup_token) = self.setup_token.take() {
+                setup_token.clear();
+            }
+            self.bridge_secret.clear();
+        }
     }
 }
 
@@ -1949,29 +2003,86 @@ fn hex_nibble(value: u8) -> Option<u8> {
     }
 }
 
+fn wait_for_child_exit(child: &mut Child, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Ok(None) | Err(_) => return false,
+        }
+    }
+}
+
+fn join_reader(reader: &mut Option<JoinHandle<()>>) {
+    if let Some(reader) = reader.take() {
+        let _ = reader.join();
+    }
+}
+
 fn terminate(child: &mut Child) {
     if matches!(child.try_wait(), Ok(None) | Err(_)) {
         let _ = child.kill();
+        if !wait_for_child_exit(child, Duration::from_secs(5)) {
+            eprintln!("Core Lite process did not exit after startup-failure termination");
+        }
     }
-    let _ = child.wait();
 }
 
-fn stop_child(
+fn stop_child_graceful(
     child: &mut Child,
+    address: SocketAddr,
+    bridge_secret: &[u8],
     stdout_reader: &mut Option<JoinHandle<()>>,
     stderr_reader: &mut Option<JoinHandle<()>>,
-) {
-    if matches!(child.try_wait(), Ok(None) | Err(_)) {
-        let _ = child.kill();
+    #[cfg(windows)] process_job: &WindowsProcessJob,
+) -> bool {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        join_reader(stdout_reader);
+        join_reader(stderr_reader);
+        return true;
     }
-    let _ = child.wait();
 
-    if let Some(reader) = stdout_reader.take() {
-        let _ = reader.join();
+    let accepted = request_core_inner(
+        address,
+        Some(child),
+        bridge_secret,
+        "POST",
+        SHUTDOWN_PATH,
+        None,
+        None,
+        None,
+        None,
+        RequestLimits::shutdown(),
+        None,
+    )
+    .is_ok_and(|response| response.status == 202);
+
+    let graceful_timeout = if accepted {
+        GRACEFUL_SHUTDOWN_TIMEOUT
+    } else {
+        FAILED_SHUTDOWN_GRACE
+    };
+    if !wait_for_child_exit(child, graceful_timeout) {
+        eprintln!(
+            "Core Lite graceful shutdown was not completed before its deadline; forcing termination"
+        );
+        #[cfg(windows)]
+        if let Err(error) = process_job.terminate() {
+            eprintln!("{error}");
+        }
+        let _ = child.kill();
+        if !wait_for_child_exit(child, Duration::from_secs(5)) {
+            eprintln!("Core Lite process did not exit after forced termination deadline");
+            return false;
+        }
     }
-    if let Some(reader) = stderr_reader.take() {
-        let _ = reader.join();
-    }
+
+    join_reader(stdout_reader);
+    join_reader(stderr_reader);
+    true
 }
 
 fn drain_stderr(mut stderr: impl Read, log_path: PathBuf) {
