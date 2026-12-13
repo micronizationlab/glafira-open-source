@@ -37,8 +37,7 @@
     ],
     "resources": [
       "resources/core-lite/**/*"
-    ],
-    "createUpdaterArtifacts": true
+    ]
   },
   "plugins": {
     "updater": {
