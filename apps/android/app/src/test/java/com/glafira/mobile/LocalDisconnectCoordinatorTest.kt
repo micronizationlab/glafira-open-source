@@ -42,7 +42,6 @@ class LocalDisconnectCoordinatorTest {
             LocalDisconnectResult.Completed(
                 listOf(
                     "durable shared-data cache and sync cursors",
-                    "durable shared-data cache and sync cursors",
                     "Bridge pairing metadata and scheduled sync",
                     "owner context and scheduled sync",
                     "Android Keystore identity",
@@ -56,6 +55,7 @@ class LocalDisconnectCoordinatorTest {
     fun bridgeFailureStopsBeforeAnyIdentityOrOwnerMetadataIsRemoved() {
         val calls = mutableListOf<String>()
         val result = LocalDisconnectCoordinator(
+            clearSharedCache = { calls += "cache" },
             clearBridgeMetadata = { calls += "bridge"; error("scheduler unavailable") },
             clearOwnerContext = { calls += "owner" },
             deleteDeviceIdentity = { calls += "identity" },
@@ -76,12 +76,13 @@ class LocalDisconnectCoordinatorTest {
     fun ownerContextFailurePreservesDeviceIdentityForRetry() {
         val calls = mutableListOf<String>()
         val result = LocalDisconnectCoordinator(
+            clearSharedCache = { calls += "cache" },
             clearBridgeMetadata = { calls += "bridge" },
             clearOwnerContext = { calls += "owner"; error("owner store unavailable") },
             deleteDeviceIdentity = { calls += "identity" },
         ).disconnect()
 
-        assertEquals(listOf("bridge", "owner"), calls)
+        assertEquals(listOf("cache", "bridge", "owner"), calls)
         assertEquals(
             LocalDisconnectResult.PartialFailure(
                 listOf(
@@ -99,15 +100,17 @@ class LocalDisconnectCoordinatorTest {
     fun identityFailureReportsPartialResetAfterPairingAndOwnerContextWereCleared() {
         val calls = mutableListOf<String>()
         val result = LocalDisconnectCoordinator(
+            clearSharedCache = { calls += "cache" },
             clearBridgeMetadata = { calls += "bridge" },
             clearOwnerContext = { calls += "owner" },
             deleteDeviceIdentity = { calls += "identity"; error("Keystore unavailable") },
         ).disconnect()
 
-        assertEquals(listOf("bridge", "owner", "identity"), calls)
+        assertEquals(listOf("cache", "bridge", "owner", "identity"), calls)
         assertEquals(
             LocalDisconnectResult.PartialFailure(
                 listOf(
+                    "durable shared-data cache and sync cursors",
                     "Bridge pairing metadata and scheduled sync",
                     "owner context and scheduled sync",
                 ),
