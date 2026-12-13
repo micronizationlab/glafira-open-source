@@ -26,6 +26,8 @@ import com.glafira.mobile.sync.OutboxSyncScheduler
 import com.glafira.mobile.projects.SharedReadClient
 import com.glafira.mobile.projects.SharedReadFreshness
 import com.glafira.mobile.projects.SharedReadSnapshot
+import com.glafira.mobile.projects.DeviceSessionAction
+import com.glafira.mobile.projects.DeviceSessionPresenter
 import com.google.zxing.integration.android.IntentIntegrator
 
 class MainActivity : Activity() {
@@ -36,6 +38,8 @@ class MainActivity : Activity() {
     private var pairingInProgress = false
     private lateinit var bridgeConnectionStore: BridgeConnectionStore
     private lateinit var sharedReadStatus: TextView
+    private lateinit var deviceSessionStatus: TextView
+    private lateinit var deviceSessionAction: Button
     private lateinit var sharedReadItems: LinearLayout
     private var sharedReadClient: SharedReadClient? = null
     private var sharedReadStore: OutboxStore? = null
@@ -122,6 +126,25 @@ class MainActivity : Activity() {
             textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 4, 0, 8)
         }
         content.addView(sharedReadStatus, matchWrap())
+        deviceSessionStatus = TextView(this).apply {
+            textSize = 14f
+            setTextColor(Color.DKGRAY)
+            setPadding(0, 4, 0, 8)
+            contentDescription = "Device session status"
+        }
+        content.addView(deviceSessionStatus, matchWrap())
+        deviceSessionAction = Button(this).apply {
+            visibility = View.GONE
+            setOnClickListener {
+                when (deviceSessionAction.tag as? DeviceSessionAction) {
+                    DeviceSessionAction.SCAN_PAIRING_QR -> startPairingScan()
+                    DeviceSessionAction.REFRESH -> refreshSharedData(forceSessionRenewal = true)
+                    DeviceSessionAction.REENROLL -> confirmLocalDisconnect()
+                    DeviceSessionAction.NONE, null -> Unit
+                }
+            }
+        }
+        content.addView(deviceSessionAction, matchWrap())
         content.addView(Button(this).apply {
             text = "Refresh from Core Lite"
             setOnClickListener { refreshSharedData(forceSessionRenewal = true) }
@@ -392,6 +415,24 @@ class MainActivity : Activity() {
         }
         sharedReadStatus.setTextColor(
             if (snapshot.freshness == SharedReadFreshness.CURRENT) Color.rgb(24, 110, 65)
+            else Color.rgb(120, 75, 25)
+        )
+        val ownerScopeId = OwnerContextStore(this).currentOwnerScopeId()
+        val pairing = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
+        val writeGrantDenied = ownerScopeId != null && pairing != null &&
+            OutboxSyncScheduler.isWriteGrantDenied(this, ownerScopeId, pairing.deviceId)
+        val presentation = DeviceSessionPresenter.present(
+            snapshot = snapshot,
+            paired = pairing != null,
+            writeGrantDenied = writeGrantDenied,
+        )
+        deviceSessionStatus.text = presentation.title + "\n" + presentation.detail
+        deviceSessionAction.tag = presentation.action
+        deviceSessionAction.text = presentation.actionLabel
+        deviceSessionAction.visibility =
+            if (presentation.action == DeviceSessionAction.NONE) View.GONE else View.VISIBLE
+        deviceSessionStatus.setTextColor(
+            if (presentation.action == DeviceSessionAction.NONE) Color.rgb(24, 110, 65)
             else Color.rgb(120, 75, 25)
         )
         sharedReadItems.removeAllViews()
