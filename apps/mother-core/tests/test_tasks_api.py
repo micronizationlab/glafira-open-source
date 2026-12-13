@@ -273,7 +273,10 @@ class OwnerTaskApiTests(unittest.TestCase):
                 app.state.task_api_runtime.shutdown(timeout=1)
 
     def test_each_app_instance_owns_a_distinct_task_api_runtime(self):
-        with tempfile.TemporaryDirectory() as first_directory, tempfile.TemporaryDirectory() as second_directory:
+        with (
+            tempfile.TemporaryDirectory() as first_directory,
+            tempfile.TemporaryDirectory() as second_directory,
+        ):
             first_app = create_app(
                 settings=Settings(
                     profile="local",
