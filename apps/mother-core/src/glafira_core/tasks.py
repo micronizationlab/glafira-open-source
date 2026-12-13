@@ -12,10 +12,11 @@ import math
 import re
 import secrets
 import sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from enum import Enum
-from typing import Any, Mapping
+from typing import Any, Iterator, Mapping
 
 from .database import Database
 
@@ -82,6 +83,18 @@ class TaskRecord:
     idempotency_key: str
     task_type: str
     payload: dict[str, Any]
+    status: TaskStatus
+    attempt_count: int
+    failure_code: str | None
+    created_at: str
+    updated_at: str
+
+@dataclass(frozen=True, slots=True)
+class TaskSummary:
+    """Task metadata for owner-facing lists; never materializes private payloads."""
+
+    task_id: str
+    task_type: str
     status: TaskStatus
     attempt_count: int
     failure_code: str | None
@@ -218,6 +231,23 @@ def _to_record(row: sqlite3.Row) -> TaskRecord:
     )
 
 
+@contextmanager
+def _connection_scope(
+    database: Database,
+    connection: sqlite3.Connection | None,
+    *,
+    write: bool = False,
+) -> Iterator[sqlite3.Connection]:
+    """Reuse a caller's authorized transaction or own a bounded repository transaction."""
+    if connection is not None:
+        yield connection
+        return
+    with database.connection() as owned:
+        if write:
+            owned.execute("BEGIN IMMEDIATE")
+        yield owned
+
+
 
 
 class EffectState(str, Enum):
@@ -297,6 +327,7 @@ class TaskRepository:
         idempotency_key: str,
         task_type: str,
         payload: Mapping[str, Any],
+        connection: sqlite3.Connection | None = None,
     ) -> TaskRecord:
         task_id = _required_text(task_id, "task_id", 128)
         idempotency_key = _required_text(idempotency_key, "idempotency_key", 128)
@@ -305,8 +336,7 @@ class TaskRepository:
         now = _utc_now()
 
         try:
-            with self._database.connection() as connection:
-                connection.execute("BEGIN IMMEDIATE")
+            with _connection_scope(self._database, connection, write=True) as connection:
                 existing = connection.execute(
                     "SELECT * FROM tasks WHERE idempotency_key = ?",
                     (idempotency_key,),
@@ -951,30 +981,76 @@ class TaskRepository:
             ).fetchall()
         return tuple(self._effect_from_row(row) for row in rows)
 
-    def get(self, task_id: str) -> TaskRecord:
-        with self._database.connection() as connection:
+    def get(
+        self,
+        task_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> TaskRecord:
+        with _connection_scope(self._database, connection) as connection:
             row = connection.execute(
                 "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
-        if row is None:
-            raise TaskNotFound(task_id)
-        return _to_record(row)
+            if row is None:
+                raise TaskNotFound(task_id)
+            return _to_record(row)
 
 
-    def list(self, *, limit: int = 50, offset: int = 0) -> tuple[TaskRecord, ...]:
-        """Return a bounded page of task metadata in stable newest-first order."""
+    def list(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        connection: sqlite3.Connection | None = None,
+    ) -> tuple[TaskRecord, ...]:
+        """Return a bounded page of full task records for trusted internal callers."""
         if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
             raise ValueError("limit must be an integer between 1 and 100")
         if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 1000:
             raise ValueError("offset must be an integer between 0 and 1000")
-        with self._database.connection() as connection:
+        with _connection_scope(self._database, connection) as connection:
             rows = connection.execute(
                 """SELECT * FROM tasks
                    ORDER BY created_at DESC, task_id DESC
                    LIMIT ? OFFSET ?""",
                 (limit, offset),
             ).fetchall()
-        return tuple(_to_record(row) for row in rows)
+            return tuple(_to_record(row) for row in rows)
+
+
+    def list_summaries(
+        self,
+        *,
+        limit: int = 50,
+        offset: int = 0,
+        connection: sqlite3.Connection | None = None,
+    ) -> tuple[TaskSummary, ...]:
+        """Return bounded metadata only, avoiding private payload reads and JSON decoding."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 1000:
+            raise ValueError("offset must be an integer between 0 and 1000")
+        with _connection_scope(self._database, connection) as connection:
+            rows = connection.execute(
+                """SELECT task_id, task_type, status, attempt_count, failure_code,
+                          created_at, updated_at
+                   FROM tasks
+                   ORDER BY created_at DESC, task_id DESC
+                   LIMIT ? OFFSET ?""",
+                (limit, offset),
+            ).fetchall()
+            return tuple(
+                TaskSummary(
+                    task_id=row["task_id"],
+                    task_type=row["task_type"],
+                    status=TaskStatus(row["status"]),
+                    attempt_count=int(row["attempt_count"]),
+                    failure_code=row["failure_code"],
+                    created_at=row["created_at"],
+                    updated_at=row["updated_at"],
+                )
+                for row in rows
+            )
 
 
     def _finish_with_lease(
@@ -1095,6 +1171,7 @@ class TaskRepository:
         expected_status: TaskStatus,
         new_status: TaskStatus,
         failure_code: str | None = None,
+        connection: sqlite3.Connection | None = None,
     ) -> TaskRecord:
         if not isinstance(expected_status, TaskStatus) or not isinstance(new_status, TaskStatus):
             raise ValueError("task statuses must use TaskStatus values")
@@ -1112,8 +1189,7 @@ class TaskRepository:
         elif failure_code is not None:
             raise ValueError("failure_code is only valid when transitioning to failed")
 
-        with self._database.connection() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with _connection_scope(self._database, connection, write=True) as connection:
             now_dt = _utc_now_datetime()
             now = now_dt.isoformat(timespec="milliseconds").replace("+00:00", "Z")
             row = connection.execute(
@@ -1179,8 +1255,13 @@ class TaskRepository:
 
 
 
-    def events(self, task_id: str) -> tuple[TaskStateEvent, ...]:
-        with self._database.connection() as connection:
+    def events(
+        self,
+        task_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> tuple[TaskStateEvent, ...]:
+        with _connection_scope(self._database, connection) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM tasks WHERE task_id = ?", (task_id,)
             ).fetchone()
@@ -1195,7 +1276,7 @@ class TaskRepository:
                 """,
                 (task_id,),
             ).fetchall()
-        return tuple(
+            return tuple(
             TaskStateEvent(
                 event_id=int(row["event_id"]),
                 task_id=row["task_id"],
