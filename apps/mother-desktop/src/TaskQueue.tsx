@@ -162,15 +162,18 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       const kind = taskQueueErrorKind(error);
       setActionMessage(taskQueueErrorLabel(kind));
       handleError(error);
-      if (kind === "conflict" || kind === "busy" || kind === "outcome-unknown") {
+      if (kind === "core-unavailable") {
+        setItems([]);
+        setHasNext(false);
         detailRequestId.current += 1;
         setSelected(null);
         setEvents([]);
         setEventsLoading(false);
-        if (kind === "core-unavailable") {
-          setItems([]);
-          setHasNext(false);
-        }
+      } else if (kind === "conflict" || kind === "busy" || kind === "outcome-unknown") {
+        detailRequestId.current += 1;
+        setSelected(null);
+        setEvents([]);
+        setEventsLoading(false);
         setRefreshKey(value => value + 1);
       }
     } finally {
@@ -259,7 +262,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
 
         {loading ? (
           <p className="task-queue-empty" role="status">Загрузка очереди…</p>
-        ) : errorKind !== null ? (
+        ) : errorKind !== null && items.length === 0 ? (
           <p className="task-queue-empty" role="status">Данные очереди сейчас недоступны.</p>
         ) : visibleItems.length === 0 ? (
           <p className="task-queue-empty" role="status">
