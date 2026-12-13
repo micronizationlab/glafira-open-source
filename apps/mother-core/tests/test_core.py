@@ -75,7 +75,7 @@ class DatabaseTests(unittest.TestCase):
                 self.assertIn("idx_owner_action_proofs_expiry", indexes)
                 self.assertIn("idx_owner_action_proofs_scope", indexes)
 
-    def test_schema_v17_migration_adds_change_feed_without_losing_shared_state(self) -> None:
+    def test_schema_v18_migration_adds_change_feed_without_losing_shared_state(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "mother.sqlite3"
             database = Database(path)
