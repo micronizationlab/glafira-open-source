@@ -29,7 +29,7 @@ def build_manifest(version: str, repository: str, artifact: Path, signature_file
     if not signature_file.is_file():
         raise ValueError("signature sidecar is missing")
     signature = signature_file.read_text(encoding="utf-8").strip()
-    if not signature or "\\n" in signature:
+    if not signature:
         raise ValueError("signature sidecar is empty or malformed")
 
     tag = version if version.startswith("v") else "v" + version
@@ -56,7 +56,7 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     manifest = build_manifest(args.version, args.repository, args.artifact, args.signature)
-    args.output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\\n", encoding="utf-8")
+    args.output.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return 0
 
 
