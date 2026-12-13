@@ -11,6 +11,7 @@ import com.glafira.mobile.bridge.OwnerContextStore
 import com.glafira.mobile.bridge.PairingQrPayload
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -23,14 +24,14 @@ class OutboxSyncRuntimeTest {
     private val context by lazy { InstrumentationRegistry.getInstrumentation().targetContext }
     private lateinit var ownerStore: OwnerContextStore
     private lateinit var bridgeStore: BridgeConnectionStore
-    private val ownerId = "owner-runtime-pairing-123456"
+    private val ownerId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
     private val deviceId = "device-runtime-pairing-123456"
 
     @Before
     fun setUp() {
         ownerStore = OwnerContextStore(context).also { it.clear() }
         bridgeStore = BridgeConnectionStore(context).also { it.clear() }
-        ownerStore.saveAfterOwnerAuthentication(ownerId)
+        ownerStore.saveAfterAuthenticatedSession(ownerId)
         savePairing()
     }
 
@@ -54,6 +55,7 @@ class OutboxSyncRuntimeTest {
                     expiresAt = Instant.now().plusSeconds(900),
                     scopes = setOf("device:session:self", "device:operations:write"),
                     bridgeConnection = originalPairing,
+                    ownerScopeId = ownerId,
                 )
             }
 
@@ -62,7 +64,7 @@ class OutboxSyncRuntimeTest {
         }
         val runtime = AndroidOutboxSyncRuntime(
             context = context,
-            ownerId = ownerId,
+            ownerScopeId = ownerId,
             expectedDeviceId = deviceId,
             sessionClientFactory = { _: DeviceIdentityProvider, _: BridgeConnectionProvider ->
                 fakeSessionClient
@@ -97,6 +99,7 @@ class OutboxSyncRuntimeTest {
                     expiresAt = Instant.now().plusSeconds(900),
                     scopes = setOf("device:session:self", "device:operations:write"),
                     bridgeConnection = originalPairing,
+                    ownerScopeId = ownerId,
                 )
             }
 
@@ -105,7 +108,7 @@ class OutboxSyncRuntimeTest {
         }
         val runtime = AndroidOutboxSyncRuntime(
             context = context,
-            ownerId = ownerId,
+            ownerScopeId = ownerId,
             expectedDeviceId = deviceId,
             sessionClientFactory = { _: DeviceIdentityProvider, _: BridgeConnectionProvider ->
                 fakeSessionClient
@@ -135,6 +138,28 @@ class OutboxSyncRuntimeTest {
         } finally {
             runtime.close()
         }
+    }
+
+    @Test
+    fun lateOldRuntimeCannotClearOwnerScopeForReplacementPairing() {
+        val oldPairing = bridgeStore.load() ?: throw AssertionError("pairing setup failed")
+        bridgeStore.save(
+            PairingQrPayload(
+                bridgeUrl = "https://192.168.1.21:9443",
+                certificateSha256 = "sha256:" + "cd".repeat(32),
+                pairingCode = "E".repeat(48),
+                challenge = "F".repeat(48),
+                expiresAt = Instant.now().plusSeconds(120),
+            ),
+            deviceId,
+        )
+
+        assertFalse(ownerStore.clearIfCurrent(ownerId, oldPairing))
+        assertFalse(
+            OutboxSyncScheduler.markWriteGrantDeniedIfCurrent(context, ownerId, oldPairing)
+        )
+        assertFalse(OutboxSyncScheduler.isWriteGrantDenied(context, ownerId, deviceId))
+        assertEquals(ownerId, ownerStore.currentOwnerScopeId())
     }
 
     private fun savePairing() {

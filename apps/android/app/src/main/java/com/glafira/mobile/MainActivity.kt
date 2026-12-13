@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
+import com.glafira.mobile.bridge.BridgeConnection
 import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
@@ -54,7 +55,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (disconnectInProgress) return
-        val ownerId = OwnerContextStore(this).currentOwnerId() ?: return
+        val ownerId = OwnerContextStore(this).currentOwnerScopeId() ?: return
         Thread({
             try {
                 OutboxSyncScheduler.schedule(this, ownerId)
@@ -202,7 +203,12 @@ class MainActivity : Activity() {
         Thread({
             try {
                 val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
-                bridgeConnectionStore.save(payload, claim.deviceId)
+                val replacement = BridgeConnection(payload.bridgeUrl, payload.certificateSha256, claim.deviceId)
+                OutboxSyncScheduler.withPairingMutation {
+                    val previous = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
+                    if (previous != replacement) OwnerContextStore(this).clear()
+                    bridgeConnectionStore.save(payload, claim.deviceId)
+                }
                 runOnUiThread {
                     pairingInProgress = false
                     if (!isFinishing && !isDestroyed) {
@@ -294,7 +300,16 @@ class MainActivity : Activity() {
                 val store = sharedReadStore ?: OutboxStore(this).also { sharedReadStore = it }
                 sharedReadClient = SharedReadClient(
                     { bridgeConnectionStore.load() != null },
-                    BridgeSessionClient(DeviceIdentityStore(this), bridgeConnectionStore),
+                    BridgeSessionClient(
+                        DeviceIdentityStore(this),
+                        bridgeConnectionStore,
+                        onAuthenticatedSession = { ownerScopeId, expectedConnection ->
+                            OwnerContextStore(this).saveAfterAuthenticatedSession(
+                                ownerScopeId,
+                                expectedConnection,
+                            )
+                        },
+                    ),
                     syncStore = store,
                 )
             }
@@ -307,12 +322,38 @@ class MainActivity : Activity() {
             sharedReadStatus.text = "Pair this device with Windows Mother to load shared data"
             return
         }
+        val requestPairing = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
         sharedReadInProgress = true
         sharedReadStatus.text = "Connecting securely to Core Lite…"
         Thread({
             var completionPosted = false
             try {
-                val snapshot = client.refresh(forceSessionRenewal)
+                var snapshot = client.refresh(forceSessionRenewal)
+                // A stale refresh must never clear or schedule state for a replacement pairing.
+                if (sharedReadGeneration.isCurrent(requestGeneration)) {
+                    try {
+                        val ownerStore = OwnerContextStore(this)
+                        if (snapshot.freshness == SharedReadFreshness.SESSION_EXPIRED ||
+                            (snapshot.freshness == SharedReadFreshness.OFFLINE &&
+                                snapshot.message.contains("pairing changed", ignoreCase = true))
+                        ) {
+                            val ownerScopeId = ownerStore.currentOwnerScopeId()
+                            if (ownerScopeId != null && requestPairing != null) {
+                                ownerStore.clearIfCurrent(ownerScopeId, requestPairing)
+                            }
+                        } else {
+                            ownerStore.currentOwnerScopeId()?.let { ownerScopeId ->
+                                OutboxSyncScheduler.schedule(this, ownerScopeId, forceRecheck = forceSessionRenewal)
+                            }
+                        }
+                    } catch (_: Exception) {
+                        // Preserve the shared-read result; local scheduling/metadata failure is not fatal.
+                        snapshot = snapshot.copy(
+                            freshness = SharedReadFreshness.ERROR,
+                            message = "Unable to update local device-session and sync state",
+                        )
+                    }
+                }
                 runOnUiThread {
                     sharedReadInProgress = false
                     if (sharedReadGeneration.isCurrent(requestGeneration) && !isFinishing && !isDestroyed) {
