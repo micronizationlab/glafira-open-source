@@ -480,13 +480,9 @@ impl ModelEnvironment {
         }
         if model.is_empty()
             || model.len() > 128
-            || !model
-                .bytes()
-                .enumerate()
-                .all(|(index, byte)| {
-                    byte.is_ascii_alphanumeric()
-                        || (index > 0 && b"._:/-".contains(&byte))
-                })
+            || !model.bytes().enumerate().all(|(index, byte)| {
+                byte.is_ascii_alphanumeric() || (index > 0 && b"._:/-".contains(&byte))
+            })
         {
             return Err("Local model identifier is invalid".to_string());
         }
@@ -517,7 +513,9 @@ fn model_environment_for_start(
     match ModelEnvironment::from_lookup(lookup) {
         Ok(environment) => environment,
         Err(_) => {
-            eprintln!("Optional local model disabled because its explicit configuration was rejected");
+            eprintln!(
+                "Optional local model disabled because its explicit configuration was rejected"
+            );
             None
         }
     }
@@ -586,9 +584,7 @@ impl CoreSupervisor {
             .env("GLAFIRA_DATA_DIR", data_dir)
             .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
 
-        if let Some(model_environment) =
-            model_environment_for_start(|name| std::env::var_os(name))
-        {
+        if let Some(model_environment) = model_environment_for_start(|name| std::env::var_os(name)) {
             model_environment.apply_to(&mut command);
         }
 
@@ -2166,10 +2162,19 @@ mod tests {
         use std::collections::HashMap;
 
         let environment = [
-            ("GLAFIRA_LLAMA_CPP_URL", OsString::from("http://127.0.0.1:8080/v1")),
-            ("GLAFIRA_LLAMA_CPP_MODEL", OsString::from("Qwen2.5-14B-Instruct")),
+            (
+                "GLAFIRA_LLAMA_CPP_URL",
+                OsString::from("http://127.0.0.1:8080/v1"),
+            ),
+            (
+                "GLAFIRA_LLAMA_CPP_MODEL",
+                OsString::from("Qwen2.5-14B-Instruct"),
+            ),
             ("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS", OsString::from("90")),
-            ("UNRELATED_PARENT_SECRET", OsString::from("must-not-be-forwarded")),
+            (
+                "UNRELATED_PARENT_SECRET",
+                OsString::from("must-not-be-forwarded"),
+            ),
         ]
         .into_iter()
         .collect::<HashMap<_, _>>();
