@@ -3539,8 +3539,7 @@ fn parse_model_generation_response(body: &[u8]) -> Result<ModelGenerationRespons
         || response.profile.trim().is_empty()
         || response.profile.chars().count() > 64
         || response.model_id.is_empty()
-        || response.model_id.len() > 128
-        || response.output_tokens.is_some_and(|value| value > 8192)
+        || response.model_id.chars().count() > 128
     {
         return Err("Core Lite returned an out-of-bounds model-generation response".to_string());
     }
@@ -3655,11 +3654,11 @@ async fn owner_model_generate(
         drop(auth_operation);
 
         let response = context.request_model_generation(token.as_bytes(), &body.0, &cancelled)?;
+        let status = response.status;
+        let response_body = ZeroizingBytes(response.body);
         if cancelled.load(Ordering::Acquire) {
             return Err("model_generation_cancelled: request was cancelled".to_string());
         }
-        let status = response.status;
-        let response_body = ZeroizingBytes(response.body);
         if status == 401 {
             clear_owner_session(&state);
             return Err(model_generation_response_error(status));
@@ -5072,8 +5071,15 @@ mod tests {
         );
         let extra = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":2,"latency_ms":10,"secret":"no"}"#;
         assert!(parse_model_generation_response(extra).is_err());
-        let too_many_tokens = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":8193,"latency_ms":10}"#;
-        assert!(parse_model_generation_response(too_many_tokens).is_err());
+        let large_usage = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":3,"output_tokens":8193,"latency_ms":10}"#;
+        assert_eq!(parse_model_generation_response(large_usage).unwrap().output_tokens, Some(8193));
+
+        let unicode_model_id = format!(
+            r#"{{"content":"hello","profile":"default","model_id":"{}","input_tokens":3,"output_tokens":2,"latency_ms":10}}"#,
+            "界".repeat(128)
+        );
+        assert!(unicode_model_id.len() > 128);
+        assert!(parse_model_generation_response(unicode_model_id.as_bytes()).is_ok());
         let optional_usage = br#"{"content":"hello","profile":"default","model_id":"local-model","input_tokens":null,"output_tokens":null,"latency_ms":null}"#;
         assert!(parse_model_generation_response(optional_usage).is_ok());
     }
