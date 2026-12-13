@@ -317,7 +317,7 @@ class LlamaCppRouterTests(unittest.TestCase):
         self.assertIsNone(self.server.request_body)
 
     def test_adapter_limits_concurrent_model_requests_to_one(self) -> None:
-        self.server.chat_delay = 0.3
+        self.server.chat_delay = 1.0
         router = LlamaCppRouter(self.base_url, timeout_seconds=5)
 
         async def run_two_requests():
