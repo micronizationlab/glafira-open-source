@@ -160,6 +160,10 @@ export function hasNextTaskQueuePage(page: TaskQueuePage): boolean {
   return page.items.length === page.limit && page.offset + page.limit <= TASK_QUEUE_MAX_OFFSET;
 }
 
+export function hasNextTaskQueueEventPage(eventCount: number, offset: number): boolean {
+  return eventCount === TASK_QUEUE_EVENT_LIMIT && offset + TASK_QUEUE_EVENT_LIMIT <= TASK_QUEUE_MAX_OFFSET;
+}
+
 export function taskQueueErrorKind(error: unknown):
   | "session-expired"
   | "core-unavailable"
