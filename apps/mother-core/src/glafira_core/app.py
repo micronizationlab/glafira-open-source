@@ -567,6 +567,25 @@ def create_app(
         if origin_values and origin_values[0] not in active_settings.allowed_origins:
             return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
 
+        shutdown_requested = getattr(request.app.state, "shutdown_requested", None)
+        if shutdown_requested is not None and shutdown_requested.is_set():
+            if request.url.path == "/health/ready":
+                return JSONResponse(
+                    status_code=503,
+                    content={"status": "shutting_down"},
+                    headers={"Retry-After": "1"},
+                )
+            if request.url.path not in {
+                "/health/live",
+                "/internal/bridge/shutdown/challenge",
+                "/internal/bridge/shutdown",
+            }:
+                return JSONResponse(
+                    status_code=503,
+                    content={"detail": "Core Lite is shutting down"},
+                    headers={"Retry-After": "1"},
+                )
+
         if remote_bridge_request:
             if not bridge_request_slots.acquire(blocking=False):
                 return JSONResponse(status_code=503, content={"detail": "Bridge is busy"})
