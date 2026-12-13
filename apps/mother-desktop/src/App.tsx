@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
 import { DevicePairingScreen } from "./DevicePairing";
 import { AssistantChat } from "./AssistantChat";
+import { TaskQueueScreen } from "./TaskQueue";
 import { DeviceManagementScreen } from "./DeviceManagement";
 import { BridgeSettingsScreen } from "./BridgeSettings";
 import { fetchAllSharedItems, type SharedReadPage, type SharedReadItem } from "./shared-read";
@@ -1390,8 +1391,17 @@ export default function App() {
             </>
           ) : activePage === "bridge" ? (
             <BridgeSettingsScreen coreStatus={coreStatus} />
-          ) : activePage === "projects" || activePage === "tasks" ? (
-            <SharedReadModule key={activePage} domain={activePage} coreStatus={coreStatus} />
+          ) : activePage === "projects" ? (
+            <SharedReadModule key={activePage} domain="projects" coreStatus={coreStatus} />
+          ) : activePage === "tasks" ? (
+            <TaskQueueScreen
+              invoke={invoke}
+              coreStatus={coreStatus}
+              onSessionExpired={() => {
+                setAuthMode("login");
+                setAuthError("Сессия владельца истекла. Войдите снова.");
+              }}
+            />
           ) : activePage === "dialogue" ? (
             <AssistantChat
               invoke={invoke}
