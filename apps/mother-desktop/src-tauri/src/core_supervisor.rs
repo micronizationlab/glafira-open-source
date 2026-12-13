@@ -3182,6 +3182,32 @@ mod tests {
     }
 
     #[test]
+    fn model_generation_request_writer_honors_deadline_and_cancellation() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind writer test listener");
+        let address = listener.local_addr().expect("writer listener address");
+        let mut stream = TcpStream::connect(address).expect("connect writer test client");
+
+        let cancelled = AtomicBool::new(true);
+        let error = super::write_request_bytes(
+            &mut stream,
+            b"private prompt",
+            Some(Instant::now() + Duration::from_secs(1)),
+            Some(&cancelled),
+        )
+        .expect_err("cancelled writes must stop before sending");
+        assert!(error.contains("cancelled"));
+
+        let error = super::write_request_bytes(
+            &mut stream,
+            b"private prompt",
+            Some(Instant::now() - Duration::from_millis(1)),
+            None,
+        )
+        .expect_err("expired write deadlines must fail closed");
+        assert!(error.contains("timed out"));
+    }
+
+    #[test]
     fn model_generation_response_reader_observes_cancellation_promptly() {
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
         let address = listener
