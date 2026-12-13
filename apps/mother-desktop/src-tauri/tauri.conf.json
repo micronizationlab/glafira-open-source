@@ -28,8 +28,27 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
-    "icon": ["icons/icon.ico"],
-    "resources": ["resources/core-lite/**/*"]
+    "targets": [
+      "nsis",
+      "msi"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "resources": [
+      "resources/core-lite/**/*"
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "GLAFIRA_UPDATER_PUBLIC_KEY_CONFIGURED_AT_PROTECTED_RELEASE",
+      "endpoints": [
+        "https://github.com/micronizationlab/glafira-open-source/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "basicUi"
+      },
+      "requireSignedVersion": true
+    }
   }
 }
