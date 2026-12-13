@@ -1370,7 +1370,7 @@ fn request_core_inner(
         .get_ref()
         .set_write_timeout(Some(limits.write_timeout))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
-    write_http_request_with_limit(
+    write_http_request_with_options(
         reader.get_mut(),
         address,
         method,
@@ -1381,6 +1381,8 @@ fn request_core_inner(
         body,
         idempotency_key,
         limits.max_request_body_bytes,
+        Some(Instant::now() + limits.write_timeout),
+        cancelled,
     )?;
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
         return Err("Model generation was cancelled".to_string());
@@ -1392,6 +1394,9 @@ fn request_core_inner(
         cancelled,
     );
     if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        if let Ok(mut completed) = response {
+            zeroize_bytes(&mut completed.body);
+        }
         return Err("Model generation was cancelled".to_string());
     }
     response
@@ -1422,7 +1427,7 @@ fn write_http_request(
     )
 }
 
-fn write_http_request_with_limit(
+fn write_http_request_with_options(
     stream: &mut TcpStream,
     address: SocketAddr,
     method: &str,
@@ -1433,6 +1438,10 @@ fn write_http_request_with_limit(
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
     max_body_bytes: usize,
+)
+    max_body_bytes: usize,
+    deadline: Option<Instant>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1503,12 +1512,57 @@ fn write_http_request_with_limit(
         request.0.extend_from_slice(b"\r\n");
     }
     request.0.extend_from_slice(b"\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .and_then(|_| stream.write_all(body_bytes))
-        .map_err(|_| "cannot send request to Core Lite".to_string())
+    write_request_bytes(stream, request.as_bytes(), deadline, cancelled)?;
+    write_request_bytes(stream, body_bytes, deadline, cancelled)
 }
 
+fn write_http_request_with_limit(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    close_connection: bool,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    max_body_bytes: usize,
+) -> Result<(), String> {
+    write_http_request_with_options(
+        stream, address, method, path, close_connection, setup_token, session_token,
+        body, idempotency_key, max_body_bytes, None, None,
+    )
+}
+
+fn write_request_bytes(
+    stream: &mut TcpStream,
+    mut bytes: &[u8],
+    deadline: Option<Instant>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(), String> {
+    let Some(deadline) = deadline else {
+        return stream.write_all(bytes)
+            .map_err(|_| "cannot send request to Core Lite".to_string());
+    };
+    while !bytes.is_empty() {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err("Model generation was cancelled".to_string());
+        }
+        let remaining = deadline.checked_duration_since(Instant::now())
+            .filter(|remaining| !remaining.is_zero())
+            .ok_or_else(|| "Core Lite request write timed out".to_string())?;
+        stream.set_write_timeout(Some(remaining.min(Duration::from_millis(200))))
+            .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+        let chunk_len = bytes.len().min(16 * 1024);
+        match stream.write(&bytes[..chunk_len]) {
+            Ok(0) => return Err("cannot send request to Core Lite".to_string()),
+            Ok(written) => bytes = &bytes[written..],
+            Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => continue,
+            Err(_) => return Err("cannot send request to Core Lite".to_string()),
+        }
+    }
+    Ok(())
+}
 fn read_http_response(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
@@ -1886,10 +1940,12 @@ fn read_http_line(
         if remaining.is_zero() {
             return None;
         }
-        reader
-            .get_ref()
-            .set_read_timeout(Some(remaining.min(Duration::from_millis(200))))
-            .ok()?;
+        let socket_timeout = if cancelled.is_some() {
+            remaining.min(Duration::from_millis(200))
+        } else {
+            remaining
+        };
+        reader.get_ref().set_read_timeout(Some(socket_timeout)).ok()?;
         let mut byte = [0_u8; 1];
         match reader.read_exact(&mut byte) {
             Ok(()) => {}
@@ -1945,10 +2001,12 @@ fn read_http_bytes(
                 return None;
             }
         };
-        if reader
-            .get_ref()
-            .set_read_timeout(Some(remaining.min(Duration::from_millis(200))))
-            .is_err()
+        let socket_timeout = if cancelled.is_some() {
+            remaining.min(Duration::from_millis(200))
+        } else {
+            remaining
+        };
+        if reader.get_ref().set_read_timeout(Some(socket_timeout)).is_err()
         {
             zeroize_bytes(&mut body);
             zeroize_bytes(&mut chunk);
