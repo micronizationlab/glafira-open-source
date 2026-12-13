@@ -23,6 +23,9 @@ use std::{
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
+const SHUTDOWN_PATH: &str = "/internal/bridge/shutdown";
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(70);
+const FAILED_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 struct WindowsProcessJob {
@@ -1336,6 +1339,16 @@ impl RequestLimits {
         }
     }
 
+    fn shutdown() -> Self {
+        Self {
+            max_request_body_bytes: 0,
+            max_response_body_bytes: 4 * 1024,
+            write_timeout: Duration::from_secs(2),
+            response_timeout: Duration::from_secs(3),
+            model_generation: false,
+        }
+    }
+
     fn task_queue() -> Self {
         Self {
             max_request_body_bytes: 4 * 1024,
@@ -1402,6 +1415,17 @@ fn request_core_inner_with_progress(
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
 
+    let is_shutdown_request = method == "POST" && path == SHUTDOWN_PATH;
+    if path == SHUTDOWN_PATH
+        && (!is_shutdown_request
+            || expected_child.is_none()
+            || setup_token.is_some()
+            || session_token.is_some()
+            || body.is_some()
+            || idempotency_key.is_some())
+    {
+        return Err("invalid supervised Core shutdown request".to_string());
+    }
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
         || !path.starts_with('/')
@@ -1455,8 +1479,13 @@ fn request_core_inner_with_progress(
             return Err("Core Lite process is no longer running".to_string());
         }
     }
+    let challenge_timeout = if is_shutdown_request {
+        Duration::from_secs(2)
+    } else {
+        REQUEST_TIMEOUT
+    };
     stream
-        .set_write_timeout(Some(REQUEST_TIMEOUT))
+        .set_write_timeout(Some(challenge_timeout))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
     // Keep only one unread byte internally so a bearer response is not copied
     // into a second, long-lived BufReader allocation.
@@ -1468,7 +1497,11 @@ fn request_core_inner_with_progress(
     // the identity check and the credential-bearing request.
     let nonce = generate_random_secret(32)?;
     let nonce_hex = hex_encode(nonce.as_bytes());
-    let challenge_path = format!("/internal/bridge/challenge?nonce={nonce_hex}");
+    let challenge_path = if is_shutdown_request {
+        format!("/internal/bridge/shutdown/challenge?nonce={nonce_hex}")
+    } else {
+        format!("/internal/bridge/challenge?nonce={nonce_hex}")
+    };
     write_http_request(
         reader.get_mut(),
         address,
@@ -1482,7 +1515,7 @@ fn request_core_inner_with_progress(
     )?;
     let challenge = read_http_response_with_limits(
         &mut reader,
-        Instant::now() + REQUEST_TIMEOUT,
+        Instant::now() + challenge_timeout,
         16 * 1024,
         cancelled,
     )?;
@@ -1514,6 +1547,19 @@ fn request_core_inner_with_progress(
         return Err("Model generation was cancelled".to_string());
     }
 
+    let shutdown_proof = if is_shutdown_request {
+        let mut authenticator = Hmac::<Sha256>::new_from_slice(bridge_secret)
+            .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
+        authenticator.update(b"POST\n/internal/bridge/shutdown\n");
+        authenticator.update(nonce.as_bytes());
+        Some(hex_encode(authenticator.finalize().into_bytes()))
+    } else {
+        None
+    };
+    let shutdown_auth = shutdown_proof
+        .as_ref()
+        .map(|proof| (nonce_hex.as_bytes(), proof.as_bytes()));
+
     reader
         .get_ref()
         .set_write_timeout(Some(limits.write_timeout))
@@ -1531,6 +1577,7 @@ fn request_core_inner_with_progress(
         limits.max_request_body_bytes,
         Some(Instant::now() + limits.write_timeout),
         cancelled,
+        shutdown_auth,
     )?;
     if let Some(request_sent) = request_sent {
         request_sent.store(true, Ordering::Release);
@@ -1591,6 +1638,7 @@ fn write_http_request_with_options(
     max_body_bytes: usize,
     deadline: Option<Instant>,
     cancelled: Option<&AtomicBool>,
+    shutdown_auth: Option<(&[u8], &[u8])>,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1611,6 +1659,20 @@ fn write_http_request_with_options(
         || session_token.is_some_and(|token| !validate_token(token))
     {
         return Err("invalid local Core credential format".to_string());
+    }
+    if path == SHUTDOWN_PATH && shutdown_auth.is_none() {
+        return Err("supervised Core shutdown authentication is required".to_string());
+    }
+    if let Some((nonce, proof)) = shutdown_auth {
+        if method != "POST"
+            || path != SHUTDOWN_PATH
+            || nonce.len() != 64
+            || proof.len() != 64
+            || !nonce.iter().all(u8::is_ascii_hexdigit)
+            || !proof.iter().all(u8::is_ascii_hexdigit)
+        {
+            return Err("invalid supervised Core shutdown authentication".to_string());
+        }
     }
     let body_bytes = body.unwrap_or_default();
     if body_bytes.len() > max_body_bytes {
@@ -1660,6 +1722,13 @@ fn write_http_request_with_options(
         request.0.extend_from_slice(key);
         request.0.extend_from_slice(b"\r\n");
     }
+    if let Some((nonce, proof)) = shutdown_auth {
+        request.0.extend_from_slice(b"X-GLAFIRA-Bridge-Shutdown-Nonce: ");
+        request.0.extend_from_slice(nonce);
+        request.0.extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
+        request.0.extend_from_slice(proof);
+        request.0.extend_from_slice(b"\r\n");
+    }
     request.0.extend_from_slice(b"\r\n");
     write_request_bytes(stream, request.as_bytes(), deadline, cancelled)?;
     write_request_bytes(stream, body_bytes, deadline, cancelled)
@@ -1688,6 +1757,7 @@ fn write_http_request_with_limit(
         body,
         idempotency_key,
         max_body_bytes,
+        None,
         None,
         None,
     )
