@@ -27,8 +27,8 @@ capture_failure_diagnostics() {
   if [[ -s "$EMULATOR_LOG" ]]; then
     tail -n 3000 "$EMULATOR_LOG" > "$RUNNER_TEMP/glafira-api33-emulator-tail.log"
   fi
-  if [[ -x "$ADB" ]] && "$ADB" get-state >/dev/null 2>&1; then
-    "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
+  if [[ -x "$ADB" ]] && timeout --foreground 5 "$ADB" get-state >/dev/null 2>&1; then
+    timeout --foreground 15 "$ADB" logcat -d -v threadtime -t 10000 > "$LOGCAT_LOG" 2>&1 || true
   fi
 }
 
@@ -62,12 +62,35 @@ cleanup() {
       done
 
       if emulator_process_is_running; then
-        echo "Emulator did not exit within 30 seconds; terminating its process." >&2
-        kill "$EMULATOR_PID" 2>/dev/null || true
+        echo "Emulator did not exit within 30 seconds; sending SIGTERM." >&2
+        kill -TERM "$EMULATOR_PID" 2>/dev/null || true
         if [[ $status -eq 0 ]]; then status=1; fi
+        for _ in $(seq 1 5); do
+          if ! emulator_process_is_running; then
+            break
+          fi
+          sleep 1
+        done
+      fi
+
+      if emulator_process_is_running; then
+        echo "Emulator ignored SIGTERM; sending SIGKILL." >&2
+        kill -KILL "$EMULATOR_PID" 2>/dev/null || true
+        for _ in $(seq 1 5); do
+          if ! emulator_process_is_running; then
+            break
+          fi
+          sleep 1
+        done
       fi
     fi
-    if ! wait "$EMULATOR_PID"; then
+
+    if ! emulator_process_is_running; then
+      if ! wait "$EMULATOR_PID"; then
+        if [[ $status -eq 0 ]]; then status=1; fi
+      fi
+    else
+      echo "Emulator process remains after bounded forced termination." >&2
       if [[ $status -eq 0 ]]; then status=1; fi
     fi
   fi
@@ -89,7 +112,7 @@ printf 'no\n' | timeout --foreground 120 "$AVDMANAGER" create avd \
   --device pixel_2 \
   --force
 
-"$ADB" start-server
+timeout --foreground 15 "$ADB" start-server
 nohup "$EMULATOR" \
   -avd "$AVD_NAME" \
   -no-window \
@@ -103,7 +126,13 @@ nohup "$EMULATOR" \
 EMULATOR_PID=$!
 
 BOOT_DEADLINE=$((SECONDS + 300))
-until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; do
+while true; do
+  boot_completed=""
+  if boot_completed="$(timeout --foreground 10 "$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"; then
+    if [[ "$boot_completed" == "1" ]]; then
+      break
+    fi
+  fi
   if ! emulator_process_is_running; then
     echo "Android emulator exited before completing boot." >&2
     exit 1
@@ -115,11 +144,11 @@ until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" =
   sleep 5
 done
 
-"$ADB" shell settings put global window_animation_scale 0
-"$ADB" shell settings put global transition_animation_scale 0
-"$ADB" shell settings put global animator_duration_scale 0
-"$ADB" shell settings put system screen_off_timeout 1800000
-"$ADB" shell input keyevent 82
+timeout --foreground 15 "$ADB" shell settings put global window_animation_scale 0
+timeout --foreground 15 "$ADB" shell settings put global transition_animation_scale 0
+timeout --foreground 15 "$ADB" shell settings put global animator_duration_scale 0
+timeout --foreground 15 "$ADB" shell settings put system screen_off_timeout 1800000
+timeout --foreground 15 "$ADB" shell input keyevent 82
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../apps/android"
 timeout --foreground 1200 ./gradlew --no-daemon --stacktrace :app:connectedDebugAndroidTest

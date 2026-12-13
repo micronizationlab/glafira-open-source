@@ -84,6 +84,17 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertIn('input keyevent 82', RUNNER)
         self.assertIn("screen_off_timeout 1800000", RUNNER)
 
+    def test_adb_calls_and_emulator_process_exit_have_individual_bounds(self) -> None:
+        self.assertIn('timeout --foreground 5 "$ADB" get-state', RUNNER)
+        self.assertIn('timeout --foreground 15 "$ADB" logcat', RUNNER)
+        self.assertIn('timeout --foreground 15 "$ADB" start-server', RUNNER)
+        self.assertIn('timeout --foreground 10 "$ADB" shell getprop', RUNNER)
+        self.assertIn('timeout --foreground 15 "$ADB" shell settings put', RUNNER)
+        self.assertIn('timeout --foreground 15 "$ADB" shell input keyevent 82', RUNNER)
+        self.assertIn('kill -TERM "$EMULATOR_PID"', RUNNER)
+        self.assertIn('kill -KILL "$EMULATOR_PID"', RUNNER)
+        self.assertIn('Emulator process remains after bounded forced termination', RUNNER)
+
     def test_failure_diagnostics_are_uploaded_without_skipping_the_test(self) -> None:
         self.assertIn("if: failure() && steps.instrumentation-readiness.outputs.ready == 'true'", WORKFLOW)
         self.assertIn("GLAFIRA-Android-API33-Instrumentation-Failure-", WORKFLOW)
