@@ -184,6 +184,7 @@ def _owner_session_is_valid_for_preflight(database, token: str) -> bool:
     """Validate owner authority before buffering a model-generation request body."""
     store = IdentityStore(database)
     with database.connection() as connection:
+        connection.execute("BEGIN")
         return store.owner_session_is_valid_in_connection(connection, token)
 
 
