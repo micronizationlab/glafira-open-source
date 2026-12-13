@@ -272,6 +272,33 @@ class OwnerTaskApiTests(unittest.TestCase):
                 future.result(timeout=1)
                 app.state.task_api_runtime.shutdown(timeout=1)
 
+    def test_each_app_instance_owns_a_distinct_task_api_runtime(self):
+        with tempfile.TemporaryDirectory() as first_directory, tempfile.TemporaryDirectory() as second_directory:
+            first_app = create_app(
+                settings=Settings(
+                    profile="local",
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=Path(first_directory),
+                    allowed_origins=("http://tauri.localhost",),
+                )
+            )
+            second_app = create_app(
+                settings=Settings(
+                    profile="local",
+                    host="127.0.0.1",
+                    port=0,
+                    data_dir=Path(second_directory),
+                    allowed_origins=("http://tauri.localhost",),
+                )
+            )
+            first_runtime = first_app.state.task_api_runtime
+            second_runtime = second_app.state.task_api_runtime
+            self.assertIsNot(first_runtime, second_runtime)
+            self.assertIsNot(first_runtime._executor, second_runtime._executor)
+            self.assertTrue(first_runtime.shutdown(timeout=1))
+            self.assertTrue(second_runtime.shutdown(timeout=1))
+
     def test_app_lifespan_fails_closed_on_second_start_after_clean_shutdown(self):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
