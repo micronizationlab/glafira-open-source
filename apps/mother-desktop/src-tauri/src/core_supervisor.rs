@@ -85,6 +85,24 @@ impl WindowsProcessJob {
             })
         }
     }
+
+    fn terminate(&self) -> Result<(), String> {
+        use windows_sys::Win32::{
+            Foundation::{GetLastError, HANDLE},
+            System::JobObjects::TerminateJobObject,
+        };
+        let result = unsafe {
+            TerminateJobObject(self.handle as HANDLE, 1)
+        };
+        if result == 0 {
+            Err(format!(
+                "cannot terminate Core Lite Windows job object: {}",
+                unsafe { GetLastError() }
+            ))
+        } else {
+            Ok(())
+        }
+    }
 }
 
 #[cfg(windows)]
