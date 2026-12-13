@@ -3779,4 +3779,134 @@ mod shutdown_control_tests {
         ));
         assert!(request.starts_with("POST /internal/bridge/shutdown HTTP/1.1\r\n"));
     }
+
+    fn spawn_test_child(long_running: bool) -> Child {
+        let mut command = Command::new(std::env::current_exe().expect("current test executable"));
+        command
+            .arg("child_process_helper")
+            .arg("--nocapture")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if long_running {
+            command.env("GLAFIRA_CORE_SUPERVISOR_TEST_CHILD", "1");
+        }
+        command.spawn().expect("spawn test child process")
+    }
+
+    #[test]
+    fn child_process_helper() {
+        if std::env::var_os("GLAFIRA_CORE_SUPERVISOR_TEST_CHILD").is_some() {
+            loop {
+                thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+
+    #[test]
+    fn child_crash_is_observed_without_waiting_indefinitely() {
+        let mut child = spawn_test_child(false);
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn shutdown_drain_deadline_is_bounded_before_forced_termination() {
+        let mut child = spawn_test_child(true);
+        let started = Instant::now();
+        assert!(!wait_for_child_exit(&mut child, Duration::from_millis(100)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn wrong_child_listener_cannot_authorize_shutdown() {
+        use std::io::{Read, Write};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind wrong-child listener");
+        let address = listener.local_addr().expect("wrong-child listener address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept shutdown challenge");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set listener timeout");
+            let mut request = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut chunk).expect("read challenge request");
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..read]);
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8(request).expect("challenge request is UTF-8");
+            let request_line = request.lines().next().expect("HTTP request line");
+            let path = request_line.split_whitespace().nth(1).expect("challenge path");
+            let nonce = path
+                .split("nonce=")
+                .nth(1)
+                .expect("challenge nonce query");
+            let nonce_bytes: Vec<u8> = nonce
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    u8::from_str_radix(
+                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
+                        16,
+                    )
+                    .expect("nonce is hexadecimal")
+                })
+                .collect();
+            let wrong_secret = [b'b'; 64];
+            let mut authenticator =
+                Hmac::<Sha256>::new_from_slice(&wrong_secret).expect("wrong test secret");
+            authenticator.update(&nonce_bytes);
+            let proof = hex_encode(&authenticator.finalize().into_bytes());
+            let body = format!("{{\"proof\":\"{proof}\"}}");
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("write wrong-child proof");
+        });
+
+        let mut child = spawn_test_child(true);
+        let correct_secret = [b'a'; 64];
+        let result = request_core_inner(
+            address,
+            Some(&mut child),
+            &correct_secret,
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        );
+        let error = match result {
+            Ok(_) => panic!("wrong-child listener authorized shutdown"),
+            Err(error) => error,
+        };
+        assert!(error.to_ascii_lowercase().contains("proof"));
+        server.join().expect("wrong-child server thread");
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_job_termination_stops_supervised_core_process() {
+        let mut child = spawn_test_child(true);
+        let job = WindowsProcessJob::assign(&child).expect("assign test child to job");
+        job.terminate().expect("terminate Windows process job");
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
 }
