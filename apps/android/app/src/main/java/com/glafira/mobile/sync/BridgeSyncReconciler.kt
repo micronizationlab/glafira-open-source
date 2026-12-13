@@ -82,7 +82,7 @@ class BridgeSyncReconciler(
         var cursor = state.nextCursor
             ?: throw IOException("Incomplete Bridge snapshot has no continuation cursor")
         repeat(MAX_SNAPSHOT_PAGES) {
-            val path = "$SNAPSHOT_PATH/\${state.snapshotId}?limit=$SNAPSHOT_PAGE_SIZE&cursor=$cursor"
+            val path = "$SNAPSHOT_PATH/${state.snapshotId}?limit=$SNAPSHOT_PAGE_SIZE&cursor=$cursor"
             val page = parseSnapshotPage(transport.getJson(path, session))
             requireSameSnapshot(state, page)
             store.applyPagedSnapshotPage(
