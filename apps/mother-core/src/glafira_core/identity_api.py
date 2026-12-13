@@ -1063,7 +1063,10 @@ def create_identity_router(
 
     @router.get("/internal/bridge/shutdown/challenge")
     async def prove_desktop_shutdown_authority(
-        request: Request, response: Response, nonce: str = Query(...)
+        request: Request,
+        response: Response,
+        nonce: str = Query(...),
+        request_proof: str = Header(..., alias="X-GLAFIRA-Bridge-Shutdown-Request"),
     ):
         response.headers["Cache-Control"] = "no-store"
         if len(nonce) != 64 or any(
@@ -1080,6 +1083,19 @@ def create_identity_router(
             or peer is None
         ):
             raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        if (
+            not ipaddress.ip_address(peer.host).is_loopback
+            or len(request_proof) != 64
+            or any(character not in "0123456789abcdef" for character in request_proof)
+        ):
+            raise HTTPException(status_code=403, detail="Desktop shutdown authentication failed")
+        expected_request_proof = hmac.new(
+            bridge_secret,
+            b"GET\\n/internal/bridge/shutdown/challenge\\n" + bytes.fromhex(nonce),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(request_proof, expected_request_proof):
+            raise HTTPException(status_code=403, detail="Desktop shutdown authentication failed")
         if not store.issue(nonce, (peer.host, peer.port)):
             raise HTTPException(
                 status_code=429,
