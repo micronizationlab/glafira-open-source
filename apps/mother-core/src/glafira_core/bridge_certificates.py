@@ -590,6 +590,53 @@ class BridgeCertificateStore:
             return None
         return data["generation"]
 
+    @staticmethod
+    def _read_bounded_active_file(path, limit: int) -> bytes:
+        """Read one protected generation file without following links or trusting its size."""
+        flags = os.O_RDONLY | getattr(os, "O_BINARY", 0)
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        try:
+            descriptor = os.open(path, flags)
+            with os.fdopen(descriptor, "rb") as stream:
+                metadata = os.fstat(stream.fileno())
+                if (
+                    not stat.S_ISREG(metadata.st_mode)
+                    or metadata.st_nlink != 1
+                    or metadata.st_size > limit
+                    or getattr(metadata, "st_file_attributes", 0) & 0x400
+                ):
+                    raise ValueError("Bridge TLS active material is not a bounded private file")
+                payload = stream.read(limit + 1)
+        except OSError as error:
+            raise ValueError("Bridge TLS active material cannot be read") from error
+        if len(payload) > limit:
+            raise ValueError("Bridge TLS active material exceeds its size limit")
+        return payload
+
+    @_serialized
+    def active_certificate_metadata(self):
+        """Return only validated, non-secret metadata for the active certificate."""
+        configuration = self._read_manifest()
+        if configuration is None or configuration["generation"] is None:
+            return None
+        generation = configuration["generation"]
+        certificate, private_key = self._generation_paths(generation)
+        self._ensure_private_key_protected(private_key)
+        certificate_pem = self._read_bounded_active_file(
+            certificate, _MAX_CERTIFICATE_BYTES
+        )
+        private_key_pem = self._read_bounded_active_file(
+            private_key, _MAX_PRIVATE_KEY_BYTES
+        )
+        metadata = validate_certificate_pair(
+            certificate_pem, private_key_pem, configuration["bind_host"]
+        )
+        return {
+            "generation": generation,
+            "metadata": metadata,
+        }
+
     @_serialized
     def restore(
         self, generation: str | None, bind_host: str | None, bind_port: int | None
