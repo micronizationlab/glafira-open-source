@@ -2,7 +2,6 @@ mod core_supervisor;
 
 use std::{
     env,
-    fs::OpenOptions,
     io::{Read, Write},
     net::SocketAddr,
     path::{Path, PathBuf},
@@ -13,6 +12,8 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+use std::fs::OpenOptions;
 use zeroize::Zeroizing;
 
 use tauri::{
