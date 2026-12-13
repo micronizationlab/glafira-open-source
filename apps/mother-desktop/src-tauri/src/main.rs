@@ -3945,7 +3945,7 @@ fn owner_bridge_tls_rotate(
 
 fn owner_bridge_tls_rotate_with_pem(
     state: &CoreState,
-    owner_token: &str,
+    owner_token: &Secret,
     bind_host: String,
     bind_port: u16,
     certificate_bytes: Zeroizing<Vec<u8>>,
