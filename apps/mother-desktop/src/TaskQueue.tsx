@@ -4,6 +4,9 @@ import {
   canRetryTask,
   filterTaskQueueItems,
   hasNextTaskQueuePage,
+  parseTaskQueueEventsPage,
+  parseTaskQueueItem,
+  parseTaskQueuePage,
   TASK_QUEUE_EVENT_LIMIT,
   TASK_QUEUE_PAGE_SIZE,
   taskQueueErrorKind,
@@ -12,7 +15,6 @@ import {
   type TaskQueueEventsPage,
   type TaskQueueFilter,
   type TaskQueueItem,
-  type TaskQueuePage,
 } from "./task-queue";
 
 type Invoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -28,11 +30,6 @@ function formatTimestamp(value: string): string {
   return Number.isNaN(date.getTime()) ? "Время недоступно" : date.toLocaleString();
 }
 
-function errorMessage(error: unknown): string {
-  const kind = taskQueueErrorKind(error);
-  return taskQueueErrorLabel(kind);
-}
-
 export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQueueProps) {
   const [items, setItems] = useState<TaskQueueItem[]>([]);
   const [offset, setOffset] = useState(0);
@@ -44,17 +41,20 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
   const [eventsLoading, setEventsLoading] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
   const [errorKind, setErrorKind] = useState<ReturnType<typeof taskQueueErrorKind> | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const handleError = useCallback((error: unknown) => {
     const kind = taskQueueErrorKind(error);
     setErrorKind(kind);
-    setMessage(errorMessage(error));
+    setMessage(taskQueueErrorLabel(kind));
     if (kind === "session-expired") onSessionExpired();
   }, [onSessionExpired]);
 
   const loadPage = useCallback(async () => {
+    setSelected(null);
+    setEvents([]);
     if (coreStatus !== "ready") {
       setItems([]);
       setHasNext(false);
@@ -66,17 +66,16 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     setMessage("");
     setErrorKind(null);
     try {
-      const page = await invoke<TaskQueuePage>("owner_task_queue_list", {
+      const rawPage = await invoke<unknown>("owner_task_queue_list", {
         limit: TASK_QUEUE_PAGE_SIZE,
         offset,
       });
-      if (!page || !Array.isArray(page.items) || page.limit !== TASK_QUEUE_PAGE_SIZE || page.offset !== offset) {
-        throw new Error("Invalid task queue page");
-      }
+      const page = parseTaskQueuePage(rawPage, TASK_QUEUE_PAGE_SIZE, offset);
       setItems(page.items);
       setHasNext(hasNextTaskQueuePage(page));
-      setSelected(current => current ? page.items.find(item => item.task_id === current.task_id) ?? null : null);
     } catch (error) {
+      setItems([]);
+      setHasNext(false);
       handleError(error);
     } finally {
       setLoading(false);
@@ -94,16 +93,20 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     setMessage("");
     setErrorKind(null);
     try {
-      const page = await invoke<TaskQueueEventsPage>("owner_task_queue_events", {
-        taskId: task.task_id,
-        limit: TASK_QUEUE_EVENT_LIMIT,
-        offset: 0,
-      });
-      if (!page || !Array.isArray(page.items) || page.items.length > TASK_QUEUE_EVENT_LIMIT) {
-        throw new Error("Invalid task state event page");
-      }
+      const [rawDetail, rawEvents] = await Promise.all([
+        invoke<unknown>("owner_task_queue_get", { taskId: task.task_id }),
+        invoke<unknown>("owner_task_queue_events", {
+          taskId: task.task_id,
+          limit: TASK_QUEUE_EVENT_LIMIT,
+          offset: 0,
+        }),
+      ]);
+      const detail = parseTaskQueueItem(rawDetail);
+      const page = parseTaskQueueEventsPage(rawEvents, task.task_id);
+      setSelected(detail);
       setEvents(page.items);
     } catch (error) {
+      setEvents([]);
       handleError(error);
     } finally {
       setEventsLoading(false);
@@ -116,26 +119,56 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     if (action === "retry" && !canRetryTask(task.status)) return;
     setBusyTaskId(task.task_id);
     setMessage("");
+    setActionMessage("");
     setErrorKind(null);
     try {
-      await invoke<unknown>(action === "cancel" ? "owner_task_queue_cancel" : "owner_task_queue_retry", {
-        taskId: task.task_id,
-      });
+      const command = action === "cancel" ? "owner_task_queue_cancel" : "owner_task_queue_retry";
+      const rawUpdated = await invoke<unknown>(command, { taskId: task.task_id });
+      try {
+        parseTaskQueueItem(rawUpdated);
+      } catch {
+        throw new Error("task_outcome_unknown: Core Lite returned invalid task metadata");
+      }
       setSelected(null);
       setEvents([]);
       setOffset(0);
+      setActionMessage(
+        action === "cancel" ? "Отмена задачи подтверждена." : "Задача возвращена в очередь.",
+      );
       setRefreshKey(value => value + 1);
-      setMessage(action === "cancel" ? "Отмена задачи подтверждена." : "Задача возвращена в очередь.");
     } catch (error) {
-      handleError(error);
       const kind = taskQueueErrorKind(error);
-      if (kind === "conflict" || kind === "busy") setRefreshKey(value => value + 1);
+      setActionMessage(taskQueueErrorLabel(kind));
+      handleError(error);
+      if (kind === "conflict" || kind === "busy" || kind === "outcome-unknown") {
+        setSelected(null);
+        setEvents([]);
+        setRefreshKey(value => value + 1);
+      }
     } finally {
       setBusyTaskId(null);
     }
   };
 
-  const visibleItems = useMemo(() => filterTaskQueueItems(items, filter), [items, filter]);
+  const visibleItems = useMemo(
+    () => filterTaskQueueItems(items, filter),
+    [items, filter],
+  );
+
+  const changeFilter = (nextFilter: TaskQueueFilter) => {
+    setFilter(nextFilter);
+    setOffset(0);
+    setSelected(null);
+    setEvents([]);
+    setActionMessage("");
+  };
+
+  const changeOffset = (nextOffset: number) => {
+    setOffset(nextOffset);
+    setSelected(null);
+    setEvents([]);
+    setActionMessage("");
+  };
 
   return (
     <section className="task-queue" aria-label="Очередь локальных задач">
@@ -146,7 +179,15 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
             <h2>Очередь задач</h2>
             <p>Локальные задания Core Lite. Этот экран показывает состояние очереди и не запускает задачи.</p>
           </div>
-          <button className="logout-button" type="button" onClick={() => setRefreshKey(value => value + 1)} disabled={loading || coreStatus !== "ready"}>
+          <button
+            className="logout-button"
+            type="button"
+            onClick={() => {
+              setActionMessage("");
+              setRefreshKey(value => value + 1);
+            }}
+            disabled={loading || coreStatus !== "ready"}
+          >
             Обновить
           </button>
         </div>
@@ -154,7 +195,11 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         <div className="task-queue-toolbar">
           <label>
             Статус
-            <select value={filter} onChange={event => setFilter(event.target.value as TaskQueueFilter)}>
+            <select
+              value={filter}
+              onChange={event => changeFilter(event.target.value as TaskQueueFilter)}
+              disabled={loading}
+            >
               <option value="all">Все</option>
               <option value="pending">Ожидают</option>
               <option value="running">Выполняются</option>
@@ -164,42 +209,66 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
               <option value="cancelled">Отменены</option>
             </select>
           </label>
-          <span className="task-queue-count">Показано: {visibleItems.length}</span>
+          <span className="task-queue-count">На странице: {visibleItems.length}</span>
+          <span className="task-queue-filter-note">Фильтр применяется к загруженной странице.</span>
         </div>
 
         {message && (
-          <p className={errorKind ? "task-queue-message task-queue-error" : "task-queue-message"} role="status">
+          <p className="task-queue-message task-queue-error" role="status">
             {message}
+          </p>
+        )}
+        {actionMessage && (
+          <p className="task-queue-message" role="status">
+            {actionMessage}
           </p>
         )}
 
         {loading ? (
           <p className="task-queue-empty" role="status">Загрузка очереди…</p>
-        ) : errorKind === "core-unavailable" || errorKind === "session-expired" ? (
-          <p className="task-queue-empty" role="status">{message}</p>
+        ) : errorKind !== null ? (
+          <p className="task-queue-empty" role="status">Данные очереди сейчас недоступны.</p>
         ) : visibleItems.length === 0 ? (
           <p className="task-queue-empty" role="status">
-            {items.length === 0 ? "Очередь пока пуста." : "На этой странице нет задач с выбранным статусом."}
+            {items.length === 0
+              ? offset === 0 ? "Очередь пока пуста." : "На этой странице нет задач."
+              : "На этой странице нет задач с выбранным статусом."}
           </p>
         ) : (
           <div className="task-queue-list">
             {visibleItems.map(task => (
               <div className="task-queue-row" key={task.task_id}>
-                <button className="task-queue-item" type="button" onClick={() => void loadEvents(task)}>
+                <button
+                  className="task-queue-item"
+                  type="button"
+                  onClick={() => void loadEvents(task)}
+                  aria-pressed={selected?.task_id === task.task_id}
+                >
                   <strong>{task.task_type}</strong>
+                  <code>{task.task_id}</code>
                   <span>{taskQueueStatusLabel(task.status)} · попыток: {task.attempt_count}</span>
                   {task.failure_code && <span>Код ошибки: {task.failure_code}</span>}
                   <small>Создана: {formatTimestamp(task.created_at)} · Обновлена: {formatTimestamp(task.updated_at)}</small>
                 </button>
                 <div className="task-queue-row-actions">
                   {canCancelTask(task.status) && (
-                    <button className="bridge-danger-button" type="button" disabled={busyTaskId !== null} onClick={() => void performTransition(task, "cancel")}>
-                      Отменить
+                    <button
+                      className="bridge-danger-button"
+                      type="button"
+                      disabled={busyTaskId !== null}
+                      onClick={() => void performTransition(task, "cancel")}
+                    >
+                      {busyTaskId === task.task_id ? "Отмена…" : "Отменить"}
                     </button>
                   )}
                   {canRetryTask(task.status) && (
-                    <button className="bridge-secondary-button" type="button" disabled={busyTaskId !== null} onClick={() => void performTransition(task, "retry")}>
-                      Повторить
+                    <button
+                      className="bridge-secondary-button"
+                      type="button"
+                      disabled={busyTaskId !== null}
+                      onClick={() => void performTransition(task, "retry")}
+                    >
+                      {busyTaskId === task.task_id ? "Повтор…" : "Повторить"}
                     </button>
                   )}
                 </div>
@@ -209,11 +278,23 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         )}
 
         <div className="task-queue-pagination">
-          <button className="bridge-secondary-button" type="button" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - TASK_QUEUE_PAGE_SIZE))}>
+          <button
+            className="bridge-secondary-button"
+            type="button"
+            disabled={loading || offset === 0}
+            onClick={() => changeOffset(Math.max(0, offset - TASK_QUEUE_PAGE_SIZE))}
+          >
             Назад
           </button>
-          <span>Записи {offset + 1}–{offset + items.length}</span>
-          <button className="bridge-secondary-button" type="button" disabled={loading || !hasNext} onClick={() => setOffset(value => value + TASK_QUEUE_PAGE_SIZE)}>
+          <span>
+            {items.length === 0 ? "Нет записей" : "Записи " + (offset + 1) + "–" + (offset + items.length)}
+          </span>
+          <button
+            className="bridge-secondary-button"
+            type="button"
+            disabled={loading || !hasNext}
+            onClick={() => changeOffset(offset + TASK_QUEUE_PAGE_SIZE)}
+          >
             Далее
           </button>
         </div>
@@ -225,9 +306,20 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
             <div>
               <div className="panel-eyebrow">ИСТОРИЯ СОСТОЯНИЙ</div>
               <h3>{selected.task_type}</h3>
-              <p>{taskQueueStatusLabel(selected.status)} · попыток: {selected.attempt_count}</p>
+              <code>{selected.task_id}</code>
+              <p>
+                {taskQueueStatusLabel(selected.status)} · попыток: {selected.attempt_count}
+                {selected.failure_code ? " · код: " + selected.failure_code : ""}
+              </p>
+              <small>
+                Создана: {formatTimestamp(selected.created_at)} · Обновлена: {formatTimestamp(selected.updated_at)}
+              </small>
             </div>
-            <button className="logout-button" type="button" onClick={() => { setSelected(null); setEvents([]); }}>
+            <button
+              className="logout-button"
+              type="button"
+              onClick={() => { setSelected(null); setEvents([]); }}
+            >
               Закрыть
             </button>
           </div>
@@ -239,13 +331,18 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
             <ol className="task-queue-events">
               {events.map(event => (
                 <li key={event.event_id}>
-                  <strong>{event.from_status ? taskQueueStatusLabel(event.from_status) + " → " : ""}{taskQueueStatusLabel(event.to_status)}</strong>
+                  <strong>
+                    {event.from_status ? taskQueueStatusLabel(event.from_status) + " → " : ""}
+                    {taskQueueStatusLabel(event.to_status)}
+                  </strong>
                   <span>{formatTimestamp(event.occurred_at)}</span>
                 </li>
               ))}
             </ol>
           )}
-          <p className="task-queue-safe-note">Содержимое задания, ключи идемпотентности, идентификаторы работников и данные аренды здесь не отображаются.</p>
+          <p className="task-queue-safe-note">
+            Содержимое задания, ключи идемпотентности, идентификаторы работников и данные аренды здесь не отображаются.
+          </p>
         </article>
       )}
     </section>
