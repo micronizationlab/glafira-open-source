@@ -32,7 +32,13 @@ test("rejects malformed pages, invalid items and oversized pages", async () => {
   await assert.rejects(fetchAllSharedItems(async () => ({ items: tooMany, next_cursor: null })), /invalid shared-data page/);
 });
 test("rejects repeated and malformed cursors", async () => {
-  await assert.rejects(fetchAllSharedItems(async () => ({ items: [item("one")], next_cursor: "same" })), /repeated a shared-data cursor/);
+  let page = 0;
+  await assert.rejects(fetchAllSharedItems(async () => {
+    page += 1;
+    return page === 1
+      ? { items: [item("one")], next_cursor: "same" }
+      : { items: [item("two")], next_cursor: "same" };
+  }), /repeated a shared-data cursor/);
   await assert.rejects(fetchAllSharedItems(async () => ({ items: [item("one")], next_cursor: "bad/cursor" })), /malformed shared-data cursor/);
 });
 test("rejects duplicate IDs across pages", async () => {
