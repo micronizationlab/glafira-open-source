@@ -1259,8 +1259,14 @@ class TaskRepository:
         self,
         task_id: str,
         *,
+        limit: int = 100,
+        offset: int = 0,
         connection: sqlite3.Connection | None = None,
     ) -> tuple[TaskStateEvent, ...]:
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("task event limit must be between 1 and 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 1000:
+            raise ValueError("task event offset must be between 0 and 1000")
         with _connection_scope(self._database, connection) as connection:
             exists = connection.execute(
                 "SELECT 1 FROM tasks WHERE task_id = ?", (task_id,)
@@ -1273,8 +1279,9 @@ class TaskRepository:
                 FROM task_state_events
                 WHERE task_id = ?
                 ORDER BY event_id
+                LIMIT ? OFFSET ?
                 """,
-                (task_id,),
+                (task_id, limit, offset),
             ).fetchall()
             return tuple(
                 TaskStateEvent(
