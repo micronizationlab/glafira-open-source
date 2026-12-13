@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-readme-owner-scope-status-473",
+  "title": "Reconcile Android README with merged authenticated owner-scope bootstrap",
+  "module": "android-documentation",
+  "goal": "Update the Android README to reflect the production owner-scope bootstrap merged in PR #465 while preserving the explicit distinction between source implementation and pending emulator/physical-device acceptance.",
+  "inputs": [
+    "apps/android/README.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/BridgeSessionClient.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/OwnerContextStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxSyncScheduler.kt",
+    "PR #465 (merged)",
+    "Issue #462 (closed)"
+  ],
+  "outputs": [
+    "apps/android/README.md"
+  ],
+  "acceptance_criteria": [
+    "README no longer claims that owner-scope bootstrap is unwired or that OwnerContextStore.saveAfterOwnerAuthentication has no production caller.",
+    "README no longer describes Issues #461/#462 as open bootstrap blockers.",
+    "README accurately states that BridgeSessionClient persists only an opaque owner scope from a validated proof-bound session, bound to the exact current BridgeConnection.",
+    "README accurately states that background outbox scheduling is gated by authenticated owner scope and the owner-approved write grant.",
+    "README explicitly states that API 33 instrumentation execution and physical-device end-to-end acceptance remain outstanding.",
+    "No Kotlin, Android manifest, Gradle, CI, contract, architecture or unrelated documentation changes are made."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-readme-owner-scope-status-473.json",
+    "apps/android/README.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/app/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "scripts/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "STATUS.md",
+    "docs/IMPLEMENTATION_REGISTER.md"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [],
+  "spec_refs": [
+    ".autonomy/tasks/schema.json",
+    "apps/android/README.md",
+    "PR #465"
+  ],
+  "required_checks": [
+    "Validate task JSON against .autonomy/tasks/schema.json",
+    "git diff --check",
+    "policy-checks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "android-readme-owner-scope-status-473"
+}
