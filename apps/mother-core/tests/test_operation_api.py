@@ -227,6 +227,34 @@ class SharedOperationApiTests(unittest.TestCase):
 
 
 
+    def test_client_cannot_supply_owner_scope_or_internal_owner_id(self) -> None:
+        token = self.issue_session()
+        operation = {
+            "operation_id": "client-owner-scope-operation",
+            "idempotency_key": "client-owner-scope-idempotency",
+            "domain": "projects",
+            "aggregate_id": "client-owner-scope-project",
+            "operation_type": "project.create",
+            "schema_version": 1,
+            "payload": {"name": "Rejected client identity"},
+            "base_version": 0,
+            "device_sequence": 1,
+            "owner_scope_id": "owner_" + "A" * 32,
+            "owner_id": "1",
+        }
+        response = self.client.post(
+            "/bridge/v1/operations",
+            json=operation,
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        self.assertEqual(response.status_code, 422)
+        with self.app.state.database.connection() as connection:
+            count = connection.execute(
+                "SELECT COUNT(*) FROM operation_log WHERE operation_id=?",
+                (operation["operation_id"],),
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
     def test_missing_or_invalid_owner_scope_fails_closed_before_operation_admission(self) -> None:
         token = self.issue_session()
         with self.app.state.database.connection() as connection:
