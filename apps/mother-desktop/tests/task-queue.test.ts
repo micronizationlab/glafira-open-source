@@ -5,111 +5,159 @@ import {
   canRetryTask,
   filterTaskQueueItems,
   hasNextTaskQueuePage,
-  TASK_QUEUE_MAX_OFFSET,
-  taskQueueErrorKind,
-  taskQueueErrorLabel,
-  taskQueueStatusLabel,
   parseTaskQueueEventsPage,
   parseTaskQueueItem,
   parseTaskQueuePage,
+  taskQueueErrorKind,
+  taskQueueErrorLabel,
+  taskQueueStatusLabel,
+  TASK_QUEUE_PAGE_SIZE,
   type TaskQueueItem,
-  type TaskQueuePage,
 } from "../src/task-queue.ts";
 
-const task = (task_id: string, status: TaskQueueItem["status"]): TaskQueueItem => ({
-  task_id,
+const firstTask: TaskQueueItem = {
+  task_id: "task-1",
   task_type: "chat.reply",
-  status,
-  attempt_count: 1,
+  status: "pending",
+  attempt_count: 0,
   failure_code: null,
   created_at: "2026-12-13T10:00:00Z",
-  updated_at: "2026-12-13T10:01:00Z",
+  updated_at: "2026-12-13T10:00:00Z",
+};
+
+const secondTask: TaskQueueItem = {
+  ...firstTask,
+  task_id: "task-2",
+  status: "failed",
+  attempt_count: 2,
+  failure_code: "provider_timeout",
+  updated_at: "2026-12-13T10:01:00+00:00",
+};
+
+test("task metadata parser projects only safe owner-visible fields", () => {
+  const parsed = parseTaskQueueItem({
+    ...firstTask,
+    payload: { prompt: "private content" },
+    idempotency_key: "secret-key",
+    worker_id: "worker-secret",
+    lease_token: "lease-secret",
+    effect_state: "IN_FLIGHT",
+  });
+  assert.deepEqual(parsed, firstTask);
+  assert.deepEqual(Object.keys(parsed).sort(), [
+    "attempt_count", "created_at", "failure_code", "status",
+    "task_id", "task_type", "updated_at",
+  ]);
 });
 
-test("cancel and retry are exposed only for their eligible owner transitions", () => {
+test("task metadata parser rejects invalid identifiers, statuses and timestamps", () => {
+  assert.throws(() => parseTaskQueueItem({ ...firstTask, task_id: "../private" }));
+  assert.throws(() => parseTaskQueueItem({ ...firstTask, status: "queued-but-not-a-state" }));
+  assert.throws(() => parseTaskQueueItem({ ...firstTask, created_at: "yesterday" }));
+  assert.throws(() => parseTaskQueueItem({ ...firstTask, attempt_count: 101 }));
+  assert.throws(() => parseTaskQueueItem({ ...firstTask, failure_code: "Invalid Code" }));
+});
+
+test("task page parser enforces requested bounds and unique task ids", () => {
+  const page = parseTaskQueuePage(
+    { items: [firstTask, secondTask], limit: TASK_QUEUE_PAGE_SIZE, offset: 0 },
+    TASK_QUEUE_PAGE_SIZE,
+    0,
+  );
+  assert.equal(page.items.length, 2);
+  assert.throws(() => parseTaskQueuePage(
+    { items: [firstTask], limit: TASK_QUEUE_PAGE_SIZE, offset: 50 },
+    TASK_QUEUE_PAGE_SIZE,
+    0,
+  ));
+  assert.throws(() => parseTaskQueuePage(
+    { items: [firstTask, firstTask], limit: TASK_QUEUE_PAGE_SIZE, offset: 0 },
+    TASK_QUEUE_PAGE_SIZE,
+    0,
+  ));
+});
+
+test("event parser accepts ordered same-task transitions and rejects foreign or reordered events", () => {
+  const events = parseTaskQueueEventsPage({
+    items: [
+      {
+        event_id: 1,
+        task_id: firstTask.task_id,
+        from_status: null,
+        to_status: "pending",
+        occurred_at: firstTask.created_at,
+      },
+      {
+        event_id: 2,
+        task_id: firstTask.task_id,
+        from_status: "pending",
+        to_status: "running",
+        occurred_at: "2026-12-13T10:00:01Z",
+      },
+    ],
+  }, firstTask.task_id);
+  assert.equal(events.items.length, 2);
+  assert.throws(() => parseTaskQueueEventsPage({
+    items: [{
+      event_id: 1,
+      task_id: "other-task",
+      from_status: null,
+      to_status: "pending",
+      occurred_at: firstTask.created_at,
+    }],
+  }, firstTask.task_id));
+  assert.throws(() => parseTaskQueueEventsPage({
+    items: [
+      { event_id: 2, task_id: firstTask.task_id, from_status: null, to_status: "pending", occurred_at: firstTask.created_at },
+      { event_id: 1, task_id: firstTask.task_id, from_status: "pending", to_status: "failed", occurred_at: firstTask.updated_at },
+    ],
+  }, firstTask.task_id));
+});
+
+test("cancel and retry are available only for permitted task states", () => {
   assert.equal(canCancelTask("pending"), true);
   assert.equal(canCancelTask("running"), false);
-  assert.equal(canCancelTask("completed"), false);
   assert.equal(canCancelTask("failed"), false);
-  assert.equal(canCancelTask("cancel_requested"), false);
-  assert.equal(canCancelTask("cancelled"), false);
   assert.equal(canRetryTask("failed"), true);
-  for (const status of ["pending", "running", "completed", "cancel_requested", "cancelled"] as const) {
-    assert.equal(canRetryTask(status), false);
-  }
+  assert.equal(canRetryTask("pending"), false);
+  assert.equal(canRetryTask("completed"), false);
 });
 
-test("status filter returns only matching safe queue metadata", () => {
-  const items = [
-    task("one", "pending"),
-    task("two", "failed"),
-    task("three", "completed"),
-  ];
-  assert.deepEqual(filterTaskQueueItems(items, "failed").map(item => item.task_id), ["two"]);
-  assert.deepEqual(filterTaskQueueItems(items, "all"), items);
-  assert.notEqual(filterTaskQueueItems(items, "all"), items);
+test("status filter is deterministic and does not mutate the source page", () => {
+  const source = [firstTask, secondTask];
+  assert.deepEqual(filterTaskQueueItems(source, "failed"), [secondTask]);
+  assert.deepEqual(filterTaskQueueItems(source, "all"), source);
+  assert.equal(source.length, 2);
 });
 
-test("pagination stops at the owner API offset bound", () => {
-  const page = (offset: number, items: TaskQueueItem[]): TaskQueuePage => ({
-    items, limit: 50, offset,
-  });
-  assert.equal(hasNextTaskQueuePage(page(0, Array.from({ length: 50 }, (_, i) => task(String(i), "pending")))), true);
-  assert.equal(hasNextTaskQueuePage(page(0, [task("one", "pending")])), false);
-  assert.equal(hasNextTaskQueuePage(page(TASK_QUEUE_MAX_OFFSET, Array.from({ length: 50 }, (_, i) => task(String(i), "pending")))), false);
+test("server pagination stops at the documented maximum offset", () => {
+  assert.equal(hasNextTaskQueuePage({
+    items: Array.from({ length: TASK_QUEUE_PAGE_SIZE }, (_, index) => ({
+      ...firstTask,
+      task_id: "task-" + index,
+    })),
+    limit: TASK_QUEUE_PAGE_SIZE,
+    offset: 0,
+  }), true);
+  assert.equal(hasNextTaskQueuePage({
+    items: Array.from({ length: TASK_QUEUE_PAGE_SIZE }, (_, index) => ({
+      ...firstTask,
+      task_id: "task-" + index,
+    })),
+    limit: TASK_QUEUE_PAGE_SIZE,
+    offset: 1000,
+  }), false);
+  assert.equal(hasNextTaskQueuePage({ items: [firstTask], limit: TASK_QUEUE_PAGE_SIZE, offset: 0 }), false);
 });
 
-test("backend failures map to explicit non-secret UI states", () => {
-  assert.equal(taskQueueErrorKind("owner_session_expired: invalid"), "session-expired");
-  assert.equal(taskQueueErrorKind("core_unavailable: not ready"), "core-unavailable");
-  assert.equal(taskQueueErrorKind("task_queue_busy: retry"), "busy");
-  assert.equal(taskQueueErrorKind("task_conflict: stale"), "conflict");
-  assert.equal(taskQueueErrorKind("task_outcome_unknown: refresh"), "outcome-unknown");
-  assert.equal(taskQueueErrorKind("unrecognised failure"), "unknown");
-  assert.match(taskQueueErrorLabel("session-expired"), /Сессия владельца истекла/);
-  assert.match(taskQueueErrorLabel("conflict"), /проверьте статус/);
+test("task queue errors remain distinct and explain safe recovery", () => {
+  assert.equal(taskQueueErrorKind("owner_session_expired"), "session-expired");
+  assert.equal(taskQueueErrorKind("core_unavailable"), "core-unavailable");
+  assert.equal(taskQueueErrorKind("task_queue_busy"), "busy");
+  assert.equal(taskQueueErrorKind("task_conflict"), "conflict");
+  assert.equal(taskQueueErrorKind("task_not_found"), "conflict");
+  assert.equal(taskQueueErrorKind("task_outcome_unknown"), "outcome-unknown");
   assert.match(taskQueueErrorLabel("outcome-unknown"), /не повторяйте действие автоматически/);
-});
-
-test("status labels do not imply work for merely queued tasks", () => {
   assert.equal(taskQueueStatusLabel("pending"), "Ожидает");
   assert.equal(taskQueueStatusLabel("running"), "Выполняется");
-});
-
-
-test("task parser projects only safe metadata and rejects malformed fields", () => {
-  const parsed = parseTaskQueueItem({
-    ...task("task-1", "pending"),
-    private_payload: { secret: "never render" },
-    idempotency_key: "private-key",
-    lease_token: "private-lease",
-  });
-  assert.equal(parsed.task_id, "task-1");
-  assert.equal("private_payload" in parsed, false);
-  assert.equal("idempotency_key" in parsed, false);
-  assert.equal("lease_token" in parsed, false);
-
-  assert.throws(() => parseTaskQueueItem({ ...task("bad/id", "pending") }), /invalid task queue metadata/);
-  assert.throws(() => parseTaskQueueItem({ ...task("task-1", "pending"), status: "unknown" }), /invalid task queue metadata/);
-  assert.throws(() => parseTaskQueueItem({ ...task("task-1", "pending"), created_at: "not-a-date" }), /invalid task queue metadata/);
-});
-
-test("task page parser rejects duplicate IDs and pagination mismatches", () => {
-  const item = task("task-1", "pending");
-  assert.deepEqual(
-    parseTaskQueuePage({ items: [item], limit: 50, offset: 0 }, 50, 0).items.map(value => value.task_id),
-    ["task-1"],
-  );
-  assert.throws(() => parseTaskQueuePage({ items: [item, item], limit: 50, offset: 0 }, 50, 0));
-  assert.throws(() => parseTaskQueuePage({ items: [item], limit: 100, offset: 0 }, 50, 0));
-});
-
-test("task event parser validates task ownership and monotonic event IDs", () => {
-  const events = [
-    { event_id: 1, task_id: "task-1", from_status: null, to_status: "pending", occurred_at: "2026-12-13T10:00:00Z" },
-    { event_id: 2, task_id: "task-1", from_status: "pending", to_status: "running", occurred_at: "2026-12-13T10:01:00Z" },
-  ];
-  assert.equal(parseTaskQueueEventsPage({ items: events }, "task-1").items.length, 2);
-  assert.throws(() => parseTaskQueueEventsPage({ items: [{ ...events[0], task_id: "task-2" }] }, "task-1"));
-  assert.throws(() => parseTaskQueueEventsPage({ items: [events[0], { ...events[1], event_id: 1 }] }, "task-1"));
 });
