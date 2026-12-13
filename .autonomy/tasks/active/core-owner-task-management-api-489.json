@@ -17,7 +17,8 @@
   "outputs": [
     "A bounded owner-only task management router over the authoritative SQLite TaskRepository",
     "A bounded paginated TaskRepository listing method",
-    "API regression tests for authority, lifecycle, privacy, body bounds, pagination and loopback enforcement"
+    "API regression tests for authority, lifecycle, privacy, body bounds, pagination and loopback enforcement",
+    "Transactional owner-session revalidation, bounded body-read admission/deadline and indexed metadata-only task listing"
   ],
   "acceptance_criteria": [
     "Every task route requires an active owner session and rejects device-only sessions.",
@@ -27,7 +28,10 @@
     "Only pending tasks can be cancelled; only eligible failed tasks can be retried; running tasks remain worker-lease controlled.",
     "TaskRepository uses the app's existing SQLite Database and retains its existing lease/effect algorithms.",
     "All task routes are loopback-only and return Cache-Control no-store.",
-    "Core Lite unit/API tests, policy checks, contract compatibility, DCO and required PR Gate pass."
+    "Core Lite unit/API tests, policy checks, contract compatibility, DCO and required PR Gate pass.",
+    "Owner authority is revalidated inside the same SQLite transaction as every task read or mutation; creation also performs a pre-body check.",
+    "Task request body streaming has a shared concurrency bound, a 10-second deadline and a 64 KiB maximum.",
+    "Owner task listing selects metadata columns only and uses a schema-migrated chronology index without decoding private payload JSON."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/core-owner-task-management-api-489.json",
@@ -35,7 +39,8 @@
     "apps/mother-core/src/glafira_core/tasks_api.py",
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/tests/test_tasks.py",
-    "apps/mother-core/tests/test_tasks_api.py"
+    "apps/mother-core/tests/test_tasks_api.py",
+    "apps/mother-core/src/glafira_core/database.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
