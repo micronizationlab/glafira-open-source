@@ -16,6 +16,7 @@ private const val MAX_SIGNING_MESSAGE_CHARS = 2048
 private val CHALLENGE_ID_PATTERN = Regex("^[A-Za-z0-9_-]{24,128}$")
 private val TOKEN_PATTERN = Regex("^[A-Za-z0-9_-]{40,128}$")
 private val DEVICE_ID_PATTERN = Regex("^[A-Za-z0-9_-]{20,64}$")
+private val OWNER_SCOPE_ID_PATTERN = Regex("^owner_[A-Za-z0-9_-]{32}$")
 private val ALLOWED_DEVICE_SCOPES = setOf(
     "device:session:self",
     "device:operations:write",
@@ -27,6 +28,7 @@ data class DeviceSession(
     val expiresAt: Instant,
     val scopes: Set<String>,
     val bridgeConnection: BridgeConnection? = null,
+    val ownerScopeId: String? = null,
 )
 
 class BridgeHttpException(
@@ -49,6 +51,7 @@ data class ParsedDeviceSession(
     val scopes: Set<String>,
     val deviceId: String,
     val tokenType: String,
+    val ownerScopeId: String?,
 )
 
 interface BridgeSessionJsonParser {
@@ -80,6 +83,12 @@ class AndroidBridgeSessionJsonParser : BridgeSessionJsonParser {
         val tokenType = value.optString("token_type")
         val deviceId = value.optString("device_id")
         val lifetime = value.optInt("expires_in", 0)
+        val ownerScopeId = value.optString("owner_scope_id").takeIf { it.isNotBlank() }
+        if (ownerScopeId != null) {
+            require(OWNER_SCOPE_ID_PATTERN.matches(ownerScopeId)) {
+                "Bridge returned an invalid owner scope"
+            }
+        }
         require(TOKEN_PATTERN.matches(token) && tokenType == "Bearer" &&
             DEVICE_ID_PATTERN.matches(deviceId) && lifetime in 1..MAX_SESSION_SECONDS
         ) {
@@ -95,7 +104,7 @@ class AndroidBridgeSessionJsonParser : BridgeSessionJsonParser {
         require("device:session:self" in scopes && scopes.all { it in ALLOWED_DEVICE_SCOPES }) {
             "Bridge returned invalid device-session scopes"
         }
-        return ParsedDeviceSession(token, lifetime, scopes, deviceId, tokenType)
+        return ParsedDeviceSession(token, lifetime, scopes, deviceId, tokenType, ownerScopeId)
     }
 
     companion object {
@@ -122,6 +131,7 @@ class BridgeSessionClient(
     },
     private val parser: BridgeSessionJsonParser = AndroidBridgeSessionJsonParser(),
     private val now: () -> Instant = { Instant.now() },
+    private val onAuthenticatedSession: (String, BridgeConnection) -> Unit = { _, _ -> },
 ) : BridgeReadTransport {
     override fun issueSession(): DeviceSession {
         val bridge = connectionStore.load()
@@ -166,11 +176,15 @@ class BridgeSessionClient(
             "Bridge issued a session for a different device or token type"
         }
         requireCurrentPairing(bridge)
+        parsedSession.ownerScopeId?.let { ownerScopeId ->
+            onAuthenticatedSession(ownerScopeId, bridge)
+        }
         return DeviceSession(
             accessToken = parsedSession.accessToken,
             expiresAt = issuedAt.plusSeconds(parsedSession.expiresInSeconds.toLong()),
             scopes = parsedSession.scopes,
             bridgeConnection = bridge,
+            ownerScopeId = parsedSession.ownerScopeId,
         )
     }
 
