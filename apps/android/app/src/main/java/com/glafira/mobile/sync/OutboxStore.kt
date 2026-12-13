@@ -461,9 +461,11 @@ class OutboxStore(
                     put("singleton_id", 1)
                     put("binding", binding)
                 }
-                database.insertWithOnConflict(
-                    SHARED_CACHE_BINDING_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE,
-                )
+                check(
+                    database.insertWithOnConflict(
+                        SHARED_CACHE_BINDING_TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE,
+                    ) != -1L,
+                ) { "unable to persist Bridge pairing identity" }
             }
             database.setTransactionSuccessful()
             return true
