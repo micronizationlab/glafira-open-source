@@ -12,6 +12,10 @@ import com.glafira.mobile.bridge.DeviceSession
 import com.glafira.mobile.bridge.OwnerContextStore
 import java.time.Instant
 
+class DeviceWriteGrantDeniedException : SecurityException(
+    "Owner has not granted operation delivery to this device",
+)
+
 interface OutboxSyncRuntime {
     fun runBatch(): OutboxSyncSummary
     fun validateReady()
@@ -74,7 +78,7 @@ class AndroidOutboxSyncRuntime(
             if ("device:operations:write" !in active.scopes) {
                 rejected = true
                 session = null
-                throw SecurityException("Owner has not granted operation delivery to this device")
+                throw DeviceWriteGrantDeniedException()
             }
             active.accessToken
         }
@@ -122,11 +126,9 @@ class AndroidOutboxSyncRuntime(
                 if (error.statusCode == 401) {
                     ownerContext.clearIfCurrent(ownerScopeId, transportConnection)
                 } else {
-                    OutboxSyncScheduler.cancelIfCurrent(appContext) {
-                        ownerContext.currentOwnerScopeId() == ownerScopeId &&
-                            try { connectionStore.load() == transportConnection }
-                            catch (_: Exception) { false }
-                    }
+                    OutboxSyncScheduler.markWriteGrantDeniedIfCurrent(
+                        appContext, ownerScopeId, transportConnection
+                    )
                 }
                 /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                 return OutboxSyncSummary(0, 0, 0, 0, 0)
@@ -136,7 +138,14 @@ class AndroidOutboxSyncRuntime(
                 return OutboxSyncSummary(pending, 0, 0, 0, pending)
             }
             throw error
-        } catch (error: SecurityException) {
+        } catch (_: DeviceWriteGrantDeniedException) {
+            permanentFailure = true
+            OutboxSyncScheduler.markWriteGrantDeniedIfCurrent(
+                appContext, ownerScopeId, transportConnection
+            )
+            /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
+            return OutboxSyncSummary(0, 0, 0, 0, 0)
+        } catch (_: SecurityException) {
             permanentFailure = true
             /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
             return OutboxSyncSummary(0, 0, 0, 0, 0)
