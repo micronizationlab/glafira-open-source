@@ -7740,12 +7740,27 @@ mod tests {
 
 #[cfg(test)]
 mod shutdown_worker_tests {
-    use super::join_worker_before;
+    use super::{\n        join_worker_before, SHUTDOWN_STARTUP_WORKER_DRAIN_TIMEOUT, SHUTDOWN_WORKER_TIMEOUT,\n    };
     use std::sync::Mutex;
     use std::thread;
     use std::time::{Duration, Instant};
 
     #[test]
+    #[test]
+    fn shutdown_worker_budget_covers_all_sequential_drain_phases() {
+        let startup_and_status = SHUTDOWN_STARTUP_WORKER_DRAIN_TIMEOUT;
+        let authentication = Duration::from_secs(20);
+        let core_graceful = Duration::from_secs(85);
+        let forced_exit = Duration::from_secs(5);
+        let reader_cleanup = Duration::from_secs(4);
+
+        assert!(startup_and_status >= core_graceful + forced_exit);
+        assert!(
+            SHUTDOWN_WORKER_TIMEOUT
+                >= startup_and_status + authentication + core_graceful + forced_exit + reader_cleanup
+        );
+    }
+
     fn timed_out_worker_handle_is_retained_and_joined_after_completion() {
         let worker = Mutex::new(Some(thread::spawn(|| {
             thread::sleep(Duration::from_millis(120));
