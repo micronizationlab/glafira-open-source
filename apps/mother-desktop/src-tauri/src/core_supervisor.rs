@@ -2474,8 +2474,8 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
-        read_http_response_with_limits, request_core, BridgeEnvironment, CoreSupervisor,
-        ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
+        read_http_response_with_limits, request_core, wait_for_child_exit, BridgeEnvironment,
+        CoreSupervisor, ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -3001,6 +3001,46 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn child_exit_wait_is_bounded_and_detects_a_crashed_child() {
+        #[cfg(windows)]
+        let mut exited = Command::new("cmd.exe")
+            .args(["/C", "exit 0"])
+            .spawn()
+            .expect("spawn exited child");
+        #[cfg(not(windows))]
+        let mut exited = Command::new("sh")
+            .args(["-c", "exit 0"])
+            .spawn()
+            .expect("spawn exited child");
+        assert!(wait_for_child_exit(
+            &mut exited,
+            Instant::now() + Duration::from_secs(5)
+        ));
+
+        let mut live = spawn_long_running_child();
+        let deadline = Instant::now() + Duration::from_millis(30);
+        assert!(!wait_for_child_exit(&mut live, deadline));
+        live.kill().expect("force-stop bounded-wait child");
+        assert!(wait_for_child_exit(
+            &mut live,
+            Instant::now() + Duration::from_secs(5)
+        ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_process_job_terminates_the_supervised_child() {
+        let mut child = spawn_long_running_child();
+        let job = super::WindowsProcessJob::assign(&child)
+            .expect("assign supervised child to Windows job object");
+        job.terminate().expect("terminate Windows process job");
+        assert!(wait_for_child_exit(
+            &mut child,
+            Instant::now() + Duration::from_secs(5)
+        ));
+    }
+
     fn supervised_shutdown_uses_same_connection_hmac_and_exact_child_guard() {
         const BRIDGE_SECRET: &[u8] =
             b"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
