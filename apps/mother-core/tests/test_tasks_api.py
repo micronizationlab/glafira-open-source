@@ -272,7 +272,7 @@ class OwnerTaskApiTests(unittest.TestCase):
                 future.result(timeout=1)
                 app.state.task_api_runtime.shutdown(timeout=1)
 
-    def test_app_lifespan_recreates_runtime_after_clean_shutdown(self):
+    def test_app_lifespan_fails_closed_on_second_start_after_clean_shutdown(self):
         with tempfile.TemporaryDirectory() as directory:
             settings = Settings(
                 profile="local",
@@ -290,13 +290,8 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.assertTrue(first_runtime.is_drained)
 
             second_client = TestClient(app, base_url="http://127.0.0.1")
-            second_client.__enter__()
-            try:
-                self.assertIsNot(first_runtime, app.state.task_api_runtime)
-                self.assertFalse(app.state.task_api_runtime.is_closed)
-                self.assertIsNone(app.state.task_api_shutdown)
-            finally:
-                second_client.__exit__(None, None, None)
+            with self.assertRaisesRegex(RuntimeError, "lifespan is single-use"):
+                second_client.__enter__()
 
     def test_shutdown_waits_for_active_body_reads_and_rejects_new_reads(self):
         runtime = TaskApiRuntime(max_workers=1, max_in_flight=1, max_body_reads=1)
