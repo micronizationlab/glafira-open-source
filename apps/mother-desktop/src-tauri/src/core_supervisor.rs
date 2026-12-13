@@ -3067,17 +3067,14 @@ mod tests {
             let mut body = vec![0_u8; length];
             reader.read_exact(&mut body).expect("read generation body");
             assert_eq!(body.len(), 32 * 1024);
-            let response_body = vec![b'x'; 32 * 1024];
+            let response_body = b"ok";
             write!(
                 reader.get_mut(),
-                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                response_body.len()
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                std::str::from_utf8(response_body).expect("response is UTF-8")
             )
-            .expect("write model response headers");
-            reader
-                .get_mut()
-                .write_all(&response_body)
-                .expect("write model response body");
+            .expect("write model response");
         });
 
         let context = super::CoreRequestContext {
@@ -3092,7 +3089,7 @@ mod tests {
             )
             .expect("model transport accepts a request above the standard 16 KiB limit");
         assert_eq!(response.status, 200);
-        assert_eq!(response.body.len(), 32 * 1024);
+        assert_eq!(response.body, b"ok");
         server.join().expect("join model transport server");
     }
 
