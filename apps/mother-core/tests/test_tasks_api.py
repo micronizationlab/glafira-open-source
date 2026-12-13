@@ -1,18 +1,23 @@
 from __future__ import annotations
 
+import asyncio
 import base64
+import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from glafira_core.app import create_app
 from glafira_core.config import Settings
 from glafira_core.identity import IdentityStore
 from glafira_core.tasks import TaskRepository
+from glafira_core import tasks_api
 
 
 class OwnerTaskApiTests(unittest.TestCase):
@@ -130,6 +135,69 @@ class OwnerTaskApiTests(unittest.TestCase):
                 token=self.device_token,
             )
             self.assertEqual(response.status_code, 401)
+
+    def test_owner_session_revoked_during_body_read_cannot_create_task(self):
+        async def read_then_revoke(_request):
+            self.assertTrue(self.store.revoke_session(self.owner_token))
+            return json.dumps(self.body()).encode("utf-8")
+
+        with patch("glafira_core.tasks_api._read_bounded_body", side_effect=read_then_revoke):
+            response = self.client.post(
+                "/owner/v1/task-queue",
+                json=self.body(),
+                headers={"Authorization": f"Bearer {self.owner_token}"},
+            )
+
+        self.assertEqual(response.status_code, 401, response.text)
+        self.assertEqual(self.repository.list(limit=10), ())
+
+    def test_slow_body_read_times_out_and_releases_admission_slot(self):
+        class SlowRequest:
+            headers = {}
+
+            async def stream(self):
+                await asyncio.sleep(0.05)
+                yield b"{}"
+
+        with patch("glafira_core.tasks_api._TASK_API_BODY_TIMEOUT_SECONDS", 0.001):
+            with self.assertRaises(HTTPException) as raised:
+                asyncio.run(tasks_api._read_bounded_body(SlowRequest()))
+
+        self.assertEqual(raised.exception.status_code, 408)
+        self.assertTrue(tasks_api._TASK_API_SLOTS.acquire(blocking=False))
+        tasks_api._TASK_API_SLOTS.release()
+
+    def test_task_listing_uses_metadata_projection_and_chronology_index(self):
+        record = self.repository.create(
+            task_id="metadata-task-001",
+            idempotency_key="metadata-task-idem-001",
+            task_type="chat.reply",
+            payload={"private": "must not be decoded by list"},
+        )
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                "UPDATE tasks SET payload_json=? WHERE task_id=?",
+                ("not-json", record.task_id),
+            )
+            plan = connection.execute(
+                """EXPLAIN QUERY PLAN
+                   SELECT task_id, task_type, status, attempt_count, failure_code,
+                          created_at, updated_at
+                   FROM tasks
+                   ORDER BY created_at DESC, task_id DESC LIMIT 50 OFFSET 0"""
+            ).fetchall()
+
+        response = self.client.get(
+            "/owner/v1/task-queue",
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn(record.task_id, [item["task_id"] for item in response.json()["items"]])
+        self.assertNotIn("not-json", response.text)
+        self.assertIn(
+            "idx_tasks_created_task",
+            " ".join(row["detail"] for row in plan),
+        )
 
     def test_device_only_session_is_rejected_before_large_body_validation(self):
         response = self.client.post(
