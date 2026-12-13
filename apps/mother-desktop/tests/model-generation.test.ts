@@ -66,6 +66,41 @@ test("aborting a model request invokes native cancellation and rejects as AbortE
   assert.deepEqual(calls, ["owner_model_generate", "owner_cancel_model_generation"]);
 });
 
+test("cancellation retries when the native request has not registered yet", async () => {
+  const controller = new AbortController();
+  const calls: string[] = [];
+  let cancelAttempts = 0;
+  let resolveGeneration: ((value: ModelGenerationResponse) => void) | undefined;
+  const invoke: ModelGenerationInvoke = async <T>(command: string) => {
+    calls.push(command);
+    if (command === "owner_model_generate") {
+      return await new Promise<ModelGenerationResponse>((resolve) => {
+        resolveGeneration = resolve;
+      }) as T;
+    }
+    if (command === "owner_cancel_model_generation") {
+      cancelAttempts += 1;
+      if (cancelAttempts === 1) return false as T;
+      resolveGeneration?.(response);
+      return true as T;
+    }
+    throw new Error("unexpected native command");
+  };
+
+  const pending = generateOwnerModel(invoke, request, controller.signal);
+  controller.abort();
+
+  await assert.rejects(pending, (error: unknown) =>
+    error instanceof Error && error.name === "AbortError",
+  );
+  assert.equal(cancelAttempts, 2);
+  assert.deepEqual(calls, [
+    "owner_model_generate",
+    "owner_cancel_model_generation",
+    "owner_cancel_model_generation",
+  ]);
+});
+
 test("an already-aborted signal does not start native model generation", async () => {
   const controller = new AbortController();
   controller.abort();
