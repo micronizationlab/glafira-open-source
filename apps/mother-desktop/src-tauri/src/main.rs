@@ -3299,8 +3299,8 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|_| "Core authentication worker failed".to_string())?
 }
 
-const MAX_BRIDGE_CERTIFICATE_FILE_BYTES: u64 = 64 * 1024;
-const MAX_BRIDGE_PRIVATE_KEY_FILE_BYTES: u64 = 64 * 1024;
+const MAX_BRIDGE_CERTIFICATE_FILE_BYTES: u64 = 256 * 1024;
+const MAX_BRIDGE_PRIVATE_KEY_FILE_BYTES: u64 = 256 * 1024;
 
 trait BridgeTlsFilePicker {
     fn pick_certificate(&self) -> Result<Option<PathBuf>, String>;
