@@ -29,7 +29,7 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, ModelRouter
 from .identity import IdentityStore
 from .operation_api import create_operation_router
-from .read_api import create_shared_read_router
+from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
     RequestBodyLimitMiddleware,
     SetupTokenState,
@@ -297,6 +297,7 @@ def create_app(
     async def lifespan(_: FastAPI):
         nonlocal ready
         database.initialize()
+        cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
         # Advance receipt compaction independently of recovery submissions and
         # status reads. Each startup processes one bounded page only.
