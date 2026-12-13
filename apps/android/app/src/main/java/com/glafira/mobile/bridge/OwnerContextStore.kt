@@ -28,6 +28,7 @@ class OwnerContextStore(context: Context) {
     fun clear() {
         com.glafira.mobile.sync.OutboxSyncScheduler.cancelBeforeMetadataClear(contextRef) {
             check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
+            com.glafira.mobile.sync.OutboxSyncScheduler.clearWriteGrantDenial(contextRef)
         }
     }
 
@@ -42,6 +43,7 @@ class OwnerContextStore(context: Context) {
             },
             clearMetadata = {
                 check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
+                com.glafira.mobile.sync.OutboxSyncScheduler.clearWriteGrantDenial(contextRef)
             },
         )
 
