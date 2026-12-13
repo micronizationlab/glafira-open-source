@@ -16,7 +16,11 @@ class RequiredCiPublisherLogicTests(unittest.TestCase):
             "id": run_id, "run_number": run_id, "run_attempt": attempt,
             "event": "pull_request", "head_sha": sha, "head_branch": "feature",
             "head_repository": {"full_name": "micronizationlab/glafira-open-source"},
-            "pull_requests": [{"number": pr_number}],
+            "pull_requests": [{
+                "number": pr_number,
+                "head": {"sha": sha, "ref": "feature", "repo": {"full_name": "micronizationlab/glafira-open-source"}},
+                "base": {"sha": "base-sha", "ref": "main"},
+            }],
         }
 
     def jobs(self):
@@ -32,18 +36,46 @@ class RequiredCiPublisherLogicTests(unittest.TestCase):
     def test_latest_run_is_selected_by_run_number_and_attempt(self):
         latest = publisher.latest_matching_run(
             [self.run_record(9, 4), self.run_record(10, 1), self.run_record(10, 2)],
-            7, "head-sha", "micronizationlab/glafira-open-source", "feature",
+            7, "head-sha", "micronizationlab/glafira-open-source", "feature", "base-sha",
         )
         self.assertEqual(latest["id"], 10)
         self.assertEqual(latest["run_attempt"], 2)
 
+    def test_run_requires_exactly_one_complete_pr_identity_record(self):
+        run = self.run_record()
+        self.assertEqual(publisher.resolve_pr_number_from_run(run), 7)
+        for records in (None, [], [{ "number": 7 }, { "number": 7 }]):
+            candidate = dict(run)
+            candidate["pull_requests"] = records
+            self.assertIsNone(publisher.resolve_pr_number_from_run(candidate))
+            self.assertFalse(publisher.run_matches_pr(
+                candidate, 7, "head-sha",
+                "micronizationlab/glafira-open-source", "feature", "base-sha"
+            ))
+
+    def test_run_pr_identity_rejects_missing_or_mismatched_base_and_source(self):
+        run = self.run_record()
+        for field, value in (("sha", "stale-base"), ("ref", "release")):
+            candidate = self.run_record()
+            candidate["pull_requests"][0]["base"][field] = value
+            self.assertFalse(publisher.run_matches_pr(
+                candidate, 7, "head-sha",
+                "micronizationlab/glafira-open-source", "feature", "base-sha"
+            ))
+        candidate = self.run_record()
+        candidate["pull_requests"][0]["head"]["repo"]["full_name"] = "attacker/fork"
+        self.assertFalse(publisher.run_matches_pr(
+            candidate, 7, "head-sha",
+            "micronizationlab/glafira-open-source", "feature", "base-sha"
+        ))
+
     def test_run_for_another_pr_or_source_repository_is_rejected(self):
         run = self.run_record()
         self.assertFalse(publisher.run_matches_pr(
-            run, 8, "head-sha", "micronizationlab/glafira-open-source", "feature"
+            run, 8, "head-sha", "micronizationlab/glafira-open-source", "feature", "base-sha"
         ))
         self.assertFalse(publisher.run_matches_pr(
-            run, 7, "head-sha", "attacker/fork", "feature"
+            run, 7, "head-sha", "attacker/fork", "feature", "base-sha"
         ))
 
     def test_required_jobs_and_skipped_unaffected_fast_jobs_pass(self):
