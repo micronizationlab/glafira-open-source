@@ -5038,7 +5038,8 @@ fn show_window(app: &tauri::AppHandle) {
     }
 }
 
-const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(90);
+// Covers bounded startup/auth cleanup plus Core Lite's 75-second graceful stop.
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(120);
 
 fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
     let mut last_error = None;
