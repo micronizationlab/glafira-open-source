@@ -1,6 +1,6 @@
 package com.glafira.mobile
 
-import android.app.Activity
+import androidx.activity.ComponentActivity
 import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
@@ -19,7 +19,6 @@ import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
-import com.glafira.mobile.bridge.PairingQrPayload
 import com.glafira.mobile.bridge.OwnerContextStore
 import com.glafira.mobile.sync.OutboxStore
 import com.glafira.mobile.sync.OutboxSyncScheduler
@@ -32,7 +31,7 @@ import androidx.activity.result.ActivityResultLauncher
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     private lateinit var notesStore: PrivateNotesStore
     private lateinit var content: LinearLayout
     private lateinit var pairingDeviceName: EditText
