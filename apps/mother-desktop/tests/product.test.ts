@@ -23,7 +23,7 @@ test("both product profiles share the same user-facing modules", () => {
   const desktop = getModuleGroups("desktop").common.map((item) => item.id);
   assert.deepEqual(server, desktop);
   assert.deepEqual(server, [
-    "overview", "dialogue", "projects", "memory", "tasks",
+    "overview", "dialogue", "projects", "memory", "tasks", "task-queue",
     "agents", "models", "devices", "settings",
   ]);
 });
