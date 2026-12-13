@@ -177,7 +177,7 @@ def main() -> None:
                 timeout_graceful_shutdown=int(TASK_API_SHUTDOWN_DRAIN_SECONDS),
                 # The loopback server owns the single application lifespan.
                 lifespan="off",
-            ), app)
+            ))
 
         print(
             json.dumps(
