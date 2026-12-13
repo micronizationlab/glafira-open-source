@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-REPOSITORY = os.environ["GITHUB_REPOSITORY"]
+REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "")
 STATUS_CONTEXT = "required-ci"
 WORKFLOW_PATH = ".github/workflows/pr-gate.yml"
 
