@@ -3094,6 +3094,38 @@ mod tests {
     }
 
     #[test]
+    fn model_generation_response_reader_accepts_a_body_larger_than_the_standard_limit() {
+        let listener =
+            TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model response listener");
+        let address = listener.local_addr().expect("model response address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept model response reader");
+            let body = vec![b'x'; 32 * 1024];
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\\r\\nContent-Length: {}\\r\\nConnection: close\\r\\n\\r\\n",
+                body.len()
+            )
+            .expect("write model response headers");
+            stream.write_all(&body).expect("write model response body");
+        });
+
+        let stream = TcpStream::connect(address).expect("connect model response reader");
+        let mut reader = BufReader::with_capacity(1, stream);
+        let response = read_http_response_with_limits(
+            &mut reader,
+            Instant::now() + Duration::from_secs(2),
+            RequestLimits::model_generation(),
+            None,
+        )
+        .expect("model response reader accepts a body above 16 KiB");
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body.len(), 32 * 1024);
+        assert!(response.body.iter().all(|byte| *byte == b'x'));
+        server.join().expect("join model response server");
+    }
+
+    #[test]
     fn model_generation_response_reader_observes_cancellation_promptly() {
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
         let address = listener
