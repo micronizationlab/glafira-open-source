@@ -3235,9 +3235,9 @@ fn owner_task_queue_item_path(task_id: &str, action: &str) -> Result<String, Str
     let valid = !bytes.is_empty()
         && bytes.len() <= 128
         && bytes[0].is_ascii_alphanumeric()
-        && bytes.iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-')
-        });
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-'));
     if !valid {
         return Err("Invalid task queue identifier".to_string());
     }
@@ -3356,8 +3356,7 @@ fn parse_owner_task_queue_item(
     let item: OwnerTaskQueueItem = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned invalid task queue metadata".to_string())?;
     validate_owner_task_queue_item(&item, expected_task_id)?;
-    serde_json::to_value(item)
-        .map_err(|_| "Unable to encode task queue metadata".to_string())
+    serde_json::to_value(item).map_err(|_| "Unable to encode task queue metadata".to_string())
 }
 
 fn parse_owner_task_queue_list(
