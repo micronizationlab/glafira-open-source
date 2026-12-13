@@ -5983,8 +5983,6 @@ mod tests {
     }
     #[test]
     fn bridge_status_payload_distinguishes_disabled_configured_ready_and_degraded() {
-        use std::path::PathBuf;
-
         let disabled = super::BridgeTlsStatus {
             active_generation: None,
             listener_ready: false,
@@ -6040,7 +6038,6 @@ mod tests {
         for forbidden in ["private_key", "certificate_pem", "token", "private-key.pem"] {
             assert!(!serialized.contains(forbidden));
         }
-        let _ = PathBuf::new();
     }
 
     #[test]
