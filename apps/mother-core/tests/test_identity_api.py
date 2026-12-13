@@ -395,12 +395,13 @@ class OwnerAuthenticationApiTests(unittest.TestCase):
             response = client.post(
                 "/internal/bridge/shutdown",
                 headers={
+                    "Content-Length": "2",
                     "X-GLAFIRA-Bridge-Shutdown-Nonce": "0" * 64,
                     "X-GLAFIRA-Bridge-Shutdown-Proof": "0" * 64,
                 },
                 content=b"{}",
             )
-            self.assertEqual(response.status_code, 400)
+            self.assertEqual(response.status_code, 400, response.text)
 
     def test_desktop_shutdown_rejects_body_bytes_with_zero_content_length(self) -> None:
         sent = []
