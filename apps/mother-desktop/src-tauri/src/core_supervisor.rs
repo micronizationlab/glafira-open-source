@@ -427,6 +427,37 @@ pub struct CoreSupervisor {
     _process_job: WindowsProcessJob,
 }
 
+pub struct CoreRequestContext {
+    address: SocketAddr,
+    bridge_secret: Secret,
+}
+
+impl CoreRequestContext {
+    /// A generation request is deliberately the only operation exposed by this
+    /// detached context. The same-connection HMAC challenge still proves that
+    /// the listener is the exact Core process whose secret was snapshotted.
+    pub fn request_model_generation(
+        &self,
+        session_token: &[u8],
+        body: &[u8],
+        cancelled: &AtomicBool,
+    ) -> Result<CoreHttpResponse, String> {
+        request_core_inner(
+            self.address,
+            None,
+            self.bridge_secret.as_bytes(),
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(session_token),
+            Some(body),
+            None,
+            RequestLimits::model_generation(),
+            Some(cancelled),
+        )
+    }
+}
+
 const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
     "GLAFIRA_LLAMA_CPP_URL",
     "GLAFIRA_LLAMA_CPP_MODEL",
@@ -819,7 +850,22 @@ impl CoreSupervisor {
             session_token,
             body,
             idempotency_key,
+            RequestLimits::standard(path),
+            None,
         )
+    }
+
+    /// Snapshot only the local endpoint and per-process proof secret. A long
+    /// inference request must not hold the supervisor mutex for up to 600s;
+    /// the challenge on the same socket authenticates the exact child instance.
+    pub fn model_request_context(&mut self) -> Result<CoreRequestContext, String> {
+        if !matches!(self.child.try_wait(), Ok(None)) {
+            return Err("Core Lite process is no longer running".to_string());
+        }
+        Ok(CoreRequestContext {
+            address: self.address,
+            bridge_secret: Secret::new(self.bridge_secret.as_bytes().to_vec()),
+        })
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -1143,7 +1189,44 @@ pub fn request_core(
         session_token,
         body,
         idempotency_key,
+        RequestLimits::standard(path),
+        None,
     )
+}
+
+// JSON can expand each control byte in a 1 MiB model result to a six-byte
+// \\u00XX escape. Keep the envelope bounded without rejecting a valid result.
+const MODEL_GENERATION_RESPONSE_BODY_LIMIT: usize = 6 * 1024 * 1024 + 4096;
+
+#[derive(Clone, Copy)]
+struct RequestLimits {
+    max_request_body_bytes: usize,
+    max_response_body_bytes: usize,
+    write_timeout: Duration,
+    response_timeout: Duration,
+    model_generation: bool,
+}
+
+impl RequestLimits {
+    fn standard(path: &str) -> Self {
+        Self {
+            max_request_body_bytes: 16 * 1024,
+            max_response_body_bytes: 16 * 1024,
+            write_timeout: Duration::from_secs(4),
+            response_timeout: response_timeout_for(path),
+            model_generation: false,
+        }
+    }
+
+    fn model_generation() -> Self {
+        Self {
+            max_request_body_bytes: 1024 * 1024,
+            max_response_body_bytes: MODEL_GENERATION_RESPONSE_BODY_LIMIT,
+            write_timeout: Duration::from_secs(15),
+            response_timeout: Duration::from_secs(600),
+            model_generation: true,
+        }
+    }
 }
 
 fn response_timeout_for(path: &str) -> Duration {
@@ -1165,6 +1248,8 @@ fn request_core_inner(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
+    limits: RequestLimits,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<CoreHttpResponse, String> {
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
@@ -1181,6 +1266,18 @@ fn request_core_inner(
     if bridge_secret.len() != 64 || !bridge_secret.iter().all(u8::is_ascii_hexdigit) {
         return Err("Core bridge authentication is unavailable".to_string());
     }
+    if limits.model_generation
+        && (method != "POST"
+            || path != "/owner/v1/model/generate"
+            || setup_token.is_some()
+            || session_token.is_none()
+            || idempotency_key.is_some())
+    {
+        return Err("invalid local model-generation request".to_string());
+    }
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
     let validate_token = |token: &[u8]| {
         !token.is_empty()
             && token
@@ -1194,7 +1291,7 @@ fn request_core_inner(
     {
         return Err("invalid local Core credential format".to_string());
     }
-    if body.is_some_and(|value| value.len() > 16384) {
+    if body.is_some_and(|value| value.len() > limits.max_request_body_bytes) {
         return Err("local Core request body is too large".to_string());
     }
     if let Some(child) = expected_child.as_deref_mut() {
@@ -1235,7 +1332,12 @@ fn request_core_inner(
         None,
         None,
     )?;
-    let challenge = read_http_response(&mut reader, Instant::now() + REQUEST_TIMEOUT)?;
+    let challenge = read_http_response_with_limits(
+        &mut reader,
+        Instant::now() + REQUEST_TIMEOUT,
+        16 * 1024,
+        cancelled,
+    )?;
     if challenge.status != 200 {
         return Err("Core Lite process identity verification failed".to_string());
     }
@@ -1260,8 +1362,15 @@ fn request_core_inner(
             return Err("Core Lite process is no longer running".to_string());
         }
     }
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
 
-    write_http_request(
+    reader
+        .get_ref()
+        .set_write_timeout(Some(limits.write_timeout))
+        .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+    write_http_request_with_options(
         reader.get_mut(),
         address,
         method,
@@ -1271,8 +1380,26 @@ fn request_core_inner(
         session_token,
         body,
         idempotency_key,
+        limits.max_request_body_bytes,
+        Some(Instant::now() + limits.write_timeout),
+        cancelled,
     )?;
-    read_http_response(&mut reader, Instant::now() + response_timeout_for(path))
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
+    let response = read_http_response_with_limits(
+        &mut reader,
+        Instant::now() + limits.response_timeout,
+        limits.max_response_body_bytes,
+        cancelled,
+    );
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        if let Ok(mut completed) = response {
+            zeroize_bytes(&mut completed.body);
+        }
+        return Err("Model generation was cancelled".to_string());
+    }
+    response
 }
 
 fn write_http_request(
@@ -1285,6 +1412,34 @@ fn write_http_request(
     session_token: Option<&[u8]>,
     body: Option<&[u8]>,
     idempotency_key: Option<&[u8]>,
+) -> Result<(), String> {
+    write_http_request_with_limit(
+        stream,
+        address,
+        method,
+        path,
+        close_connection,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        16 * 1024,
+    )
+}
+
+fn write_http_request_with_options(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    close_connection: bool,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    max_body_bytes: usize,
+    deadline: Option<Instant>,
+    cancelled: Option<&AtomicBool>,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1307,7 +1462,7 @@ fn write_http_request(
         return Err("invalid local Core credential format".to_string());
     }
     let body_bytes = body.unwrap_or_default();
-    if body_bytes.len() > 16384 {
+    if body_bytes.len() > max_body_bytes {
         return Err("local Core request body is too large".to_string());
     }
 
@@ -1355,22 +1510,102 @@ fn write_http_request(
         request.0.extend_from_slice(b"\r\n");
     }
     request.0.extend_from_slice(b"\r\n");
-    stream
-        .write_all(request.as_bytes())
-        .and_then(|_| stream.write_all(body_bytes))
-        .map_err(|_| "cannot send request to Core Lite".to_string())
+    write_request_bytes(stream, request.as_bytes(), deadline, cancelled)?;
+    write_request_bytes(stream, body_bytes, deadline, cancelled)
 }
 
+fn write_http_request_with_limit(
+    stream: &mut TcpStream,
+    address: SocketAddr,
+    method: &str,
+    path: &str,
+    close_connection: bool,
+    setup_token: Option<&[u8]>,
+    session_token: Option<&[u8]>,
+    body: Option<&[u8]>,
+    idempotency_key: Option<&[u8]>,
+    max_body_bytes: usize,
+) -> Result<(), String> {
+    write_http_request_with_options(
+        stream,
+        address,
+        method,
+        path,
+        close_connection,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        max_body_bytes,
+        None,
+        None,
+    )
+}
+
+fn write_request_bytes(
+    stream: &mut TcpStream,
+    mut bytes: &[u8],
+    deadline: Option<Instant>,
+    cancelled: Option<&AtomicBool>,
+) -> Result<(), String> {
+    let Some(deadline) = deadline else {
+        return stream
+            .write_all(bytes)
+            .map_err(|_| "cannot send request to Core Lite".to_string());
+    };
+    while !bytes.is_empty() {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err("Model generation was cancelled".to_string());
+        }
+        let remaining = deadline
+            .checked_duration_since(Instant::now())
+            .filter(|remaining| !remaining.is_zero())
+            .ok_or_else(|| "Core Lite request write timed out".to_string())?;
+        stream
+            .set_write_timeout(Some(remaining.min(Duration::from_millis(200))))
+            .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
+        let chunk_len = bytes.len().min(16 * 1024);
+        match stream.write(&bytes[..chunk_len]) {
+            Ok(0) => return Err("cannot send request to Core Lite".to_string()),
+            Ok(written) => bytes = &bytes[written..],
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue
+            }
+            Err(_) => return Err("cannot send request to Core Lite".to_string()),
+        }
+    }
+    Ok(())
+}
 fn read_http_response(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
 ) -> Result<CoreHttpResponse, String> {
+    read_http_response_with_limits(reader, deadline, 16 * 1024, None)
+}
+
+fn read_http_response_with_limits(
+    reader: &mut BufReader<TcpStream>,
+    deadline: Instant,
+    max_body_bytes: usize,
+    cancelled: Option<&AtomicBool>,
+) -> Result<CoreHttpResponse, String> {
     const MAX_HEADER_BYTES: usize = 8192;
     const MAX_LINE_BYTES: usize = 2048;
-    const MAX_BODY_BYTES: usize = 16384;
 
-    let status_line = read_http_line(reader, deadline, MAX_LINE_BYTES)
-        .ok_or_else(|| "Core Lite response timed out or was malformed".to_string())?;
+    let cancellation_error = || {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            "Model generation was cancelled".to_string()
+        } else {
+            "Core Lite response timed out or was malformed".to_string()
+        }
+    };
+    let status_line = read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled)
+        .ok_or_else(cancellation_error)?;
     let status_text = std::str::from_utf8(&status_line)
         .map_err(|_| "Core Lite returned an invalid HTTP status line".to_string())?;
     let mut status_parts = status_text.trim_end().split_ascii_whitespace();
@@ -1389,8 +1624,14 @@ fn read_http_response(
     let mut content_length = None;
     let mut transfer_encoding = false;
     loop {
-        let line = read_http_line(reader, deadline, MAX_LINE_BYTES)
-            .ok_or_else(|| "Core Lite response headers are incomplete".to_string())?;
+        let line =
+            read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled).ok_or_else(|| {
+                if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+                    "Model generation was cancelled".to_string()
+                } else {
+                    "Core Lite response headers are incomplete".to_string()
+                }
+            })?;
         header_bytes = header_bytes.saturating_add(line.len());
         if header_bytes > MAX_HEADER_BYTES {
             return Err("Core Lite response headers are too large".to_string());
@@ -1427,11 +1668,16 @@ fn read_http_response(
         None if status == 204 => 0,
         None => return Err("Core Lite response omitted content length".to_string()),
     };
-    if length > MAX_BODY_BYTES {
+    if length > max_body_bytes {
         return Err("Core Lite response body is too large".to_string());
     }
-    let response_body = read_http_bytes(reader, deadline, length)
-        .ok_or_else(|| "Core Lite response body is incomplete".to_string())?;
+    let response_body = read_http_bytes(reader, deadline, length, cancelled).ok_or_else(|| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            "Model generation was cancelled".to_string()
+        } else {
+            "Core Lite response body is incomplete".to_string()
+        }
+    })?;
     Ok(CoreHttpResponse {
         status,
         body: response_body,
@@ -1627,7 +1873,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
     }
 
     let mut reader = BufReader::new(stream);
-    let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+    let Some(status_line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES, None) else {
         return false;
     };
     if !status_line.starts_with(b"HTTP/1.1 200 ") && !status_line.starts_with(b"HTTP/1.0 200 ") {
@@ -1636,7 +1882,7 @@ fn health_probe(address: SocketAddr, path: &str) -> bool {
 
     let mut header_bytes = status_line.len();
     loop {
-        let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES) else {
+        let Some(line) = read_http_line(&mut reader, deadline, MAX_LINE_BYTES, None) else {
             return false;
         };
         header_bytes = header_bytes.saturating_add(line.len());
@@ -1701,16 +1947,39 @@ fn read_http_line(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
     max_bytes: usize,
+    cancelled: Option<&AtomicBool>,
 ) -> Option<Vec<u8>> {
     let mut line = Vec::new();
     loop {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return None;
+        }
         let remaining = deadline.checked_duration_since(Instant::now())?;
         if remaining.is_zero() {
             return None;
         }
-        reader.get_ref().set_read_timeout(Some(remaining)).ok()?;
+        let socket_timeout = if cancelled.is_some() {
+            remaining.min(Duration::from_millis(200))
+        } else {
+            remaining
+        };
+        reader
+            .get_ref()
+            .set_read_timeout(Some(socket_timeout))
+            .ok()?;
         let mut byte = [0_u8; 1];
-        reader.read_exact(&mut byte).ok()?;
+        match reader.read_exact(&mut byte) {
+            Ok(()) => {}
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => return None,
+        }
         line.push(byte[0]);
         if line.len() > max_bytes {
             return None;
@@ -1725,9 +1994,16 @@ fn read_http_bytes(
     reader: &mut BufReader<TcpStream>,
     deadline: Instant,
     length: usize,
+    cancelled: Option<&AtomicBool>,
 ) -> Option<Vec<u8>> {
     let mut body = Vec::with_capacity(length);
+    let mut chunk = [0_u8; 8192];
     while body.len() < length {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            zeroize_bytes(&mut body);
+            zeroize_bytes(&mut chunk);
+            return None;
+        }
         // A larger BufReader is used by the unauthenticated readiness probe.
         // It may already hold body bytes after the header terminator. Consume
         // those bytes first; authenticated requests use a one-byte reader so
@@ -1742,22 +2018,54 @@ fn read_http_bytes(
             Some(remaining) if !remaining.is_zero() => remaining,
             _ => {
                 zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
                 return None;
             }
         };
-        if reader.get_ref().set_read_timeout(Some(remaining)).is_err() {
+        let socket_timeout = if cancelled.is_some() {
+            remaining.min(Duration::from_millis(200))
+        } else {
+            remaining
+        };
+        if reader
+            .get_ref()
+            .set_read_timeout(Some(socket_timeout))
+            .is_err()
+        {
             zeroize_bytes(&mut body);
+            zeroize_bytes(&mut chunk);
             return None;
         }
-        let mut byte = [0_u8; 1];
-        // Read the credential-bearing body directly from the socket. The
-        // one-byte BufReader is used only for status/header parsing.
-        if reader.get_mut().read_exact(&mut byte).is_err() {
-            zeroize_bytes(&mut body);
-            return None;
+        let read_length = chunk.len().min(length - body.len());
+        // Read directly from the socket in bounded chunks after draining the
+        // BufReader. This avoids millions of one-byte syscalls for large local
+        // model responses while still zeroizing the transient buffer.
+        match reader.get_mut().read(&mut chunk[..read_length]) {
+            Ok(0) => {
+                zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
+                return None;
+            }
+            Ok(read) => {
+                body.extend_from_slice(&chunk[..read]);
+                zeroize_bytes(&mut chunk[..read]);
+            }
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue;
+            }
+            Err(_) => {
+                zeroize_bytes(&mut body);
+                zeroize_bytes(&mut chunk);
+                return None;
+            }
         }
-        body.push(byte[0]);
     }
+    zeroize_bytes(&mut chunk);
     Some(body)
 }
 
@@ -1785,8 +2093,9 @@ fn with_log(message: String, log_path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port, request_core,
-        BridgeEnvironment, CoreSupervisor, ModelEnvironment, Secret, LOOPBACK_HOST,
+        decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
+        read_http_response_with_limits, request_core, BridgeEnvironment, CoreSupervisor,
+        ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
@@ -1800,7 +2109,7 @@ mod tests {
         process::{self, Command, Stdio},
         sync::{atomic::AtomicBool, Arc},
         thread,
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     #[test]
@@ -2367,6 +2676,8 @@ mod tests {
             None,
             Some(b"{\"password\":\"never-send-this\"}"),
             None,
+            super::RequestLimits::standard("/auth/login"),
+            None,
         );
         assert!(matches!(result, Err(error) if error == "Core Lite process is no longer running"));
         assert!(
@@ -2700,5 +3011,256 @@ mod tests {
         assert!(!supervisor.is_ready());
 
         let _ = fs::remove_dir_all(&data_dir);
+    }
+
+    #[test]
+    fn model_generation_transport_limits_are_exact_and_do_not_widen_other_routes() {
+        let standard = super::RequestLimits::standard("/owner/v1/model/generate");
+        let model = super::RequestLimits::model_generation();
+        assert_eq!(standard.max_request_body_bytes, 16 * 1024);
+        assert_eq!(standard.max_response_body_bytes, 16 * 1024);
+        assert_eq!(standard.response_timeout, Duration::from_secs(4));
+        assert_eq!(model.max_request_body_bytes, 1024 * 1024);
+        assert_eq!(model.max_response_body_bytes, 6 * 1024 * 1024 + 4096);
+        assert_eq!(model.write_timeout, Duration::from_secs(15));
+        assert_eq!(model.response_timeout, Duration::from_secs(600));
+
+        let address: SocketAddr = format!("{LOOPBACK_HOST}:1")
+            .parse()
+            .expect("loopback address");
+        let secret = b"a".repeat(64);
+        let oversized_standard = super::request_core(
+            address,
+            &secret,
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(b"owner-session"),
+            Some(&vec![b'x'; 16 * 1024 + 1]),
+            None,
+        );
+        assert!(
+            matches!(oversized_standard, Err(error) if error == "local Core request body is too large")
+        );
+
+        let oversized_model = super::request_core_inner(
+            address,
+            None,
+            &secret,
+            "POST",
+            "/owner/v1/model/generate",
+            None,
+            Some(b"owner-session"),
+            Some(&vec![b'x'; 1024 * 1024 + 1]),
+            None,
+            model,
+            None,
+        );
+        assert!(
+            matches!(oversized_model, Err(error) if error == "local Core request body is too large")
+        );
+
+        let wrong_route = super::request_core_inner(
+            address,
+            None,
+            &secret,
+            "POST",
+            "/owner/v1/tasks",
+            None,
+            Some(b"owner-session"),
+            Some(b"{}"),
+            None,
+            model,
+            None,
+        );
+        assert!(
+            matches!(wrong_route, Err(error) if error == "invalid local model-generation request")
+        );
+    }
+
+    #[test]
+    fn model_generation_transport_accepts_a_body_larger_than_the_standard_core_limit() {
+        let listener =
+            TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model transport listener");
+        let address = listener.local_addr().expect("model transport address");
+        let secret = b"a".repeat(64);
+        let server_secret = secret.clone();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("accept model request");
+            let mut reader = BufReader::with_capacity(1, stream);
+            let mut request_line = String::new();
+            reader
+                .read_line(&mut request_line)
+                .expect("read challenge request line");
+            let nonce_hex = request_line
+                .split("nonce=")
+                .nth(1)
+                .and_then(|value| value.split_ascii_whitespace().next())
+                .expect("challenge nonce");
+            let nonce = super::decode_hex(nonce_hex).expect("decode challenge nonce");
+            loop {
+                let mut header = String::new();
+                reader
+                    .read_line(&mut header)
+                    .expect("read challenge header");
+                if header == "\r\n" {
+                    break;
+                }
+            }
+            let mut mac = Hmac::<Sha256>::new_from_slice(&server_secret).expect("HMAC key");
+            mac.update(&nonce);
+            let proof = super::hex_encode(&mac.finalize().into_bytes());
+            let challenge_body = format!("{{\"proof\":\"{proof}\"}}");
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                challenge_body.len(),
+                challenge_body
+            )
+            .expect("write process identity challenge");
+
+            let mut generation_line = String::new();
+            reader
+                .read_line(&mut generation_line)
+                .expect("read generation request line");
+            assert_eq!(
+                generation_line,
+                "POST /owner/v1/model/generate HTTP/1.1\r\n"
+            );
+            let mut content_length = None;
+            let mut saw_owner_session = false;
+            loop {
+                let mut header = String::new();
+                reader
+                    .read_line(&mut header)
+                    .expect("read generation header");
+                if header == "\r\n" {
+                    break;
+                }
+                if let Some(value) = header.strip_prefix("Content-Length: ") {
+                    content_length = value.trim().parse::<usize>().ok();
+                }
+                if header == "Authorization: Bearer owner-session\r\n" {
+                    saw_owner_session = true;
+                }
+            }
+            assert!(saw_owner_session);
+            let length = content_length.expect("generation content length");
+            assert_eq!(length, 32 * 1024);
+            let mut body = vec![0_u8; length];
+            reader.read_exact(&mut body).expect("read generation body");
+            assert_eq!(body.len(), 32 * 1024);
+            let response_body = b"ok";
+            write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                response_body.len(),
+                std::str::from_utf8(response_body).expect("response is UTF-8")
+            )
+            .expect("write model response");
+        });
+
+        let context = super::CoreRequestContext {
+            address,
+            bridge_secret: Secret::new(secret),
+        };
+        let response = context
+            .request_model_generation(
+                b"owner-session",
+                &vec![b'x'; 32 * 1024],
+                &AtomicBool::new(false),
+            )
+            .expect("model transport accepts a request above the standard 16 KiB limit");
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body, b"ok");
+        server.join().expect("join model transport server");
+    }
+
+    #[test]
+    fn model_generation_response_reader_accepts_a_body_larger_than_the_standard_limit() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model response listener");
+        let address = listener.local_addr().expect("model response address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept model response reader");
+            let body = vec![b'x'; 32 * 1024];
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .expect("write model response headers");
+            stream.write_all(&body).expect("write model response body");
+        });
+
+        let stream = TcpStream::connect(address).expect("connect model response reader");
+        let mut reader = BufReader::with_capacity(1, stream);
+        let response = read_http_response_with_limits(
+            &mut reader,
+            Instant::now() + Duration::from_secs(2),
+            RequestLimits::model_generation().max_response_body_bytes,
+            None,
+        )
+        .expect("model response reader accepts a body above 16 KiB");
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body.len(), 32 * 1024);
+        assert!(response.body.iter().all(|byte| *byte == b'x'));
+        server.join().expect("join model response server");
+    }
+
+    #[test]
+    fn model_generation_request_writer_honors_deadline_and_cancellation() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind writer test listener");
+        let address = listener.local_addr().expect("writer listener address");
+        let mut stream = TcpStream::connect(address).expect("connect writer test client");
+
+        let cancelled = AtomicBool::new(true);
+        let error = super::write_request_bytes(
+            &mut stream,
+            b"private prompt",
+            Some(Instant::now() + Duration::from_secs(1)),
+            Some(&cancelled),
+        )
+        .expect_err("cancelled writes must stop before sending");
+        assert!(error.contains("cancelled"));
+
+        let error = super::write_request_bytes(
+            &mut stream,
+            b"private prompt",
+            Some(Instant::now() - Duration::from_millis(1)),
+            None,
+        )
+        .expect_err("expired write deadlines must fail closed");
+        assert!(error.contains("timed out"));
+    }
+
+    #[test]
+    fn model_generation_response_reader_observes_cancellation_promptly() {
+        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
+        let address = listener
+            .local_addr()
+            .expect("cancellation listener address");
+        let server = thread::spawn(move || {
+            let (_stream, _) = listener.accept().expect("accept cancellation client");
+            thread::sleep(Duration::from_secs(1));
+        });
+        let stream = TcpStream::connect(address).expect("connect cancellation client");
+        let mut reader = BufReader::with_capacity(1, stream);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let cancellation_signal = Arc::clone(&cancelled);
+        let canceller = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            cancellation_signal.store(true, std::sync::atomic::Ordering::Release);
+        });
+        let started = std::time::Instant::now();
+        let line = super::read_http_line(
+            &mut reader,
+            std::time::Instant::now() + Duration::from_secs(5),
+            1024,
+            Some(cancelled.as_ref()),
+        );
+        assert!(line.is_none());
+        assert!(started.elapsed() < Duration::from_secs(1));
+        canceller.join().expect("join cancellation signal");
+        server.join().expect("join cancellation server");
     }
 }

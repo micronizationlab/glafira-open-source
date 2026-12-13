@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-model-generation-proxy-492",
+  "title": "Add a bounded owner-session native proxy for Core Lite model generation",
+  "module": "mother-desktop-model-generation",
+  "goal": "Expose only the merged Core Lite owner model-generation route through a dedicated typed Tauri command and frontend bridge. Keep Core credentials inside Rust, avoid holding the CoreSupervisor mutex during long inference, apply exact route-scoped request/response/deadline limits, and support bounded cancellation of the Desktop wait.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/shared-read.ts",
+    "apps/mother-core/src/glafira_core/model_api.py",
+    "Issue #492"
+  ],
+  "outputs": [
+    "A CoreSupervisor request context that proves the exact child process on the same connection without holding the supervisor mutex for the full inference duration",
+    "A dedicated POST-only model-generation transport policy with bounded 1 MiB request bodies and 6 MiB + 4 KiB response envelopes to allow worst-case JSON escaping (the decoded model content remains capped at 1 MiB), 2 second connect, 15 second write and 600 second response deadlines",
+    "Owner-session-only Tauri generation and request-cancellation commands that never accept credentials or arbitrary Core paths from the renderer",
+    "Typed frontend model-generation request/response bridge with AbortSignal support",
+    "Rust and TypeScript regression tests for request validation, route isolation, request/response bounds and cancellation"
+  ],
+  "acceptance_criteria": [
+    "The only enlarged native request route is POST /owner/v1/model/generate; all other routes retain 16 KiB request/response limits and their existing 4 second default response deadline (40 seconds for existing authentication routes).",
+    "Model generation requires the protected Desktop owner session; device-only sessions, missing sessions and pending authentication reconciliation are rejected.",
+    "The WebView supplies only bounded request data and a random request ID; it cannot supply bearer tokens, bridge secrets, Core ports or arbitrary paths.",
+    "The request body is bounded to 1 MiB; the response envelope is bounded to 6 MiB + 4 KiB so a maximum-sized valid model result can include worst-case JSON escaping and metadata while decoded content remains capped at 1 MiB; the HTTP challenge, headers, connect and write phases remain separately bounded.",
+    "The generation request uses a fixed method/path and the existing same-connection HMAC child-identity proof before credentials are sent.",
+    "The CoreSupervisor mutex is held only while snapshotting the exact process request context, not while waiting for model inference.",
+    "Cancellation closes the native response wait within a bounded polling interval; Core Lite retains its inference admission slot until the shielded underlying model operation actually finishes.",
+    "Owner logout and Desktop shutdown signal any active generation request to cancel before credential cleanup and child termination.",
+    "Prompts, model responses, bearer tokens and bridge secrets are not logged; transient serialized request/response buffers are zeroized on drop.",
+    "Rust tests prove route-specific limits and cancellation; TypeScript tests prove the typed command and AbortSignal behavior.",
+    "Tauri native build and Rust tests, Desktop typecheck/tests, contract/policy checks, DCO and required PR Gate pass on the exact final PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-model-generation-proxy-492.json",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "apps/mother-desktop/src/model-generation.ts",
+    "apps/mother-desktop/tests/model-generation.test.ts"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/adr/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #491 merged at 2633750a877dc5952a7185f8291537c2a62a9761"
+  ],
+  "spec_refs": [
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "Issue #492",
+    "PR #491"
+  ],
+  "required_checks": [
+    "Fast CI reusable workflow / Tauri native build",
+    "Desktop advisory checks",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-model-generation-proxy-492-v1"
+}
