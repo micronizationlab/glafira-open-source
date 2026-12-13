@@ -172,7 +172,7 @@ export function taskQueueErrorKind(error: unknown):
     : error instanceof Error
       ? error.message
       : String(error ?? "");
-  if (message.includes("owner_session_expired")) return "session-expired";
+  if (message.includes("owner_session_expired") || message.includes("task_queue_access_denied")) return "session-expired";
   if (message.includes("core_unavailable")) return "core-unavailable";
   if (message.includes("task_queue_busy") || message.includes("temporarily unavailable")) return "busy";
   if (message.includes("task_outcome_unknown")) return "outcome-unknown";
@@ -182,7 +182,7 @@ export function taskQueueErrorKind(error: unknown):
 
 export function taskQueueErrorLabel(kind: ReturnType<typeof taskQueueErrorKind>): string {
   switch (kind) {
-    case "session-expired": return "Сессия владельца истекла. Войдите снова.";
+    case "session-expired": return "Сессия владельца недействительна или доступ отозван. Войдите снова.";
     case "core-unavailable": return "Core Lite недоступно. Очередь не обновлена.";
     case "busy": return "Core Lite занято или временно недоступно. Повторите позже.";
     case "conflict": return "Состояние задачи изменилось. Очередь обновлена; проверьте статус перед действием.";
@@ -199,5 +199,6 @@ export function taskQueueStatusLabel(status: TaskQueueStatus): string {
     case "failed": return "Ошибка";
     case "cancel_requested": return "Отмена запрошена";
     case "cancelled": return "Отменена";
+    default: return "Неизвестный статус";
   }
 }
