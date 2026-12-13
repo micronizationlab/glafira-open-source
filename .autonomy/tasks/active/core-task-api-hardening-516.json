@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-task-api-hardening-516",
+  "title": "Harden owner task API transaction authorization and bounded metadata reads",
+  "module": "mother-core-task-api-security",
+  "goal": "Revalidate owner sessions in the same SQLite transaction as each task operation, bound request-body streaming and use indexed metadata-only task listing.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #516",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "outputs": [
+    "Transactional owner authorization for task API operations",
+    "Bounded body streaming with concurrency admission and deadline",
+    "Metadata-only task summaries and chronology index migration",
+    "Regression tests for revocation race, slow body, metadata projection and index usage"
+  ],
+  "acceptance_criteria": [
+    "A session revoked after the pre-body check cannot create a task.",
+    "Every task API read and mutation revalidates the owner session inside the same SQLite transaction as the repository operation.",
+    "Slow request bodies time out and consume only a bounded number of admission slots.",
+    "Owner task listing selects metadata columns only and never decodes private payload JSON.",
+    "A schema migration creates an index supporting stable task chronology listing.",
+    "Core Lite wheel, unit/API tests, policy checks, contract compatibility, DCO and required PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-task-api-hardening-516.json",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/tests/test_tasks_api.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "PR #509 merged"
+  ],
+  "spec_refs": [
+    "Issue #516",
+    "Issue #489",
+    "apps/mother-core/src/glafira_core/identity.py"
+  ],
+  "required_checks": [
+    "Core Lite wheel build",
+    "Core Lite unit tests",
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "required-ci",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-task-api-hardening-516-v1"
+}
