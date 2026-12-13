@@ -47,25 +47,29 @@ cleanup() {
     capture_failure_diagnostics
   fi
 
-  if emulator_process_is_running; then
-    if ! timeout --foreground 60 "$ADB" emu kill >/dev/null 2>&1; then
-      echo "Emulator did not accept the bounded shutdown command." >&2
-      if [[ $status -eq 0 ]]; then status=1; fi
-    fi
-
-    for _ in $(seq 1 30); do
-      if ! emulator_process_is_running; then
-        break
-      fi
-      sleep 1
-    done
-
+  if [[ -n "$EMULATOR_PID" ]]; then
     if emulator_process_is_running; then
-      echo "Emulator did not exit within 30 seconds; terminating its process." >&2
-      kill "$EMULATOR_PID" 2>/dev/null || true
+      if ! timeout --foreground 60 "$ADB" emu kill >/dev/null 2>&1; then
+        echo "Emulator did not accept the bounded shutdown command." >&2
+        if [[ $status -eq 0 ]]; then status=1; fi
+      fi
+
+      for _ in $(seq 1 30); do
+        if ! emulator_process_is_running; then
+          break
+        fi
+        sleep 1
+      done
+
+      if emulator_process_is_running; then
+        echo "Emulator did not exit within 30 seconds; terminating its process." >&2
+        kill "$EMULATOR_PID" 2>/dev/null || true
+        if [[ $status -eq 0 ]]; then status=1; fi
+      fi
+    fi
+    if ! wait "$EMULATOR_PID"; then
       if [[ $status -eq 0 ]]; then status=1; fi
     fi
-    wait "$EMULATOR_PID" 2>/dev/null || true
   fi
 
   exit "$status"
