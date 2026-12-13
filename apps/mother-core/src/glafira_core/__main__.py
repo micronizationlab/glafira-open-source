@@ -25,7 +25,7 @@ class CoreUvicornServer(uvicorn.Server):
     async def shutdown(self, sockets=None) -> None:
         runtime = getattr(self._core_app.state, "task_api_runtime", None)
         if runtime is not None:
-            runtime.close_admission()
+            runtime.close_admission(TASK_API_SHUTDOWN_DRAIN_SECONDS)
         await super().shutdown(sockets=sockets)
 
 
