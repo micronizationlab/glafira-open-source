@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "required-ci-status-context-530",
+  "title": "Publish required-ci commit status on exact same-repository PR head",
+  "module": "github-actions-pr-gate",
+  "goal": "Bridge the existing exact-head PR Gate validation result to the stable legacy commit-status context required by the main ruleset, without weakening checks or changing repository rules.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #530",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    ".github/workflows/pr-gate.yml",
+    "scripts/validate_pr_gate.py"
+  ],
+  "outputs": [
+    "Minimum statuses:write workflow permission",
+    "Pending status on exact PR head before validation",
+    "Success status only after exact-head validation passes",
+    "Failure status on validation failure",
+    "Fork PR behavior remains fail-closed"
+  ],
+  "acceptance_criteria": [
+    "Same-repository PR Gate writes context required-ci= pending to pull_request.head.sha before evaluating required checks.",
+    "The exact same SHA receives required-ci=success only after validate_pr_gate.py and all dependencies succeed.",
+    "A failed validation writes required-ci=failure; cancellation cannot produce a success status.",
+    "Fork PRs do not receive write credentials and remain blocked by the missing required status context.",
+    "No other permission beyond statuses:write is added; existing checks and validators are unchanged.",
+    "A test PR proves the repository's required status check accepts the exact context and allows merge after all other gates pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/required-ci-status-context-530.json",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/**",
+    "scripts/**",
+    "secrets/**",
+    ".env*",
+    "branch protection/rulesets"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #530",
+    "Repository main ruleset required status context: required-ci"
+  ],
+  "required_checks": [
+    "policy-checks",
+    "required-ci",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "required-ci-status-context-530-v1"
+}
