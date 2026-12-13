@@ -284,13 +284,21 @@ def _public_entity(row: sqlite3.Row, domain: str) -> dict:
             continue
         value = payload[key]
         if key in string_limits and (
-            not isinstance(value, str) or len(value) > string_limits[key]
+            not isinstance(value, str)
+            or len(value) > string_limits[key]
+            or any(ord(char) < 32 and char not in "\\t\\n\\r" for char in value)
         ):
             raise HTTPException(status_code=503, detail="Core shared data is unavailable")
         if key == "labels" and (
             not isinstance(value, list)
             or len(value) > 64
-            or any(not isinstance(label, str) or not label.strip() or len(label) > 128 for label in value)
+            or any(
+                not isinstance(label, str)
+                or not label.strip()
+                or len(label) > 128
+                or any(ord(char) < 32 and char not in "\\t\\n\\r" for char in label)
+                for label in value
+            )
         ):
             raise HTTPException(status_code=503, detail="Core shared data is unavailable")
         item[key] = value
