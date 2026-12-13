@@ -2,9 +2,10 @@ mod core_supervisor;
 
 use std::{
     env,
+    fs::OpenOptions,
     io::{Read, Write},
     net::SocketAddr,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc, Mutex,
@@ -12,6 +13,8 @@ use std::{
     thread::{self, JoinHandle},
     time::{Duration, Instant},
 };
+use zeroize::Zeroizing;
+
 use tauri::{
     image::Image,
     menu::{Menu, MenuItem},
@@ -31,6 +34,12 @@ use windows_sys::Win32::Security::Cryptography::{
     CryptProtectData, CryptProtectMemory, CryptUnprotectData, CryptUnprotectMemory,
     CRYPTPROTECTMEMORY_BLOCK_SIZE, CRYPTPROTECTMEMORY_SAME_PROCESS, CRYPTPROTECT_UI_FORBIDDEN,
     CRYPT_INTEGER_BLOB,
+};
+#[cfg(windows)]
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+#[cfg(windows)]
+use windows_sys::Win32::Storage::FileSystem::{
+    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
 };
 #[cfg(windows)]
 use windows_sys::Win32::System::Threading::{
@@ -3287,6 +3296,119 @@ async fn owner_logout(app: tauri::AppHandle) -> Result<(), String> {
     })
     .await
     .map_err(|_| "Core authentication worker failed".to_string())?
+}
+
+const MAX_BRIDGE_CERTIFICATE_FILE_BYTES: u64 = 64 * 1024;
+const MAX_BRIDGE_PRIVATE_KEY_FILE_BYTES: u64 = 64 * 1024;
+
+trait BridgeTlsFilePicker {
+    fn pick_certificate(&self) -> Result<Option<PathBuf>, String>;
+    fn pick_private_key(&self) -> Result<Option<PathBuf>, String>;
+}
+
+struct NativeBridgeTlsFilePicker;
+
+#[cfg(windows)]
+impl BridgeTlsFilePicker for NativeBridgeTlsFilePicker {
+    fn pick_certificate(&self) -> Result<Option<PathBuf>, String> {
+        Ok(rfd::FileDialog::new()
+            .set_title("Select Bridge TLS certificate")
+            .add_filter("Certificate PEM", &["pem", "crt", "cer"])
+            .pick_file())
+    }
+
+    fn pick_private_key(&self) -> Result<Option<PathBuf>, String> {
+        Ok(rfd::FileDialog::new()
+            .set_title("Select Bridge TLS private key")
+            .add_filter("Private key PEM", &["pem", "key"])
+            .pick_file())
+    }
+}
+
+#[cfg(not(windows))]
+impl BridgeTlsFilePicker for NativeBridgeTlsFilePicker {
+    fn pick_certificate(&self) -> Result<Option<PathBuf>, String> {
+        Err("Native Bridge TLS file import is supported only on Windows Mother".to_string())
+    }
+
+    fn pick_private_key(&self) -> Result<Option<PathBuf>, String> {
+        Err("Native Bridge TLS file import is supported only on Windows Mother".to_string())
+    }
+}
+
+fn read_bridge_tls_material(
+    picker: &dyn BridgeTlsFilePicker,
+) -> Result<Option<(Zeroizing<Vec<u8>>, Zeroizing<Vec<u8>>)>, String> {
+    let Some(certificate_path) = picker.pick_certificate()? else {
+        return Ok(None);
+    };
+    let Some(private_key_path) = picker.pick_private_key()? else {
+        return Ok(None);
+    };
+    let certificate = read_selected_pem_file(
+        &certificate_path,
+        MAX_BRIDGE_CERTIFICATE_FILE_BYTES,
+        "certificate",
+    )?;
+    let private_key = read_selected_pem_file(
+        &private_key_path,
+        MAX_BRIDGE_PRIVATE_KEY_FILE_BYTES,
+        "private key",
+    )?;
+    Ok(Some((certificate, private_key)))
+}
+
+#[cfg(windows)]
+fn read_selected_pem_file(
+    path: &Path,
+    max_bytes: u64,
+    kind: &str,
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    let file = OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT as i32)
+        .open(path)
+        .map_err(|_| format!("Unable to open selected Bridge {kind} PEM file"))?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| format!("Unable to inspect selected Bridge {kind} PEM file"))?;
+    if !metadata.is_file()
+        || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    {
+        return Err(format!(
+            "Selected Bridge {kind} PEM must be a regular file without reparse points"
+        ));
+    }
+    let file_length = metadata.len();
+    if file_length == 0 || file_length > max_bytes {
+        return Err(format!(
+            "Selected Bridge {kind} PEM is empty or exceeds the size limit"
+        ));
+    }
+
+    let mut bytes = Zeroizing::new(Vec::with_capacity(file_length as usize));
+    let mut bounded_file = file.take(max_bytes.saturating_add(1));
+    bounded_file
+        .read_to_end(&mut bytes)
+        .map_err(|_| format!("Unable to read selected Bridge {kind} PEM file"))?;
+    if bytes.len() as u64 != file_length || bytes.len() as u64 > max_bytes {
+        return Err(format!(
+            "Selected Bridge {kind} PEM changed while being read or exceeds the size limit"
+        ));
+    }
+    if bytes.contains(&0) {
+        return Err(format!("Selected Bridge {kind} PEM contains invalid binary data"));
+    }
+    Ok(bytes)
+}
+
+#[cfg(not(windows))]
+fn read_selected_pem_file(
+    _path: &Path,
+    _max_bytes: u64,
+    _kind: &str,
+) -> Result<Zeroizing<Vec<u8>>, String> {
+    Err("Native Bridge TLS file import is supported only on Windows Mother".to_string())
 }
 
 #[derive(serde::Serialize)]
