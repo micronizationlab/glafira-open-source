@@ -268,6 +268,8 @@ class LlamaCppModelRouter:
 
             if 300 <= status < 400:
                 raise ModelPolicyDenied("Redirects from the local model server are forbidden.")
+            if status >= 400:
+                return status, b""
             if "transfer-encoding" in headers:
                 raise ModelInvalidResponse("Chunked local model responses are not supported.")
             if headers.get("content-encoding", "identity").lower() != "identity":
@@ -287,7 +289,7 @@ class LlamaCppModelRouter:
             except asyncio.IncompleteReadError as error:
                 raise ModelInvalidResponse("Local model response ended before Content-Length.") from error
             return status, response_body
-        except asyncio.LimitOverrunError as error:
+        except (asyncio.LimitOverrunError, ValueError) as error:
             raise ModelInvalidResponse("Local model response headers exceed the size limit.") from error
         finally:
             writer.close()
