@@ -412,6 +412,8 @@ def create_app(
                     ) is not None
                     or re.fullmatch(r"/bridge/v1/changes/(?:projects|tasks)", request.url.path) is not None
                     or request.url.path == "/bridge/v1/snapshot"
+                    or re.fullmatch(r"/bridge/v1/snapshots/[0-9a-f]{32}", request.url.path) is not None
+                    or re.fullmatch(r"/bridge/v1/snapshots/[0-9a-f]{32}", request.url.path) is not None
                 )
             )
             or (
@@ -423,6 +425,7 @@ def create_app(
                     "/bridge/v1/session/renew",
                     "/bridge/v1/session/logout",
                     "/bridge/v1/operations",
+                    "/bridge/v1/snapshots",
                 }
             )
             or bridge_session_challenge
@@ -455,6 +458,7 @@ def create_app(
                     request.url.path in {
                         "/bridge/v1/session/renew/challenge",
                         "/bridge/v1/session/logout",
+                        "/bridge/v1/snapshots",
                     }
                     or bridge_session_challenge
                 )

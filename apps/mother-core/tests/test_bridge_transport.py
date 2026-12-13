@@ -508,6 +508,32 @@ class BridgeRemoteBoundaryTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 403)
 
+    def test_remote_bridge_paged_snapshot_routes_are_allowlisted(self) -> None:
+        create = self.client.post("/bridge/v1/snapshots?limit=1")
+        self.assertEqual(create.status_code, 401)
+        self.assertEqual(create.headers.get("cache-control"), "no-store")
+
+        page = self.client.get(f"/bridge/v1/snapshots/{'a' * 32}?limit=1")
+        self.assertEqual(page.status_code, 401)
+
+    def test_remote_bridge_paged_snapshot_creation_rejects_request_body(self) -> None:
+        response = self.client.post(
+            "/bridge/v1/snapshots?limit=1",
+            content=b"{}",
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(response.status_code, 403)
+
+    def test_remote_bridge_paged_snapshot_allowlist_rejects_malformed_paths_and_methods(self) -> None:
+        snapshot_id = "a" * 32
+        rejected = (
+            self.client.get("/bridge/v1/snapshots/not-a-snapshot-id?limit=1"),
+            self.client.get(f"/bridge/v1/snapshots/{snapshot_id}/extra?limit=1"),
+            self.client.post(f"/bridge/v1/snapshots/{snapshot_id}?limit=1"),
+            self.client.put(f"/bridge/v1/snapshots/{snapshot_id}?limit=1"),
+        )
+        self.assertEqual([response.status_code for response in rejected], [403, 403, 403, 403])
+
     def test_remote_bridge_session_routes_enforce_body_limit(self) -> None:
         response = self.client.post(
             "/bridge/v1/session",
