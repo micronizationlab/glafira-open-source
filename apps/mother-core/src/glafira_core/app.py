@@ -310,8 +310,9 @@ def create_app(
                 raise RuntimeError(
                     "Cannot restart Core Lite while the previous task API runtime is still draining"
                 )
-            app.state.task_api_runtime = TaskApiRuntime()
-            app.state.task_api_shutdown = None
+            raise RuntimeError(
+                "Core Lite app lifespan is single-use; create a fresh app with create_app()"
+            )
         database.initialize()
         cleanup_bridge_snapshot_artifacts(core_data_dir)
         _start_backup_scheduler(app, core_data_dir, database.path)
