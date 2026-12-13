@@ -1358,6 +1358,9 @@ fn request_core_inner(
             return Err("Core Lite process is no longer running".to_string());
         }
     }
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
 
     reader
         .get_ref()
@@ -1375,6 +1378,9 @@ fn request_core_inner(
         idempotency_key,
         limits.max_request_body_bytes,
     )?;
+    if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+        return Err("Model generation was cancelled".to_string());
+    }
     let response = read_http_response_with_limits(
         &mut reader,
         Instant::now() + limits.response_timeout,
