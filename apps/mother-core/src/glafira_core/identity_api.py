@@ -306,6 +306,27 @@ class RequestBodyLimitMiddleware:
                     scope, receive, send
                 )
                 return
+
+            # Do not trust Content-Length alone: a caller can send bytes while
+            # claiming a zero-length body. Consume and inspect the first ASGI
+            # request event before authentication, then replay it unchanged.
+            first_message = await receive()
+            if first_message.get("type") == "http.request" and (
+                first_message.get("body", b"") or first_message.get("more_body", False)
+            ):
+                await Response(status_code=400, content="Shutdown control request must be empty")(
+                    scope, receive, send
+                )
+                return
+            replay_first_message = True
+
+            async def receive_without_body():
+                nonlocal replay_first_message
+                if replay_first_message:
+                    replay_first_message = False
+                    return first_message
+                return await receive()
+
             if not _AUTH_BRIDGE_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -314,7 +335,7 @@ class RequestBodyLimitMiddleware:
                 )(scope, receive, send)
                 return
             try:
-                await self.app(scope, receive, send)
+                await self.app(scope, receive_without_body, send)
             finally:
                 _AUTH_BRIDGE_REQUEST_SLOTS.release()
             return
