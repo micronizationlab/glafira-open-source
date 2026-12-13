@@ -31,7 +31,7 @@ class TauriUpdateManifestTests(unittest.TestCase):
     def test_rejects_invalid_version_and_repository(self):
         with self.assertRaises(ValueError):
             build_manifest("latest", "micronizationlab/glafira-open-source", self.artifact, self.signature)
-        for invalid_version in ("v01.2.3", "v1.2.3-01", "v1.2.3--bad"):
+        for invalid_version in ("v01.2.3", "v1.2.3-01", "v1.2.3-alpha..beta"):
             with self.subTest(version=invalid_version), self.assertRaises(ValueError):
                 build_manifest(invalid_version, "micronizationlab/glafira-open-source", self.artifact, self.signature)
         with self.assertRaises(ValueError):
