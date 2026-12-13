@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -76,7 +77,12 @@ def cleanup_bridge_snapshot_artifacts(data_dir: Path) -> None:
         or bool(getattr(metadata, "st_file_attributes", 0) & 0x400)
     ):
         return
-    _cleanup_expired_snapshots(directory)
+    try:
+        if os.name != "nt":
+            directory.chmod(0o700)
+        _cleanup_expired_snapshots(directory)
+    except OSError:
+        return
 
 
 def _snapshot_directory(request: Request) -> Path:
@@ -89,6 +95,8 @@ def _snapshot_directory(request: Request) -> Path:
         or bool(getattr(metadata, "st_file_attributes", 0) & 0x400)
     ):
         raise HTTPException(status_code=503, detail="Bridge snapshot storage is unavailable")
+    if os.name != "nt":
+        directory.chmod(0o700)
     return directory
 
 
@@ -609,7 +617,9 @@ def create_shared_read_router() -> APIRouter:
                         status_code=413, detail="Snapshot page exceeds the response byte limit"
                     )
                 return result
-        except HTTPException:
+        except HTTPException as error:
+            if error.status_code == 410:
+                path.unlink(missing_ok=True)
             raise
         except FileNotFoundError as error:
             raise HTTPException(status_code=404, detail="Bridge snapshot not found") from error
