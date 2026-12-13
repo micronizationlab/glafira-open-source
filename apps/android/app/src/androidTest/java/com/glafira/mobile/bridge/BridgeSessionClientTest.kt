@@ -139,7 +139,9 @@ class BridgeSessionClientTest {
                 override fun load() = bridgeConnection
             },
             connectionFactory = { url -> FakeBridgeConnection(url, 201, replies.removeFirst()) },
-            onAuthenticatedSession = ownerStore::saveAfterAuthenticatedSession,
+            onAuthenticatedSession = { ownerScopeId, expectedConnection ->
+                ownerStore.saveAfterAuthenticatedSession(ownerScopeId, expectedConnection)
+            },
         )
 
         try {
