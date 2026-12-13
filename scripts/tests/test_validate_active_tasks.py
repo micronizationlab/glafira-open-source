@@ -1,0 +1,96 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from scripts.validate_active_tasks import validate_active_tasks
+
+SCHEMA = Path(__file__).resolve().parents[2] / ".autonomy" / "tasks" / "schema.json"
+
+
+def valid_task(task_id="sample-task-001", risk="low", approval=False):
+    return {
+        "schema_version": "1.0.0",
+        "task_id": task_id,
+        "title": "Sample autonomy task",
+        "module": "sample-module",
+        "goal": "Validate an active task contract.",
+        "inputs": ["AGENTS.md"],
+        "outputs": ["Validated task contract"],
+        "acceptance_criteria": ["The task contract passes schema validation."],
+        "allowed_paths": ["scripts/**"],
+        "forbidden_paths": [".env*"],
+        "risk_level": risk,
+        "requires_human_approval": approval,
+    }
+
+
+class ActiveTaskSchemaValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.active = self.root / ".autonomy" / "tasks" / "active"
+        self.active.mkdir(parents=True)
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def write_task(self, filename, task, raw=None):
+        path = self.active / filename
+        path.write_text(raw if raw is not None else json.dumps(task), encoding="utf-8")
+        return path
+
+    def errors(self):
+        return validate_active_tasks(self.root, SCHEMA)
+
+    def test_valid_low_and_medium_tasks_pass(self):
+        self.write_task("low.json", valid_task("low-task-001", "low", False))
+        self.write_task("medium.json", valid_task("medium-task-001", "medium", False))
+        self.assertEqual([], self.errors())
+
+    def test_high_and_critical_without_approval_requirement_fail(self):
+        self.write_task("high.json", valid_task("high-task-001", "high", False))
+        self.write_task("critical.json", valid_task("critical-task-001", "critical", False))
+        errors = self.errors()
+        self.assertEqual(2, len(errors))
+        self.assertTrue(all("requires_human_approval" in error for error in errors))
+
+    def test_high_and_critical_with_approval_requirement_pass_schema(self):
+        self.write_task("high.json", valid_task("high-task-001", "high", True))
+        self.write_task("critical.json", valid_task("critical-task-001", "critical", True))
+        self.assertEqual([], self.errors())
+
+    def test_additional_property_is_rejected(self):
+        task = valid_task()
+        task["unreviewed"] = True
+        self.write_task("extra.json", task)
+        self.assertTrue(any("unreviewed" in error for error in self.errors()))
+
+    def test_duplicate_json_keys_are_rejected(self):
+        raw = json.dumps(valid_task()).replace('"risk_level": "low"', '"risk_level": "low", "risk_level": "critical"')
+        self.write_task("duplicate.json", {}, raw=raw)
+        self.assertTrue(any("duplicate JSON object key" in error for error in self.errors()))
+
+    def test_invalid_enum_is_rejected(self):
+        task = valid_task()
+        task["risk_level"] = "urgent"
+        self.write_task("invalid-enum.json", task)
+        self.assertTrue(any("risk_level" in error for error in self.errors()))
+
+    def test_missing_acceptance_criteria_is_rejected(self):
+        task = valid_task()
+        del task["acceptance_criteria"]
+        self.write_task("missing-criteria.json", task)
+        self.assertTrue(any("acceptance_criteria" in error for error in self.errors()))
+
+    def test_duplicate_task_ids_are_rejected(self):
+        self.write_task("one.json", valid_task("same-task-001"))
+        self.write_task("two.json", valid_task("same-task-001"))
+        self.assertTrue(any("duplicate task_id" in error for error in self.errors()))
+
+    def test_empty_active_directory_fails_closed(self):
+        self.assertTrue(any("no active task JSON files" in error for error in self.errors()))
+
+
+if __name__ == "__main__":
+    unittest.main()
