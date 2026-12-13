@@ -43,6 +43,7 @@ class TauriReleaseWorkflowTests(unittest.TestCase):
         self.assertLess(upload, publish)
         self.assertIn("actions/upload-artifact@", BUILD_JOB)
         self.assertIn("actions/download-artifact@", PUBLISH_JOB)
+        self.assertIn('--repo "$GITHUB_REPOSITORY"', PUBLISH_JOB)
 
 
 if __name__ == "__main__":
