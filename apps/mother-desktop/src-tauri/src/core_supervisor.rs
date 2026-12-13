@@ -1405,8 +1405,16 @@ fn write_http_request(
     idempotency_key: Option<&[u8]>,
 ) -> Result<(), String> {
     write_http_request_with_limit(
-        stream, address, method, path, close_connection, setup_token, session_token,
-        body, idempotency_key, 16 * 1024,
+        stream,
+        address,
+        method,
+        path,
+        close_connection,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        16 * 1024,
     )
 }
 
@@ -1540,8 +1548,8 @@ fn read_http_response_with_limits(
     let mut content_length = None;
     let mut transfer_encoding = false;
     loop {
-        let line = read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled)
-            .ok_or_else(|| {
+        let line =
+            read_http_line(reader, deadline, MAX_LINE_BYTES, cancelled).ok_or_else(|| {
                 if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
                     "Model generation was cancelled".to_string()
                 } else {
@@ -1587,14 +1595,13 @@ fn read_http_response_with_limits(
     if length > max_body_bytes {
         return Err("Core Lite response body is too large".to_string());
     }
-    let response_body = read_http_bytes(reader, deadline, length, cancelled)
-        .ok_or_else(|| {
-            if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
-                "Model generation was cancelled".to_string()
-            } else {
-                "Core Lite response body is incomplete".to_string()
-            }
-        })?;
+    let response_body = read_http_bytes(reader, deadline, length, cancelled).ok_or_else(|| {
+        if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            "Model generation was cancelled".to_string()
+        } else {
+            "Core Lite response body is incomplete".to_string()
+        }
+    })?;
     Ok(CoreHttpResponse {
         status,
         body: response_body,
@@ -2916,7 +2923,9 @@ mod tests {
         assert_eq!(model.write_timeout, Duration::from_secs(15));
         assert_eq!(model.response_timeout, Duration::from_secs(600));
 
-        let address: SocketAddr = format!("{LOOPBACK_HOST}:1").parse().expect("loopback address");
+        let address: SocketAddr = format!("{LOOPBACK_HOST}:1")
+            .parse()
+            .expect("loopback address");
         let secret = b"a".repeat(64);
         let oversized_standard = super::request_core(
             address,
@@ -2928,7 +2937,9 @@ mod tests {
             Some(&vec![b'x'; 16 * 1024 + 1]),
             None,
         );
-        assert!(matches!(oversized_standard, Err(error) if error == "local Core request body is too large"));
+        assert!(
+            matches!(oversized_standard, Err(error) if error == "local Core request body is too large")
+        );
 
         let oversized_model = super::request_core_inner(
             address,
@@ -2943,7 +2954,9 @@ mod tests {
             model,
             None,
         );
-        assert!(matches!(oversized_model, Err(error) if error == "local Core request body is too large"));
+        assert!(
+            matches!(oversized_model, Err(error) if error == "local Core request body is too large")
+        );
 
         let wrong_route = super::request_core_inner(
             address,
@@ -2958,12 +2971,15 @@ mod tests {
             model,
             None,
         );
-        assert!(matches!(wrong_route, Err(error) if error == "invalid local model-generation request"));
+        assert!(
+            matches!(wrong_route, Err(error) if error == "invalid local model-generation request")
+        );
     }
 
     #[test]
     fn model_generation_transport_accepts_a_body_larger_than_the_standard_core_limit() {
-        let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model transport listener");
+        let listener =
+            TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind model transport listener");
         let address = listener.local_addr().expect("model transport address");
         let secret = b"a".repeat(64);
         let server_secret = secret.clone();
@@ -2971,7 +2987,9 @@ mod tests {
             let (stream, _) = listener.accept().expect("accept model request");
             let mut reader = BufReader::with_capacity(1, stream);
             let mut request_line = String::new();
-            reader.read_line(&mut request_line).expect("read challenge request line");
+            reader
+                .read_line(&mut request_line)
+                .expect("read challenge request line");
             let nonce_hex = request_line
                 .split("nonce=")
                 .nth(1)
@@ -2980,7 +2998,9 @@ mod tests {
             let nonce = super::decode_hex(nonce_hex).expect("decode challenge nonce");
             loop {
                 let mut header = String::new();
-                reader.read_line(&mut header).expect("read challenge header");
+                reader
+                    .read_line(&mut header)
+                    .expect("read challenge header");
                 if header == "\r\n" {
                     break;
                 }
@@ -2998,13 +3018,20 @@ mod tests {
             .expect("write process identity challenge");
 
             let mut generation_line = String::new();
-            reader.read_line(&mut generation_line).expect("read generation request line");
-            assert_eq!(generation_line, "POST /owner/v1/model/generate HTTP/1.1\r\n");
+            reader
+                .read_line(&mut generation_line)
+                .expect("read generation request line");
+            assert_eq!(
+                generation_line,
+                "POST /owner/v1/model/generate HTTP/1.1\r\n"
+            );
             let mut content_length = None;
             let mut saw_owner_session = false;
             loop {
                 let mut header = String::new();
-                reader.read_line(&mut header).expect("read generation header");
+                reader
+                    .read_line(&mut header)
+                    .expect("read generation header");
                 if header == "\r\n" {
                     break;
                 }
@@ -3052,7 +3079,9 @@ mod tests {
     #[test]
     fn model_generation_response_reader_observes_cancellation_promptly() {
         let listener = TcpListener::bind((LOOPBACK_HOST, 0)).expect("bind cancellation listener");
-        let address = listener.local_addr().expect("cancellation listener address");
+        let address = listener
+            .local_addr()
+            .expect("cancellation listener address");
         let server = thread::spawn(move || {
             let (_stream, _) = listener.accept().expect("accept cancellation client");
             thread::sleep(Duration::from_secs(1));
@@ -3077,5 +3106,4 @@ mod tests {
         canceller.join().expect("join cancellation signal");
         server.join().expect("join cancellation server");
     }
-
 }
