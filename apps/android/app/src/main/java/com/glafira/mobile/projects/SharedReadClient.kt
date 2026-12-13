@@ -313,7 +313,20 @@ class SharedReadClient(
             )
             return currentSnapshot
         }
+        val pairingBeforeSync = transport.pairingIdentity()
+        if (pairingBeforeSync != null) store.ensureSharedCacheBinding(pairingBeforeSync)
         BridgeSyncReconciler(transport, store, now).reconcile(activeSession)
+        val pairingAfterSync = transport.pairingIdentity()
+        if (pairingBeforeSync != pairingAfterSync) {
+            if (pairingAfterSync == null) store.clearSharedCacheBinding()
+            else store.ensureSharedCacheBinding(pairingAfterSync)
+            session = null
+            currentSnapshot = SharedReadSnapshot(
+                freshness = SharedReadFreshness.OFFLINE,
+                message = "Bridge pairing changed during synchronization; previous shared cache was cleared",
+            )
+            return currentSnapshot
+        }
         currentSnapshot = SharedReadSnapshot(
             projects = store.cachedEntities(PROJECTS_DOMAIN, MAX_ITEMS).map { parser.parseProject(it.payloadJson) },
             tasks = store.cachedEntities(TASKS_DOMAIN, MAX_ITEMS).map { parser.parseTask(it.payloadJson) },
