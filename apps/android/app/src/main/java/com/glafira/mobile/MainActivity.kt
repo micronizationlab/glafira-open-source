@@ -20,6 +20,7 @@ import com.glafira.mobile.bridge.BridgeSessionClient
 import com.glafira.mobile.bridge.DeviceIdentityStore
 import com.glafira.mobile.bridge.PairingQrPayload
 import com.glafira.mobile.bridge.OwnerContextStore
+import com.glafira.mobile.sync.OutboxStore
 import com.glafira.mobile.sync.OutboxSyncScheduler
 import com.glafira.mobile.projects.SharedReadClient
 import com.glafira.mobile.projects.SharedReadFreshness
@@ -36,7 +37,9 @@ class MainActivity : Activity() {
     private lateinit var sharedReadStatus: TextView
     private lateinit var sharedReadItems: LinearLayout
     private var sharedReadClient: SharedReadClient? = null
-    private var sharedReadInProgress = false
+    private var sharedReadStore: OutboxStore? = null
+    @Volatile private var sharedReadInProgress = false
+    @Volatile private var closeSharedReadStoreWhenIdle = false
     private val sharedReadGeneration = SharedReadRequestGate()
     private lateinit var disconnectButton: Button
     @Volatile private var disconnectInProgress = false
@@ -63,6 +66,11 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         sharedReadGeneration.invalidate()
+        closeSharedReadStoreWhenIdle = true
+        if (!sharedReadInProgress) {
+            sharedReadStore?.close()
+            sharedReadStore = null
+        }
         if (::notesStore.isInitialized) notesStore.close()
         super.onDestroy()
     }
@@ -247,6 +255,11 @@ class MainActivity : Activity() {
 
         Thread({
             val result = LocalDisconnectCoordinator(
+                clearSharedCache = {
+                    val store = sharedReadStore
+                    if (store != null) store.clearSharedCacheBinding()
+                    else OutboxStore(this).use { it.clearSharedCacheBinding() }
+                },
                 clearBridgeMetadata = { bridgeConnectionStore.clear() },
                 clearOwnerContext = { OwnerContextStore(this).clear() },
                 deleteDeviceIdentity = { DeviceIdentityStore(this).deleteForReEnrollment() },
@@ -278,9 +291,11 @@ class MainActivity : Activity() {
         val requestGeneration = sharedReadGeneration.capture()
         val client = try {
             if (sharedReadClient == null) {
+                val store = sharedReadStore ?: OutboxStore(this).also { sharedReadStore = it }
                 sharedReadClient = SharedReadClient(
                     { bridgeConnectionStore.load() != null },
                     BridgeSessionClient(DeviceIdentityStore(this), bridgeConnectionStore),
+                    syncStore = store,
                 )
             }
             sharedReadClient
@@ -295,11 +310,28 @@ class MainActivity : Activity() {
         sharedReadInProgress = true
         sharedReadStatus.text = "Connecting securely to Core Lite…"
         Thread({
-            val snapshot = client.refresh(forceSessionRenewal)
-            runOnUiThread {
-                if (!sharedReadGeneration.isCurrent(requestGeneration)) return@runOnUiThread
-                sharedReadInProgress = false
-                if (!isFinishing && !isDestroyed) renderSharedSnapshot(snapshot)
+            var completionPosted = false
+            try {
+                val snapshot = client.refresh(forceSessionRenewal)
+                runOnUiThread {
+                    sharedReadInProgress = false
+                    if (sharedReadGeneration.isCurrent(requestGeneration) && !isFinishing && !isDestroyed) {
+                        renderSharedSnapshot(snapshot)
+                    }
+                    if (closeSharedReadStoreWhenIdle) {
+                        sharedReadStore?.close()
+                        sharedReadStore = null
+                    }
+                }
+                completionPosted = true
+            } finally {
+                if (!completionPosted) {
+                    sharedReadInProgress = false
+                    if (closeSharedReadStoreWhenIdle) {
+                        sharedReadStore?.close()
+                        sharedReadStore = null
+                    }
+                }
             }
         }, "glafira-shared-read").apply {
             isDaemon = true

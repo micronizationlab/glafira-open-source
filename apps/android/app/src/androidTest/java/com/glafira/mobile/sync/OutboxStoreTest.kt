@@ -5,6 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -485,6 +486,10 @@ class OutboxStoreTest {
         val migrated = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
         assertEquals(OutboxStore.DATABASE_VERSION, migrated.version)
         migrated.rawQuery(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='sync_domain_metadata'",
+            null,
+        ).use { cursor -> assertTrue(cursor.moveToFirst()) }
+        migrated.rawQuery(
             "SELECT domain, operation_type, payload, payload_sha256, attempt_count, last_attempt_at_epoch_millis, quarantine_reason, quarantined_at_epoch_millis " +
                 "FROM outbox_quarantine WHERE operation_id = ?",
             arrayOf("op-legacy"),
@@ -552,6 +557,364 @@ class OutboxStoreTest {
         store.close()
     }
 
+
+    @Test
+    fun changingBridgePairingClearsOnlySharedCacheAndSyncState() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        assertTrue(store.ensureSharedCacheBinding("https://mother-a.example:8765\ndevice-identity\nsha256:" + "a".repeat(64)))
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 5L, 1L, "b".repeat(32),
+            "projects_cursor_5", "tasks_cursor_5", null, true,
+            listOf(
+                SharedEntitySnapshot(
+                    "projects", "project-old", 1L, """{"name":"Old"}""",
+                    "2026-12-13T00:00:00Z", 5L,
+                ),
+            ),
+            emptyList(),
+        )
+        assertFalse(store.ensureSharedCacheBinding("https://mother-a.example:8765\ndevice-identity\nsha256:" + "a".repeat(64)))
+        assertEquals(listOf("project-old"), store.cachedEntities().map { it.aggregateId })
+
+        assertTrue(store.ensureSharedCacheBinding("https://mother-b.example:8765\ndevice-identity\nsha256:" + "c".repeat(64)))
+        assertTrue(store.cachedEntities().isEmpty())
+        assertTrue(store.cachedTombstones().isEmpty())
+        assertNull(store.domainSyncState("projects"))
+        assertNull(store.domainSyncState("tasks"))
+        assertNull(store.pagedSnapshotState())
+        store.close()
+    }
+
+    @Test
+    fun zeroWatermarkSnapshotSurvivesVersionSevenSchemaMigration() {
+        val name = databaseName()
+        OutboxStore(context, databaseName = name).close()
+
+        val legacy = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        legacy.execSQL("DROP TABLE shared_entity_cache")
+        legacy.execSQL("DROP TABLE sync_tombstone_cache")
+        legacy.execSQL("DROP TABLE sync_paged_snapshot_entities")
+        legacy.execSQL("DROP TABLE sync_paged_snapshot_tombstones")
+        legacy.execSQL(
+            """CREATE TABLE shared_entity_cache (
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                PRIMARY KEY(domain, aggregate_id)
+            )""",
+        )
+        legacy.execSQL(
+            """CREATE TABLE sync_tombstone_cache (
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                PRIMARY KEY(domain, aggregate_id)
+            )""",
+        )
+        legacy.execSQL(
+            """CREATE TABLE sync_paged_snapshot_entities (
+                snapshot_id TEXT NOT NULL,
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                PRIMARY KEY(snapshot_id, domain, aggregate_id)
+            )""",
+        )
+        legacy.execSQL(
+            """CREATE TABLE sync_paged_snapshot_tombstones (
+                snapshot_id TEXT NOT NULL,
+                domain TEXT NOT NULL CHECK (domain IN ('projects', 'tasks')),
+                aggregate_id TEXT NOT NULL,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                sync_sequence INTEGER NOT NULL CHECK (sync_sequence >= 1),
+                PRIMARY KEY(snapshot_id, domain, aggregate_id)
+            )""",
+        )
+        legacy.version = 7
+        legacy.close()
+
+        val migrated = OutboxStore(context, databaseName = name)
+        migrated.beginPagedSnapshot(
+            snapshotId = "a".repeat(32),
+            expiresAt = "2026-12-13T01:00:00Z",
+            watermarkSequence = 0L,
+            retainedFloorSequence = 1L,
+            feedGeneration = "b".repeat(32),
+            projectsCursor = "projects_cursor_0",
+            tasksCursor = "tasks_cursor_0",
+            nextCursor = null,
+            complete = true,
+            entities = listOf(
+                SharedEntitySnapshot(
+                    "projects", "project-before-feed", 1L, """{"name":"Migrated"}""",
+                    "2026-12-13T00:00:00Z", 0L,
+                ),
+            ),
+            tombstones = listOf(
+                SharedEntityTombstone("projects", "project-deleted-before-feed", 1L, 0L),
+            ),
+        )
+
+        assertEquals(0L, migrated.domainSyncState("projects")?.appliedSequence)
+        assertEquals("project-before-feed", migrated.cachedEntities("projects", 10).single().aggregateId)
+        assertEquals(0L, migrated.cachedEntities("projects", 10).single().syncSequence)
+        assertEquals("project-deleted-before-feed", migrated.cachedTombstones().single().aggregateId)
+        assertEquals(0L, migrated.cachedTombstones().single().syncSequence)
+        migrated.close()
+    }
+
+    @Test
+    fun stalePairingCannotCommitAStagedSnapshotAfterCacheRebind() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        assertTrue(store.ensureSharedCacheBinding("bridge-a"))
+        assertTrue(store.ensureSharedCacheBinding("bridge-b"))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            store.beginPagedSnapshot(
+                snapshotId = "c".repeat(32),
+                expiresAt = "2026-12-13T01:00:00Z",
+                watermarkSequence = 5L,
+                retainedFloorSequence = 1L,
+                feedGeneration = "d".repeat(32),
+                projectsCursor = "projects_cursor_5",
+                tasksCursor = "tasks_cursor_5",
+                nextCursor = null,
+                complete = true,
+                entities = emptyList(),
+                tombstones = emptyList(),
+                expectedPairingBinding = "bridge-a",
+            )
+        }
+        assertNull(store.pagedSnapshotState())
+        assertNull(store.domainSyncState("projects"))
+        store.close()
+    }
+
+    @Test
+    fun opaqueCursorsAreStoredPerDomainAndIncrementalPagesCommitAtomically() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val baseline = SharedEntitySnapshot(
+            "projects", "project-001", 1L, """{"name":"baseline"}""",
+            "2026-12-13T00:00:00Z", 10L,
+        )
+        store.beginPagedSnapshot(
+            snapshotId = "a".repeat(32),
+            expiresAt = "2026-12-13T00:30:00Z",
+            watermarkSequence = 10L,
+            retainedFloorSequence = 1L,
+            feedGeneration = "b".repeat(32),
+            projectsCursor = "projects_cursor_10",
+            tasksCursor = "tasks_cursor_10",
+            nextCursor = null,
+            complete = true,
+            entities = listOf(baseline),
+            tombstones = emptyList(),
+        )
+        assertEquals("projects_cursor_10", store.domainSyncState("projects")?.cursor)
+        assertEquals("tasks_cursor_10", store.domainSyncState("tasks")?.cursor)
+
+        val updated = SharedEntitySnapshot(
+            "projects", "project-001", 2L, """{"name":"updated"}""",
+            "2026-12-13T00:00:01Z", 11L,
+        )
+        val deleted = SharedEntityTombstone("projects", "project-deleted", 1L, 12L)
+        store.applyOpaqueIncrementalPage(
+            domain = "projects",
+            nextCursor = "projects_cursor_12",
+            windowWatermark = 12L,
+            complete = true,
+            entities = listOf(updated),
+            tombstones = listOf(deleted),
+        )
+
+        assertEquals(
+            OpaqueDomainSyncState("projects", "projects_cursor_12", 12L),
+            store.domainSyncState("projects"),
+        )
+        assertEquals(
+            OpaqueDomainSyncState("tasks", "tasks_cursor_10", 10L),
+            store.domainSyncState("tasks"),
+        )
+        assertEquals("updated", JSONObject(store.cachedEntities().single().payloadJson).getString("name"))
+        assertEquals(listOf("project-deleted"), store.cachedTombstones().map { it.aggregateId })
+
+        // Replaying the same page is idempotent and does not roll either domain cursor back.
+        store.applyOpaqueIncrementalPage(
+            domain = "projects",
+            nextCursor = "projects_cursor_12",
+            windowWatermark = 12L,
+            complete = true,
+            entities = listOf(updated),
+            tombstones = listOf(deleted),
+        )
+        assertEquals("projects_cursor_12", store.domainSyncState("projects")?.cursor)
+        store.close()
+    }
+
+    @Test
+    fun failedIncrementalPageRollsBackBothEntityChangesAndOpaqueCursor() {
+        val name = databaseName()
+        val store = OutboxStore(context, databaseName = name)
+        val baseline = SharedEntitySnapshot(
+            "projects", "project-001", 1L, """{"name":"baseline"}""",
+            "2026-12-13T00:00:00Z", 10L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 10L, 1L, "b".repeat(32),
+            "projects_cursor_10", "tasks_cursor_10", null, true,
+            listOf(baseline), emptyList(),
+        )
+        val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_incremental_cache_write
+               BEFORE INSERT ON shared_entity_cache
+               BEGIN SELECT RAISE(ABORT, 'forced incremental page failure'); END""",
+        )
+        database.close()
+
+        val update = SharedEntitySnapshot(
+            "projects", "project-001", 2L, """{"name":"updated"}""",
+            "2026-12-13T00:00:01Z", 11L,
+        )
+        assertThrows(SQLiteException::class.java) {
+            store.applyOpaqueIncrementalPage(
+                "projects", "projects_cursor_11", 11L, true, listOf(update), emptyList(),
+            )
+        }
+        assertEquals("projects_cursor_10", store.domainSyncState("projects")?.cursor)
+        assertEquals("baseline", JSONObject(store.cachedEntities("projects", 10).single().payloadJson).getString("name"))
+        store.close()
+        context.deleteDatabase(name)
+    }
+
+    @Test
+    fun incrementalChangesForOneEntityAreAppliedInServerSequenceOrder() {
+        val store = OutboxStore(context, databaseName = databaseName())
+        val baseline = SharedEntitySnapshot(
+            "tasks", "task-reused", 1L, """{"title":"baseline"}""",
+            "2026-12-13T00:00:00Z", 10L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 10L, 1L, "b".repeat(32),
+            "projects_cursor_10", "tasks_cursor_10", null, true,
+            listOf(baseline), emptyList(),
+        )
+
+        val upsert = SharedEntitySnapshot(
+            "tasks", "task-reused", 2L, """{"title":"updated"}""",
+            "2026-12-13T00:00:01Z", 11L,
+        )
+        val deletion = SharedEntityTombstone("tasks", "task-reused", 3L, 12L)
+        store.applyOpaqueIncrementalPage(
+            "tasks", "tasks_cursor_12", 12L, true, listOf(upsert), listOf(deletion),
+        )
+        assertTrue(store.cachedEntities().none { it.aggregateId == "task-reused" })
+        assertEquals("task-reused", store.cachedTombstones().single().aggregateId)
+
+        val laterDeletion = SharedEntityTombstone("tasks", "task-reused", 4L, 13L)
+        val recreation = SharedEntitySnapshot(
+            "tasks", "task-reused", 5L, """{"title":"recreated"}""",
+            "2026-12-13T00:00:02Z", 14L,
+        )
+        store.applyOpaqueIncrementalPage(
+            "tasks", "tasks_cursor_14", 14L, true, listOf(recreation), listOf(laterDeletion),
+        )
+        assertEquals("recreated", JSONObject(store.cachedEntities().single().payloadJson).getString("title"))
+        assertTrue(store.cachedTombstones().isEmpty())
+        store.close()
+    }
+
+    @Test
+    fun pagedSnapshotStagingSurvivesRestartAndPromotesOnlyAfterFinalPage() {
+        val name = databaseName()
+        var store = OutboxStore(context, databaseName = name)
+        val oldEntity = SharedEntitySnapshot(
+            "tasks", "task-old", 1L, """{"title":"old"}""",
+            "2026-12-13T00:00:00Z", 5L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 5L, 1L, "b".repeat(32),
+            "projects_cursor_5", "tasks_cursor_5", null, true,
+            listOf(oldEntity), emptyList(),
+        )
+
+        val newEntity = SharedEntitySnapshot(
+            "tasks", "task-new", 1L, """{"title":"new"}""",
+            "2026-12-13T00:00:01Z", 8L,
+        )
+        val snapshotId = "c".repeat(32)
+        store.beginPagedSnapshot(
+            snapshotId, "2026-12-13T00:30:00Z", 8L, 1L, "b".repeat(32),
+            "projects_cursor_8", "tasks_cursor_8", "page_cursor_1", false,
+            listOf(newEntity), emptyList(),
+        )
+        assertEquals(listOf("task-old"), store.cachedEntities().map { it.aggregateId })
+        assertEquals("page_cursor_1", store.pagedSnapshotState()?.nextCursor)
+        store.close()
+
+        // A process restart can resume from the persisted snapshot ID and cursor.
+        store = OutboxStore(context, databaseName = name)
+        assertEquals(snapshotId, store.pagedSnapshotState()?.snapshotId)
+        assertEquals("page_cursor_1", store.pagedSnapshotState()?.nextCursor)
+        val tombstone = SharedEntityTombstone("projects", "project-deleted", 1L, 8L)
+        store.applyPagedSnapshotPage(
+            snapshotId, null, true, emptyList(), listOf(tombstone),
+        )
+
+        assertNull(store.pagedSnapshotState())
+        assertEquals(listOf("task-new"), store.cachedEntities().map { it.aggregateId })
+        assertEquals(listOf("project-deleted"), store.cachedTombstones().map { it.aggregateId })
+        assertEquals("projects_cursor_8", store.domainSyncState("projects")?.cursor)
+        assertEquals("tasks_cursor_8", store.domainSyncState("tasks")?.cursor)
+        store.close()
+    }
+
+    @Test
+    fun failedPagedSnapshotPromotionRollsBackAndKeepsPreviousCacheAndCursors() {
+        val name = databaseName()
+        val store = OutboxStore(context, databaseName = name)
+        val original = SharedEntitySnapshot(
+            "tasks", "task-before", 1L, """{"title":"before"}""",
+            "2026-12-13T00:00:00Z", 5L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 5L, 1L, "b".repeat(32),
+            "projects_cursor_5", "tasks_cursor_5", null, true,
+            listOf(original), emptyList(),
+        )
+        val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_paged_snapshot_promotion
+               BEFORE INSERT ON shared_entity_cache
+               BEGIN SELECT RAISE(ABORT, 'forced paged snapshot promotion failure'); END""",
+        )
+        database.close()
+
+        val replacement = SharedEntitySnapshot(
+            "tasks", "task-after", 1L, """{"title":"after"}""",
+            "2026-12-13T00:00:01Z", 8L,
+        )
+        assertThrows(SQLiteException::class.java) {
+            store.beginPagedSnapshot(
+                "c".repeat(32), "2026-12-13T00:30:00Z", 8L, 1L, "b".repeat(32),
+                "projects_cursor_8", "tasks_cursor_8", null, true,
+                listOf(replacement), emptyList(),
+            )
+        }
+
+        assertEquals(listOf("task-before"), store.cachedEntities().map { it.aggregateId })
+        assertEquals("projects_cursor_5", store.domainSyncState("projects")?.cursor)
+        assertEquals("tasks_cursor_5", store.domainSyncState("tasks")?.cursor)
+        assertNull(store.pagedSnapshotState())
+        store.close()
+    }
 
     @Test
     fun fullSnapshotAtomicallyReplacesEntitiesTombstonesAndCursor() {

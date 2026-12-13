@@ -4,6 +4,8 @@ import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeReadTransport
 import com.glafira.mobile.bridge.DeviceIdentityException
 import com.glafira.mobile.bridge.DeviceSession
+import com.glafira.mobile.sync.BridgeSyncReconciler
+import com.glafira.mobile.sync.OutboxStore
 import org.json.JSONObject
 import java.io.IOException
 import java.time.Instant
@@ -130,6 +132,7 @@ class SharedReadClient(
     private val transport: BridgeReadTransport,
     private val parser: SharedReadParser = AndroidJsonSharedReadParser(),
     private val now: () -> Instant = { Instant.now() },
+    private val syncStore: OutboxStore? = null,
 ) {
     @Volatile
     private var session: DeviceSession? = null
@@ -172,20 +175,26 @@ class SharedReadClient(
         }
         if (ownerGrantDenied) return currentSnapshot
         return try {
+            val pairingIdentity = transport.pairingIdentity()
+            val bindingChanged = pairingIdentity?.let { syncStore?.ensureSharedCacheBinding(it) } == true
+            if (bindingChanged) {
+                currentSnapshot = SharedReadSnapshot(
+                    freshness = SharedReadFreshness.OFFLINE,
+                    message = "Bridge pairing changed; previous shared cache was cleared",
+                )
+            }
+            if (syncStore != null && currentSnapshot.projects.isEmpty() && currentSnapshot.tasks.isEmpty()) {
+                currentSnapshot = cachedSnapshot(
+                    SharedReadFreshness.OFFLINE,
+                    "Cached shared data; refresh to verify the current Core Lite state",
+                )
+            }
             val activeSession = validSession()
             if (READ_SCOPE !in activeSession.scopes) {
                 ownerGrantDenied = true
                 accessDeniedSnapshot()
             } else {
-                val projects = readProjects(activeSession)
-                val tasks = readTasks(activeSession)
-                currentSnapshot = SharedReadSnapshot(
-                    projects = projects,
-                    tasks = tasks,
-                    freshness = SharedReadFreshness.CURRENT,
-                    message = "Updated directly from Core Lite",
-                )
-                currentSnapshot
+                refreshFromCore(activeSession, "Updated directly from Core Lite")
             }
         } catch (error: BridgeHttpException) {
             when {
@@ -194,9 +203,10 @@ class SharedReadClient(
                     ownerGrantDenied = true
                     accessDeniedSnapshot()
                 }
+                error.statusCode == 409 && error.pairingChanged -> handlePairingChanged()
                 error.statusCode == 409 -> {
                     session = null
-                    staleOrOffline("Bridge pairing changed; reconnect and refresh shared data")
+                    staleOrOffline("Bridge session challenge changed; retry the secure connection")
                 }
                 error.statusCode == 0 || error.statusCode >= 500 ->
                     staleOrOffline("Core Lite is unavailable; cached data is not current")
@@ -261,9 +271,10 @@ class SharedReadClient(
                 }
                 error.statusCode == 404 ->
                     staleOrOffline("A shared item was removed or changed; refresh from Core Lite")
+                error.statusCode == 409 && error.pairingChanged -> handlePairingChanged()
                 error.statusCode == 409 -> {
                     session = null
-                    staleOrOffline("Bridge pairing changed; refresh shared data")
+                    staleOrOffline("Bridge session challenge changed; refresh shared data")
                 }
                 else -> staleOrOffline("Unable to verify the shared item; refresh from Core Lite")
             }
@@ -289,6 +300,57 @@ class SharedReadClient(
             throw BridgeHttpException(403, "Owner approval is required for project and task access")
         }
         return activeSession
+    }
+
+    private fun refreshFromCore(activeSession: DeviceSession, message: String): SharedReadSnapshot {
+        val store = syncStore
+        if (store == null) {
+            currentSnapshot = SharedReadSnapshot(
+                projects = readProjects(activeSession),
+                tasks = readTasks(activeSession),
+                freshness = SharedReadFreshness.CURRENT,
+                message = message,
+            )
+            return currentSnapshot
+        }
+        val pairingBeforeSync = transport.pairingIdentity()
+        if (pairingBeforeSync != null) store.ensureSharedCacheBinding(pairingBeforeSync)
+        BridgeSyncReconciler(transport, store, now, pairingBeforeSync).reconcile(activeSession)
+        val pairingAfterSync = transport.pairingIdentity()
+        if (pairingBeforeSync != pairingAfterSync) {
+            if (pairingAfterSync == null) store.clearSharedCacheBinding()
+            else store.ensureSharedCacheBinding(pairingAfterSync)
+            session = null
+            currentSnapshot = SharedReadSnapshot(
+                freshness = SharedReadFreshness.OFFLINE,
+                message = "Bridge pairing changed during synchronization; previous shared cache was cleared",
+            )
+            return currentSnapshot
+        }
+        currentSnapshot = SharedReadSnapshot(
+            projects = store.cachedEntities(PROJECTS_DOMAIN, MAX_ITEMS).map { parser.parseProject(it.payloadJson) },
+            tasks = store.cachedEntities(TASKS_DOMAIN, MAX_ITEMS).map { parser.parseTask(it.payloadJson) },
+            freshness = SharedReadFreshness.CURRENT,
+            message = message,
+        )
+        return currentSnapshot
+    }
+
+    private fun cachedSnapshot(
+        freshness: SharedReadFreshness,
+        message: String,
+    ): SharedReadSnapshot {
+        val store = syncStore ?: return SharedReadSnapshot(freshness = freshness, message = message)
+        return try {
+            SharedReadSnapshot(
+                projects = store.cachedEntities(PROJECTS_DOMAIN, MAX_ITEMS).map { parser.parseProject(it.payloadJson) },
+                tasks = store.cachedEntities(TASKS_DOMAIN, MAX_ITEMS).map { parser.parseTask(it.payloadJson) },
+                freshness = freshness,
+                message = message,
+            )
+        } catch (_: Exception) {
+            SharedReadSnapshot(freshness = SharedReadFreshness.ERROR, message = "Local shared-data cache is unavailable")
+        }
     }
 
     private fun readProjects(activeSession: DeviceSession): List<SharedProject> =
@@ -355,15 +417,7 @@ class SharedReadClient(
                 ownerGrantDenied = true
                 accessDeniedSnapshot()
             } else {
-                val projects = readProjects(renewed)
-                val tasks = readTasks(renewed)
-                currentSnapshot = SharedReadSnapshot(
-                    projects = projects,
-                    tasks = tasks,
-                    freshness = SharedReadFreshness.CURRENT,
-                    message = "Session renewed; data refreshed from Core Lite",
-                )
-                currentSnapshot
+                refreshFromCore(renewed, "Session renewed; data refreshed from Core Lite")
             }
         } catch (error: DeviceIdentityException) {
             SharedReadSnapshot(
@@ -387,7 +441,28 @@ class SharedReadClient(
         }
     }
 
+    private fun handlePairingChanged(): SharedReadSnapshot {
+        session = null
+        val store = syncStore
+        if (store != null) {
+            val binding = try {
+                transport.pairingIdentity()
+            } catch (_: Exception) {
+                null
+            }
+            if (binding == null) store.clearSharedCacheBinding()
+            else store.ensureSharedCacheBinding(binding)
+        }
+        currentSnapshot = SharedReadSnapshot(
+            freshness = SharedReadFreshness.OFFLINE,
+            message = "Bridge pairing changed; previous shared cache was cleared",
+        )
+        return currentSnapshot
+    }
+
     private fun accessDeniedSnapshot(): SharedReadSnapshot {
+        // A revoked READ_SCOPE must not leave durable rows available after process restart.
+        syncStore?.clearSharedCacheBinding()
         currentSnapshot = SharedReadSnapshot(
             freshness = SharedReadFreshness.ACCESS_DENIED,
             message = "Owner approval is required for project and task access",
@@ -408,6 +483,8 @@ class SharedReadClient(
 
     companion object {
         private const val READ_SCOPE = "device:projects:read"
+        private const val PROJECTS_DOMAIN = "projects"
+        private const val TASKS_DOMAIN = "tasks"
         private const val PROJECTS_PATH = "/bridge/v1/projects"
         private const val TASKS_PATH = "/bridge/v1/tasks"
         private const val PAGE_SIZE = 10
