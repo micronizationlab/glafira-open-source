@@ -770,7 +770,7 @@ impl CoreState {
         // Workers are given one shared bounded deadline. If startup or
         // monitoring is still active, retain their JoinHandles in CoreState;
         // the process-job kill-on-close boundary remains the final fallback.
-        let worker_deadline = Instant::now() + SHUTDOWN_WORKER_TIMEOUT;
+        let worker_deadline = Instant::now() + SHUTDOWN_STARTUP_WORKER_DRAIN_TIMEOUT;
         let status_worker_finished = join_worker_before(&self.status_worker, worker_deadline);
         let startup_worker_finished = join_worker_before(&self.startup_worker, worker_deadline);
         if !status_worker_finished || !startup_worker_finished {
@@ -5099,7 +5099,8 @@ fn show_window(app: &tauri::AppHandle) {
 }
 
 // Covers bounded worker/auth cleanup, best-effort session revocation and the 85-second Core drain.
-const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(150);
+const SHUTDOWN_STARTUP_WORKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(90);
+const SHUTDOWN_WORKER_TIMEOUT: Duration = Duration::from_secs(210);
 
 fn revoke_session_during_shutdown(supervisor: &mut CoreSupervisor, token: &Secret) {
     let mut last_error = None;
