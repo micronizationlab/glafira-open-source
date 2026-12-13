@@ -3558,6 +3558,9 @@ impl Drop for ActiveModelGenerationGuard {
             .as_ref()
             .is_some_and(|current| current.request_id == self.request_id)
         {
+            if let Some(current) = active.as_ref() {
+                current.cancelled.store(true, Ordering::Release);
+            }
             active.take();
         }
     }
