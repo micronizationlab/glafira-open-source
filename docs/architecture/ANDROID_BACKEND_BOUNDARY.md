@@ -17,7 +17,7 @@ The capabilities below are responsibility boundaries and acceptance targets, not
 - Core Lite owns the SQLite database and is the only process that writes authoritative shared data.
 - Core Lite must start and remain useful without an LLM, PostgreSQL, Redis, Docker, GPU or paid service.
 - The local Model Router may use an explicitly configured local adapter such as llama.cpp. No silent cloud fallback, automatic provider egress or model-generated authorization is allowed.
-- The Desktop shell communicates with Core Lite over the native loopback boundary. The Android client reaches Core Lite through the authenticated Bridge over the owner's local network; exact endpoints and transport details belong to the API/Bridge contracts.
+- The Desktop shell communicates with Core Lite over the native loopback boundary. The Android client is intended to reach Core Lite through the authenticated Bridge over the owner's local network; exact endpoints and transport details belong to the API/Bridge contracts. The Core Lite listener remains loopback-only until the ADR-0013 TLS transport with pairing-time certificate/key pinning is implemented and verified. LAN exposure is not authorized before that gate passes.
 
 ### Android client
 
@@ -28,7 +28,7 @@ Android owns only:
 - presentation/navigation state and freshness-bounded read-only cache;
 - a bounded durable outbox for operations explicitly allowed by their owning contracts.
 
-Android is not a second Core. Local cache, drafts and queued operations do not become shared authority merely because they exist on the device. A shared mutation becomes authoritative only after Core Lite validates and durably commits it and Android verifies the corresponding acknowledgement.
+Android is not a second Core. Local cache, drafts and queued operations do not become shared authority merely because they exist on the device. A shared mutation becomes authoritative for all clients when Core Lite validates and durably commits it. Android keeps its outbox item pending until it independently verifies the durable acknowledgement; a lost ACK does not undo a Core Lite commit.
 
 Python and the Python interpreter are not packaged in the Android application. Kotlin is the native application boundary; Jetpack Compose is the intended presentation layer, not a replacement for Android platform services.
 
@@ -62,7 +62,7 @@ Exact permission names, scopes, claims, API paths and request/response schemas m
 Internet availability and Windows Core Lite reachability are separate states.
 
 1. **Core Lite reachable:** Android may use authenticated Bridge operations that are explicitly allowed by the current device session and domain contract.
-2. **Internet available, Core Lite unreachable:** Android may continue local vault access, local settings, private notes/drafts, permitted local files and Android OS-authorized personal-phone capabilities. Freshness-bounded cached shared data is read-only. Core-dependent operations remain pending or unavailable.
+2. **Internet available, Core Lite unreachable:** After local owner unlock, Android may continue local vault access, local settings, private notes/drafts and permitted local files. Personal-phone capabilities additionally require the applicable Android OS permissions. Freshness-bounded cached shared data is read-only. Core-dependent operations remain pending or unavailable.
 3. **No internet and no Core Lite connection:** the same permitted local capabilities remain available; eligible Core-bound operations remain in the bounded outbox for later reconciliation.
 
 On reconnect:
@@ -81,7 +81,7 @@ The accepted ADR-0012 protocol governs operation identity, at-least-once deliver
 - External provider access requires separate explicit owner consent for the specific action and data scope.
 - Model output is untrusted. It cannot grant permissions, enroll devices, authorize task execution, mutate shared state or bypass owner confirmation.
 - Chat history is separate from persistent owner memory. Automatic memory extraction or RAG ingestion is not authorized.
-- Android chat implementation remains blocked until ADR-0020 is accepted and the owner decisions in #522 are resolved. No E2EE dependency, key hierarchy, chat scope or message endpoint is selected by this summary.
+- Android chat implementation remains blocked until ADR-0020 is accepted, the owner decisions in #522 are resolved, and the corresponding API/Bridge contract is approved. No E2EE dependency, key hierarchy, chat scope or message endpoint is selected by this summary.
 
 ## 6. Lifecycle and resource constraints
 
