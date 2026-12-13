@@ -275,7 +275,7 @@ class MainActivity : Activity() {
 
     private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
         if (!::sharedReadStatus.isInitialized || pairingInProgress || disconnectInProgress || sharedReadInProgress) return
-        val requestGeneration = sharedReadGeneration.capture().capture()
+        val requestGeneration = sharedReadGeneration.capture()
         val client = try {
             if (sharedReadClient == null) {
                 sharedReadClient = SharedReadClient(
