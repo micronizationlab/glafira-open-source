@@ -63,4 +63,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0018](0018-stage1-parallel-work.md) | GLAFIRA-managed parallel coding tasks on disjoint paths; bots write code only and never create PRs or run checks | Proposed |
 | [0019](0019-ai-review-policy.md) | GLAFIRA delta-review method; pre-existing findings remain non-blocking; only diff-attributable regressions and violations block | Proposed |
 | [0020](0020-stage1-android-chat-authority-consent-lifecycle.md) | Stage 1 Android chat authority, selected-chat sync, E2EE/consent boundary and message lifecycle | Proposed — owner decisions outstanding |
+| [0021](0021-owner-memory-encryption-at-rest.md) | Stage 1 owner-memory encryption at rest, DPAPI portability and recovery proposal | Proposed — owner decisions outstanding |
 | [0020](0020-stage1-android-chat-authority-consent-lifecycle.md) | Stage 1 Android chat authority, selected-chat sync, E2EE/consent boundary and message lifecycle | Proposed — owner decisions outstanding |
