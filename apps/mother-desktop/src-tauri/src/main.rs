@@ -402,16 +402,19 @@ impl CoreState {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take();
-        let supervisor = self
+        let mut supervisor_guard = self
             .supervisor
             .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .take();
-        let core_stopped = if let Some(mut supervisor) = supervisor {
+            .unwrap_or_else(|error| error.into_inner());
+        let core_stopped = if let Some(supervisor) = supervisor_guard.as_mut() {
             supervisor.shutdown()
         } else {
             true
         };
+        if core_stopped {
+            supervisor_guard.take();
+        }
+        drop(supervisor_guard);
         if core_stopped {
             self.release_desktop_instance_lock();
         }
@@ -695,11 +698,15 @@ impl CoreState {
                 .supervisor
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            let core_stopped = if let Some(mut supervisor) = supervisor_guard.take() {
+            let core_stopped = if let Some(supervisor) = supervisor_guard.as_mut() {
                 supervisor.shutdown()
             } else {
                 true
             };
+            if core_stopped {
+                supervisor_guard.take();
+            }
+            drop(supervisor_guard);
             if core_stopped {
                 self.release_desktop_instance_lock();
             } else {
