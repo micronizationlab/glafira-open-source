@@ -75,10 +75,13 @@
     "Issue #475"
   ],
   "required_checks": [
-    "python -m unittest discover -s apps/mother-core/tests -v",
-    "python -m compileall -q apps/mother-core/src apps/mother-core/tests",
-    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml --locked",
+    "Fast CI reusable workflow / Core Lite wheel and unit tests",
+    "Fast CI reusable workflow / Tauri native build",
+    "Full CI when requested / Windows Core Lite and Tauri full build / windows-python-312",
+    "Full CI when requested / Windows Core Lite and Tauri full build / windows-tauri-desktop",
     "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
     "PR Gate"
   ],
   "data_classification": "confidential",
