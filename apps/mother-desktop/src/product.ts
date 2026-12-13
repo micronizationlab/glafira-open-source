@@ -14,6 +14,7 @@ const MODULES: readonly NavigationModule[] = [
   { id: "projects", label: "Проекты", icon: "▦", scope: "common" },
   { id: "memory", label: "Память", icon: "◈", scope: "common" },
   { id: "tasks", label: "Задачи", icon: "▤", scope: "common" },
+  { id: "task-queue", label: "Очередь задач", icon: "⇄", scope: "common" },
   { id: "agents", label: "Агенты", icon: "◇", scope: "common" },
   { id: "models", label: "AI-модели", icon: "✳", scope: "common" },
   { id: "devices", label: "Устройства", icon: "▣", scope: "common" },
