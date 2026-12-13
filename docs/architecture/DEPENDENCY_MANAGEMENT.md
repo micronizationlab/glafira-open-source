@@ -42,7 +42,7 @@ CI must use dependency locking and verification. Review plugin portal dependenci
 
 Stage 1 has selected Tauri 2 + Rust and React/TypeScript/Vite for the Windows Desktop shell. Use the exact versions declared in the current manifests, keep build-time tooling distinct from runtime dependencies, and audit transitive packages. The npm and Cargo lockfiles are not yet committed; [Issue #513](https://github.com/micronizationlab/glafira-open-source/issues/513) tracks making the Desktop graph reproducible.
 
-Tailwind, Radix UI and additional UI/state/query frameworks remain unselected. Do not add them merely because React/Tauri are already accepted.
+Tailwind and Radix UI remain unselected. TanStack Query remains an accepted Desktop data-lifecycle/cache direction from ADR-0009, but that architectural direction does not approve a specific version or package integration. Any addition still requires exact-version, license, provenance and lockfile review. Do not add other UI/state/query frameworks merely because React/Tauri are already accepted.
 
 ## 5. Rust / C++ and native engines
 
