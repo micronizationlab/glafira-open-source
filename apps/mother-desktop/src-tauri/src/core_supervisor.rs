@@ -594,8 +594,8 @@ impl CoreSupervisor {
         }
 
         // Do not pass the desktop process's arbitrary environment or credentials
-        // into the Core process. Only Windows system and temporary-directory values
-        // required by the bundled executable are inherited.
+        // into Core. Only the explicit Bridge/model allowlists above and Windows
+        // system/temporary-directory values required by the bundled executable are forwarded.
         for name in ["SystemRoot", "WINDIR"] {
             if let Some(value) = std::env::var_os(name) {
                 command.env(name, value);
