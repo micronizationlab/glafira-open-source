@@ -30,7 +30,10 @@ Desktop:
 - `GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS=120` (optional; integer from 1 to 600).
 
 The Desktop supervisor forwards only these three explicit, non-secret values
-into Core Lite; its normal environment isolation remains in force. Core
+into Core Lite; its normal environment isolation remains in force. Start
+`llama-server` bound to `127.0.0.1` only (for example, with
+`--host 127.0.0.1`); the adapter cannot inspect or constrain the server's own
+listener binding, so do not expose it on LAN or public interfaces. Core
 disables proxy use and redirects, checks `/health` before each request and
 uses the local OpenAI-compatible `/v1/chat/completions` endpoint with bounded
 request/response sizes. DNS names, LAN/public addresses, URL credentials,
