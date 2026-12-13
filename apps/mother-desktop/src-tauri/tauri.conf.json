@@ -47,7 +47,8 @@
       ],
       "windows": {
         "installMode": "basicUi"
-      }
+      },
+      "requireSignedVersion": true
     }
   }
 }
