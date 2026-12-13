@@ -23,7 +23,7 @@ interface OutboxSyncRuntime {
 }
 
 fun interface OutboxSyncRuntimeFactory {
-    fun create(context: Context, ownerId: String, deviceId: String): OutboxSyncRuntime?
+    fun create(context: Context, ownerScopeId: String, deviceId: String): OutboxSyncRuntime?
 }
 
 object OutboxSyncRuntimeRegistry {
@@ -33,7 +33,7 @@ object OutboxSyncRuntimeRegistry {
 
 class AndroidOutboxSyncRuntime(
     context: Context,
-    private val ownerId: String,
+    private val ownerScopeId: String,
     private val expectedDeviceId: String,
     private val sessionClientFactory: (DeviceIdentityProvider, BridgeConnectionProvider) -> BridgeReadTransport =
         { deviceIdentity, connectionProvider -> BridgeSessionClient(deviceIdentity, connectionProvider) },
@@ -58,11 +58,14 @@ class AndroidOutboxSyncRuntime(
                 ?: throw IllegalStateException("Bridge pairing is missing")
             check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
             require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed; background sync cancelled" }
-            require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context changed; background sync cancelled" }
+            require(ownerContext.currentOwnerScopeId() == ownerScopeId) { "Authenticated owner context changed; background sync cancelled" }
             val current = session
             val active = if (current != null && current.expiresAt.isAfter(Instant.now().plusSeconds(30)) &&
                 current.bridgeConnection == connection
             ) current else sessionClient.issueSession().also { issued ->
+                check(issued.ownerScopeId == ownerScopeId) {
+                    "Authenticated device session belongs to a different owner scope"
+                }
                 check(connectionStore.load() == connection && issued.bridgeConnection == transportConnection) {
                     "Bridge pairing changed during device-session issuance"
                 }
@@ -88,7 +91,7 @@ class AndroidOutboxSyncRuntime(
     private val worker = OutboxSyncWorker(
         store = outbox,
         transport = lazyTransport(),
-        ownerId = ownerId,
+        ownerId = ownerScopeId,
         shouldStop = { rejected },
     )
 
@@ -103,7 +106,7 @@ class AndroidOutboxSyncRuntime(
     }
 
     override fun validateReady() {
-        require(ownerContext.currentOwnerId() == ownerId) { "Authenticated owner context is missing or changed" }
+        require(ownerContext.currentOwnerScopeId() == ownerScopeId) { "Authenticated owner context is missing or changed" }
         val connection = connectionStore.load() ?: throw IllegalStateException("Bridge pairing is missing")
         check(connection == transportConnection) { "Bridge pairing changed; background sync cancelled" }
         require(connection.deviceId == expectedDeviceId) { "Bridge pairing changed" }
@@ -116,6 +119,8 @@ class AndroidOutboxSyncRuntime(
         } catch (error: BridgeHttpException) {
             if (error.statusCode == 401 || error.statusCode == 403) {
                 permanentFailure = true
+                if (error.statusCode == 401) ownerContext.clear()
+                else OutboxSyncScheduler.cancel(appContext)
                 /* JobService owns completion; a stale runtime must not cancel the shared job ID. */
                 return OutboxSyncSummary(0, 0, 0, 0, 0)
             }

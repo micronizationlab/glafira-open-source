@@ -14,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
+import com.glafira.mobile.bridge.BridgeConnection
 import com.glafira.mobile.bridge.BridgeConnectionStore
 import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.BridgeSessionClient
@@ -54,7 +55,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (disconnectInProgress) return
-        val ownerId = OwnerContextStore(this).currentOwnerId() ?: return
+        val ownerId = OwnerContextStore(this).currentOwnerScopeId() ?: return
         Thread({
             try {
                 OutboxSyncScheduler.schedule(this, ownerId)
@@ -202,6 +203,9 @@ class MainActivity : Activity() {
         Thread({
             try {
                 val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
+                val replacement = BridgeConnection(payload.bridgeUrl, payload.certificateSha256, claim.deviceId)
+                val previous = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
+                if (previous != replacement) OwnerContextStore(this).clear()
                 bridgeConnectionStore.save(payload, claim.deviceId)
                 runOnUiThread {
                     pairingInProgress = false
@@ -294,7 +298,13 @@ class MainActivity : Activity() {
                 val store = sharedReadStore ?: OutboxStore(this).also { sharedReadStore = it }
                 sharedReadClient = SharedReadClient(
                     { bridgeConnectionStore.load() != null },
-                    BridgeSessionClient(DeviceIdentityStore(this), bridgeConnectionStore),
+                    BridgeSessionClient(
+                        DeviceIdentityStore(this),
+                        bridgeConnectionStore,
+                        onAuthenticatedSession = { ownerScopeId ->
+                            OwnerContextStore(this).saveAfterAuthenticatedSession(ownerScopeId)
+                        },
+                    ),
                     syncStore = store,
                 )
             }
@@ -313,6 +323,15 @@ class MainActivity : Activity() {
             var completionPosted = false
             try {
                 val snapshot = client.refresh(forceSessionRenewal)
+                if (snapshot.freshness == SharedReadFreshness.SESSION_EXPIRED ||
+                    (snapshot.freshness == SharedReadFreshness.OFFLINE && snapshot.message.contains("pairing changed", ignoreCase = true))
+                ) {
+                    OwnerContextStore(this).clear()
+                } else {
+                    OwnerContextStore(this).currentOwnerScopeId()?.let { ownerScopeId ->
+                        OutboxSyncScheduler.schedule(this, ownerScopeId)
+                    }
+                }
                 runOnUiThread {
                     sharedReadInProgress = false
                     if (sharedReadGeneration.isCurrent(requestGeneration) && !isFinishing && !isDestroyed) {

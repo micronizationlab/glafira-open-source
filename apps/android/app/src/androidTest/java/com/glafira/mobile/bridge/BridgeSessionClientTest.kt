@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URL
@@ -84,10 +85,11 @@ class BridgeSessionClientTest {
     fun sessionJsonParserRequiresBearerTokenAndMatchingDeviceMetadata() {
         val parser = AndroidBridgeSessionJsonParser()
         val token = "T".repeat(43)
-        val valid = """{"access_token":"$token","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","scopes":["device:session:self","device:projects:read"]}"""
+        val valid = """{"access_token":"$token","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef","scopes":["device:session:self","device:projects:read"]}"""
         val parsed = parser.parseSession(valid)
         assertEquals(bridgeConnection.deviceId, parsed.deviceId)
         assertEquals("Bearer", parsed.tokenType)
+        assertEquals("owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef", parsed.ownerScopeId)
         assertTrue(parsed.scopes.contains("device:session:self"))
 
         val wrongDevice = valid.replace(bridgeConnection.deviceId, "bad")
@@ -109,6 +111,43 @@ class BridgeSessionClientTest {
             parser.parseSession(unknownScope)
             throw AssertionError("Expected scope allowlist validation")
         } catch (_: IllegalArgumentException) {
+        }
+    }
+
+    @Test
+    fun authenticatedProofBoundSessionPersistsStableOwnerScopeWithoutPersistingBearerToken() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val ownerStore = OwnerContextStore(context).also { it.clear() }
+        val ownerScopeId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
+        val replies = ArrayDeque(
+            listOf(
+                """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|challenge","expires_in":60}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"$ownerScopeId","scopes":["device:session:self","device:projects:read"]}""",
+            )
+        )
+        val client = BridgeSessionClient(
+            identity = FakeBridgeIdentity(),
+            connectionStore = object : BridgeConnectionProvider {
+                override fun load() = bridgeConnection
+            },
+            connectionFactory = { url -> FakeBridgeConnection(url, 201, replies.removeFirst()) },
+            onAuthenticatedSession = ownerStore::saveAfterAuthenticatedSession,
+        )
+
+        try {
+            assertEquals(null, ownerStore.currentOwnerScopeId())
+            val session = client.issueSession()
+            assertEquals(ownerScopeId, session.ownerScopeId)
+            assertEquals(ownerScopeId, ownerStore.currentOwnerScopeId())
+            assertFalse(context.getSharedPreferences("glafira_owner_context", 0).all.values
+                .any { it == session.accessToken })
+            try {
+                ownerStore.saveAfterAuthenticatedSession("owner_0123456789abcdefghijklmnopqrstuv")
+                throw AssertionError("owner scope must not silently rebind")
+            } catch (_: IllegalStateException) {
+            }
+        } finally {
+            ownerStore.clear()
         }
     }
 
@@ -137,7 +176,7 @@ class BridgeSessionClientTest {
         val replies = ArrayDeque(
             listOf(
                 """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|${"C".repeat(32)}","expires_in":60}""",
-                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","scopes":["device:session:self","device:projects:read"]}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef","scopes":["device:session:self","device:projects:read"]}""",
             )
         )
         val connections = mutableListOf<FakeBridgeConnection>()
@@ -176,7 +215,7 @@ class BridgeSessionClientTest {
         val replies = ArrayDeque(
             listOf(
                 """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|${"C".repeat(32)}","expires_in":60}""",
-                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"other-device-identifier-123456","scopes":["device:session:self","device:projects:read"]}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"other-device-identifier-123456","owner_scope_id":"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef","scopes":["device:session:self","device:projects:read"]}""",
             )
         )
         val client = BridgeSessionClient(
@@ -218,7 +257,7 @@ class BridgeSessionClientTest {
         val replies = ArrayDeque(
             listOf(
                 """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|challenge","expires_in":60}""",
-                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","scopes":["device:session:self","device:operations:write"]}""",
+                """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef","scopes":["device:session:self","device:operations:write"]}""",
             )
         )
         val client = BridgeSessionClient(
@@ -267,7 +306,7 @@ class BridgeSessionClientTest {
         val replies = ArrayDeque(
             listOf(
                 201 to """{"challenge_id":"${"C".repeat(32)}","device_id":"${bridgeConnection.deviceId}","purpose":"issue","signing_message":"GLAFIRA-DEVICE-SESSION|challenge","expires_in":60}""",
-                201 to """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","scopes":["device:session:self","device:projects:read"]}""",
+                201 to """{"access_token":"${"T".repeat(43)}","token_type":"Bearer","expires_in":900,"device_id":"${bridgeConnection.deviceId}","owner_scope_id":"owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef","scopes":["device:session:self","device:projects:read"]}""",
             )
         )
         val connections = mutableListOf<FakeBridgeConnection>()

@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.os.PersistableBundle
 import com.glafira.mobile.bridge.BridgeConnectionStore
+import com.glafira.mobile.bridge.BridgeHttpException
 import com.glafira.mobile.bridge.OwnerContextStore
 
 internal interface OutboxJobScheduler {
@@ -34,7 +35,9 @@ object OutboxSyncScheduler {
     }
 
     const val JOB_ID = 0x474C41
-    const val OWNER_ID_EXTRA = "glafira.sync.owner_id"
+    const val OWNER_SCOPE_ID_EXTRA = "glafira.sync.owner_scope_id"
+    @Deprecated("Use OWNER_SCOPE_ID_EXTRA")
+    const val OWNER_ID_EXTRA = OWNER_SCOPE_ID_EXTRA
     const val DEVICE_ID_EXTRA = "glafira.sync.device_id"
     private const val BACKOFF_MILLIS = 30_000L
 
@@ -43,18 +46,40 @@ object OutboxSyncScheduler {
      * proof-bound Bridge session with the write scope is verified before scheduling.
      */
     @Synchronized
-    fun schedule(context: Context, ownerId: String): Boolean {
+    fun schedule(context: Context, ownerScopeId: String): Boolean {
         val app = context.applicationContext
-        require(ownerId.isNotBlank() && ownerId.length <= 128)
-        if (OwnerContextStore(app).currentOwnerId() != ownerId) return false
-        val bridge = BridgeConnectionStore(app).load() ?: return false
         val scheduler = jobSchedulerFactory(app)
-        val runtime = OutboxSyncRuntimeRegistry.factory?.create(app, ownerId, bridge.deviceId) ?: return false
+        require(ownerScopeId.isNotBlank() && ownerScopeId.length <= 128)
+        if (OwnerContextStore(app).currentOwnerScopeId() != ownerScopeId) {
+            scheduler.cancel(JOB_ID)
+            return false
+        }
+        val bridge = try { BridgeConnectionStore(app).load() } catch (_: Exception) { null }
+        if (bridge == null) {
+            scheduler.cancel(JOB_ID)
+            return false
+        }
+        val runtime = try {
+            OutboxSyncRuntimeRegistry.factory?.create(app, ownerScopeId, bridge.deviceId)
+        } catch (_: Exception) {
+            null
+        }
+        if (runtime == null) {
+            scheduler.cancel(JOB_ID)
+            return false
+        }
         var validated = false
         var closed = false
+        var ownerRevoked = false
         try {
             runtime.validateReady()
             validated = true
+        } catch (error: BridgeHttpException) {
+            if (error.statusCode == 401) {
+                OwnerContextStore(app).clear()
+                ownerRevoked = true
+            }
+            // 403 means the device lacks the write grant; other errors fail closed below.
         } catch (_: Exception) {
             // A failed preflight must never register background network work.
         } finally {
@@ -66,13 +91,16 @@ object OutboxSyncScheduler {
                 // or schedule work while runtime resources may still be held.
             }
         }
-        if (!validated || !closed) return false
+        if (!validated || !closed) {
+            if (!ownerRevoked) scheduler.cancel(JOB_ID)
+            return false
+        }
 
         val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
-        if (shouldReuseExistingJob(existing, ownerId, bridge.deviceId)) return true
+        if (shouldReuseExistingJob(existing, ownerScopeId, bridge.deviceId)) return true
 
         val extras = PersistableBundle().apply {
-            putString(OWNER_ID_EXTRA, ownerId)
+            putString(OWNER_SCOPE_ID_EXTRA, ownerScopeId)
             putString(DEVICE_ID_EXTRA, bridge.deviceId)
         }
         val job = JobInfo.Builder(JOB_ID, ComponentName(app, OutboxSyncJobService::class.java))
@@ -84,14 +112,14 @@ object OutboxSyncScheduler {
         return scheduler.schedule(job) == JobScheduler.RESULT_SUCCESS
     }
 
-    internal fun shouldReuseExistingJob(existing: JobInfo?, ownerId: String, deviceId: String): Boolean =
+    internal fun shouldReuseExistingJob(existing: JobInfo?, ownerScopeId: String, deviceId: String): Boolean =
         existing != null &&
             existing.isPersisted &&
             existing.networkType == JobInfo.NETWORK_TYPE_ANY &&
             existing.backoffPolicy == JobInfo.BACKOFF_POLICY_EXPONENTIAL &&
-            existing.extras.getString(OWNER_ID_EXTRA) == ownerId &&
+            existing.extras.getString(OWNER_SCOPE_ID_EXTRA) == ownerScopeId &&
             existing.extras.getString(DEVICE_ID_EXTRA) == deviceId &&
-            OutboxSyncJobService.hasReusableExecution(JOB_ID, ownerId, deviceId)
+            OutboxSyncJobService.hasReusableExecution(JOB_ID, ownerScopeId, deviceId)
 
     @Synchronized
     fun cancel(context: Context) {

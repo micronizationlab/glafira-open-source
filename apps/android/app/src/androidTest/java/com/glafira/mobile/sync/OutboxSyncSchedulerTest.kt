@@ -23,7 +23,7 @@ class OutboxSyncSchedulerTest {
     private lateinit var scheduler: JobScheduler
     private lateinit var ownerStore: OwnerContextStore
     private lateinit var bridgeStore: BridgeConnectionStore
-    private val ownerId = "owner-01234567890123456789"
+    private val ownerId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
     private val deviceId = "device-01234567890123456789"
 
     @Before fun setUp() {
@@ -35,7 +35,7 @@ class OutboxSyncSchedulerTest {
         OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ ->
             FakeRuntime(ready = true)
         }
-        ownerStore.saveAfterOwnerAuthentication(ownerId)
+        ownerStore.saveAfterAuthenticatedSession(ownerId)
         bridgeStore.save(
             PairingQrPayload(
                 bridgeUrl = "https://192.168.1.20:9443",
@@ -62,7 +62,7 @@ class OutboxSyncSchedulerTest {
         assertEquals(1, jobs.size)
         assertTrue(jobs.single().isPersisted)
         assertEquals(JobInfo.NETWORK_TYPE_ANY, jobs.single().networkType)
-        assertEquals(ownerId, jobs.single().extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
+        assertEquals(ownerId, jobs.single().extras.getString(OutboxSyncScheduler.OWNER_SCOPE_ID_EXTRA))
         assertEquals(deviceId, jobs.single().extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA))
         assertEquals(JobInfo.BACKOFF_POLICY_EXPONENTIAL, jobs.single().backoffPolicy)
     }
@@ -74,20 +74,17 @@ class OutboxSyncSchedulerTest {
         OutboxSyncScheduler.jobSchedulerFactory = { deterministicScheduler }
         try {
             assertTrue(OutboxSyncScheduler.schedule(context, ownerId))
-            val original = deterministicScheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
             val denied = FakeRuntime(ready = false)
             OutboxSyncRuntimeRegistry.factory = OutboxSyncRuntimeFactory { _, _, _ -> denied }
 
             assertFalse(OutboxSyncScheduler.schedule(context, ownerId))
 
             assertEquals(1, denied.closeCalls)
-            val retained = deterministicScheduler.allPendingJobs.single { it.id == OutboxSyncScheduler.JOB_ID }
-            assertEquals(original.id, retained.id)
-            assertEquals(original.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA),
-                retained.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA))
-            assertEquals("Failed preflight must not schedule or cancel an existing job",
+            assertTrue("Failed preflight must cancel a stale persisted job",
+                deterministicScheduler.allPendingJobs.none { it.id == OutboxSyncScheduler.JOB_ID })
+            assertEquals("Failed preflight must not schedule a new job",
                 1, deterministicScheduler.scheduleCalls)
-            assertEquals(0, deterministicScheduler.cancelCalls)
+            assertEquals(1, deterministicScheduler.cancelCalls)
         } finally {
             OutboxSyncScheduler.jobSchedulerFactory = previousFactory
         }

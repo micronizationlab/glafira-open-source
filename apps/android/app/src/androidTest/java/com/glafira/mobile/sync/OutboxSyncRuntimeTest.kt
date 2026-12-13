@@ -23,14 +23,14 @@ class OutboxSyncRuntimeTest {
     private val context by lazy { InstrumentationRegistry.getInstrumentation().targetContext }
     private lateinit var ownerStore: OwnerContextStore
     private lateinit var bridgeStore: BridgeConnectionStore
-    private val ownerId = "owner-runtime-pairing-123456"
+    private val ownerId = "owner_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef"
     private val deviceId = "device-runtime-pairing-123456"
 
     @Before
     fun setUp() {
         ownerStore = OwnerContextStore(context).also { it.clear() }
         bridgeStore = BridgeConnectionStore(context).also { it.clear() }
-        ownerStore.saveAfterOwnerAuthentication(ownerId)
+        ownerStore.saveAfterAuthenticatedSession(ownerId)
         savePairing()
     }
 
@@ -54,6 +54,7 @@ class OutboxSyncRuntimeTest {
                     expiresAt = Instant.now().plusSeconds(900),
                     scopes = setOf("device:session:self", "device:operations:write"),
                     bridgeConnection = originalPairing,
+                    ownerScopeId = ownerId,
                 )
             }
 
@@ -62,7 +63,7 @@ class OutboxSyncRuntimeTest {
         }
         val runtime = AndroidOutboxSyncRuntime(
             context = context,
-            ownerId = ownerId,
+            ownerScopeId = ownerId,
             expectedDeviceId = deviceId,
             sessionClientFactory = { _: DeviceIdentityProvider, _: BridgeConnectionProvider ->
                 fakeSessionClient
@@ -105,7 +106,7 @@ class OutboxSyncRuntimeTest {
         }
         val runtime = AndroidOutboxSyncRuntime(
             context = context,
-            ownerId = ownerId,
+            ownerScopeId = ownerId,
             expectedDeviceId = deviceId,
             sessionClientFactory = { _: DeviceIdentityProvider, _: BridgeConnectionProvider ->
                 fakeSessionClient

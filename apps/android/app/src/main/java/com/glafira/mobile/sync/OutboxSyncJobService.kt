@@ -28,7 +28,7 @@ class OutboxSyncJobService : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         if (params.jobId != OutboxSyncScheduler.JOB_ID) return false
-        val ownerId = params.extras.getString(OutboxSyncScheduler.OWNER_ID_EXTRA) ?: return false
+        val ownerId = params.extras.getString(OutboxSyncScheduler.OWNER_SCOPE_ID_EXTRA) ?: return false
         val deviceId = params.extras.getString(OutboxSyncScheduler.DEVICE_ID_EXTRA) ?: return false
         val factory = OutboxSyncRuntimeRegistry.factory ?: return false
         val execution = RunningExecution(ownerId, deviceId)
