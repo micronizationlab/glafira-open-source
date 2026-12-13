@@ -588,7 +588,9 @@ class OutboxStoreTest {
     @Test
     fun zeroWatermarkSnapshotSurvivesVersionSevenSchemaMigration() {
         val name = databaseName()
-        OutboxStore(context, databaseName = name).close()
+        val initialized = OutboxStore(context, databaseName = name)
+        assertEquals(0, initialized.pendingCount())
+        initialized.close()
 
         val legacy = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
         legacy.execSQL("DROP TABLE shared_entity_cache")
