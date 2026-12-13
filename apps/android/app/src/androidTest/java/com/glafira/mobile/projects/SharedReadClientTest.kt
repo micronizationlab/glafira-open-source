@@ -171,6 +171,71 @@ class SharedReadClientTest {
     }
 
     @Test
+    fun interruptedSnapshotKeepsOldCacheAndResumesWithoutCreatingAnotherSnapshot() {
+        val name = "shared-read-resume-" + UUID.randomUUID() + ".db"
+        val store = OutboxStore(testContext, databaseName = name)
+        val initialTransport = FakeSharedReadTransport(listOf(currentSession))
+        initialTransport.enqueuePostResponse(
+            "/bridge/v1/snapshots?limit=250",
+            snapshotJson(
+                "a".repeat(32), 5L, null, true,
+                """[{"kind":"entity","domain":"projects","data":{"id":"project-old","version":1,"created_at":"2026-12-11T10:00:00Z","updated_at":"2026-12-11T10:00:00Z","name":"Old"}}]""",
+            ),
+        )
+        SharedReadClient(
+            { true }, initialTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        ).refresh()
+
+        val snapshotId = "c".repeat(32)
+        val interruptedTransport = FakeSharedReadTransport(listOf(currentSession))
+        interruptedTransport.enqueueError(
+            "/bridge/v1/changes/projects?limit=100&cursor=projects_cursor_5",
+            BridgeHttpException(410, "resync required"),
+        )
+        interruptedTransport.enqueuePostResponse(
+            "/bridge/v1/snapshots?limit=250",
+            snapshotJson(
+                snapshotId, 8L, "snapshot_page_1", false,
+                """[{"kind":"entity","domain":"projects","data":{"id":"project-new","version":1,"created_at":"2026-12-11T10:02:00Z","updated_at":"2026-12-11T10:02:00Z","name":"New"}}]""",
+            ),
+        )
+        interruptedTransport.enqueueError(
+            "/bridge/v1/snapshots/$snapshotId?limit=250&cursor=snapshot_page_1",
+            BridgeHttpException(503, "temporarily unavailable"),
+        )
+        val interrupted = SharedReadClient(
+            { true }, interruptedTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        ).refresh()
+        assertEquals(SharedReadFreshness.STALE, interrupted.freshness)
+        assertEquals(listOf("project-old"), interrupted.projects.map { it.id })
+        assertEquals("snapshot_page_1", store.pagedSnapshotState()?.nextCursor)
+
+        val resumedTransport = FakeSharedReadTransport(listOf(currentSession))
+        resumedTransport.enqueueError(
+            "/bridge/v1/changes/projects?limit=100&cursor=projects_cursor_5",
+            BridgeHttpException(410, "resync required"),
+        )
+        resumedTransport.enqueueResponse(
+            "/bridge/v1/snapshots/$snapshotId?limit=250&cursor=snapshot_page_1",
+            snapshotJson(
+                snapshotId, 8L, null, true,
+                """[{"kind":"tombstone","domain":"projects","data":{"domain":"projects","id":"project-old","version":2,"deleted_at":"2026-12-11T10:03:00Z"}}]""",
+            ),
+        )
+        val resumed = SharedReadClient(
+            { true }, resumedTransport, AndroidJsonSharedReadParser(),
+            { Instant.parse("2026-12-11T11:00:00Z") }, store,
+        ).refresh()
+        assertEquals(SharedReadFreshness.CURRENT, resumed.freshness)
+        assertEquals(listOf("project-new"), resumed.projects.map { it.id })
+        assertNull(store.pagedSnapshotState())
+        store.close()
+        testContext.deleteDatabase(name)
+    }
+
+    @Test
     fun expiredChangeCursorUsesPagedSnapshotAndPromotesOnlyAfterFinalPage() {
         val name = "shared-read-resync-" + UUID.randomUUID() + ".db"
         val store = OutboxStore(testContext, databaseName = name)
