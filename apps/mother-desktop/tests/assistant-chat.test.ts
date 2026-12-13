@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import React from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 import { AssistantChat } from "../src/AssistantChat.tsx";
@@ -90,7 +90,7 @@ test("renders the transient owner-facing dialogue and does not expose native arg
     throw new Error("not called during render");
   };
   const html = renderToStaticMarkup(
-    React.createElement(AssistantChat, { invoke, onSessionExpired: () => undefined }),
+    createElement(AssistantChat, { invoke, onSessionExpired: () => undefined }),
   );
   assert.match(html, /Диалог с Глафирой/);
   assert.match(html, /Начните диалог/);
