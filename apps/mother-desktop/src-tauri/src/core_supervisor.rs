@@ -3014,6 +3014,22 @@ mod tests {
             let mut reader = BufReader::new(stream.try_clone().expect("clone shutdown stream"));
             let challenge_line = read_test_request(&mut reader);
             assert!(challenge_line.contains("/internal/bridge/shutdown/challenge?nonce="));
+            let nonce_hex = challenge_line
+                .lines()
+                .next()
+                .and_then(|line| line.split("nonce=").nth(1))
+                .and_then(|value| value.split_ascii_whitespace().next())
+                .expect("shutdown challenge nonce");
+            let nonce = super::decode_hex(nonce_hex).expect("decode shutdown challenge nonce");
+            let mut challenge_mac = Hmac::<Sha256>::new_from_slice(BRIDGE_SECRET)
+                .expect("shutdown challenge HMAC key");
+            challenge_mac.update(b"GET\\n/internal/bridge/shutdown/challenge\\n");
+            challenge_mac.update(&nonce);
+            let expected_challenge_request = format!(
+                "X-GLAFIRA-Bridge-Shutdown-Request: {}\\r\\n",
+                hex_encode(&challenge_mac.finalize().into_bytes())
+            );
+            assert!(challenge_line.contains(&expected_challenge_request));
             let challenge = format!(
                 r#"{{"proof":"{}"}}"#,
                 challenge_proof(BRIDGE_SECRET, &challenge_line)
