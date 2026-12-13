@@ -308,6 +308,8 @@ def create_task_router() -> APIRouter:
         task_id: str,
         request: Request,
         response: Response,
+        limit: int = Query(default=100, ge=1, le=100),
+        offset: int = Query(default=0, ge=0, le=1000),
         authorization: str | None = Header(default=None),
     ):
         token = _bearer(authorization)
@@ -318,7 +320,7 @@ def create_task_router() -> APIRouter:
             events = await _execute_owner_task(
                 request,
                 token,
-                lambda connection: repository.events(task_id, connection=connection),
+                lambda connection: repository.events(task_id, limit=limit, offset=offset, connection=connection),
                 write=False,
             )
         except TaskNotFound as error:
