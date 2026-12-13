@@ -3682,3 +3682,99 @@ mod tests {
         server.join().expect("join cancellation server");
     }
 }
+
+
+#[cfg(test)]
+mod shutdown_control_tests {
+    use super::*;
+    use std::io::Read;
+    use std::net::TcpListener;
+
+    #[test]
+    fn shutdown_request_requires_supervised_child_identity() {
+        let address = SocketAddr::from(([127, 0, 0, 1], 1));
+        let result = request_core_inner(
+            address,
+            None,
+            &[b'a'; 64],
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        );
+        assert!(result
+            .unwrap_err()
+            .contains("invalid supervised Core shutdown request"));
+    }
+
+    #[test]
+    fn shutdown_http_writer_rejects_missing_client_proof() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let mut client = TcpStream::connect(address).expect("connect test listener");
+        let (_server, _) = listener.accept().expect("accept test client");
+        let result = write_http_request_with_options(
+            &mut client,
+            address,
+            "POST",
+            SHUTDOWN_PATH,
+            true,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+        );
+        assert!(result
+            .unwrap_err()
+            .contains("supervised Core shutdown authentication is required"));
+    }
+
+    #[test]
+    fn shutdown_http_writer_sends_one_use_nonce_and_hmac_headers() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let mut client = TcpStream::connect(address).expect("connect test listener");
+        let (mut server, _) = listener.accept().expect("accept test client");
+        server
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("set test read timeout");
+        let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let proof = b"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        write_http_request_with_options(
+            &mut client,
+            address,
+            "POST",
+            SHUTDOWN_PATH,
+            true,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            Some((nonce, proof)),
+        )
+        .expect("write authenticated shutdown request");
+        drop(client);
+
+        let mut request = Vec::new();
+        server.read_to_end(&mut request).expect("read request");
+        let request = String::from_utf8(request).expect("request is UTF-8");
+        assert!(request.contains(
+            "X-GLAFIRA-Bridge-Shutdown-Nonce: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ));
+        assert!(request.contains(
+            "X-GLAFIRA-Bridge-Shutdown-Proof: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        ));
+        assert!(request.starts_with("POST /internal/bridge/shutdown HTTP/1.1\r\n"));
+    }
+}
