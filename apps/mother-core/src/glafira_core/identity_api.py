@@ -1716,16 +1716,28 @@ def create_identity_router(
         response.headers["Cache-Control"] = "no-store"
         store = request.app.state.bridge_certificate_store
         try:
-            active_generation = await _run_auth(
-                _AUTH_DEVICE_OWNER_EXECUTOR, store.active_generation
+            active_certificate = await _run_auth(
+                _AUTH_DEVICE_OWNER_EXECUTOR, store.active_certificate_metadata
             )
         except (OSError, ValueError) as error:
             raise HTTPException(status_code=503, detail="Bridge TLS status is unavailable") from error
+        metadata = active_certificate["metadata"] if active_certificate is not None else None
         return {
-            "enabled": active_generation is not None,
-            "active_generation": active_generation,
+            "enabled": active_certificate is not None,
+            "active_generation": (
+                active_certificate["generation"] if active_certificate is not None else None
+            ),
             "listener_ready": bool(request.app.state.bridge_listener_ready),
             "configuration_error": request.app.state.bridge_tls_error,
+            "certificate_sha256": (
+                metadata.sha256_fingerprint if metadata is not None else None
+            ),
+            "not_valid_before": (
+                metadata.not_valid_before.isoformat() if metadata is not None else None
+            ),
+            "not_valid_after": (
+                metadata.not_valid_after.isoformat() if metadata is not None else None
+            ),
         }
 
     @router.post("/bridge/tls/stage", status_code=201)
