@@ -52,17 +52,25 @@ object OutboxSyncScheduler {
         val app = context.applicationContext
         val scheduler = jobSchedulerFactory(app)
         require(ownerScopeId.isNotBlank() && ownerScopeId.length <= 128)
-        if (OwnerContextStore(app).currentOwnerScopeId() != ownerScopeId) {
-            scheduler.cancel(JOB_ID)
+        val currentOwnerScopeId = OwnerContextStore(app).currentOwnerScopeId()
+        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
+        if (currentOwnerScopeId != ownerScopeId) {
+            // A delayed caller for the previous owner must not cancel a replacement owner's job.
+            if (currentOwnerScopeId == null ||
+                existing?.extras?.getString(OWNER_SCOPE_ID_EXTRA) == ownerScopeId
+            ) {
+                scheduler.cancel(JOB_ID)
+            }
             return false
         }
         val bridge = try { BridgeConnectionStore(app).load() } catch (_: Exception) { null }
         if (bridge == null) {
-            scheduler.cancel(JOB_ID)
+            if (existing?.extras?.getString(OWNER_SCOPE_ID_EXTRA) == ownerScopeId) {
+                scheduler.cancel(JOB_ID)
+            }
             return false
         }
 
-        val existing = scheduler.allPendingJobs.firstOrNull { it.id == JOB_ID }
         if (shouldReuseExistingJob(existing, ownerScopeId, bridge.deviceId)) return true
         // A job bound to a different owner or pairing must never survive a rebind.
         if (existing != null) scheduler.cancel(JOB_ID)
