@@ -174,13 +174,21 @@ class SharedReadClient(
             return currentSnapshot
         }
         if (ownerGrantDenied) return currentSnapshot
-        if (syncStore != null && currentSnapshot.projects.isEmpty() && currentSnapshot.tasks.isEmpty()) {
-            currentSnapshot = cachedSnapshot(
-                SharedReadFreshness.OFFLINE,
-                "Cached shared data; refresh to verify the current Core Lite state",
-            )
-        }
         return try {
+            val pairingIdentity = transport.pairingIdentity()
+            val bindingChanged = pairingIdentity?.let { syncStore?.ensureSharedCacheBinding(it) } == true
+            if (bindingChanged) {
+                currentSnapshot = SharedReadSnapshot(
+                    freshness = SharedReadFreshness.OFFLINE,
+                    message = "Bridge pairing changed; previous shared cache was cleared",
+                )
+            }
+            if (syncStore != null && currentSnapshot.projects.isEmpty() && currentSnapshot.tasks.isEmpty()) {
+                currentSnapshot = cachedSnapshot(
+                    SharedReadFreshness.OFFLINE,
+                    "Cached shared data; refresh to verify the current Core Lite state",
+                )
+            }
             val activeSession = validSession()
             if (READ_SCOPE !in activeSession.scopes) {
                 ownerGrantDenied = true
