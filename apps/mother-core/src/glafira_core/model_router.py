@@ -406,15 +406,22 @@ class LlamaCppRouter:
             or len(response_model) > 128
         ):
             raise ModelInvalidResponse("Local llama.cpp model metadata is invalid.")
+        if any(ord(character) < 0x20 or ord(character) == 0x7F for character in response_model):
+            raise ModelInvalidResponse("Local llama.cpp model metadata is invalid.")
+        if "usage" in payload and not isinstance(payload["usage"], dict):
+            raise ModelInvalidResponse("Local llama.cpp usage metadata is invalid.")
         usage = payload.get("usage")
         input_tokens = self._usage_count(usage, "prompt_tokens")
         output_tokens = self._usage_count(usage, "completion_tokens")
         latency_ms = max(0, int((time.perf_counter() - started) * 1000))
-        return ModelResult(
-            content=content,
-            profile=request.profile or "default",
-            model_id=response_model,
-            input_tokens=input_tokens,
-            output_tokens=output_tokens,
-            latency_ms=latency_ms,
-        )
+        try:
+            return ModelResult(
+                content=content,
+                profile=request.profile or "default",
+                model_id=response_model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                latency_ms=latency_ms,
+            )
+        except ValueError:
+            raise ModelInvalidResponse("Local llama.cpp completion metadata is invalid.") from None
