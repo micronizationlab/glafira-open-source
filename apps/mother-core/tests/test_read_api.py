@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -441,6 +442,153 @@ class SharedReadApiTests(unittest.TestCase):
         response = self.client.get("/bridge/v1/snapshot", headers=headers)
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(len(response.json()["tombstones"]), 5001)
+
+
+    def test_paged_snapshot_resyncs_more_than_32768_tombstones_with_bounded_pages(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        tombstone_count = 32769
+        with self.app.state.database.connection() as connection:
+            connection.executemany(
+                """INSERT INTO operation_tombstones(
+                       domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+                   ) VALUES ('tasks', ?, ?, 1, 1, '2026-01-01T00:00:00Z')""",
+                [
+                    (f"deleted-{index:05d}", f"delete-operation-{index:05d}")
+                    for index in range(tombstone_count)
+                ],
+            )
+
+        first = self.client.post(
+            "/bridge/v1/snapshots?limit=500", headers=headers
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(first.headers.get("cache-control"), "no-store")
+        snapshot_id = first.json()["snapshot_id"]
+        self.assertFalse(first.json()["complete"])
+        self.assertLessEqual(len(first.content), 4 * 1024 * 1024)
+
+        received = [
+            item for item in first.json()["items"] if item["kind"] == "tombstone"
+        ]
+        cursor = first.json()["next_cursor"]
+        page_count = 1
+        while cursor is not None:
+            page = self.client.get(
+                f"/bridge/v1/snapshots/{snapshot_id}?limit=500&cursor={cursor}",
+                headers=headers,
+            )
+            self.assertEqual(page.status_code, 200, page.text)
+            self.assertLessEqual(len(page.content), 4 * 1024 * 1024)
+            self.assertLessEqual(len(page.json()["items"]), 500)
+            received.extend(
+                item for item in page.json()["items"] if item["kind"] == "tombstone"
+            )
+            cursor = page.json()["next_cursor"]
+            page_count += 1
+            self.assertLess(page_count, 100)
+
+        self.assertTrue(page.json()["complete"])
+        self.assertGreater(page_count, 1)
+        self.assertEqual(len(received), tombstone_count)
+        self.assertEqual(
+            len({item["data"]["id"] for item in received}), tombstone_count
+        )
+        with self.app.state.database.connection() as connection:
+            retained = connection.execute(
+                "SELECT COUNT(*) FROM operation_tombstones"
+            ).fetchone()[0]
+        self.assertEqual(retained, tombstone_count)
+
+    def test_paged_snapshot_is_immutable_retryable_and_uses_one_watermark(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        self.seed()
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO operation_tombstones(
+                       domain, aggregate_id, operation_id, base_version, device_sequence, created_at
+                   ) VALUES ('tasks', 'task-deleted', 'operation-delete', 4, 8, '2026-01-04T00:00:00Z')"""
+            )
+        self.insert_change(domain="projects", aggregate_id="project-before", payload={"name": "Before"})
+        first = self.client.post("/bridge/v1/snapshots?limit=1", headers=headers)
+        self.assertEqual(first.status_code, 200, first.text)
+        first_body = first.json()
+        self.assertEqual(first_body["watermark_sequence"], 1)
+        self.assertFalse(first_body["complete"])
+        cursor = first_body["next_cursor"]
+
+        retry = self.client.get(
+            f"/bridge/v1/snapshots/{first_body['snapshot_id']}?limit=1&cursor={cursor}",
+            headers=headers,
+        )
+        self.assertEqual(retry.status_code, 200, retry.text)
+        self.assertEqual(retry.json()["items"], self.client.get(
+            f"/bridge/v1/snapshots/{first_body['snapshot_id']}?limit=1&cursor={cursor}",
+            headers=headers,
+        ).json()["items"])
+
+        self.seed_new = None
+        with self.app.state.database.connection() as connection:
+            connection.execute(
+                """INSERT INTO shared_entities(
+                       domain, aggregate_id, version, payload_json, created_at, updated_at
+                   ) VALUES ('projects', 'project-after', 1, ?, '2026-01-05T00:00:00Z', '2026-01-05T00:00:00Z')""",
+                (json.dumps({"name": "After"}),),
+            )
+        all_items = list(first_body["items"])
+        next_cursor = first_body["next_cursor"]
+        while next_cursor is not None:
+            page = self.client.get(
+                f"/bridge/v1/snapshots/{first_body['snapshot_id']}?limit=1&cursor={next_cursor}",
+                headers=headers,
+            )
+            self.assertEqual(page.status_code, 200, page.text)
+            all_items.extend(page.json()["items"])
+            next_cursor = page.json()["next_cursor"]
+        self.assertFalse(any(
+            item["kind"] == "entity" and item["data"]["id"] == "project-after"
+            for item in all_items
+        ))
+        self.assertTrue(any(
+            item["kind"] == "tombstone" and item["data"]["id"] == "task-deleted"
+            for item in all_items
+        ))
+        self.assertEqual(first_body["feed_generation"], self.feed_generation())
+
+    def test_paged_snapshot_is_bound_to_device_and_rechecks_read_authorization(self) -> None:
+        self.grant_read(True)
+        token = self.issue_session()
+        headers = {"Authorization": f"Bearer {token}"}
+        created = self.client.post("/bridge/v1/snapshots", headers=headers)
+        self.assertEqual(created.status_code, 200, created.text)
+        snapshot_id = created.json()["snapshot_id"]
+
+        self.grant_read(False)
+        denied = self.client.get(
+            f"/bridge/v1/snapshots/{snapshot_id}", headers=headers
+        )
+        self.assertEqual(denied.status_code, 401)
+
+    def test_paged_snapshot_expires_and_requires_a_new_transfer(self) -> None:
+        self.grant_read(True)
+        headers = {"Authorization": f"Bearer {self.issue_session()}"}
+        created = self.client.post("/bridge/v1/snapshots", headers=headers)
+        self.assertEqual(created.status_code, 200, created.text)
+        snapshot_id = created.json()["snapshot_id"]
+        snapshot_path = (
+            self.app.state.database.path.parent / "bridge-snapshots" /
+            f"{snapshot_id}.sqlite3"
+        )
+        with sqlite3.connect(snapshot_path) as connection:
+            connection.execute(
+                "UPDATE bridge_snapshot_meta SET expires_at='2000-01-01T00:00:00Z' WHERE singleton_id=1"
+            )
+        expired = self.client.get(
+            f"/bridge/v1/snapshots/{snapshot_id}", headers=headers
+        )
+        self.assertEqual(expired.status_code, 410, expired.text)
+        self.assertEqual(expired.headers.get("x-glafira-resync"), "required")
 
     def test_full_snapshot_fails_as_a_whole_when_record_limit_is_exceeded(self) -> None:
         from unittest.mock import patch
