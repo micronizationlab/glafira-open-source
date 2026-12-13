@@ -64,6 +64,13 @@ test("appends assistant responses without mutating existing transient messages",
   ]);
 });
 
+test("maps local prompt validation failures to actionable safe messages", () => {
+  assert.match(assistantErrorMessage("prompt_too_long").message, /Слишком длинный запрос/);
+  assert.match(assistantErrorMessage("conversation_too_large").message, /Сократите сообщение/);
+  assert.match(assistantErrorMessage("empty_prompt").message, /Введите сообщение/);
+  assert.equal(assistantErrorMessage("conversation_too_large").retryable, false);
+});
+
 test("maps native failures to safe user-facing states without leaking raw details", () => {
   const cases = [
     ["model_unavailable: secret endpoint", "Локальная модель не настроена или недоступна.", false],
