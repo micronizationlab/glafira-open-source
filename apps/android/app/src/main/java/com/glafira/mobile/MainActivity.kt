@@ -54,12 +54,18 @@ class MainActivity : ComponentActivity() {
                             "The device will remain pending until the owner approves it. " +
                             "The QR code expires at " + outcome.payload.expiresAt + "."
                     )
-                    .setNegativeButton("Cancel", null)
+                    .setNegativeButton("Cancel") { _, _ -> pairingScanFlow.cancel() }
                     .setPositiveButton("Connect") { _, _ ->
-                        pairingScanFlow.confirm(outcome.payload)
+                        when (val confirmation = pairingScanFlow.confirm()) {
+                            is PairingScanOutcome.Invalid -> pairingStatus.text = confirmation.message
+                            else -> Unit
+                        }
                     }
+                    .setOnCancelListener { pairingScanFlow.cancel() }
                     .show()
             }
+            PairingScanOutcome.ClaimSubmitted,
+            PairingScanOutcome.NoPendingConfirmation -> Unit
         }
     }
     private lateinit var bridgeConnectionStore: BridgeConnectionStore
