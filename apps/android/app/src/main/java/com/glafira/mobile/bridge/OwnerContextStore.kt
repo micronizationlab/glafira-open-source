@@ -25,6 +25,22 @@ class OwnerContextStore(context: Context) {
         }
     }
 
+    /**
+     * Bind session persistence to the exact pairing used to issue the session.
+     * Pairing replacement uses the same scheduler monitor for its clear-and-save
+     * transaction, so an old response cannot repopulate a replacement pairing.
+     */
+    fun saveAfterAuthenticatedSession(
+        ownerScopeId: String,
+        expectedConnection: BridgeConnection,
+    ) = com.glafira.mobile.sync.OutboxSyncScheduler.withPairingMutation {
+        require(isValidOwnerScopeId(ownerScopeId)) { "Authenticated owner scope is invalid" }
+        check(BridgeConnectionStore(contextRef).load() == expectedConnection) {
+            "Bridge pairing changed before authenticated owner scope persistence"
+        }
+        saveAfterAuthenticatedSession(ownerScopeId)
+    }
+
     fun clear() {
         com.glafira.mobile.sync.OutboxSyncScheduler.cancelBeforeMetadataClear(contextRef) {
             check(preferences.edit().clear().commit()) { "Unable to clear owner context" }
