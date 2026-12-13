@@ -13,7 +13,8 @@
   "outputs": [
     ".autonomy/README.md",
     ".autonomy/tasks/completed/README.md",
-    "20 unchanged task JSON files moved from .autonomy/tasks/active/ or .autonomy/tasks/pending-backend/ to .autonomy/tasks/completed/"
+    "20 unchanged task JSON files moved from .autonomy/tasks/active/ or .autonomy/tasks/pending-backend/ to .autonomy/tasks/completed/",
+    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json (this task's own contract, archived atomically on merge)"
   ],
   "acceptance_criteria": [
     "All 19 issue-backed task contracts have governing issues verified closed; the single issue-less task is explicitly traceable to merged PR #264.",
@@ -21,7 +22,8 @@
     "No task with an open issue, unresolved provenance, or outstanding operational acceptance is moved.",
     ".autonomy/README.md documents active, pending-backend and completed lifecycle states and the completion gate.",
     ".autonomy/tasks/completed/README.md states that archived contracts are immutable and non-executable.",
-    "The task contract validates against .autonomy/tasks/schema.json and repository policy/documentation checks pass."
+    "The task contract validates against .autonomy/tasks/schema.json and repository policy/documentation checks pass.",
+    "This task's own contract is moved from active to completed in the same merge commit that closes Issue #472."
   ],
   "allowed_paths": [
     ".autonomy/README.md",
@@ -66,7 +68,8 @@
     ".autonomy/tasks/pending-backend/desktop-rustfmt-baseline-301.json",
     ".autonomy/tasks/completed/desktop-rustfmt-baseline-301.json",
     ".autonomy/tasks/pending-backend/diagnose-operation-api-422-297.json",
-    ".autonomy/tasks/completed/diagnose-operation-api-422-297.json"
+    ".autonomy/tasks/completed/diagnose-operation-api-422-297.json",
+    ".autonomy/tasks/completed/task-registry-terminal-lifecycle-472.json"
   ],
   "forbidden_paths": [
     "apps/**",
