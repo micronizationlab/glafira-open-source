@@ -3257,7 +3257,7 @@ fn owner_task_queue_status_error(status: u16) -> String {
         409 => "task_conflict: refresh the task state before retrying".to_string(),
         413 => "task_queue_request_too_large".to_string(),
         429 => "task_queue_busy: retry later".to_string(),
-        503 => "core_unavailable: task queue is temporarily unavailable".to_string(),
+        503 => "task_queue_busy: Core Lite is temporarily unavailable; refresh task state before retrying".to_string(),
         _ => format!("task_queue_request_failed: HTTP {status}"),
     }
 }
@@ -7450,6 +7450,51 @@ mod tests {
             Some("different-task"),
         )
         .is_err());
+
+        let retried = serde_json::json!({
+            "task_id": "task-2",
+            "task_type": "chat.reply",
+            "status": "failed",
+            "attempt_count": 6,
+            "failure_code": "1provider.timeout",
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:01+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&retried).unwrap(),
+            Some("task-2"),
+        )
+        .is_ok());
+
+        let malformed_timestamp = serde_json::json!({
+            "task_id": "task-3",
+            "task_type": "chat.reply",
+            "status": "pending",
+            "attempt_count": 0,
+            "failure_code": null,
+            "created_at": "not-a-timestamp",
+            "updated_at": "2026-12-13T10:00:00+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&malformed_timestamp).unwrap(),
+            Some("task-3"),
+        )
+        .is_err());
+
+        let excessive_attempts = serde_json::json!({
+            "task_id": "task-4",
+            "task_type": "chat.reply",
+            "status": "failed",
+            "attempt_count": 101,
+            "failure_code": "provider.timeout",
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:01+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&excessive_attempts).unwrap(),
+            Some("task-4"),
+        )
+        .is_err());
     }
 
     #[test]
@@ -7497,7 +7542,7 @@ mod tests {
         assert!(super::owner_task_queue_status_error(404).starts_with("task_not_found"));
         assert!(super::owner_task_queue_status_error(409).starts_with("task_conflict"));
         assert!(super::owner_task_queue_status_error(429).starts_with("task_queue_busy"));
-        assert!(super::owner_task_queue_status_error(503).starts_with("core_unavailable"));
+        assert!(super::owner_task_queue_status_error(503).starts_with("task_queue_busy"));
         assert!(!super::owner_task_queue_status_error(500).contains("secret"));
     }
 
