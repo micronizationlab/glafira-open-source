@@ -961,6 +961,22 @@ class TaskRepository:
         return _to_record(row)
 
 
+    def list(self, *, limit: int = 50, offset: int = 0) -> tuple[TaskRecord, ...]:
+        """Return a bounded page of task metadata in stable newest-first order."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+            raise ValueError("limit must be an integer between 1 and 100")
+        if isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 1000:
+            raise ValueError("offset must be an integer between 0 and 1000")
+        with self._database.connection() as connection:
+            rows = connection.execute(
+                """SELECT * FROM tasks
+                   ORDER BY created_at DESC, task_id DESC
+                   LIMIT ? OFFSET ?""",
+                (limit, offset),
+            ).fetchall()
+        return tuple(_to_record(row) for row in rows)
+
+
     def _finish_with_lease(
         self,
         *,
