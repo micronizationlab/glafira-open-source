@@ -7,7 +7,9 @@ from scripts.classify_ci_scope import classify_paths
 
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+WORKFLOW = (ROOT / ".github/workflows/fast-ci.yml").read_text(encoding="utf-8")
+FULL_CI = (ROOT / ".github/workflows/full-ci.yml").read_text(encoding="utf-8")
+ANDROID_FULL = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
 RUNNER = (ROOT / "scripts/run_android_instrumentation.sh").read_text(encoding="utf-8")
 
 
@@ -23,10 +25,16 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertTrue(core["run_core_lite"])
         self.assertTrue(desktop["run_desktop"])
 
-    def test_android_job_installs_the_pinned_api_33_system_image(self) -> None:
+    def test_android_fast_ci_installs_the_pinned_api_33_system_image(self) -> None:
         self.assertIn('"system-images;android-33;google_apis;x86_64"', WORKFLOW)
         self.assertIn('"platforms;android-33"', WORKFLOW)
         self.assertIn("timeout-minutes: 60", WORKFLOW)
+
+    def test_broad_full_ci_does_not_enable_the_emulator_lane(self) -> None:
+        self.assertIn("./.github/workflows/android-build.yml", FULL_CI)
+        self.assertNotIn("system-images;android-33", ANDROID_FULL)
+        self.assertNotIn("connectedDebugAndroidTest", ANDROID_FULL)
+        self.assertNotIn("run_android_instrumentation.sh", ANDROID_FULL)
 
     def test_instrumentation_runs_after_dependency_baseline_and_jvm_tests(self) -> None:
         baseline = WORKFLOW.index("Enforce reviewed Gradle dependency baseline")
