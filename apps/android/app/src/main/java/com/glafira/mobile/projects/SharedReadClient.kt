@@ -203,9 +203,10 @@ class SharedReadClient(
                     ownerGrantDenied = true
                     accessDeniedSnapshot()
                 }
+                error.statusCode == 409 && error.pairingChanged -> handlePairingChanged()
                 error.statusCode == 409 -> {
                     session = null
-                    staleOrOffline("Bridge pairing changed; reconnect and refresh shared data")
+                    staleOrOffline("Bridge session challenge changed; retry the secure connection")
                 }
                 error.statusCode == 0 || error.statusCode >= 500 ->
                     staleOrOffline("Core Lite is unavailable; cached data is not current")
@@ -424,6 +425,25 @@ class SharedReadClient(
         } catch (error: Exception) {
             staleOrOffline("Unable to renew the Bridge session")
         }
+    }
+
+    private fun handlePairingChanged(): SharedReadSnapshot {
+        session = null
+        val store = syncStore
+        if (store != null) {
+            val binding = try {
+                transport.pairingIdentity()
+            } catch (_: Exception) {
+                null
+            }
+            if (binding == null) store.clearSharedCacheBinding()
+            else store.ensureSharedCacheBinding(binding)
+        }
+        currentSnapshot = SharedReadSnapshot(
+            freshness = SharedReadFreshness.OFFLINE,
+            message = "Bridge pairing changed; previous shared cache was cleared",
+        )
+        return currentSnapshot
     }
 
     private fun accessDeniedSnapshot(): SharedReadSnapshot {
