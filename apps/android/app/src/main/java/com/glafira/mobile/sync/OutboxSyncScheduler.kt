@@ -100,7 +100,7 @@ object OutboxSyncScheduler {
             }
             // Network/5xx and other transient failures are not cached as permission denials.
         } catch (_: DeviceWriteGrantDeniedException) {
-            markWriteGrantDenied(app, ownerScopeId, bridge.deviceId)
+            markWriteGrantDeniedIfCurrent(app, ownerScopeId, bridge)
         } catch (_: Exception) {
             // A failed preflight must never register background network work.
         } finally {
