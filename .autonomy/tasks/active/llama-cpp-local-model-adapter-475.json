@@ -20,7 +20,8 @@
     "Explicit loopback-only configuration with bounded timeout and model identifier",
     "Fail-closed health, request, response and normalized error handling",
     "Desktop supervisor allowlist for only the model URL, model label and timeout",
-    "In-process fake-server regression tests and concise Core Lite configuration documentation"
+    "In-process fake-server regression tests and concise Core Lite configuration documentation",
+    "Single-in-flight-request admission guard for predictable local resource use"
   ],
   "acceptance_criteria": [
     "When GLAFIRA_LLAMA_CPP_URL is unset, Core Lite continues to use DisabledModelRouter and starts without a model runtime.",
@@ -33,7 +34,8 @@
     "The Desktop supervisor forwards only GLAFIRA_LLAMA_CPP_URL, GLAFIRA_LLAMA_CPP_MODEL and GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS; all other inherited environment remains cleared.",
     "No runtime process is spawned, no model is downloaded or bundled, no external network egress is possible, and no new dependency or public API/contract is introduced.",
     "In-process fake HTTP server tests cover success, health failure, invalid endpoint, timeouts, HTTP errors, malformed payload and size bounds without requiring real model weights.",
-    "Core Lite unit tests and Windows Rust supervisor tests pass on the exact PR head."
+    "Core Lite unit tests and Windows Rust supervisor tests pass on the exact PR head.",
+    "The adapter admits at most one in-flight inference request; concurrent calls receive a bounded retryable busy error rather than increasing local memory/compute pressure."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/llama-cpp-local-model-adapter-475.json",
