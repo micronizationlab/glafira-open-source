@@ -166,7 +166,7 @@ def _raise_task_error(error: Exception) -> None:
 def create_task_router() -> APIRouter:
     router = APIRouter()
 
-    @router.post("/owner/v1/tasks")
+    @router.post("/owner/v1/task-queue")
     async def create_task(
         request: Request,
         response: Response,
@@ -192,7 +192,7 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return _safe_task(record)
 
-    @router.get("/owner/v1/tasks")
+    @router.get("/owner/v1/task-queue")
     async def list_tasks(
         request: Request,
         response: Response,
@@ -210,7 +210,7 @@ def create_task_router() -> APIRouter:
             "offset": offset,
         }
 
-    @router.get("/owner/v1/tasks/{task_id}")
+    @router.get("/owner/v1/task-queue/{task_id}")
     async def get_task(
         task_id: str,
         request: Request,
@@ -227,7 +227,7 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return _safe_task(record)
 
-    @router.get("/owner/v1/tasks/{task_id}/events")
+    @router.get("/owner/v1/task-queue/{task_id}/events")
     async def get_task_events(
         task_id: str,
         request: Request,
@@ -244,7 +244,7 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return {"items": [_safe_event(event) for event in events]}
 
-    @router.post("/owner/v1/tasks/{task_id}/cancel")
+    @router.post("/owner/v1/task-queue/{task_id}/cancel")
     async def cancel_pending_task(
         task_id: str,
         request: Request,
@@ -275,7 +275,7 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return _safe_task(record)
 
-    @router.post("/owner/v1/tasks/{task_id}/retry")
+    @router.post("/owner/v1/task-queue/{task_id}/retry")
     async def retry_failed_task(
         task_id: str,
         request: Request,
