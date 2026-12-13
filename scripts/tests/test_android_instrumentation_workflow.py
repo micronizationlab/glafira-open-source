@@ -37,13 +37,24 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertNotIn("run_android_instrumentation.sh", ANDROID_FULL)
 
     def test_instrumentation_runs_after_dependency_baseline_and_jvm_tests(self) -> None:
-        baseline = WORKFLOW.index("Enforce reviewed Gradle dependency baseline")
+        baseline = WORKFLOW.index("Enforce reviewed Gradle dependency fingerprints")
         jvm_tests = WORKFLOW.index(":app:testDebugUnitTest")
         instrumentation = WORKFLOW.index("Run Android API 33 instrumentation suite")
         self.assertLess(baseline, jvm_tests)
         self.assertLess(jvm_tests, instrumentation)
-        self.assertIn("bash scripts/run_android_instrumentation.sh", WORKFLOW)
         self.assertIn(":app:connectedDebugAndroidTest", RUNNER)
+
+        android_start = WORKFLOW.index("  android-apk:")
+        core_start = WORKFLOW.index("  core-lite:")
+        android_job = WORKFLOW[android_start:core_start]
+        self.assertIn("if: ${{ inputs.run_android }}", android_job)
+        self.assertIn("bash scripts/run_android_instrumentation.sh", android_job)
+        step_start = android_job.index("      - name: Run Android API 33 instrumentation suite")
+        step_end = android_job.find("\\n      - name:", step_start + 1)
+        if step_end < 0:
+            step_end = len(android_job)
+        instrumentation_step = android_job[step_start:step_end]
+        self.assertNotIn("continue-on-error", instrumentation_step)
 
     def test_emulator_boot_tests_and_shutdown_are_bounded(self) -> None:
         self.assertIn("timeout --foreground 300", RUNNER)
