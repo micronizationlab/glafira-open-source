@@ -39,6 +39,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             set(),
         )
 
+    def test_completed_agent_task_contracts_are_governance_only(self):
+        self.assert_scope(
+            [
+                ".autonomy/tasks/completed/android-outbox-budget-policy-001.json",
+                ".autonomy/tasks/completed/bridge-tls-private-key-at-rest-001.json",
+            ],
+            set(),
+        )
+
     def test_app_local_markdown_is_documentation_only(self):
         self.assert_scope(
             [
@@ -54,6 +63,15 @@ class ClassifyCIScopeTests(unittest.TestCase):
             [
                 "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
                 ".autonomy/tasks/active/moved-source.json",
+            ],
+            {"run_android", "run_architecture", "run_license"},
+        )
+
+    def test_android_source_with_completed_archive_keeps_android_checks(self):
+        self.assert_scope(
+            [
+                "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+                ".autonomy/tasks/completed/moved-source.json",
             ],
             {"run_android", "run_architecture", "run_license"},
         )

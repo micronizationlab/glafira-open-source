@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "ci-completed-autonomy-archive-scope-474",
+  "title": "Classify completed autonomy task archives as governance-only",
+  "module": "ci-scope-classification",
+  "goal": "Prevent completed historical autonomy task JSON from triggering unrelated Android/Core Lite/Desktop application build matrices while preserving fail-closed classification for unknown paths and correct classification for mixed source diffs.",
+  "inputs": [
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py",
+    ".autonomy/README.md",
+    ".autonomy/tasks/completed/README.md",
+    "Issue #474",
+    "PR #472 merged"
+  ],
+  "outputs": [
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py",
+    ".autonomy/README.md"
+  ],
+  "acceptance_criteria": [
+    "A completed-task-only path selects no application build checks.",
+    "A mixed completed-task plus Android source diff still selects Android, architecture and license checks.",
+    "Existing unknown-path and empty-diff fail-closed tests continue to pass.",
+    "Focused classifier tests and PR Gate pass.",
+    "This task's contract is archived in .autonomy/tasks/completed/ and absent from active after Issue #474 closes on merge."
+  ],
+  "allowed_paths": [
+    "scripts/classify_ci_scope.py",
+    "scripts/tests/test_classify_ci_scope.py",
+    ".autonomy/README.md",
+    ".autonomy/tasks/completed/ci-completed-autonomy-archive-scope-474.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [],
+  "spec_refs": [
+    ".autonomy/tasks/schema.json",
+    ".autonomy/README.md",
+    "scripts/classify_ci_scope.py",
+    "Issue #474"
+  ],
+  "required_checks": [
+    "python -m unittest scripts.tests.test_classify_ci_scope -v",
+    "git diff --check",
+    "policy-checks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "ci-completed-autonomy-archive-scope-474"
+}
