@@ -7,7 +7,7 @@ import {
   MAX_ASSISTANT_VISIBLE_MESSAGES,
   type AssistantChatMessage,
 } from "./assistant-chat";
-import { generateOwnerModel, type ModelGenerationInvoke } from "./model-generation";
+import { generateOwnerModel, type ModelGenerationInvoke, type ModelGenerationRequest } from "./model-generation";
 
 export function AssistantChat({
   invoke,
@@ -44,7 +44,7 @@ export function AssistantChat({
       : [...messages, { id: crypto.randomUUID(), role: "user" as const, content }]
         .slice(-MAX_ASSISTANT_VISIBLE_MESSAGES);
 
-    let request;
+    let request: ModelGenerationRequest;
     try {
       request = buildAssistantRequest(nextMessages);
     } catch (error) {
