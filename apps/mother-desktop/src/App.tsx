@@ -1282,13 +1282,20 @@ export default function App() {
   const handleUpdateInstall = async () => {
     const update = pendingUpdate;
     if (!update || updaterBusy || authMode !== "authenticated") return;
-    const confirmed = window.confirm(
-      "Обнаружено подписанное обновление GLAFIRA " + update.version + ". Скачать и установить его сейчас? Приложение может закрыться во время установки.",
-    );
-    if (!confirmed) return;
     setUpdaterBusy(true);
-    setUpdaterMessage("Загрузка и проверка подписи обновления…");
     try {
+      const authenticated = await invoke<boolean>("owner_session_status");
+      if (typeof authenticated !== "boolean" || !authenticated) {
+        setAuthMode("login");
+        setPendingUpdate(null);
+        setUpdaterMessage("Сессия владельца завершилась. Войдите снова перед установкой обновления.");
+        return;
+      }
+      const confirmed = window.confirm(
+        "Обнаружено подписанное обновление GLAFIRA " + update.version + ". Скачать и установить его сейчас? Приложение может закрыться во время установки.",
+      );
+      if (!confirmed) return;
+      setUpdaterMessage("Загрузка и проверка подписи обновления…");
       await update.downloadAndInstall();
       setPendingUpdate(null);
       setUpdaterMessage("Установщик запущен. Дождитесь завершения обновления.");
