@@ -3637,7 +3637,7 @@ async fn owner_model_generate(
             let Some(token) = token_guard.as_ref() else {
                 return Err("owner_session_expired: sign in before model generation".to_string());
             };
-            ZeroizingBytes(unprotect_session_token(token)?)
+            unprotect_session_token(token)?
         };
         let context: CoreRequestContext = {
             let mut supervisor = state
@@ -3654,7 +3654,7 @@ async fn owner_model_generate(
         }
         drop(auth_operation);
 
-        let response = context.request_model_generation(&token.0, &body.0, &cancelled)?;
+        let response = context.request_model_generation(token.as_bytes(), &body.0, &cancelled)?;
         if cancelled.load(Ordering::Acquire) {
             return Err("model_generation_cancelled: request was cancelled".to_string());
         }
