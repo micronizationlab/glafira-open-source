@@ -25,11 +25,11 @@ test("accepts an empty inventory", async () => {
   assert.deepEqual(await fetchAllSharedItems(async () => ({ items: [], next_cursor: null })), []);
 });
 test("rejects malformed pages, invalid items and oversized pages", async () => {
-  await assert.rejects(fetchAllSharedItems(async () => ({ items: "bad" as unknown as SharedReadItem[] })), /invalid shared-data page/);
-  await assert.rejects(fetchAllSharedItems(async () => ({ items: [item("")] })), /invalid or duplicate shared-data identifier/);
-  await assert.rejects(fetchAllSharedItems(async () => ({ items: [{ id: "x", version: 0 }] })), /invalid or duplicate shared-data identifier/);
+  await assert.rejects(fetchAllSharedItems(async () => ({ items: "bad" as unknown as SharedReadItem[], next_cursor: null })), /invalid shared-data page/);
+  await assert.rejects(fetchAllSharedItems(async () => ({ items: [item("")], next_cursor: null })), /invalid or duplicate shared-data identifier/);
+  await assert.rejects(fetchAllSharedItems(async () => ({ items: [{ id: "x", version: 0 }], next_cursor: null })), /invalid or duplicate shared-data identifier/);
   const tooMany = Array.from({ length: SHARED_READ_PAGE_SIZE + 1 }, (_, index) => item(`item-${index}`));
-  await assert.rejects(fetchAllSharedItems(async () => ({ items: tooMany })), /invalid shared-data page/);
+  await assert.rejects(fetchAllSharedItems(async () => ({ items: tooMany, next_cursor: null })), /invalid shared-data page/);
 });
 test("rejects repeated and malformed cursors", async () => {
   await assert.rejects(fetchAllSharedItems(async () => ({ items: [item("one")], next_cursor: "same" })), /repeated a shared-data cursor/);
