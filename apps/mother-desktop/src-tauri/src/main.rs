@@ -3533,9 +3533,10 @@ fn model_generation_response_error(status: u16) -> String {
 fn parse_model_generation_response(body: &[u8]) -> Result<ModelGenerationResponse, String> {
     let response: ModelGenerationResponse = serde_json::from_slice(body)
         .map_err(|_| "Core Lite returned an invalid model-generation response".to_string())?;
-    if response.content.len() > 1024 * 1024
-        || response.profile.is_empty()
-        || response.profile.len() > 64
+    if response.content.trim().is_empty()
+        || response.content.len() > 1024 * 1024
+        || response.profile.trim().is_empty()
+        || response.profile.chars().count() > 64
         || response.model_id.is_empty()
         || response.model_id.len() > 128
         || response.output_tokens.is_some_and(|value| value > 8192)
