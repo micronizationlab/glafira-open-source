@@ -52,6 +52,7 @@ _COOLDOWN_TRANSITION_PENDING = False
 _COOLDOWN_TRANSITION_COMMITTED = False
 _UNPACED_VERIFY_COUNT = 0
 _SESSION_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{40,128}$")
+_OWNER_SCOPE_ID_RE = re.compile(r"^owner_[A-Za-z0-9_-]{32}$")
 _DEVICE_SESSION_LIFETIME = timedelta(minutes=15)
 _DEVICE_AUTH_CHALLENGE_LIFETIME = timedelta(seconds=60)
 _MAX_ACTIVE_DEVICE_CHALLENGES_PER_DEVICE = 3
@@ -1973,12 +1974,16 @@ class IdentityStore:
                    ) VALUES ('issued', 'device', ?, ?, ?)""",
                 (challenge["device_id"], session_id, now_stamp),
             )
+            owner_scope_id = self._owner_scope_id_in_connection(connection)
+            if owner_scope_id is None:
+                raise IdentityDeviceSessionInvalidError("Owner scope metadata is unavailable")
         return {
             "access_token": token,
             "token_type": "Bearer",
             "expires_in": int(_DEVICE_SESSION_LIFETIME.total_seconds()),
             "device_id": str(challenge["device_id"]),
             "scopes": scopes,
+            "owner_scope_id": owner_scope_id,
         }
 
     def renew_device_session(
@@ -2097,13 +2102,29 @@ class IdentityStore:
                    ) VALUES ('renewed', 'device', ?, ?, ?)""",
                 (current["device_id"], new_session_id, now_stamp),
             )
+            owner_scope_id = self._owner_scope_id_in_connection(connection)
+            if owner_scope_id is None:
+                raise IdentityDeviceSessionInvalidError("Owner scope metadata is unavailable")
         return {
             "access_token": new_token,
             "token_type": "Bearer",
             "expires_in": int(_DEVICE_SESSION_LIFETIME.total_seconds()),
             "device_id": str(current["device_id"]),
             "scopes": scopes,
+            "owner_scope_id": owner_scope_id,
         }
+
+    @staticmethod
+    def _owner_scope_id_in_connection(connection: sqlite3.Connection) -> str | None:
+        row = connection.execute(
+            "SELECT value FROM core_metadata WHERE key='owner_scope_id'"
+        ).fetchone()
+        if row is None:
+            return None
+        value = row["value"]
+        if not isinstance(value, str) or not _OWNER_SCOPE_ID_RE.fullmatch(value):
+            return None
+        return value
 
     def get_device_session_in_connection(
         self, connection: sqlite3.Connection, token: str
@@ -2120,6 +2141,9 @@ class IdentityStore:
             (_token_hash(token),),
         ).fetchone()
         if row is None:
+            return None
+        owner_scope_id = self._owner_scope_id_in_connection(connection)
+        if owner_scope_id is None:
             return None
         now = _now()
         if str(row["expires_at"]) <= _stamp(now):
@@ -2145,6 +2169,7 @@ class IdentityStore:
             "device_id": str(row["device_id"]),
             "scopes": scopes,
             "expires_in": max(1, int(remaining + 0.999)),
+            "owner_scope_id": owner_scope_id,
         }
 
     def get_device_session(self, token: str) -> dict[str, Any] | None:
