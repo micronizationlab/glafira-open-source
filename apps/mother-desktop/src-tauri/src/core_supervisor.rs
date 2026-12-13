@@ -1527,8 +1527,18 @@ fn write_http_request_with_limit(
     max_body_bytes: usize,
 ) -> Result<(), String> {
     write_http_request_with_options(
-        stream, address, method, path, close_connection, setup_token, session_token,
-        body, idempotency_key, max_body_bytes, None, None,
+        stream,
+        address,
+        method,
+        path,
+        close_connection,
+        setup_token,
+        session_token,
+        body,
+        idempotency_key,
+        max_body_bytes,
+        None,
+        None,
     )
 }
 
@@ -1539,23 +1549,33 @@ fn write_request_bytes(
     cancelled: Option<&AtomicBool>,
 ) -> Result<(), String> {
     let Some(deadline) = deadline else {
-        return stream.write_all(bytes)
+        return stream
+            .write_all(bytes)
             .map_err(|_| "cannot send request to Core Lite".to_string());
     };
     while !bytes.is_empty() {
         if cancelled.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             return Err("Model generation was cancelled".to_string());
         }
-        let remaining = deadline.checked_duration_since(Instant::now())
+        let remaining = deadline
+            .checked_duration_since(Instant::now())
             .filter(|remaining| !remaining.is_zero())
             .ok_or_else(|| "Core Lite request write timed out".to_string())?;
-        stream.set_write_timeout(Some(remaining.min(Duration::from_millis(200))))
+        stream
+            .set_write_timeout(Some(remaining.min(Duration::from_millis(200))))
             .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
         let chunk_len = bytes.len().min(16 * 1024);
         match stream.write(&bytes[..chunk_len]) {
             Ok(0) => return Err("cannot send request to Core Lite".to_string()),
             Ok(written) => bytes = &bytes[written..],
-            Err(error) if matches!(error.kind(), io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut) => continue,
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue
+            }
             Err(_) => return Err("cannot send request to Core Lite".to_string()),
         }
     }
@@ -1943,7 +1963,10 @@ fn read_http_line(
         } else {
             remaining
         };
-        reader.get_ref().set_read_timeout(Some(socket_timeout)).ok()?;
+        reader
+            .get_ref()
+            .set_read_timeout(Some(socket_timeout))
+            .ok()?;
         let mut byte = [0_u8; 1];
         match reader.read_exact(&mut byte) {
             Ok(()) => {}
@@ -2004,7 +2027,10 @@ fn read_http_bytes(
         } else {
             remaining
         };
-        if reader.get_ref().set_read_timeout(Some(socket_timeout)).is_err()
+        if reader
+            .get_ref()
+            .set_read_timeout(Some(socket_timeout))
+            .is_err()
         {
             zeroize_bytes(&mut body);
             zeroize_bytes(&mut chunk);
