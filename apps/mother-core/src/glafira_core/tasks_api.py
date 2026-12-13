@@ -7,8 +7,6 @@ import re
 import sqlite3
 import threading
 import uuid
-from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from typing import Any, Callable
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
@@ -27,8 +25,6 @@ _TASK_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 _TASK_API_MAX_BODY_BYTES = 64 * 1024
 _TASK_API_BODY_TIMEOUT_SECONDS = 10.0
 _TASK_API_BODY_SLOTS = threading.BoundedSemaphore(4)
-_TASK_API_SLOTS = threading.BoundedSemaphore(4)
-_TASK_API_EXECUTOR = ThreadPoolExecutor(max_workers=2, thread_name_prefix="glafira-owner-tasks")
 
 
 class _OwnerSessionInvalid(RuntimeError):
@@ -59,30 +55,26 @@ def _bearer(authorization: str | None) -> str:
     return token
 
 
-async def _run_bounded(operation, *args, **kwargs):
-    if not _TASK_API_SLOTS.acquire(blocking=False):
-        raise HTTPException(
-            status_code=429,
-            detail="Owner task API capacity is temporarily exhausted",
-            headers={"Retry-After": "1"},
-        )
-    loop = asyncio.get_running_loop()
+async def _run_bounded(request: Request, operation, *args, **kwargs):
+    runtime = getattr(request.app.state, "task_api_runtime", None)
+    if runtime is None:
+        raise HTTPException(status_code=503, detail="Owner task API is unavailable")
     try:
-        future = loop.run_in_executor(
-            _TASK_API_EXECUTOR, partial(operation, *args, **kwargs)
-        )
-    except BaseException:
-        _TASK_API_SLOTS.release()
-        raise
+        concurrent_future = runtime.submit(operation, *args, **kwargs)
+    except RuntimeError as error:
+        if str(error) == "owner task API capacity is exhausted":
+            raise HTTPException(
+                status_code=429,
+                detail="Owner task API capacity is temporarily exhausted",
+                headers={"Retry-After": "1"},
+            ) from error
+        raise HTTPException(
+            status_code=503,
+            detail="Owner task API is shutting down",
+            headers={"Retry-After": "1"},
+        ) from error
 
-    def release(completed: asyncio.Future) -> None:
-        try:
-            if not completed.cancelled():
-                completed.exception()
-        finally:
-            _TASK_API_SLOTS.release()
-
-    future.add_done_callback(release)
+    future = asyncio.wrap_future(concurrent_future)
     try:
         return await asyncio.shield(future)
     except sqlite3.OperationalError as error:
@@ -112,7 +104,7 @@ def _owner_session_is_valid(database, token: str) -> bool:
 
 async def _authorize_owner(request: Request, token: str) -> None:
     database = _database(request)
-    if not await _run_bounded(_owner_session_is_valid, database, token):
+    if not await _run_bounded(request, _owner_session_is_valid, database, token):
         raise HTTPException(status_code=401, detail="Owner session is invalid or expired")
 
 
@@ -134,6 +126,7 @@ async def _execute_owner_task(
 ):
     try:
         return await _run_bounded(
+            request,
             _run_owner_task_operation,
             _database(request),
             token,
