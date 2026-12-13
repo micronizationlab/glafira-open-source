@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 19
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -710,23 +710,18 @@ class Database:
         connection.execute("PRAGMA user_version = 19")
 
     @staticmethod
-    def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
-        """Index task chronology for bounded owner-facing task-queue listings."""
+    def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
+        """Create the task-list performance index without changing data schema version."""
         task_columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
         }
-        # Some deliberately minimal historical migration fixtures contain only
-        # task_id; do not make those legacy databases fail during unrelated upgrades.
+        # The index is an idempotent performance optimization, not a data-format
+        # migration. Minimal legacy fixtures may not yet have created_at.
         if {"created_at", "task_id"}.issubset(task_columns):
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_tasks_created_task "
                 "ON tasks(created_at DESC, task_id DESC)"
             )
-        connection.execute(
-            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
-            ("schema_version", "20"),
-        )
-        connection.execute("PRAGMA user_version = 20")
 
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
@@ -837,9 +832,10 @@ class Database:
                     if current_version == 18:
                         self._migrate_v18_to_v19(connection)
                         current_version = 19
-                    if current_version == 19:
-                        self._migrate_v19_to_v20(connection)
-                        current_version = 20
+
+                    # This index is safe to ensure on every startup and does not
+                    # invalidate existing v19 backup/restore compatibility.
+                    self._ensure_task_chronology_index(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
