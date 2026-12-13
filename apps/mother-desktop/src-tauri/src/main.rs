@@ -7569,6 +7569,14 @@ mod tests {
             "task-1",
         )
         .is_err());
+        let duplicate_ids = serde_json::json!({
+            "items": [event.clone(), event]
+        });
+        assert!(super::parse_owner_task_queue_events(
+            &serde_json::to_vec(&duplicate_ids).unwrap(),
+            "task-1",
+        )
+        .is_err());
     }
 
     #[test]
