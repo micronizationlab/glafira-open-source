@@ -1,0 +1,94 @@
+import unittest
+
+from scripts.bots import publish_required_ci as publisher
+
+
+class RequiredCiPublisherLogicTests(unittest.TestCase):
+    def setUp(self):
+        self.repository = publisher.REPOSITORY
+        publisher.REPOSITORY = "micronizationlab/glafira-open-source"
+
+    def tearDown(self):
+        publisher.REPOSITORY = self.repository
+
+    def run_record(self, run_id=10, attempt=1, pr_number=7, sha="head-sha"):
+        return {
+            "id": run_id, "run_number": run_id, "run_attempt": attempt,
+            "event": "pull_request", "head_sha": sha, "head_branch": "feature",
+            "head_repository": {"full_name": "micronizationlab/glafira-open-source"},
+            "pull_requests": [{"number": pr_number}],
+        }
+
+    def jobs(self):
+        return [
+            {"name": "detect-changes", "conclusion": "success"},
+            {"name": "policy-checks", "conclusion": "success"},
+            {"name": "required-ci", "conclusion": "success"},
+            {"name": "Fast CI reusable workflow / Core Lite wheel and unit tests", "conclusion": "success"},
+            {"name": "Fast CI reusable workflow / Android APK", "conclusion": "skipped"},
+            {"name": "Full CI when requested", "conclusion": "skipped"},
+        ]
+
+    def test_latest_run_is_selected_by_run_number_and_attempt(self):
+        latest = publisher.latest_matching_run(
+            [self.run_record(9, 4), self.run_record(10, 1), self.run_record(10, 2)],
+            7, "head-sha", "micronizationlab/glafira-open-source", "feature",
+        )
+        self.assertEqual(latest["id"], 10)
+        self.assertEqual(latest["run_attempt"], 2)
+
+    def test_run_for_another_pr_or_source_repository_is_rejected(self):
+        run = self.run_record()
+        self.assertFalse(publisher.run_matches_pr(
+            run, 8, "head-sha", "micronizationlab/glafira-open-source", "feature"
+        ))
+        self.assertFalse(publisher.run_matches_pr(
+            run, 7, "head-sha", "attacker/fork", "feature"
+        ))
+
+    def test_required_jobs_and_skipped_unaffected_fast_jobs_pass(self):
+        self.assertEqual(publisher.required_job_failures(self.jobs(), False), [])
+
+    def test_full_ci_label_requires_success(self):
+        self.assertTrue(any(
+            "Full CI is required" in item
+            for item in publisher.required_job_failures(self.jobs(), True)
+        ))
+
+    def test_failed_or_missing_required_job_fails_closed(self):
+        jobs = self.jobs()
+        jobs[1]["conclusion"] = "failure"
+        jobs = [job for job in jobs if job["name"] != "required-ci"]
+        failures = publisher.required_job_failures(jobs, False)
+        self.assertTrue(any("policy-checks" in item for item in failures))
+        self.assertTrue(any("required-ci" in item for item in failures))
+
+    def test_missing_fast_ci_records_fails_closed(self):
+        jobs = [job for job in self.jobs() if not job["name"].startswith("Fast CI")]
+        self.assertTrue(any(
+            "no job records" in item
+            for item in publisher.required_job_failures(jobs, False)
+        ))
+
+    def test_live_pr_must_match_exact_head_source_and_target(self):
+        pr = {
+            "state": "open", "merged": False,
+            "base": {"ref": "main", "sha": "base"},
+            "head": {"sha": "head-sha", "repo": {"full_name": "micronizationlab/glafira-open-source"}},
+            "merge_commit_sha": "merge-sha",
+        }
+        self.assertTrue(publisher.verified_live_pr(
+            pr, "head-sha", "micronizationlab/glafira-open-source"
+        )[0])
+        self.assertFalse(publisher.verified_live_pr(
+            pr, "old-sha", "micronizationlab/glafira-open-source"
+        )[0])
+        self.assertFalse(publisher.verified_live_pr(pr, "head-sha", "attacker/fork")[0])
+        pr["base"]["ref"] = "release"
+        self.assertFalse(publisher.verified_live_pr(
+            pr, "head-sha", "micronizationlab/glafira-open-source"
+        )[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
