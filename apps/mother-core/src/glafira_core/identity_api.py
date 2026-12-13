@@ -21,6 +21,8 @@ import threading
 import time
 
 from fastapi import APIRouter, Header, HTTPException, Query, Request, Response
+from starlette.background import BackgroundTask
+from starlette.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
 
 from .bridge_certificates import BridgeCertificateMismatchError
@@ -38,6 +40,45 @@ from .identity import (
     IdentityDeviceSessionLimitError,
     IdentityStore,
 )
+
+
+class BridgeShutdownChallengeStore:
+    """Bounded, one-use, same-peer nonce store for Desktop shutdown control."""
+
+    def __init__(self, *, max_entries: int = 32, ttl_seconds: float = 15.0) -> None:
+        self._max_entries = max_entries
+        self._ttl_seconds = ttl_seconds
+        self._entries: dict[str, tuple[tuple[str, int], float]] = {}
+        self._lock = threading.Lock()
+
+    def _purge_expired(self, now: float) -> None:
+        expired = [
+            nonce for nonce, (_, expires_at) in self._entries.items()
+            if expires_at <= now
+        ]
+        for nonce in expired:
+            self._entries.pop(nonce, None)
+
+    def issue(self, nonce: str, peer: tuple[str, int]) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            self._purge_expired(now)
+            if nonce in self._entries:
+                return False
+            while len(self._entries) >= self._max_entries:
+                oldest = min(self._entries, key=lambda item: self._entries[item][1])
+                self._entries.pop(oldest, None)
+            self._entries[nonce] = (peer, now + self._ttl_seconds)
+            return True
+
+    def consume(self, nonce: str, peer: tuple[str, int]) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            self._purge_expired(now)
+            entry = self._entries.pop(nonce, None)
+            return bool(entry and entry[0] == peer and entry[1] > now)
+
+
 
 
 _AUTH_REQUEST_SLOTS = threading.BoundedSemaphore(32)
@@ -244,7 +285,42 @@ class RequestBodyLimitMiddleware:
 
         path = str(scope.get("path", ""))
         method = scope.get("method")
-        if method == "GET" and path == "/internal/bridge/challenge":
+        if method == "POST" and path == "/internal/bridge/shutdown":
+            content_length_values = [
+                value.decode("latin-1")
+                for name, value in scope.get("headers", [])
+                if name.lower() == b"content-length"
+            ]
+            transfer_encoding_values = [
+                value for name, value in scope.get("headers", [])
+                if name.lower() == b"transfer-encoding"
+            ]
+            if (
+                len(content_length_values) > 1
+                or (content_length_values and content_length_values[0] != "0")
+                or transfer_encoding_values
+            ):
+                await Response(status_code=400, content="Shutdown control request must be empty")(
+                    scope, receive, send
+                )
+                return
+            if not _AUTH_BRIDGE_REQUEST_SLOTS.acquire(blocking=False):
+                await Response(
+                    status_code=429,
+                    content="Too many concurrent Core identity checks",
+                    headers={"Retry-After": "1"},
+                )(scope, receive, send)
+                return
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                _AUTH_BRIDGE_REQUEST_SLOTS.release()
+            return
+
+        if method == "GET" and path in {
+            "/internal/bridge/challenge",
+            "/internal/bridge/shutdown/challenge",
+        }:
             if not _AUTH_BRIDGE_REQUEST_SLOTS.acquire(blocking=False):
                 await Response(
                     status_code=429,
@@ -961,6 +1037,87 @@ def create_identity_router(
             bridge_secret, bytes.fromhex(nonce), hashlib.sha256
         ).hexdigest()
         return {"proof": proof}
+
+    @router.get("/internal/bridge/shutdown/challenge")
+    async def prove_desktop_shutdown_authority(
+        request: Request, response: Response, nonce: str = Query(...)
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if len(nonce) != 64 or any(
+            character not in "0123456789abcdef" for character in nonce
+        ):
+            raise HTTPException(status_code=400, detail="Invalid Desktop shutdown challenge")
+        bridge_secret = getattr(request.app.state, "bridge_secret", None)
+        store = getattr(request.app.state, "bridge_shutdown_challenge_store", None)
+        peer = request.client
+        if (
+            not isinstance(bridge_secret, bytearray)
+            or len(bridge_secret) != 64
+            or store is None
+            or peer is None
+        ):
+            raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        if not store.issue(nonce, (peer.host, peer.port)):
+            raise HTTPException(status_code=409, detail="Desktop shutdown challenge was already used")
+        proof = hmac.new(
+            bridge_secret, bytes.fromhex(nonce), hashlib.sha256
+        ).hexdigest()
+        return {"proof": proof}
+
+    @router.post("/internal/bridge/shutdown", status_code=202)
+    async def request_desktop_shutdown(
+        request: Request,
+        response: Response,
+        nonce: str = Header(..., alias="X-GLAFIRA-Bridge-Shutdown-Nonce"),
+        proof: str = Header(..., alias="X-GLAFIRA-Bridge-Shutdown-Proof"),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        if (
+            len(nonce) != 64
+            or any(character not in "0123456789abcdef" for character in nonce)
+            or len(proof) != 64
+            or any(character not in "0123456789abcdef" for character in proof)
+        ):
+            raise HTTPException(status_code=403, detail="Desktop shutdown authentication failed")
+        bridge_secret = getattr(request.app.state, "bridge_secret", None)
+        store = getattr(request.app.state, "bridge_shutdown_challenge_store", None)
+        peer = request.client
+        if (
+            not isinstance(bridge_secret, bytearray)
+            or len(bridge_secret) != 64
+            or store is None
+            or peer is None
+        ):
+            raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        if not store.consume(nonce, (peer.host, peer.port)):
+            raise HTTPException(status_code=403, detail="Desktop shutdown authentication failed")
+        expected = hmac.new(
+            bridge_secret,
+            b"POST\n/internal/bridge/shutdown\n" + bytes.fromhex(nonce),
+            hashlib.sha256,
+        ).hexdigest()
+        if not hmac.compare_digest(proof, expected):
+            raise HTTPException(status_code=403, detail="Desktop shutdown authentication failed")
+        shutdown_requested = getattr(request.app.state, "shutdown_requested", None)
+        if shutdown_requested is None or not callable(getattr(shutdown_requested, "set", None)):
+            raise HTTPException(status_code=503, detail="Desktop shutdown control is unavailable")
+        if shutdown_requested.is_set():
+            return JSONResponse(
+                status_code=202,
+                content={"status": "shutting_down"},
+                headers={"Cache-Control": "no-store"},
+            )
+
+        def signal_shutdown() -> None:
+            request.app.state.ready = False
+            shutdown_requested.set()
+
+        return JSONResponse(
+            status_code=202,
+            content={"status": "shutting_down"},
+            background=BackgroundTask(signal_shutdown),
+            headers={"Cache-Control": "no-store"},
+        )
 
     @router.get("/auth/client-id")
     async def get_desktop_client_id(request: Request, response: Response):
