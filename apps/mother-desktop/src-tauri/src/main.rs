@@ -6777,7 +6777,10 @@ mod tests {
         let completed =
             super::wait_for_shutdown_worker(&mut worker, std::time::Duration::from_millis(50));
         assert!(!completed);
-        assert!(worker.is_some(), "timed-out shutdown worker handle must remain owned");
+        assert!(
+            worker.is_some(),
+            "timed-out shutdown worker handle must remain owned"
+        );
         assert!(started.elapsed() >= std::time::Duration::from_millis(50));
         // Keep the worker blocked until the bounded-wait result is captured;
         // the test no longer depends on a second thread being scheduled late.
