@@ -587,6 +587,13 @@ def create_shared_read_router() -> APIRouter:
                     "watermark_sequence": int(meta["watermark_sequence"]),
                     "retained_floor_sequence": int(meta["retained_floor_sequence"]),
                     "feed_generation": str(meta["feed_generation"]),
+                    "cursors": {
+                        domain: _encode_change_cursor(
+                            domain, str(meta["feed_generation"]),
+                            int(meta["watermark_sequence"]), int(meta["watermark_sequence"]),
+                        )
+                        for domain in ("projects", "tasks")
+                    },
                     "items": items,
                     "next_cursor": (
                         _encode_snapshot_cursor(snapshot_id, last_ordinal)
@@ -748,6 +755,7 @@ def create_shared_read_router() -> APIRouter:
                             values.append((
                                 "tombstone", str(row["domain"]),
                                 json.dumps({
+                                    "domain": str(row["domain"]),
                                     "id": str(row["aggregate_id"]),
                                     "version": int(row["base_version"]) + 1,
                                     "deleted_at": str(row["created_at"]),
