@@ -620,6 +620,42 @@ class OutboxStoreTest {
     }
 
     @Test
+    fun failedIncrementalPageRollsBackBothEntityChangesAndOpaqueCursor() {
+        val name = databaseName()
+        val store = OutboxStore(context, databaseName = name)
+        val baseline = SharedEntitySnapshot(
+            "projects", "project-001", 1L, """{"name":"baseline"}""",
+            "2026-12-13T00:00:00Z", 10L,
+        )
+        store.beginPagedSnapshot(
+            "a".repeat(32), "2026-12-13T00:30:00Z", 10L, 1L, "b".repeat(32),
+            "projects_cursor_10", "tasks_cursor_10", null, true,
+            listOf(baseline), emptyList(),
+        )
+        val database = context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null)
+        database.execSQL(
+            """CREATE TRIGGER reject_incremental_cache_write
+               BEFORE INSERT ON shared_entity_cache
+               BEGIN SELECT RAISE(ABORT, 'forced incremental page failure'); END""",
+        )
+        database.close()
+
+        val update = SharedEntitySnapshot(
+            "projects", "project-001", 2L, """{"name":"updated"}""",
+            "2026-12-13T00:00:01Z", 11L,
+        )
+        assertThrows(SQLiteException::class.java) {
+            store.applyOpaqueIncrementalPage(
+                "projects", "projects_cursor_11", 11L, true, listOf(update), emptyList(),
+            )
+        }
+        assertEquals("projects_cursor_10", store.domainSyncState("projects")?.cursor)
+        assertEquals("baseline", JSONObject(store.cachedEntities("projects", 10).single().payloadJson).getString("name"))
+        store.close()
+        context.deleteDatabase(name)
+    }
+
+    @Test
     fun incrementalChangesForOneEntityAreAppliedInServerSequenceOrder() {
         val store = OutboxStore(context, databaseName = databaseName())
         val baseline = SharedEntitySnapshot(
