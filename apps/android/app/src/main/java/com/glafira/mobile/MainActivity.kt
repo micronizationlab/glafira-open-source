@@ -317,6 +317,7 @@ class MainActivity : Activity() {
             sharedReadStatus.text = "Pair this device with Windows Mother to load shared data"
             return
         }
+        val requestPairing = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
         sharedReadInProgress = true
         sharedReadStatus.text = "Connecting securely to Core Lite…"
         Thread({
@@ -326,13 +327,17 @@ class MainActivity : Activity() {
                 // A stale refresh must never clear or schedule state for a replacement pairing.
                 if (sharedReadGeneration.isCurrent(requestGeneration)) {
                     try {
+                        val ownerStore = OwnerContextStore(this)
                         if (snapshot.freshness == SharedReadFreshness.SESSION_EXPIRED ||
                             (snapshot.freshness == SharedReadFreshness.OFFLINE &&
                                 snapshot.message.contains("pairing changed", ignoreCase = true))
                         ) {
-                            OwnerContextStore(this).clear()
+                            val ownerScopeId = ownerStore.currentOwnerScopeId()
+                            if (ownerScopeId != null && requestPairing != null) {
+                                ownerStore.clearIfCurrent(ownerScopeId, requestPairing)
+                            }
                         } else {
-                            OwnerContextStore(this).currentOwnerScopeId()?.let { ownerScopeId ->
+                            ownerStore.currentOwnerScopeId()?.let { ownerScopeId ->
                                 OutboxSyncScheduler.schedule(this, ownerScopeId, forceRecheck = forceSessionRenewal)
                             }
                         }
