@@ -23,6 +23,9 @@ use std::{
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(60);
 const LOOPBACK_HOST: &str = "127.0.0.1";
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
+const SHUTDOWN_PATH: &str = "/internal/bridge/shutdown";
+const GRACEFUL_SHUTDOWN_TIMEOUT: Duration = Duration::from_secs(75);
+const FAILED_SHUTDOWN_GRACE: Duration = Duration::from_secs(2);
 
 #[cfg(windows)]
 struct WindowsProcessJob {
@@ -31,6 +34,22 @@ struct WindowsProcessJob {
 
 #[cfg(windows)]
 impl WindowsProcessJob {
+    fn terminate(&self) -> Result<(), String> {
+        use windows_sys::Win32::{
+            Foundation::{GetLastError, HANDLE},
+            System::JobObjects::TerminateJobObject,
+        };
+        let terminated = unsafe { TerminateJobObject(self.handle as HANDLE, 1) };
+        if terminated == 0 {
+            Err(format!(
+                "cannot terminate Core Lite Windows process job: {}",
+                unsafe { GetLastError() }
+            ))
+        } else {
+            Ok(())
+        }
+    }
+
     fn assign(child: &Child) -> Result<Self, String> {
         use std::os::windows::io::AsRawHandle;
         use windows_sys::Win32::{
@@ -1043,7 +1062,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; update was not started".to_string());
+        }
 
         let digest_matches = hash_update_candidate(&candidate_executable)
             .map(|digest| digest == expected_sha256)
@@ -1106,7 +1127,9 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; restart was not started".to_string());
+        }
 
         let replacement = Self::start_ready(
             &executable,
@@ -1166,7 +1189,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let previous_bridge_environment = self.bridge_environment.clone();
         let previous_bridge_ready = self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not stop; Bridge reconfiguration was not started".to_string());
+        }
 
         match Self::start_ready(
             &executable,
@@ -1202,16 +1227,33 @@ impl CoreSupervisor {
         }
     }
 
-    pub fn shutdown(&mut self) {
-        stop_child(
+    pub fn shutdown(&mut self) -> bool {
+        #[cfg(windows)]
+        let stopped = stop_child_graceful(
             &mut self.child,
+            self.address,
+            self.bridge_secret.as_bytes(),
+            &mut self.stdout_reader,
+            &mut self.stderr_reader,
+            &self._process_job,
+        );
+        #[cfg(not(windows))]
+        let stopped = stop_child_graceful(
+            &mut self.child,
+            self.address,
+            self.bridge_secret.as_bytes(),
             &mut self.stdout_reader,
             &mut self.stderr_reader,
         );
-        if let Some(mut setup_token) = self.setup_token.take() {
-            setup_token.clear();
+
+        let child_exited = matches!(self.child.try_wait(), Ok(Some(_)));
+        if stopped || child_exited {
+            if let Some(mut setup_token) = self.setup_token.take() {
+                setup_token.clear();
+            }
+            self.bridge_secret.clear();
         }
-        self.bridge_secret.clear();
+        stopped
     }
 
     pub fn diagnostic(&self) -> String {
@@ -1224,7 +1266,28 @@ impl CoreSupervisor {
 
 impl Drop for CoreSupervisor {
     fn drop(&mut self) {
-        self.shutdown();
+        if !self.shutdown() {
+            if matches!(self.child.try_wait(), Ok(Some(_))) {
+                let _ = join_reader(&mut self.stdout_reader);
+                let _ = join_reader(&mut self.stderr_reader);
+            } else {
+                #[cfg(windows)]
+                if let Err(error) = self._process_job.terminate() {
+                    eprintln!("{error}");
+                }
+                let _ = self.child.kill();
+                if wait_for_child_exit(&mut self.child, Duration::from_secs(5)) {
+                    let _ = join_reader(&mut self.stdout_reader);
+                    let _ = join_reader(&mut self.stderr_reader);
+                } else {
+                    eprintln!("Core Lite process did not exit after forced shutdown deadline");
+                }
+                if let Some(mut setup_token) = self.setup_token.take() {
+                    setup_token.clear();
+                }
+                self.bridge_secret.clear();
+            }
+        }
     }
 }
 
@@ -1336,6 +1399,16 @@ impl RequestLimits {
         }
     }
 
+    fn shutdown() -> Self {
+        Self {
+            max_request_body_bytes: 0,
+            max_response_body_bytes: 4 * 1024,
+            write_timeout: Duration::from_secs(2),
+            response_timeout: Duration::from_secs(3),
+            model_generation: false,
+        }
+    }
+
     fn task_queue() -> Self {
         Self {
             max_request_body_bytes: 4 * 1024,
@@ -1402,6 +1475,17 @@ fn request_core_inner_with_progress(
     const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
     const REQUEST_TIMEOUT: Duration = Duration::from_secs(4);
 
+    let is_shutdown_request = method == "POST" && path == SHUTDOWN_PATH;
+    if path == SHUTDOWN_PATH
+        && (!is_shutdown_request
+            || expected_child.is_none()
+            || setup_token.is_some()
+            || session_token.is_some()
+            || body.is_some()
+            || idempotency_key.is_some())
+    {
+        return Err("invalid supervised Core shutdown request".to_string());
+    }
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
         || !path.starts_with('/')
@@ -1455,8 +1539,13 @@ fn request_core_inner_with_progress(
             return Err("Core Lite process is no longer running".to_string());
         }
     }
+    let challenge_timeout = if is_shutdown_request {
+        Duration::from_secs(2)
+    } else {
+        REQUEST_TIMEOUT
+    };
     stream
-        .set_write_timeout(Some(REQUEST_TIMEOUT))
+        .set_write_timeout(Some(challenge_timeout))
         .map_err(|_| "cannot configure Core Lite write timeout".to_string())?;
     // Keep only one unread byte internally so a bearer response is not copied
     // into a second, long-lived BufReader allocation.
@@ -1468,7 +1557,11 @@ fn request_core_inner_with_progress(
     // the identity check and the credential-bearing request.
     let nonce = generate_random_secret(32)?;
     let nonce_hex = hex_encode(nonce.as_bytes());
-    let challenge_path = format!("/internal/bridge/challenge?nonce={nonce_hex}");
+    let challenge_path = if is_shutdown_request {
+        format!("/internal/bridge/shutdown/challenge?nonce={nonce_hex}")
+    } else {
+        format!("/internal/bridge/challenge?nonce={nonce_hex}")
+    };
     write_http_request(
         reader.get_mut(),
         address,
@@ -1482,7 +1575,7 @@ fn request_core_inner_with_progress(
     )?;
     let challenge = read_http_response_with_limits(
         &mut reader,
-        Instant::now() + REQUEST_TIMEOUT,
+        Instant::now() + challenge_timeout,
         16 * 1024,
         cancelled,
     )?;
@@ -1514,6 +1607,19 @@ fn request_core_inner_with_progress(
         return Err("Model generation was cancelled".to_string());
     }
 
+    let shutdown_proof = if is_shutdown_request {
+        let mut authenticator = Hmac::<Sha256>::new_from_slice(bridge_secret)
+            .map_err(|_| "Core bridge authentication is unavailable".to_string())?;
+        authenticator.update(b"POST\n/internal/bridge/shutdown\n");
+        authenticator.update(nonce.as_bytes());
+        Some(hex_encode(&authenticator.finalize().into_bytes()))
+    } else {
+        None
+    };
+    let shutdown_auth = shutdown_proof
+        .as_ref()
+        .map(|proof| (nonce_hex.as_bytes(), proof.as_bytes()));
+
     reader
         .get_ref()
         .set_write_timeout(Some(limits.write_timeout))
@@ -1531,6 +1637,7 @@ fn request_core_inner_with_progress(
         limits.max_request_body_bytes,
         Some(Instant::now() + limits.write_timeout),
         cancelled,
+        shutdown_auth,
     )?;
     if let Some(request_sent) = request_sent {
         request_sent.store(true, Ordering::Release);
@@ -1591,6 +1698,7 @@ fn write_http_request_with_options(
     max_body_bytes: usize,
     deadline: Option<Instant>,
     cancelled: Option<&AtomicBool>,
+    shutdown_auth: Option<(&[u8], &[u8])>,
 ) -> Result<(), String> {
     if !address.ip().is_loopback()
         || !matches!(method, "GET" | "POST")
@@ -1611,6 +1719,20 @@ fn write_http_request_with_options(
         || session_token.is_some_and(|token| !validate_token(token))
     {
         return Err("invalid local Core credential format".to_string());
+    }
+    if path == SHUTDOWN_PATH && shutdown_auth.is_none() {
+        return Err("supervised Core shutdown authentication is required".to_string());
+    }
+    if let Some((nonce, proof)) = shutdown_auth {
+        if method != "POST"
+            || path != SHUTDOWN_PATH
+            || nonce.len() != 64
+            || proof.len() != 64
+            || !nonce.iter().all(u8::is_ascii_hexdigit)
+            || !proof.iter().all(u8::is_ascii_hexdigit)
+        {
+            return Err("invalid supervised Core shutdown authentication".to_string());
+        }
     }
     let body_bytes = body.unwrap_or_default();
     if body_bytes.len() > max_body_bytes {
@@ -1660,6 +1782,13 @@ fn write_http_request_with_options(
         request.0.extend_from_slice(key);
         request.0.extend_from_slice(b"\r\n");
     }
+    if let Some((nonce, proof)) = shutdown_auth {
+        request.0.extend_from_slice(b"X-GLAFIRA-Bridge-Shutdown-Nonce: ");
+        request.0.extend_from_slice(nonce);
+        request.0.extend_from_slice(b"\r\nX-GLAFIRA-Bridge-Shutdown-Proof: ");
+        request.0.extend_from_slice(proof);
+        request.0.extend_from_slice(b"\r\n");
+    }
     request.0.extend_from_slice(b"\r\n");
     write_request_bytes(stream, request.as_bytes(), deadline, cancelled)?;
     write_request_bytes(stream, body_bytes, deadline, cancelled)
@@ -1688,6 +1817,7 @@ fn write_http_request_with_limit(
         body,
         idempotency_key,
         max_body_bytes,
+        None,
         None,
         None,
     )
@@ -1879,29 +2009,93 @@ fn hex_nibble(value: u8) -> Option<u8> {
     }
 }
 
+fn wait_for_child_exit(child: &mut Child, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => return true,
+            Ok(None) if Instant::now() < deadline => {
+                thread::sleep(Duration::from_millis(50));
+            }
+            Ok(None) | Err(_) => return false,
+        }
+    }
+}
+
+fn join_reader(reader: &mut Option<JoinHandle<()>>) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let finished = reader.as_ref().is_none_or(JoinHandle::is_finished);
+        if finished {
+            if let Some(reader) = reader.take() {
+                let _ = reader.join();
+            }
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
+
 fn terminate(child: &mut Child) {
     if matches!(child.try_wait(), Ok(None) | Err(_)) {
         let _ = child.kill();
+        if !wait_for_child_exit(child, Duration::from_secs(5)) {
+            eprintln!("Core Lite process did not exit after startup-failure termination");
+        }
     }
-    let _ = child.wait();
 }
 
-fn stop_child(
+fn stop_child_graceful(
     child: &mut Child,
+    address: SocketAddr,
+    bridge_secret: &[u8],
     stdout_reader: &mut Option<JoinHandle<()>>,
     stderr_reader: &mut Option<JoinHandle<()>>,
-) {
-    if matches!(child.try_wait(), Ok(None) | Err(_)) {
-        let _ = child.kill();
+    #[cfg(windows)] process_job: &WindowsProcessJob,
+) -> bool {
+    if matches!(child.try_wait(), Ok(Some(_))) {
+        return join_reader(stdout_reader) && join_reader(stderr_reader);
     }
-    let _ = child.wait();
 
-    if let Some(reader) = stdout_reader.take() {
-        let _ = reader.join();
+    let accepted = request_core_inner(
+        address,
+        Some(child),
+        bridge_secret,
+        "POST",
+        SHUTDOWN_PATH,
+        None,
+        None,
+        None,
+        None,
+        RequestLimits::shutdown(),
+        None,
+    )
+    .is_ok_and(|response| response.status == 202);
+
+    let graceful_timeout = if accepted {
+        GRACEFUL_SHUTDOWN_TIMEOUT
+    } else {
+        FAILED_SHUTDOWN_GRACE
+    };
+    if !wait_for_child_exit(child, graceful_timeout) {
+        eprintln!(
+            "Core Lite graceful shutdown was not completed before its deadline; forcing termination"
+        );
+        #[cfg(windows)]
+        if let Err(error) = process_job.terminate() {
+            eprintln!("{error}");
+        }
+        let _ = child.kill();
+        if !wait_for_child_exit(child, Duration::from_secs(5)) {
+            eprintln!("Core Lite process did not exit after forced termination deadline");
+            return false;
+        }
     }
-    if let Some(reader) = stderr_reader.take() {
-        let _ = reader.join();
-    }
+
+    join_reader(stdout_reader) && join_reader(stderr_reader)
 }
 
 fn drain_stderr(mut stderr: impl Read, log_path: PathBuf) {
@@ -3500,4 +3694,349 @@ mod tests {
         canceller.join().expect("join cancellation signal");
         server.join().expect("join cancellation server");
     }
+}
+
+
+#[cfg(test)]
+mod shutdown_control_tests {
+    use super::*;
+    use std::io::Read;
+    use std::net::TcpListener;
+
+    #[test]
+    fn shutdown_request_requires_supervised_child_identity() {
+        let address = SocketAddr::from(([127, 0, 0, 1], 1));
+        let result = request_core_inner(
+            address,
+            None,
+            &[b'a'; 64],
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        );
+        let error = match result {
+            Ok(_) => panic!("shutdown without a supervised child was accepted"),
+            Err(error) => error,
+        };
+        assert!(error.contains("invalid supervised Core shutdown request"));
+    }
+
+    #[test]
+    fn shutdown_http_writer_rejects_missing_client_proof() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let mut client = TcpStream::connect(address).expect("connect test listener");
+        let (_server, _) = listener.accept().expect("accept test client");
+        let result = write_http_request_with_options(
+            &mut client,
+            address,
+            "POST",
+            SHUTDOWN_PATH,
+            true,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            None,
+        );
+        assert!(result
+            .unwrap_err()
+            .contains("supervised Core shutdown authentication is required"));
+    }
+
+    #[test]
+    fn shutdown_http_writer_sends_one_use_nonce_and_hmac_headers() {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let mut client = TcpStream::connect(address).expect("connect test listener");
+        let (mut server, _) = listener.accept().expect("accept test client");
+        server
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .expect("set test read timeout");
+        let nonce = b"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let proof = b"abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789";
+        write_http_request_with_options(
+            &mut client,
+            address,
+            "POST",
+            SHUTDOWN_PATH,
+            true,
+            None,
+            None,
+            None,
+            None,
+            0,
+            None,
+            None,
+            Some((nonce, proof)),
+        )
+        .expect("write authenticated shutdown request");
+        drop(client);
+
+        let mut request = Vec::new();
+        server.read_to_end(&mut request).expect("read request");
+        let request = String::from_utf8(request).expect("request is UTF-8");
+        assert!(request.contains(
+            "X-GLAFIRA-Bridge-Shutdown-Nonce: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        ));
+        assert!(request.contains(
+            "X-GLAFIRA-Bridge-Shutdown-Proof: abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"
+        ));
+        assert!(request.starts_with("POST /internal/bridge/shutdown HTTP/1.1\r\n"));
+    }
+
+    fn spawn_test_child(long_running: bool) -> Child {
+        let mut command = Command::new(std::env::current_exe().expect("current test executable"));
+        command
+            .arg("child_process_helper")
+            .arg("--nocapture")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
+        if long_running {
+            command.env("GLAFIRA_CORE_SUPERVISOR_TEST_CHILD", "1");
+        }
+        command.spawn().expect("spawn test child process")
+    }
+
+    #[test]
+    fn child_process_helper() {
+        if std::env::var_os("GLAFIRA_CORE_SUPERVISOR_TEST_CHILD").is_some() {
+            loop {
+                thread::sleep(Duration::from_secs(1));
+            }
+        }
+    }
+
+    #[test]
+    fn child_crash_is_observed_without_waiting_indefinitely() {
+        let mut child = spawn_test_child(false);
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn shutdown_drain_deadline_is_bounded_before_forced_termination() {
+        let mut child = spawn_test_child(true);
+        let started = Instant::now();
+        assert!(!wait_for_child_exit(&mut child, Duration::from_millis(100)));
+        assert!(started.elapsed() < Duration::from_secs(1));
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn supervisor_shutdown_uses_same_connection_and_client_hmac() {
+        use std::io::{Read, Write};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind test listener");
+        let address = listener.local_addr().expect("test listener address");
+        let secret = [b'a'; 64];
+        let server_secret = secret;
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept supervised child request");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set listener timeout");
+            let mut challenge_request = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut chunk).expect("read challenge request");
+                if read == 0 {
+                    panic!("client closed before shutdown challenge");
+                }
+                challenge_request.extend_from_slice(&chunk[..read]);
+                if challenge_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let challenge_request =
+                String::from_utf8(challenge_request).expect("challenge request is UTF-8");
+            let challenge_line = challenge_request.lines().next().expect("challenge line");
+            let challenge_path = challenge_line.split_whitespace().nth(1).expect("challenge path");
+            let nonce = challenge_path
+                .split("nonce=")
+                .nth(1)
+                .expect("challenge nonce");
+            let nonce_bytes: Vec<u8> = nonce
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    u8::from_str_radix(
+                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
+                        16,
+                    )
+                    .expect("nonce is hexadecimal")
+                })
+                .collect();
+            let mut challenge_auth =
+                Hmac::<Sha256>::new_from_slice(&server_secret).expect("challenge HMAC key");
+            challenge_auth.update(&nonce_bytes);
+            let challenge_proof = hex_encode(&challenge_auth.finalize().into_bytes());
+            let challenge_body = format!("{{\"proof\":\"{challenge_proof}\"}}");
+            let challenge_response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                challenge_body.len(),
+                challenge_body
+            );
+            stream
+                .write_all(challenge_response.as_bytes())
+                .expect("write challenge response");
+
+            let mut shutdown_request = Vec::new();
+            loop {
+                let read = stream.read(&mut chunk).expect("read shutdown request");
+                if read == 0 {
+                    panic!("client closed before authenticated shutdown request");
+                }
+                shutdown_request.extend_from_slice(&chunk[..read]);
+                if shutdown_request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let shutdown_request =
+                String::from_utf8(shutdown_request).expect("shutdown request is UTF-8");
+            assert!(shutdown_request.starts_with(
+                "POST /internal/bridge/shutdown HTTP/1.1\r\n"
+            ));
+            let nonce_header = shutdown_request
+                .lines()
+                .find_map(|line| line.strip_prefix("X-GLAFIRA-Bridge-Shutdown-Nonce: "))
+                .expect("shutdown nonce header");
+            let proof_header = shutdown_request
+                .lines()
+                .find_map(|line| line.strip_prefix("X-GLAFIRA-Bridge-Shutdown-Proof: "))
+                .expect("shutdown proof header");
+            assert_eq!(nonce_header, nonce);
+            let mut shutdown_auth =
+                Hmac::<Sha256>::new_from_slice(&server_secret).expect("shutdown HMAC key");
+            shutdown_auth.update(b"POST\n/internal/bridge/shutdown\n");
+            shutdown_auth.update(&nonce_bytes);
+            assert_eq!(
+                proof_header,
+                hex_encode(&shutdown_auth.finalize().into_bytes())
+            );
+            stream
+                .write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .expect("write shutdown acceptance");
+        });
+
+        let mut child = spawn_test_child(true);
+        let response = request_core_inner(
+            address,
+            Some(&mut child),
+            &secret,
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        )
+        .expect("authenticated shutdown request");
+        assert_eq!(response.status, 202);
+        server.join().expect("supervised child server thread");
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[test]
+    fn wrong_child_listener_cannot_authorize_shutdown() {
+        use std::io::{Read, Write};
+
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("bind wrong-child listener");
+        let address = listener.local_addr().expect("wrong-child listener address");
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("accept shutdown challenge");
+            stream
+                .set_read_timeout(Some(Duration::from_secs(2)))
+                .expect("set listener timeout");
+            let mut request = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            loop {
+                let read = stream.read(&mut chunk).expect("read challenge request");
+                if read == 0 {
+                    break;
+                }
+                request.extend_from_slice(&chunk[..read]);
+                if request.windows(4).any(|window| window == b"\r\n\r\n") {
+                    break;
+                }
+            }
+            let request = String::from_utf8(request).expect("challenge request is UTF-8");
+            let request_line = request.lines().next().expect("HTTP request line");
+            let path = request_line.split_whitespace().nth(1).expect("challenge path");
+            let nonce = path
+                .split("nonce=")
+                .nth(1)
+                .expect("challenge nonce query");
+            let nonce_bytes: Vec<u8> = nonce
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|pair| {
+                    u8::from_str_radix(
+                        std::str::from_utf8(pair).expect("nonce hex is UTF-8"),
+                        16,
+                    )
+                    .expect("nonce is hexadecimal")
+                })
+                .collect();
+            let wrong_secret = [b'b'; 64];
+            let mut authenticator =
+                Hmac::<Sha256>::new_from_slice(&wrong_secret).expect("wrong test secret");
+            authenticator.update(&nonce_bytes);
+            let proof = hex_encode(&authenticator.finalize().into_bytes());
+            let body = format!("{{\"proof\":\"{proof}\"}}");
+            let response = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: keep-alive\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream
+                .write_all(response.as_bytes())
+                .expect("write wrong-child proof");
+        });
+
+        let mut child = spawn_test_child(true);
+        let correct_secret = [b'a'; 64];
+        let result = request_core_inner(
+            address,
+            Some(&mut child),
+            &correct_secret,
+            "POST",
+            SHUTDOWN_PATH,
+            None,
+            None,
+            None,
+            None,
+            RequestLimits::shutdown(),
+            None,
+        );
+        let error = match result {
+            Ok(_) => panic!("wrong-child listener authorized shutdown"),
+            Err(error) => error,
+        };
+        assert!(error.to_ascii_lowercase().contains("proof"));
+        server.join().expect("wrong-child server thread");
+        let _ = child.kill();
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_job_termination_stops_supervised_core_process() {
+        let mut child = spawn_test_child(true);
+        let job = WindowsProcessJob::assign(&child).expect("assign test child to job");
+        job.terminate().expect("terminate Windows process job");
+        assert!(wait_for_child_exit(&mut child, Duration::from_secs(5)));
+    }
+
 }
