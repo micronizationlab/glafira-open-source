@@ -79,6 +79,8 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertIn("timeout --foreground 60", RUNNER)
         self.assertIn("trap cleanup EXIT", RUNNER)
         self.assertIn("capture_failure_diagnostics", RUNNER)
+        self.assertIn("emulator_process_is_running", RUNNER)
+        self.assertIn('wait "$EMULATOR_PID"', RUNNER)
         self.assertIn('input keyevent 82', RUNNER)
         self.assertIn("screen_off_timeout 1800000", RUNNER)
 
