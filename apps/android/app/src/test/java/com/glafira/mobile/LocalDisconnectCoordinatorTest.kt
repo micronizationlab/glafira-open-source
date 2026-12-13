@@ -1,6 +1,8 @@
 package com.glafira.mobile
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalDisconnectCoordinatorTest {
@@ -87,5 +89,20 @@ class LocalDisconnectCoordinatorTest {
             ),
             result,
         )
+    }
+}
+
+class SharedReadRequestGateTest {
+    @Test
+    fun disconnectInvalidatesCallbacksCapturedBeforeTheReset() {
+        val gate = SharedReadRequestGate()
+        val inFlightRequest = gate.capture()
+        assertTrue(gate.isCurrent(inFlightRequest))
+
+        gate.invalidate()
+
+        assertFalse(gate.isCurrent(inFlightRequest))
+        val postDisconnectRequest = gate.capture()
+        assertTrue(gate.isCurrent(postDisconnectRequest))
     }
 }
