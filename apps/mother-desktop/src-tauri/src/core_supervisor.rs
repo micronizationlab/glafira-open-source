@@ -1195,6 +1195,10 @@ pub fn request_core(
 }
 
 #[derive(Clone, Copy)]
+// JSON can expand each control byte in a 1 MiB model result to a six-byte
+// \\u00XX escape. Keep the envelope bounded without rejecting a valid result.
+const MODEL_GENERATION_RESPONSE_BODY_LIMIT: usize = 6 * 1024 * 1024 + 4096;
+
 struct RequestLimits {
     max_request_body_bytes: usize,
     max_response_body_bytes: usize,
@@ -1217,7 +1221,7 @@ impl RequestLimits {
     fn model_generation() -> Self {
         Self {
             max_request_body_bytes: 1024 * 1024,
-            max_response_body_bytes: 1024 * 1024 + 4096,
+            max_response_body_bytes: MODEL_GENERATION_RESPONSE_BODY_LIMIT,
             write_timeout: Duration::from_secs(15),
             response_timeout: Duration::from_secs(600),
             model_generation: true,
@@ -2919,7 +2923,7 @@ mod tests {
         assert_eq!(standard.max_response_body_bytes, 16 * 1024);
         assert_eq!(standard.response_timeout, Duration::from_secs(4));
         assert_eq!(model.max_request_body_bytes, 1024 * 1024);
-        assert_eq!(model.max_response_body_bytes, 1024 * 1024 + 4096);
+        assert_eq!(model.max_response_body_bytes, 6 * 1024 * 1024 + 4096);
         assert_eq!(model.write_timeout, Duration::from_secs(15));
         assert_eq!(model.response_timeout, Duration::from_secs(600));
 
