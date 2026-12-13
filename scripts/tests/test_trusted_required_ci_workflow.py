@@ -50,7 +50,9 @@ class TrustedRequiredCiWorkflowTests(unittest.TestCase):
     def test_fork_and_stale_run_guards_are_present(self):
         self.assertIn("fork PRs retain the existing no-status behavior", self.publisher)
         self.assertIn("A newer PR Gate run or rerun exists", self.publisher)
-        self.assertIn("PR base advanced after this PR Gate run", self.publisher)
+        self.assertIn("exact matching PR head/base/source record", self.publisher)
+        self.assertIn("exactly one PR identity record", self.publisher)
+        self.assertIn("base SHA", self.publisher)
         self.assertIn("Trusted pending; base=", self.publisher)
         self.assertIn("No matching trusted pending attestation", self.publisher)
         self.assertIn("pull_request_target", self.publisher)
