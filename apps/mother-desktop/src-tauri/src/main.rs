@@ -3321,6 +3321,14 @@ async fn owner_prepare_update(app: tauri::AppHandle) -> Result<bool, String> {
         let result = parse_pre_update_gate_response(&response.body);
         response.body.fill(0);
         result?;
+        // The restore drill can take long enough for the owner session to expire.
+        // Revalidate after it completes, immediately before authorizing installation.
+        if !cached_owner_session_status(&state)? {
+            clear_owner_session(&state);
+            return Err(
+                "owner_session_expired: sign in again before installing the update".to_string(),
+            );
+        }
         Ok(true)
     })
     .await
