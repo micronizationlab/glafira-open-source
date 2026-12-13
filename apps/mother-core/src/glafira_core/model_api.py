@@ -62,6 +62,7 @@ def _safe_model_error(error: ModelRouterError) -> tuple[int, dict[str, object]]:
         "model_timeout": (504, "The local model request exceeded its deadline.", True),
         "model_policy_denied": (403, "The model request was denied by local policy.", False),
         "model_invalid_response": (502, "The local model returned an invalid response.", False),
+        "model_request_too_large": (413, "The model request exceeds the size limit.", False),
         "model_adapter_failure": (502, "The local model request failed.", error.retryable),
         "model_cancelled": (409, "The local model request was cancelled.", False),
     }
