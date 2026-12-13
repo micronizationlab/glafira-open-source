@@ -60,7 +60,9 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
+    setEventsLoading(false);
     if (coreStatus !== "ready") {
+      setActionMessage("");
       setLoading(false);
       setItems([]);
       setHasNext(false);
@@ -118,7 +120,12 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     } catch (error) {
       if (requestId !== detailRequestId.current) return;
       setEvents([]);
+      const kind = taskQueueErrorKind(error);
       handleError(error);
+      if (kind === "conflict" || kind === "core-unavailable") {
+        setSelected(null);
+        setRefreshKey(value => value + 1);
+      }
     } finally {
       if (requestId === detailRequestId.current) setEventsLoading(false);
     }
@@ -144,6 +151,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
       detailRequestId.current += 1;
       setSelected(null);
       setEvents([]);
+      setEventsLoading(false);
       setOffset(0);
       setActionMessage(
         action === "cancel" ? "Отмена задачи подтверждена." : "Задача возвращена в очередь.",
@@ -157,6 +165,11 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
         detailRequestId.current += 1;
         setSelected(null);
         setEvents([]);
+        setEventsLoading(false);
+        if (kind === "core-unavailable") {
+          setItems([]);
+          setHasNext(false);
+        }
         setRefreshKey(value => value + 1);
       }
     } finally {
@@ -176,6 +189,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
+    setEventsLoading(false);
     setActionMessage("");
   };
 
@@ -184,6 +198,7 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
     detailRequestId.current += 1;
     setSelected(null);
     setEvents([]);
+    setEventsLoading(false);
     setActionMessage("");
   };
 
@@ -335,7 +350,12 @@ export function TaskQueueScreen({ invoke, coreStatus, onSessionExpired }: TaskQu
             <button
               className="logout-button"
               type="button"
-              onClick={() => { setSelected(null); setEvents([]); }}
+              onClick={() => {
+                detailRequestId.current += 1;
+                setSelected(null);
+                setEvents([]);
+                setEventsLoading(false);
+              }}
             >
               Закрыть
             </button>
