@@ -2050,6 +2050,23 @@ fn terminate(child: &mut Child) {
     }
 }
 
+fn stop_child(
+    child: &mut Child,
+    stdout_reader: &mut Option<JoinHandle<()>>,
+    stderr_reader: &mut Option<JoinHandle<()>>,
+) {
+    let _ = child.kill();
+    if wait_for_child_exit(child, Duration::from_secs(5)) {
+        let stdout_joined = join_reader(stdout_reader);
+        let stderr_joined = join_reader(stderr_reader);
+        if !stdout_joined || !stderr_joined {
+            eprintln!("Core Lite startup reader cleanup did not finish within its deadline");
+        }
+    } else {
+        eprintln!("Core Lite startup child did not exit after forced termination");
+    }
+}
+
 fn stop_child_graceful(
     child: &mut Child,
     address: SocketAddr,
