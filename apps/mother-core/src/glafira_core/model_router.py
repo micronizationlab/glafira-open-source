@@ -7,6 +7,7 @@ introducing provider SDKs into domain code.
 from __future__ import annotations
 
 import asyncio
+import http.client
 import json
 import re
 import socket
@@ -328,6 +329,8 @@ class LlamaCppRouter:
             raise ModelUnavailable("Local llama.cpp runtime is unavailable.") from None
         except (TimeoutError, socket.timeout):
             raise ModelTimeout("Local llama.cpp runtime timed out.") from None
+        except http.client.HTTPException:
+            raise ModelUnavailable("Local llama.cpp runtime returned an invalid HTTP response.") from None
         except OSError:
             raise ModelUnavailable("Local llama.cpp runtime is unavailable.") from None
         if len(payload) > max_bytes:
