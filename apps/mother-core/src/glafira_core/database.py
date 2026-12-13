@@ -709,6 +709,20 @@ class Database:
         )
         connection.execute("PRAGMA user_version = 19")
 
+    @staticmethod
+    def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
+        """Create the task-list performance index without changing data schema version."""
+        task_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
+        }
+        # The index is an idempotent performance optimization, not a data-format
+        # migration. Minimal legacy fixtures may not yet have created_at.
+        if {"created_at", "task_id"}.issubset(task_columns):
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_tasks_created_task "
+                "ON tasks(created_at DESC, task_id DESC)"
+            )
+
     def initialize(self) -> None:
         deadline = time.monotonic() + INITIALIZATION_TIMEOUT_SECONDS
         while True:
@@ -818,6 +832,10 @@ class Database:
                     if current_version == 18:
                         self._migrate_v18_to_v19(connection)
                         current_version = 19
+
+                    # This index is safe to ensure on every startup and does not
+                    # invalidate existing v19 backup/restore compatibility.
+                    self._ensure_task_chronology_index(connection)
                 return
             except sqlite3.OperationalError as error:
                 message = str(error).lower()
