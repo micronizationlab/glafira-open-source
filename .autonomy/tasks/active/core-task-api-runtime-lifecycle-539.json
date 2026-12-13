@@ -6,6 +6,7 @@
   "goal": "Replace module-global owner task API execution/admission state with an application-owned runtime that closes all admission, drains running operations and request-body reads to one deadline, and reports incomplete drain without closing resources still in use.",
   "inputs": [
     "AGENTS.md",
+    "apps/mother-core/src/glafira_core/__main__.py",
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/task_api_runtime.py",
     "apps/mother-core/src/glafira_core/tasks_api.py",
@@ -23,9 +24,13 @@
     "Running operations and active body reads are drained to one monotonic deadline; queued work is cancelled.",
     "A timeout returns shutdown_incomplete and emits a structured error log; it does not claim a clean drain or close resources still used by active workers.",
     "Repeated shutdown is safe, worker exceptions release admission, and one app instance cannot affect another.",
-    "The lifespan shutdown path has a single explicit task API drain deadline and does not wait indefinitely."
+    "The lifespan shutdown path has a single explicit task API drain deadline and does not wait indefinitely.",
+    "Uvicorn closes task API admission before waiting for in-flight requests and uses a bounded graceful-shutdown timeout.",
+    "Queued operations cannot begin after admission closes; cancelled queued requests receive a retryable 503.",
+    "A cleanly drained app can restart with a fresh runtime; an app with an incomplete previous drain fails startup closed until old work finishes."
   ],
   "allowed_paths": [
+    "apps/mother-core/src/glafira_core/__main__.py",
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/src/glafira_core/task_api_runtime.py",
     "apps/mother-core/src/glafira_core/tasks_api.py",
