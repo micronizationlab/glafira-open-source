@@ -1,0 +1,76 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-lite-llama-server-model-router-475",
+  "title": "Add optional loopback-only llama.cpp Model Router adapter",
+  "module": "mother-core-model-router",
+  "goal": "Implement an opt-in llama-server adapter behind the existing provider-neutral ModelRouter. It must remain disabled by default, connect only to an explicit literal loopback IPv4 endpoint, perform bounded health and non-streaming chat-completions requests, normalize failures, and forward only three explicit non-secret settings from the Desktop supervisor.",
+  "inputs": [
+    "Issue #475",
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/tests/test_model_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "outputs": [
+    "Optional llama-server ModelRouter adapter with strict loopback URL validation",
+    "Explicit opt-in Core settings for model URL, model name and timeout",
+    "Desktop supervisor allowlist for exactly three non-secret model settings",
+    "In-process fake-server tests for health, requests, bounds and normalized failures"
+  ],
+  "acceptance_criteria": [
+    "No model URL configured: Core uses DisabledModelRouter exactly as today.",
+    "Explicit literal loopback IPv4 URL and model name: Core constructs the llama-server adapter; DNS names, LAN/public addresses, credentials, redirects and non-HTTP schemes fail closed.",
+    "The adapter requires the llama-server health endpoint to report ready before generation.",
+    "Chat requests are non-streaming and bounded by message count, request bytes, response bytes, timeout and output-token limits.",
+    "Assistant content and optional usage metadata are validated; malformed or oversized responses fail closed.",
+    "Network, timeout, HTTP, policy and malformed-response failures map to normalized ModelRouter errors.",
+    "No prompts, completions, model payloads or credentials are logged; no proxy, cloud fallback, process spawn, download or external egress is used.",
+    "Desktop supervisor forwards only GLAFIRA_MODEL_URL, GLAFIRA_MODEL_NAME and GLAFIRA_MODEL_TIMEOUT_SECONDS, never arbitrary environment variables.",
+    "Core Lite tests, Rust supervisor tests, policy checks and required PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-llama-server-model-router-475.json",
+    ".autonomy/tasks/completed/core-lite-llama-server-model-router-475.json",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/llama_cpp_router.py",
+    "apps/mother-core/src/glafira_core/config.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_model_router.py",
+    "apps/mother-core/tests/test_llama_cpp_router.py",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/server/**",
+    "apps/production/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "docs/architecture/adr/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "docs/architecture/adr/0014-model-router-boundary.md",
+    "Issue #475"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_model_router.py' -v",
+    "python -m unittest discover -s apps/mother-core/tests -p 'test_llama_cpp_router.py' -v",
+    "cargo test --manifest-path apps/mother-desktop/src-tauri/Cargo.toml core_supervisor",
+    "policy-checks",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-lite-llama-server-model-router-475"
+}
