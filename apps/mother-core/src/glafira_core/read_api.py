@@ -91,9 +91,13 @@ def _snapshot_time(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
-def _cleanup_expired_snapshots(directory: Path) -> None:
+def _cleanup_expired_snapshots(
+    directory: Path, *, preserve_snapshot_id: str | None = None
+) -> None:
     now = datetime.now(timezone.utc)
     for path in directory.glob("*.sqlite3"):
+        if preserve_snapshot_id is not None and path.name == preserve_snapshot_id + ".sqlite3":
+            continue
         try:
             metadata = path.lstat()
             if (
@@ -481,7 +485,7 @@ def create_shared_read_router() -> APIRouter:
     ) -> dict:
         response.headers["Cache-Control"] = "no-store"
         directory = _snapshot_directory(request)
-        _cleanup_expired_snapshots(directory)
+        _cleanup_expired_snapshots(directory, preserve_snapshot_id=snapshot_id)
         path = _snapshot_path(directory, snapshot_id)
         after_ordinal = _decode_snapshot_cursor(cursor, snapshot_id)
         try:
@@ -509,7 +513,6 @@ def create_shared_read_router() -> APIRouter:
                     raise HTTPException(status_code=404, detail="Bridge snapshot not found")
                 expires_at = _snapshot_time(str(meta["expires_at"]))
                 if expires_at <= datetime.now(timezone.utc):
-                    path.unlink(missing_ok=True)
                     raise HTTPException(
                         status_code=410,
                         detail="Bridge snapshot expired; start a new full snapshot",
@@ -610,9 +613,10 @@ def create_shared_read_router() -> APIRouter:
                 headers={"Retry-After": "2"},
             )
         snapshot_id = uuid.uuid4().hex
-        directory = _snapshot_directory(request)
-        path = _snapshot_path(directory, snapshot_id)
+        path = None
         try:
+            directory = _snapshot_directory(request)
+            path = _snapshot_path(directory, snapshot_id)
             _cleanup_expired_snapshots(directory)
             retained = list(directory.glob("*.sqlite3"))
             if len(retained) >= _MAX_RETAINED_SNAPSHOTS:
@@ -748,10 +752,12 @@ def create_shared_read_router() -> APIRouter:
                 snapshot_id, request, response, authorization, limit, None
             )
         except HTTPException:
-            path.unlink(missing_ok=True)
+            if path is not None:
+                path.unlink(missing_ok=True)
             raise
         except (OSError, sqlite3.Error, ValueError) as error:
-            path.unlink(missing_ok=True)
+            if path is not None:
+                path.unlink(missing_ok=True)
             message = str(error).lower()
             if "locked" in message or "busy" in message:
                 raise HTTPException(
