@@ -177,7 +177,7 @@ class BridgeSessionClient(
     private fun requireCurrentPairing(expected: BridgeConnection) {
         val current = connectionStore.load()
         if (current != expected) {
-            throw BridgeHttpException(409, "Bridge pairing changed during device-session issuance")
+            throw BridgeHttpException(409, "Bridge pairing changed during device-session issuance", pairingChanged = true)
         }
     }
 
@@ -208,7 +208,7 @@ class BridgeSessionClient(
         val current = connectionStore.load()
             ?: throw IllegalStateException("Android is not paired with a GLAFIRA Bridge")
         if (current != issuedFor) {
-            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session")
+            throw BridgeHttpException(409, "Bridge pairing changed; obtain a new device session", pairingChanged = true)
         }
         return requestJson(
             issuedFor, "POST", path, null, session.accessToken, 200,
