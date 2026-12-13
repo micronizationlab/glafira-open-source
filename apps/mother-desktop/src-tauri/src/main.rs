@@ -3888,6 +3888,28 @@ fn owner_bridge_tls_status(state: State<'_, Arc<CoreState>>) -> Result<serde_jso
     bridge_status_payload(&status, environment.as_ref(), supervisor_ready)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BridgeTlsActivationOutcome {
+    NewGenerationReady,
+    PreviousGenerationStillActive,
+    Uncertain,
+}
+
+fn classify_bridge_tls_activation_outcome(
+    active_generation: Option<&str>,
+    listener_ready: bool,
+    new_generation: &str,
+    previous_generation: Option<&str>,
+) -> BridgeTlsActivationOutcome {
+    if active_generation == Some(new_generation) && listener_ready {
+        BridgeTlsActivationOutcome::NewGenerationReady
+    } else if active_generation == previous_generation {
+        BridgeTlsActivationOutcome::PreviousGenerationStillActive
+    } else {
+        BridgeTlsActivationOutcome::Uncertain
+    }
+}
+
 #[tauri::command]
 fn owner_bridge_tls_rotate(
     state: State<'_, Arc<CoreState>>,
@@ -4049,29 +4071,34 @@ fn owner_bridge_tls_rotate_with_pem(
         )
         .and_then(|response| parse_bridge_tls_status(&response.body));
         match active_now {
-            Ok(status)
-                if status.active_generation.as_deref() == Some(generation.as_str())
-                    && status.listener_ready => {}
-            Ok(status) if status.active_generation == previous_generation => {
-                restart_core_for_bridge(state, previous_environment.clone())?;
-                let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
-                    generation: &generation,
-                })
-                .unwrap_or_default();
-                let _ = owner_core_call(
-                    state,
-                    owner_token.as_bytes(),
-                    "POST",
-                    "/bridge/tls/retire",
-                    Some(&retire_body),
-                );
-                return Err(activation_error);
-            }
-            Ok(_) => {
-                return Err(format!(
-                    "Bridge TLS activation outcome is inconsistent; the new Core remains running and both generations are retained: {activation_error}"
-                ));
-            }
+            Ok(status) => match classify_bridge_tls_activation_outcome(
+                status.active_generation.as_deref(),
+                status.listener_ready,
+                &generation,
+                previous_generation.as_deref(),
+            ) {
+                BridgeTlsActivationOutcome::NewGenerationReady => {}
+                BridgeTlsActivationOutcome::PreviousGenerationStillActive => {
+                    restart_core_for_bridge(state, previous_environment.clone())?;
+                    let retire_body = serde_json::to_vec(&BridgeTlsRetireRequest {
+                        generation: &generation,
+                    })
+                    .unwrap_or_default();
+                    let _ = owner_core_call(
+                        state,
+                        owner_token.as_bytes(),
+                        "POST",
+                        "/bridge/tls/retire",
+                        Some(&retire_body),
+                    );
+                    return Err(activation_error);
+                }
+                BridgeTlsActivationOutcome::Uncertain => {
+                    return Err(format!(
+                        "Bridge TLS activation outcome is inconsistent; the new Core remains running and both generations are retained: {activation_error}"
+                    ));
+                }
+            },
             Err(status_error) => {
                 return Err(format!(
                     "Bridge TLS activation outcome is unknown; the new Core remains running and both generations are retained: {activation_error}; status: {status_error}"
@@ -6215,6 +6242,63 @@ mod tests {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .is_none());
+    }
+
+    #[test]
+    fn activation_failure_is_accepted_only_when_new_generation_is_ready() {
+        assert_eq!(
+            super::classify_bridge_tls_activation_outcome(
+                Some("new-generation"),
+                true,
+                "new-generation",
+                Some("previous-generation"),
+            ),
+            super::BridgeTlsActivationOutcome::NewGenerationReady,
+        );
+        assert_eq!(
+            super::classify_bridge_tls_activation_outcome(
+                Some("new-generation"),
+                false,
+                "new-generation",
+                Some("previous-generation"),
+            ),
+            super::BridgeTlsActivationOutcome::Uncertain,
+        );
+    }
+
+    #[test]
+    fn activation_failure_rolls_back_only_when_previous_generation_is_confirmed() {
+        assert_eq!(
+            super::classify_bridge_tls_activation_outcome(
+                Some("previous-generation"),
+                false,
+                "new-generation",
+                Some("previous-generation"),
+            ),
+            super::BridgeTlsActivationOutcome::PreviousGenerationStillActive,
+        );
+        assert_eq!(
+            super::classify_bridge_tls_activation_outcome(
+                None,
+                false,
+                "new-generation",
+                None,
+            ),
+            super::BridgeTlsActivationOutcome::PreviousGenerationStillActive,
+        );
+    }
+
+    #[test]
+    fn uncertain_activation_failure_retains_both_generations() {
+        assert_eq!(
+            super::classify_bridge_tls_activation_outcome(
+                Some("unexpected-generation"),
+                true,
+                "new-generation",
+                Some("previous-generation"),
+            ),
+            super::BridgeTlsActivationOutcome::Uncertain,
+        );
     }
 
     #[test]
