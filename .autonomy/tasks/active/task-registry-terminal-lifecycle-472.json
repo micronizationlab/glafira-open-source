@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "task-registry-terminal-lifecycle-472",
+  "title": "Archive completed autonomy tasks and define terminal task lifecycle",
+  "module": "repository-governance",
+  "goal": "Reconcile task contracts whose governing issues are verifiably closed by moving their unchanged JSON files from tasks/active to tasks/completed, and document the active, pending-backend and completed lifecycle boundary.",
+  "inputs": [
+    ".autonomy/tasks/schema.json",
+    ".autonomy/README.md",
+    "CONTRIBUTING.md",
+    "GitHub Issues #261, #274, #276, #282, #283, #284, #285, #286, #287, #292, #294, #295, #298, #299 and #308"
+  ],
+  "outputs": [
+    ".autonomy/README.md",
+    ".autonomy/tasks/completed/README.md",
+    "15 unchanged task JSON files moved from .autonomy/tasks/active/ to .autonomy/tasks/completed/"
+  ],
+  "acceptance_criteria": [
+    "All 15 moved task contracts correspond to governing GitHub issues verified closed before the move.",
+    "Every moved JSON file is byte-for-byte identical to its source file on the base commit.",
+    "No task with an open issue, unresolved provenance, or outstanding operational acceptance is moved.",
+    ".autonomy/README.md documents active, pending-backend and completed lifecycle states and the completion gate.",
+    ".autonomy/tasks/completed/README.md states that archived contracts are immutable and non-executable.",
+    "The task contract validates against .autonomy/tasks/schema.json and repository policy/documentation checks pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/README.md",
+    ".autonomy/tasks/active/task-registry-terminal-lifecycle-472.json",
+    ".autonomy/tasks/active/*.json",
+    ".autonomy/tasks/completed/*.json",
+    ".autonomy/tasks/completed/README.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    ".github/**",
+    "scripts/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    "other .autonomy/**"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    ".autonomy/README.md",
+    ".autonomy/tasks/schema.json",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md"
+  ],
+  "required_checks": [
+    "Validate task JSON against .autonomy/tasks/schema.json",
+    "git diff --check",
+    "policy-checks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "task-registry-terminal-lifecycle-472"
+}
