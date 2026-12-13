@@ -3221,6 +3221,259 @@ async fn owner_revoke_device(
     .map_err(|_| "Core device-revocation worker failed".to_string())?
 }
 
+fn owner_task_queue_list_path(limit: u32, offset: u32) -> Result<String, String> {
+    if !(1..=100).contains(&limit) || offset > 1000 {
+        return Err("Invalid task queue page bounds".to_string());
+    }
+    Ok(format!(
+        "/owner/v1/task-queue?limit={limit}&offset={offset}"
+    ))
+}
+
+fn owner_task_queue_item_path(task_id: &str, action: &str) -> Result<String, String> {
+    let bytes = task_id.as_bytes();
+    let valid = !bytes.is_empty()
+        && bytes.len() <= 128
+        && bytes[0].is_ascii_alphanumeric()
+        && bytes
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'.' | b'_' | b':' | b'-'));
+    if !valid {
+        return Err("Invalid task queue identifier".to_string());
+    }
+    match action {
+        "get" => Ok(format!("/owner/v1/task-queue/{task_id}")),
+        "events" => Ok(format!("/owner/v1/task-queue/{task_id}/events")),
+        "cancel" => Ok(format!("/owner/v1/task-queue/{task_id}/cancel")),
+        "retry" => Ok(format!("/owner/v1/task-queue/{task_id}/retry")),
+        _ => Err("Unsupported task queue operation".to_string()),
+    }
+}
+
+fn owner_task_queue_events_path(
+    task_id: &str,
+    limit: u16,
+    offset: u32,
+) -> Result<String, String> {
+    if !(1..=100).contains(&limit) || offset > 1000 {
+        return Err("Invalid task event pagination".to_string());
+    }
+    let path = owner_task_queue_item_path(task_id, "events")?;
+    Ok(format!("{path}?limit={limit}&offset={offset}"))
+}
+
+fn owner_task_queue_status_error(status: u16) -> String {
+    match status {
+        403 => "task_queue_access_denied: owner access is not available".to_string(),
+        404 => "task_not_found: refresh the task queue".to_string(),
+        409 => "task_conflict: refresh the task state before retrying".to_string(),
+        413 => "task_queue_request_too_large".to_string(),
+        429 => "task_queue_busy: retry later".to_string(),
+        503 => "task_queue_busy: Core Lite is temporarily unavailable; refresh task state before retrying".to_string(),
+        _ => format!("task_queue_request_failed: HTTP {status}"),
+    }
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct OwnerTaskQueueItem {
+    task_id: String,
+    task_type: String,
+    status: String,
+    attempt_count: u32,
+    failure_code: Option<String>,
+    created_at: String,
+    updated_at: String,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct OwnerTaskQueueListResponse {
+    items: Vec<OwnerTaskQueueItem>,
+    limit: u32,
+    offset: u32,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct OwnerTaskQueueEvent {
+    event_id: u64,
+    task_id: String,
+    from_status: Option<String>,
+    to_status: String,
+    occurred_at: String,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct OwnerTaskQueueEventsResponse {
+    items: Vec<OwnerTaskQueueEvent>,
+}
+
+fn owner_task_queue_status_is_valid(status: &str) -> bool {
+    matches!(
+        status,
+        "pending" | "running" | "completed" | "failed" | "cancel_requested" | "cancelled"
+    )
+}
+
+fn owner_task_queue_timestamp_is_valid(value: &str) -> bool {
+    value.len() <= 64 && is_rfc3339_datetime(value)
+}
+
+fn validate_owner_task_queue_item(
+    item: &OwnerTaskQueueItem,
+    expected_task_id: Option<&str>,
+) -> Result<(), String> {
+    let task_type_valid = {
+        let bytes = item.task_type.as_bytes();
+        !bytes.is_empty()
+            && bytes.len() <= 64
+            && bytes[0].is_ascii_lowercase()
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_digit()
+                    || matches!(*byte, b'.' | b'_' | b'-')
+            })
+    };
+    let failure_code_valid = item.failure_code.as_ref().map_or(true, |value| {
+        let bytes = value.as_bytes();
+        !bytes.is_empty()
+            && bytes.len() <= 64
+            && (bytes[0].is_ascii_lowercase() || bytes[0].is_ascii_digit())
+            && bytes.iter().all(|byte| {
+                byte.is_ascii_lowercase()
+                    || byte.is_ascii_digit()
+                    || matches!(*byte, b'.' | b'_' | b'-')
+            })
+    });
+    if !task_type_valid
+        || !owner_task_queue_status_is_valid(&item.status)
+        || !owner_task_queue_timestamp_is_valid(&item.created_at)
+        || !owner_task_queue_timestamp_is_valid(&item.updated_at)
+        || !failure_code_valid
+        || item.attempt_count > 100
+        || expected_task_id.is_some_and(|expected| item.task_id.as_str() != expected)
+        || owner_task_queue_item_path(&item.task_id, "get").is_err()
+    {
+        return Err("Core Lite returned invalid task queue metadata".to_string());
+    }
+    Ok(())
+}
+
+fn parse_owner_task_queue_item(
+    body: &[u8],
+    expected_task_id: Option<&str>,
+) -> Result<serde_json::Value, String> {
+    let item: OwnerTaskQueueItem = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned invalid task queue metadata".to_string())?;
+    validate_owner_task_queue_item(&item, expected_task_id)?;
+    serde_json::to_value(item).map_err(|_| "Unable to encode task queue metadata".to_string())
+}
+
+fn parse_owner_task_queue_list(
+    body: &[u8],
+    expected_limit: u32,
+    expected_offset: u32,
+) -> Result<serde_json::Value, String> {
+    let response: OwnerTaskQueueListResponse = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid task queue page".to_string())?;
+    if response.limit != expected_limit
+        || response.offset != expected_offset
+        || response.items.len() > expected_limit as usize
+    {
+        return Err("Core Lite returned invalid task queue pagination".to_string());
+    }
+    for item in &response.items {
+        validate_owner_task_queue_item(item, None)?;
+    }
+    serde_json::to_value(response).map_err(|_| "Unable to encode task queue page".to_string())
+}
+
+fn parse_owner_task_queue_events(
+    body: &[u8],
+    expected_task_id: &str,
+) -> Result<serde_json::Value, String> {
+    let response: OwnerTaskQueueEventsResponse = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned invalid task state events".to_string())?;
+    if response.items.len() > 100 {
+        return Err("Core Lite returned too many task state events".to_string());
+    }
+    for event in &response.items {
+        let from_status_valid = event
+            .from_status
+            .as_ref()
+            .map_or(true, |status| owner_task_queue_status_is_valid(status));
+        if event.event_id == 0
+            || event.task_id.as_str() != expected_task_id
+            || !owner_task_queue_status_is_valid(&event.to_status)
+            || !from_status_valid
+            || !owner_task_queue_timestamp_is_valid(&event.occurred_at)
+        {
+            return Err("Core Lite returned invalid task state events".to_string());
+        }
+    }
+    serde_json::to_value(response).map_err(|_| "Unable to encode task state events".to_string())
+}
+
+fn owner_task_queue_core_request(
+    app: &tauri::AppHandle,
+    method: &str,
+    path: &str,
+) -> Result<CoreHttpResponse, String> {
+    let state = Arc::clone(app.state::<Arc<CoreState>>().inner());
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    ensure_auth_available(&state)?;
+    let has_pending_login = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some();
+    ensure_no_pending_owner_login(has_pending_login)?;
+    let pending_revocations = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .len();
+    ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+
+    let token = owner_bridge_session_token(&state)
+        .map_err(|_| "owner_session_expired: sign in to manage local tasks".to_string())?;
+    let context: CoreRequestContext = {
+        let mut supervisor = state
+            .supervisor
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let supervisor = supervisor
+            .as_mut()
+            .ok_or_else(|| "core_unavailable: Core Lite is not ready".to_string())?;
+        supervisor.model_request_context()?
+    };
+    let response = context
+        .request_owner_task_queue(token.as_bytes(), method, path)
+        .map_err(|error| {
+            if error.starts_with("task_outcome_unknown:") {
+                error
+            } else {
+                "core_unavailable: local task queue request failed".to_string()
+            }
+        })?;
+    if response.status == 401 {
+        clear_owner_session_if_matches(&state, token.as_bytes());
+        return Err("owner_session_expired: sign in again to manage local tasks".to_string());
+    }
+    if method == "POST" && matches!(response.status, 500 | 502 | 504) {
+        return Err("task_outcome_unknown: refresh task state before retrying".to_string());
+    }
+    if !(200..300).contains(&response.status) {
+        return Err(owner_task_queue_status_error(response.status));
+    }
+    Ok(response)
+}
+
 fn owner_shared_read_path(
     domain: &str,
     aggregate_id: Option<&str>,
@@ -3434,6 +3687,87 @@ async fn owner_shared_read(
     })
     .await
     .map_err(|_| "Core shared-data worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_task_queue_list(
+    app: tauri::AppHandle,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let limit = limit.unwrap_or(50);
+        let offset = offset.unwrap_or(0);
+        let path = owner_task_queue_list_path(limit, offset)?;
+        let response = owner_task_queue_core_request(&app, "GET", &path)?;
+        parse_owner_task_queue_list(&response.body, limit, offset)
+    })
+    .await
+    .map_err(|_| "Core task queue list worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_task_queue_get(
+    app: tauri::AppHandle,
+    task_id: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_task_queue_item_path(&task_id, "get")?;
+        let response = owner_task_queue_core_request(&app, "GET", &path)?;
+        parse_owner_task_queue_item(&response.body, Some(&task_id))
+    })
+    .await
+    .map_err(|_| "Core task queue detail worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_task_queue_events(
+    app: tauri::AppHandle,
+    task_id: String,
+    limit: Option<u16>,
+    offset: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_task_queue_events_path(
+            &task_id,
+            limit.unwrap_or(100),
+            offset.unwrap_or(0),
+        )?;
+        let response = owner_task_queue_core_request(&app, "GET", &path)?;
+        parse_owner_task_queue_events(&response.body, &task_id)
+    })
+    .await
+    .map_err(|_| "Core task queue events worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_task_queue_cancel(
+    app: tauri::AppHandle,
+    task_id: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_task_queue_item_path(&task_id, "cancel")?;
+        let response = owner_task_queue_core_request(&app, "POST", &path)?;
+        parse_owner_task_queue_item(&response.body, Some(&task_id))
+            .map_err(|_| "task_outcome_unknown: refresh task state before retrying".to_string())
+    })
+    .await
+    .map_err(|_| "Core task queue cancellation worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_task_queue_retry(
+    app: tauri::AppHandle,
+    task_id: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_task_queue_item_path(&task_id, "retry")?;
+        let response = owner_task_queue_core_request(&app, "POST", &path)?;
+        parse_owner_task_queue_item(&response.body, Some(&task_id))
+            .map_err(|_| "task_outcome_unknown: refresh task state before retrying".to_string())
+    })
+    .await
+    .map_err(|_| "Core task queue retry worker failed".to_string())?
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
@@ -4864,6 +5198,11 @@ fn main() {
             owner_bridge_tls_disable,
             owner_logout,
             owner_shared_read,
+            owner_task_queue_list,
+            owner_task_queue_get,
+            owner_task_queue_events,
+            owner_task_queue_cancel,
+            owner_task_queue_retry,
             owner_model_generate,
             owner_cancel_model_generation
         ])
@@ -7062,6 +7401,181 @@ mod tests {
             assert!(super::parse_pre_update_gate_response(payload).is_err());
         }
         assert!(super::parse_pre_update_gate_response(b"not-json").is_err());
+    }
+
+    #[test]
+    fn owner_task_queue_paths_reject_untrusted_identifiers_and_bound_pagination() {
+        assert_eq!(
+            super::owner_task_queue_list_path(50, 0).unwrap(),
+            "/owner/v1/task-queue?limit=50&offset=0"
+        );
+        assert_eq!(
+            super::owner_task_queue_item_path("task-1", "events").unwrap(),
+            "/owner/v1/task-queue/task-1/events"
+        );
+        assert_eq!(
+            super::owner_task_queue_events_path("task-1", 50, 5).unwrap(),
+            "/owner/v1/task-queue/task-1/events?limit=50&offset=5"
+        );
+        assert!(super::owner_task_queue_events_path("task-1", 0, 0).is_err());
+        assert!(super::owner_task_queue_events_path("task-1", 101, 0).is_err());
+        assert!(super::owner_task_queue_events_path("task-1", 50, 1001).is_err());
+        assert_eq!(
+            super::owner_task_queue_item_path("task-1", "cancel").unwrap(),
+            "/owner/v1/task-queue/task-1/cancel"
+        );
+        assert!(super::owner_task_queue_list_path(0, 0).is_err());
+        assert!(super::owner_task_queue_list_path(101, 0).is_err());
+        assert!(super::owner_task_queue_list_path(50, 1001).is_err());
+        for id in ["", "..", "../secrets", "task/1", "task?x=1"] {
+            assert!(super::owner_task_queue_item_path(id, "get").is_err());
+        }
+        let too_long = "a".repeat(129);
+        assert!(super::owner_task_queue_item_path(&too_long, "get").is_err());
+        assert!(super::owner_task_queue_item_path("task-1", "delete").is_err());
+    }
+
+    #[test]
+    fn owner_task_queue_response_parser_accepts_only_safe_task_metadata() {
+        let item = serde_json::json!({
+            "task_id": "task-1",
+            "task_type": "chat.reply",
+            "status": "pending",
+            "attempt_count": 0,
+            "failure_code": null,
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:00+00:00"
+        });
+        let parsed =
+            super::parse_owner_task_queue_item(&serde_json::to_vec(&item).unwrap(), Some("task-1"))
+                .unwrap();
+        assert_eq!(parsed["task_id"], "task-1");
+        assert!(parsed.get("payload").is_none());
+        assert!(parsed.get("idempotency_key").is_none());
+
+        let private = serde_json::json!({
+            "task_id": "task-1",
+            "task_type": "chat.reply",
+            "status": "pending",
+            "attempt_count": 0,
+            "failure_code": null,
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:00+00:00",
+            "payload": {"prompt": "private"}
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&private).unwrap(),
+            Some("task-1"),
+        )
+        .is_err());
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&item).unwrap(),
+            Some("different-task"),
+        )
+        .is_err());
+
+        let retried = serde_json::json!({
+            "task_id": "task-2",
+            "task_type": "chat.reply",
+            "status": "failed",
+            "attempt_count": 6,
+            "failure_code": "1provider.timeout",
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:01+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&retried).unwrap(),
+            Some("task-2"),
+        )
+        .is_ok());
+
+        let malformed_timestamp = serde_json::json!({
+            "task_id": "task-3",
+            "task_type": "chat.reply",
+            "status": "pending",
+            "attempt_count": 0,
+            "failure_code": null,
+            "created_at": "not-a-timestamp",
+            "updated_at": "2026-12-13T10:00:00+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&malformed_timestamp).unwrap(),
+            Some("task-3"),
+        )
+        .is_err());
+
+        let excessive_attempts = serde_json::json!({
+            "task_id": "task-4",
+            "task_type": "chat.reply",
+            "status": "failed",
+            "attempt_count": 101,
+            "failure_code": "provider.timeout",
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:01+00:00"
+        });
+        assert!(super::parse_owner_task_queue_item(
+            &serde_json::to_vec(&excessive_attempts).unwrap(),
+            Some("task-4"),
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn owner_task_queue_list_and_event_parsers_enforce_bounds_and_identity() {
+        let item = serde_json::json!({
+            "task_id": "task-1",
+            "task_type": "chat.reply",
+            "status": "completed",
+            "attempt_count": 1,
+            "failure_code": null,
+            "created_at": "2026-12-13T10:00:00+00:00",
+            "updated_at": "2026-12-13T10:00:01+00:00"
+        });
+        let page = serde_json::json!({"items":[item],"limit":10,"offset":0});
+        assert!(
+            super::parse_owner_task_queue_list(&serde_json::to_vec(&page).unwrap(), 10, 0,).is_ok()
+        );
+        assert!(
+            super::parse_owner_task_queue_list(&serde_json::to_vec(&page).unwrap(), 20, 0,)
+                .is_err()
+        );
+
+        let event = serde_json::json!({
+            "event_id": 1,
+            "task_id": "task-1",
+            "from_status": null,
+            "to_status": "pending",
+            "occurred_at": "2026-12-13T10:00:00+00:00"
+        });
+        let events = serde_json::json!({"items":[event]});
+        assert!(super::parse_owner_task_queue_events(
+            &serde_json::to_vec(&events).unwrap(),
+            "task-1",
+        )
+        .is_ok());
+        assert!(super::parse_owner_task_queue_events(
+            &serde_json::to_vec(&events).unwrap(),
+            "task-2",
+        )
+        .is_err());
+
+        let oversized_page = serde_json::json!({
+            "items": (0..101).map(|_| event.clone()).collect::<Vec<_>>()
+        });
+        assert!(super::parse_owner_task_queue_events(
+            &serde_json::to_vec(&oversized_page).unwrap(),
+            "task-1",
+        )
+        .is_err());
+    }
+
+    #[test]
+    fn owner_task_queue_http_statuses_map_to_stable_non_secret_errors() {
+        assert!(super::owner_task_queue_status_error(404).starts_with("task_not_found"));
+        assert!(super::owner_task_queue_status_error(409).starts_with("task_conflict"));
+        assert!(super::owner_task_queue_status_error(429).starts_with("task_queue_busy"));
+        assert!(super::owner_task_queue_status_error(503).starts_with("task_queue_busy"));
+        assert!(!super::owner_task_queue_status_error(500).contains("secret"));
     }
 
     #[test]
