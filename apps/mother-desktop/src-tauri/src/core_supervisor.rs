@@ -584,7 +584,8 @@ impl CoreSupervisor {
             .env("GLAFIRA_DATA_DIR", data_dir)
             .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
 
-        if let Some(model_environment) = model_environment_for_start(|name| std::env::var_os(name)) {
+        if let Some(model_environment) = model_environment_for_start(|name| std::env::var_os(name))
+        {
             model_environment.apply_to(&mut command);
         }
 
