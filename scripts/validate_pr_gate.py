@@ -9,6 +9,61 @@ from pathlib import Path
 from typing import Any
 
 
+def validate_live_merge_ref(
+    event_head_sha: str,
+    event_base_sha: str,
+    event_merge_sha: str,
+    event_merge_tree_sha: str,
+    live_pr: dict[str, Any],
+    live_merge_sha: str,
+    live_merge_commit: dict[str, Any],
+) -> tuple[bool, str | None, str]:
+    """Accept a regenerated merge SHA only when it represents the exact tested tree and parents."""
+    if not isinstance(live_pr, dict):
+        return False, None, "Live PR state is not an object"
+    live_head = live_pr.get("head")
+    live_head_sha = live_head.get("sha") if isinstance(live_head, dict) else None
+    if not isinstance(live_head_sha, str) or not live_head_sha:
+        return False, None, "Live PR state has no head SHA"
+    if live_head_sha != event_head_sha:
+        return True, None, f"Superseded PR head {event_head_sha}; current head is {live_head_sha}"
+
+    live_base = live_pr.get("base")
+    live_base_sha = live_base.get("sha") if isinstance(live_base, dict) else None
+    if not isinstance(live_base_sha, str) or live_base_sha != event_base_sha:
+        return False, None, "Live PR base changed after this PR Gate event"
+
+    expected_shas = (event_head_sha, event_base_sha, event_merge_sha, event_merge_tree_sha, live_merge_sha)
+    if any(
+        not isinstance(value, str)
+        or len(value) != 40
+        or any(character not in "0123456789abcdef" for character in value.lower())
+        for value in expected_shas
+    ):
+        return False, None, "Event or live merge SHA is missing or malformed"
+    if not isinstance(live_merge_commit, dict):
+        return False, None, "Live merge commit is not an object"
+    if live_merge_commit.get("sha") != live_merge_sha:
+        return False, None, "Live merge ref and fetched commit SHA do not match"
+
+    tree = live_merge_commit.get("tree")
+    live_tree_sha = tree.get("sha") if isinstance(tree, dict) else None
+    if live_tree_sha != event_merge_tree_sha:
+        return False, None, "Live merge tree differs from the tree validated by this run"
+
+    parents = live_merge_commit.get("parents")
+    if not isinstance(parents, list) or len(parents) != 2:
+        return False, None, "Live merge commit must have exactly two parents"
+    parent_shas = [
+        parent.get("sha") for parent in parents if isinstance(parent, dict)
+    ]
+    if len(parent_shas) != 2 or len(set(parent_shas)) != 2:
+        return False, None, "Live merge commit has malformed or duplicate parents"
+    if set(parent_shas) != {event_head_sha, event_base_sha}:
+        return False, None, "Live merge commit parents do not match the validated PR head and base"
+
+    return True, live_merge_sha, "Live merge ref matches the tested tree, PR head and base"
+
 def validate_gate(
     event_head_sha: str,
     live_pr: dict[str, Any],
@@ -91,6 +146,12 @@ def validate_gate(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--event-head-sha", required=True)
+    parser.add_argument("--event-base-sha", required=True)
+    parser.add_argument("--event-merge-sha", required=True)
+    parser.add_argument("--event-merge-tree-sha", required=True)
+    parser.add_argument("--live-merge-sha", required=True)
+    parser.add_argument("--live-merge-json", required=True, type=Path)
+    parser.add_argument("--github-env-file", required=True, type=Path)
     parser.add_argument("--live-pr-json", required=True, type=Path)
     parser.add_argument("--policy-result", required=True)
     parser.add_argument("--fast-result", required=True)
@@ -106,9 +167,30 @@ def main() -> int:
 
     try:
         live_pr = json.loads(args.live_pr_json.read_text(encoding="utf-8"))
+        live_merge_commit = json.loads(args.live_merge_json.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         print(f"PR GATE STATE ERROR: {error}", file=sys.stderr)
         return 1
+
+    merge_valid, live_merge_sha, merge_message = validate_live_merge_ref(
+        args.event_head_sha,
+        args.event_base_sha,
+        args.event_merge_sha,
+        args.event_merge_tree_sha,
+        live_pr,
+        args.live_merge_sha,
+        live_merge_commit,
+    )
+    status_publishable = True
+    if not merge_valid:
+        print(merge_message, file=sys.stderr)
+        args.github_env_file.open("a", encoding="utf-8").write("PR_GATE_STATUS_PUBLISHABLE=true\\n")
+        return 1
+    if live_merge_sha:
+        with args.github_env_file.open("a", encoding="utf-8") as environment:
+            environment.write(f"LIVE_MERGE_SHA={live_merge_sha}\\n")
+    else:
+        status_publishable = False
 
     passed, message = validate_gate(
         args.event_head_sha,
@@ -124,6 +206,10 @@ def main() -> int:
         args.run_core_lite == "true",
         args.run_desktop == "true",
     )
+    if message.startswith("Superseded PR Gate run") or message.startswith("Superseded PR head"):
+        status_publishable = False
+    with args.github_env_file.open("a", encoding="utf-8") as environment:
+        environment.write(f"PR_GATE_STATUS_PUBLISHABLE={'true' if status_publishable else 'false'}\\n")
     print(message, file=sys.stdout if passed else sys.stderr)
     return 0 if passed else 1
 
