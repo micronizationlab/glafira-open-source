@@ -25,7 +25,7 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn(":app:testDebugUnitTest", self.fast)
         self.assertIn(":app:testDebugUnitTest", self.android_full)
 
-        verify_fast = self.fast.index("Verify committed Android dependency baseline before build")
+        verify_fast = self.fast.index("Verify reviewed Gradle dependency fingerprints before tests")
         build_fast = self.fast.index("Build debug APK using committed dependency baseline")
         test_fast = self.fast.index("Run Android JVM unit tests after dependency verification")
         upload_fast = self.fast.index("Upload verified Android dependency baseline for Full CI")
