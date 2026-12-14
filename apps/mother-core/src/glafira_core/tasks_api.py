@@ -267,6 +267,25 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return _safe_task(record)
 
+    @router.get("/owner/v1/task-workers/status")
+    async def task_worker_status(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        token = _bearer(authorization)
+        runtime = getattr(request.app.state, "task_worker_runtime", None)
+        if runtime is None:
+            raise HTTPException(status_code=503, detail="Task worker runtime is unavailable")
+        diagnostics = await _execute_owner_task(
+            request,
+            token,
+            lambda _connection: runtime.diagnostics(),
+            write=False,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return diagnostics
+
     @router.get("/owner/v1/task-queue")
     async def list_tasks(
         request: Request,
