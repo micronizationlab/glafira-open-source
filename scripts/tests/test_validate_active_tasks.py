@@ -11,7 +11,6 @@ SCHEMA = Path(__file__).resolve().parents[2] / ".autonomy" / "tasks" / "schema.j
 def valid_task(task_id="sample-task-001", risk="low", approval=False, schema_version="1.0.0"):
     return {
         "schema_version": schema_version,
-        "schema_version": "1.0.0",
         "task_id": task_id,
         "title": "Sample autonomy task",
         "module": "sample-module",
