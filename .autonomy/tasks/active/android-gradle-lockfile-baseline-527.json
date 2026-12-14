@@ -40,7 +40,8 @@
     ".github/workflows/android-build.yml",
     "apps/android/app/gradle.lockfile",
     "apps/android/gradle/verification-metadata.xml",
-    "apps/android/build.gradle"
+    "apps/android/build.gradle",
+    "scripts/tests/test_ci_hardening_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
