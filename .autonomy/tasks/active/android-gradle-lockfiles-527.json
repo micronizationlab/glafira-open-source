@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-gradle-lockfiles-527",
+  "title": "Commit and enforce the reviewed Android Gradle dependency baseline",
+  "module": "android-supply-chain",
+  "goal": "Implement Issue #527 as an independent supply-chain hardening task. Reuse the already-generated Android Gradle lock and verification metadata whose SHA-256 values match the repository's reviewed dependency-metadata.sha256 manifest. Track both generated files, then make ordinary Fast CI and Full CI consume only the committed baseline and fail closed when it is missing or inconsistent. Preserve a separate explicit maintenance path for intentional dependency changes.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #527",
+    "Issue #496",
+    "apps/android/build.gradle",
+    "apps/android/app/build.gradle",
+    "apps/android/gradle/dependency-metadata.sha256",
+    ".github/workflows/android-build.yml",
+    ".github/workflows/fast-ci.yml",
+    "scripts/verify_dependency_fingerprints.py",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md"
+  ],
+  "outputs": [
+    "Tracked apps/android/app/gradle.lockfile and apps/android/gradle/verification-metadata.xml",
+    "Exact existing SHA-256 manifest remains consistent with both generated files",
+    "Fast CI and Full CI validate and use committed metadata without silently regenerating it",
+    "Explicit isolated maintenance workflow for intentional lock/verification refreshes",
+    "Clean-checkout dependency verification and Android APK build evidence"
+  ],
+  "acceptance_criteria": [
+    "Both metadata files are tracked in Git and match the existing reviewed SHA-256 fingerprints.",
+    "A clean checkout resolves Android dependencies using dependency locking and strict verification without generating or rewriting metadata during normal CI.",
+    "Fast CI validates the committed files before assembling the APK and uploads only the verified committed baseline.",
+    "Full CI does not fall back to regeneration when an artifact is missing; it consumes the committed files and fails closed.",
+    "Intentional dependency refresh uses a separate explicit maintenance path and produces a reviewable lock/verification diff plus updated fingerprints.",
+    "No runtime/build dependency, Android framework, Compose, QR, crypto, or product API selection is changed.",
+    "Android JVM tests, APK and instrumentation APK assembly, dependency verification, policy checks and required PR Gate pass on the exact head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-gradle-lockfiles-527.json",
+    ".github/workflows/android-build.yml",
+    ".github/workflows/fast-ci.yml",
+    ".github/workflows/android-gradle-lock-maintenance.yml",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/app/src/**",
+    "apps/android/app/build.gradle",
+    "apps/android/build.gradle",
+    "apps/android/settings.gradle",
+    "apps/android/gradle/libs.versions.toml",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #496 / PR #586 merged: exact Android Compose and Activity dependency set",
+    "Existing reviewed dependency-metadata.sha256 fingerprints"
+  ],
+  "spec_refs": [
+    "Issue #527",
+    "AGENTS.md reuse-first policy",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md"
+  ],
+  "required_checks": [
+    "python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile",
+    "./gradlew --no-daemon --stacktrace :app:testDebugUnitTest",
+    "./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest",
+    "Architecture Contract Checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "android-gradle-lockfiles-527-v1"
+}
