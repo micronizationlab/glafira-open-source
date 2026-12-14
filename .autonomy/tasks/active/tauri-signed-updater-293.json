@@ -69,7 +69,7 @@
     ".env*"
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
+  "requires_human_approval": true,
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
