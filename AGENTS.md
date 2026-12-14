@@ -58,7 +58,7 @@
 For every PR that changes application code, contracts/schemas, dependencies/lockfiles, build tooling, CI workflows or executable scripts, use a two-phase branch history. A reuse assessment written after implementation has started is not accepted.
 
 **Phase A — preflight commit (must come first):**
-1. Create exactly one active task record using schema version `1.2.0`.
+1. Create exactly one active task record using schema version `1.3.0`; include `required_output_paths` (an empty array when no repository files are produced).
 2. Inspect existing GLAFIRA code and the Glue Pack, then evaluate relevant platform APIs, already-approved dependencies and maintained upstream components before choosing a custom implementation.
 3. Record the selected component or custom decision, exact version/upstream/evidence, license/provenance, maintenance/security, platform compatibility, resource impact, architecture/data-boundary fit, integration effort and migration/exit path.
 4. For `integrate` or `adapt`, identify at least one selected candidate. For `custom`, list the suitable-looking candidates that were rejected/deferred and the concrete reasons; an empty candidate list is not a valid custom justification.
@@ -72,7 +72,7 @@ For every PR that changes application code, contracts/schemas, dependencies/lock
 - If a suitable reusable block is found before the feature is complete, stop expanding the custom implementation and pivot to integration. Do not dismiss a suitable block because bespoke files have already been started.
 - PR Gate validates commit ordering, the preflight timestamp, candidate selection, one-task scope and path boundaries. A PR that writes code before its preflight commit fails the gate.
 
-Existing PRs and legacy schema 1.0.0/1.1.0 task records are grandfathered by the rollout policy. New implementation PRs must use schema 1.2.0.
+Existing PRs and legacy schema 1.0.0/1.1.0/1.2.0 task records are grandfathered by the rollout policy. New implementation PRs must use schema 1.3.0 and explicitly declare every repository file output.
 
 ## GLAFIRA review anti-loop policy
 
