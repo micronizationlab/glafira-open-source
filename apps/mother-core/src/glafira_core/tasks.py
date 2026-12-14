@@ -217,13 +217,19 @@ def _canonical_payload(payload: Mapping[str, Any]) -> str:
     return encoded
 
 
+def _logical_status(row: sqlite3.Row) -> TaskStatus:
+    if row["status"] == TaskStatus.RUNNING.value and row["cancel_requested_at"] is not None:
+        return TaskStatus.CANCEL_REQUESTED
+    return TaskStatus(row["status"])
+
+
 def _to_record(row: sqlite3.Row) -> TaskRecord:
     return TaskRecord(
         task_id=row["task_id"],
         idempotency_key=row["idempotency_key"],
         task_type=row["task_type"],
         payload=json.loads(row["payload_json"]),
-        status=TaskStatus(row["status"]),
+        status=_logical_status(row),
         attempt_count=int(row["attempt_count"]),
         failure_code=row["failure_code"],
         created_at=row["created_at"],
@@ -527,7 +533,7 @@ class TaskRepository:
                     recovery_scan_count += 1
                 if previous_status is TaskStatus.PENDING:
                     attempts = int(row["attempt_count"])
-                    if attempts >= policy.max_attempts:
+                    if row["cancel_requested_at"] is None and attempts >= policy.max_attempts:
                         unresolved = connection.execute(
                             """SELECT 1 FROM task_effects WHERE task_id=?
                                AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
@@ -570,7 +576,7 @@ class TaskRepository:
                         (row["task_id"],),
                     ).fetchone()
                     attempts = int(row["attempt_count"])
-                    if attempts >= policy.max_attempts and unresolved is None:
+                    if row["cancel_requested_at"] is None and attempts >= policy.max_attempts and unresolved is None:
                         connection.execute(
                             """UPDATE tasks SET status='failed', failure_code=?,
                                lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
@@ -590,7 +596,10 @@ class TaskRepository:
                     # Confirmed NOT_COMMITTED effects are known outcomes, not
                     # unknown external effects; only OUTCOME_UNKNOWN bypasses
                     # the normal attempt ceiling for reconciliation.
-                    delay = _retry_backoff_seconds(attempts, policy) if attempts >= 2 else 0.0
+                    delay = (
+                        _retry_backoff_seconds(attempts, policy)
+                        if attempts >= 2 and row["cancel_requested_at"] is None else 0.0
+                    )
                     if delay and row["lease_token_hash"] is not None:
                         retry_at = (
                             defer_now_dt + timedelta(seconds=delay)
@@ -671,7 +680,7 @@ class TaskRepository:
                 timespec="milliseconds"
             ).replace("+00:00", "Z")
             row = connection.execute(
-                "SELECT lease_generation, lease_token_hash, lease_expires_at "
+                "SELECT lease_generation, lease_token_hash, lease_expires_at, cancel_requested_at "
                 "FROM tasks WHERE task_id = ? AND status = 'running'",
                 (task_id,),
             ).fetchone()
@@ -698,6 +707,19 @@ class TaskRepository:
                 generation=int(row["lease_generation"]),
             )
 
+
+    def cancellation_requested(self, *, task_id: str, lease_token: str) -> bool:
+        """Return a non-secret cancellation signal for the current lease holder."""
+        with self._database.connection() as connection:
+            now = _utc_now()
+            row = self._require_active_lease(
+                connection,
+                task_id=task_id,
+                lease_token=lease_token,
+                now=now,
+                allow_cancel_requested=True,
+            )
+            return row["cancel_requested_at"] is not None
 
     def save_checkpoint(
         self,
@@ -759,11 +781,13 @@ class TaskRepository:
         task_id: str,
         lease_token: str,
         now: str,
+        allow_cancel_requested: bool = False,
     ) -> sqlite3.Row:
         if not isinstance(lease_token, str) or not lease_token:
             raise TaskLeaseLost("worker lease is invalid")
         row = connection.execute(
-            """SELECT lease_generation, lease_token_hash, lease_expires_at
+            """SELECT lease_generation, lease_token_hash, lease_expires_at,
+                      cancel_requested_at
                FROM tasks WHERE task_id = ? AND status = 'running'""",
             (task_id,),
         ).fetchone()
@@ -774,6 +798,8 @@ class TaskRepository:
             raise TaskLeaseLost("worker lease has expired")
         if not secrets.compare_digest(row["lease_token_hash"], supplied_hash):
             raise TaskLeaseLost("worker lease has been superseded")
+        if row["cancel_requested_at"] is not None and not allow_cancel_requested:
+            raise TaskConflict("task cancellation has been requested")
         return row
 
     @staticmethod
@@ -811,7 +837,8 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now
+                connection, task_id=task_id, lease_token=lease_token, now=now,
+                allow_cancel_requested=True,
             )
             duplicate_id = connection.execute(
                 "SELECT task_id, idempotency_key FROM task_effects WHERE effect_id = ?",
@@ -868,7 +895,8 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now
+                connection, task_id=task_id, lease_token=lease_token, now=now,
+                allow_cancel_requested=True,
             )
             task = connection.execute(
                 "SELECT task_type, attempt_count FROM tasks WHERE task_id = ?", (task_id,)
@@ -992,6 +1020,84 @@ class TaskRepository:
             return self._effect_from_row(row)
 
 
+    def request_cancellation(
+        self,
+        task_id: str,
+        *,
+        connection: sqlite3.Connection | None = None,
+    ) -> TaskRecord:
+        """Durably request cooperative cancellation without revoking the active lease."""
+        with _connection_scope(self._database, connection, write=True) as connection:
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            if row is None:
+                raise TaskNotFound(task_id)
+            current = _logical_status(row)
+            if current is TaskStatus.CANCEL_REQUESTED:
+                return _to_record(row)
+            if current is not TaskStatus.RUNNING:
+                raise TaskConflict("only running tasks can receive a cancellation request")
+            now = _utc_now()
+            cursor = connection.execute(
+                """UPDATE tasks SET cancel_requested_at=?, updated_at=?
+                   WHERE task_id=? AND status='running' AND cancel_requested_at IS NULL""",
+                (now, now, task_id),
+            )
+            if cursor.rowcount != 1:
+                raise TaskConflict("task state changed while requesting cancellation")
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'running', 'cancel_requested', ?)""",
+                (task_id, now),
+            )
+            updated = connection.execute(
+                "SELECT * FROM tasks WHERE task_id = ?", (task_id,)
+            ).fetchone()
+            assert updated is not None
+            return _to_record(updated)
+
+    def acknowledge_cancellation(
+        self, *, task_id: str, lease_token: str
+    ) -> TaskRecord:
+        """Finalize a requested cancellation only under the current lease and after reconciliation."""
+        with self._database.connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            now = _utc_now()
+            lease = self._require_active_lease(
+                connection, task_id=task_id, lease_token=lease_token, now=now,
+                allow_cancel_requested=True,
+            )
+            if lease["cancel_requested_at"] is None:
+                raise TaskConflict("task has no cancellation request")
+            unresolved = connection.execute(
+                """SELECT 1 FROM task_effects WHERE task_id = ?
+                   AND status IN ('IN_FLIGHT', 'OUTCOME_UNKNOWN') LIMIT 1""",
+                (task_id,),
+            ).fetchone()
+            if unresolved is not None:
+                raise TaskConflict("task has an external effect requiring reconciliation")
+            cursor = connection.execute(
+                """UPDATE tasks SET status='cancelled', lease_generation=lease_generation+1,
+                   lease_token_hash=NULL, lease_expires_at=NULL, worker_id=NULL,
+                   failure_code=NULL, updated_at=?
+                   WHERE task_id=? AND status='running' AND cancel_requested_at IS NOT NULL
+                     AND lease_generation=? AND lease_token_hash=? AND lease_expires_at > ?""",
+                (now, task_id, lease["lease_generation"], lease["lease_token_hash"], now),
+            )
+            if cursor.rowcount != 1:
+                raise TaskLeaseLost("worker lease changed while acknowledging cancellation")
+            connection.execute(
+                """INSERT INTO task_state_events(task_id, from_status, to_status, occurred_at)
+                   VALUES (?, 'cancel_requested', 'cancelled', ?)""",
+                (task_id, now),
+            )
+            row = connection.execute(
+                "SELECT * FROM tasks WHERE task_id=?", (task_id,)
+            ).fetchone()
+            assert row is not None
+            return _to_record(row)
+
     def effects(self, task_id: str) -> tuple[TaskEffect, ...]:
         """Return effect metadata so a reclaimed worker can reconcile uncertainty."""
         with self._database.connection() as connection:
@@ -1057,8 +1163,8 @@ class TaskRepository:
             raise ValueError("offset must be an integer between 0 and 1000")
         with _connection_scope(self._database, connection) as connection:
             rows = connection.execute(
-                """SELECT task_id, task_type, status, attempt_count, failure_code,
-                          created_at, updated_at
+                """SELECT task_id, task_type, status, cancel_requested_at,
+                          attempt_count, failure_code, created_at, updated_at
                    FROM tasks
                    ORDER BY created_at DESC, task_id DESC
                    LIMIT ? OFFSET ?""",
@@ -1068,7 +1174,7 @@ class TaskRepository:
                 TaskSummary(
                     task_id=row["task_id"],
                     task_type=row["task_type"],
-                    status=TaskStatus(row["status"]),
+                    status=_logical_status(row),
                     attempt_count=int(row["attempt_count"]),
                     failure_code=row["failure_code"],
                     created_at=row["created_at"],
