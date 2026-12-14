@@ -13,12 +13,14 @@
     "Issue #632 and the missing Desktop lockfile recovery"
   ],
   "outputs": [
-    "Task schema 1.3.0 with explicit required_output_paths for new task records",
-    "Backward-compatible output-path inference for legacy task records",
-    "Git-tree and PR-diff output presence validator",
-    "PR Gate integration and regression tests",
-    "AGENTS.md completion rule requiring verified task outputs",
-    "Server-timestamped rollout policy that grandfathers already-open PRs without blocking in-flight verified promotions"
+    ".autonomy/tasks/schema.json",
+    "docs/dependencies/task-output-presence-policy.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py",
+    ".github/workflows/pr-gate.yml",
+    "AGENTS.md"
   ],
   "acceptance_criteria": [
     "New task schema 1.3.0 records declare required_output_paths, including an empty array when no repository files are produced.",
