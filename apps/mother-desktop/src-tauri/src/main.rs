@@ -1,4 +1,5 @@
 mod core_supervisor;
+mod model_router_settings;
 
 use std::{
     env,
@@ -24,6 +25,7 @@ use core_supervisor::{
     generate_random_secret, BridgeEnvironment, CoreHttpResponse, CoreRequestContext,
     CoreSupervisor, Secret,
 };
+use model_router_settings::ModelRouterSettings;
 use zeroize::Zeroizing;
 
 #[cfg(windows)]
@@ -3989,6 +3991,186 @@ impl Drop for ActiveModelGenerationGuard {
     }
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ModelRouterHealthResponse {
+    state: String,
+    message: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelRouterSettingsStatus {
+    settings: ModelRouterSettings,
+    runtime: ModelRouterHealthResponse,
+    config_error: Option<String>,
+}
+
+fn parse_model_router_health(body: &[u8]) -> Result<ModelRouterHealthResponse, String> {
+    let response: ModelRouterHealthResponse = serde_json::from_slice(body)
+        .map_err(|_| "Core Lite returned an invalid Model Router health response".to_string())?;
+    if !matches!(
+        response.state.as_str(),
+        "disabled" | "unavailable" | "not_ready" | "ready" | "error"
+    ) || response.message.is_empty()
+        || response.message.len() > 256
+        || response.message.chars().any(char::is_control)
+    {
+        return Err("Core Lite returned an out-of-bounds Model Router health response".to_string());
+    }
+    Ok(response)
+}
+
+fn model_router_health_for_state(
+    state: &CoreState,
+    owner_token: &[u8],
+) -> Result<ModelRouterHealthResponse, String> {
+    let response = owner_core_call(state, owner_token, "GET", "/owner/v1/model/health", None)?;
+    parse_model_router_health(&response.body)
+}
+
+fn model_router_settings_status(
+    app: &tauri::AppHandle,
+) -> Result<ModelRouterSettingsStatus, String> {
+    let config_dir = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "Model Router configuration directory is unavailable".to_string())?;
+    let (settings, config_error) = match ModelRouterSettings::load(&config_dir) {
+        Ok(settings) => (settings, None),
+        Err(error) => (ModelRouterSettings::default(), Some(error)),
+    };
+    let runtime = if settings.enabled {
+        ModelRouterHealthResponse {
+            state: "not_ready".to_string(),
+            message: "Settings are applied. Run an explicit runtime health check before treating the adapter as ready.".to_string(),
+        }
+    } else {
+        ModelRouterHealthResponse {
+            state: "disabled".to_string(),
+            message: "Local model adapter is disabled.".to_string(),
+        }
+    };
+    Ok(ModelRouterSettingsStatus {
+        settings,
+        runtime,
+        config_error,
+    })
+}
+
+fn require_model_settings_owner(state: &CoreState) -> Result<Secret, String> {
+    ensure_auth_available(state)?;
+    let has_pending_login = state
+        .pending_owner_login
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .is_some();
+    ensure_no_pending_owner_login(has_pending_login)?;
+    let pending_revocations = state
+        .pending_owner_logout_tokens
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .len();
+    ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+    ensure_bridge_lifecycle_idle(state)?;
+    if !cached_owner_session_status(state)? {
+        return Err("An authenticated owner session is required".to_string());
+    }
+    owner_bridge_session_token(state)
+}
+
+#[tauri::command]
+fn owner_model_settings_get(
+    app: tauri::AppHandle,
+    state: State<'_, Arc<CoreState>>,
+) -> Result<ModelRouterSettingsStatus, String> {
+    let state = state.inner();
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let _owner_token = require_model_settings_owner(state)?;
+    model_router_settings_status(&app)
+}
+
+#[tauri::command]
+fn owner_model_health(
+    state: State<'_, Arc<CoreState>>,
+) -> Result<ModelRouterHealthResponse, String> {
+    let state = state.inner();
+    let _auth_operation = state
+        .auth_operation
+        .lock()
+        .unwrap_or_else(|error| error.into_inner());
+    let owner_token = require_model_settings_owner(state)?;
+    model_router_health_for_state(state, owner_token.as_bytes())
+}
+
+#[tauri::command]
+async fn owner_model_settings_save(
+    app: tauri::AppHandle,
+    settings: ModelRouterSettings,
+) -> Result<ModelRouterSettingsStatus, String> {
+    let state = Arc::clone(app.state::<Arc<CoreState>>().inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let config_dir = app
+            .path()
+            .app_config_dir()
+            .map_err(|_| "Model Router configuration directory is unavailable".to_string())?;
+
+        let _auth_operation = state
+            .auth_operation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        let _owner_token = require_model_settings_owner(&state)?;
+        let model_environment = settings.validate()?;
+        let previous_settings = ModelRouterSettings::load(&config_dir).unwrap_or_default();
+        let previous_environment = previous_settings.validate().unwrap_or(None);
+        let active_generation = state
+            .active_model_generation
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        if active_generation.is_some() {
+            return Err("model_busy: stop the active model-generation request before changing settings".to_string());
+        }
+
+        let restart_result = {
+            let mut supervisor_guard = state
+                .supervisor
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            let supervisor = supervisor_guard
+                .as_mut()
+                .ok_or_else(|| "Core Lite is not ready".to_string())?;
+            supervisor.restart_with_model_environment(model_environment)
+        };
+        state.refresh_after_supervisor_restart();
+        restart_result?;
+
+        if let Err(save_error) = settings.save(&config_dir) {
+            let rollback_result = {
+                let mut supervisor_guard = state
+                    .supervisor
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                match supervisor_guard.as_mut() {
+                    Some(supervisor) => supervisor.restart_with_model_environment(previous_environment),
+                    None => Err("Core Lite supervisor is unavailable".to_string()),
+                }
+            };
+            state.refresh_after_supervisor_restart();
+            if rollback_result.is_err() {
+                return Err("Model Router settings could not be saved and the previous runtime could not be restored".to_string());
+            }
+            return Err(save_error);
+        }
+
+        model_router_settings_status(&app)
+    })
+    .await
+    .map_err(|_| "Model Router settings worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_model_generate(
     app: tauri::AppHandle,
@@ -5217,6 +5399,25 @@ fn main() {
                 })
                 .build(app)?;
 
+            let model_environment = match app.path().app_config_dir() {
+                Ok(config_dir) => match ModelRouterSettings::load(&config_dir) {
+                    Ok(settings) => match settings.validate() {
+                        Ok(environment) => environment,
+                        Err(error) => {
+                            eprintln!("Optional local Model Router disabled because settings were rejected: {error}");
+                            None
+                        }
+                    },
+                    Err(error) => {
+                        eprintln!("Optional local Model Router disabled because saved settings are invalid: {error}");
+                        None
+                    }
+                },
+                Err(error) => {
+                    eprintln!("Optional local Model Router disabled because the app config directory is unavailable: {error}");
+                    None
+                }
+            };
             let cancellation = core_state.cancellation.clone();
             let core_handle = app.handle().clone();
             let executable = app.path().resolve(
@@ -5240,7 +5441,7 @@ fn main() {
 
             let worker = thread::spawn(move || match (executable, data_dir) {
                 (Ok(executable), Ok(data_dir)) => {
-                    match CoreSupervisor::start(&executable, &data_dir, cancellation) {
+                    match CoreSupervisor::start_with_model_environment(&executable, &data_dir, cancellation, model_environment) {
                         Ok(supervisor) => {
                             core_handle
                                 .state::<Arc<CoreState>>()
@@ -5310,6 +5511,9 @@ fn main() {
             owner_task_queue_cancel,
             owner_task_queue_retry,
             owner_model_generate,
+            owner_model_settings_get,
+            owner_model_settings_save,
+            owner_model_health,
             owner_cancel_model_generation
         ])
         .build(tauri::generate_context!())
