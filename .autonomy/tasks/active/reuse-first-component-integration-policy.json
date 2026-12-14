@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "reuse-first-component-integration-policy",
+  "title": "Make reusable component discovery an implementation-first project gate",
+  "module": "project-governance",
+  "goal": "Add a mandatory reuse-first rule to AGENTS.md so GLAFIRA evaluates and integrates suitable existing open-source/platform components before implementing custom equivalents, and performs the evaluation before overlapping code is written.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "outputs": [
+    "AGENTS.md contains a mandatory reuse-first component discovery and integration procedure",
+    "Active task contract for the governance change"
+  ],
+  "acceptance_criteria": [
+    "The policy requires a search of existing project code, accepted dependencies, platform APIs, maintained upstream libraries and candidate register before custom implementation begins.",
+    "The policy requires evaluation of exact version, license, maintenance, security, platform compatibility, resource cost, architecture fit, data boundary, integration effort and exit path.",
+    "A suitable component must be integrated behind the existing project boundary and tested; merely listing it in a proposal or deferring it after a custom replacement has been written does not satisfy the policy.",
+    "If no suitable component is selected, the task records concrete incompatibilities or costs and why an adapter or custom implementation is justified.",
+    "Dependency additions still require exact pinning, license/provenance review, owner approval where required, lockfiles and CI verification; reuse-first does not bypass governance.",
+    "The policy prohibits delaying component discovery until after implementation when the component could have replaced or materially reduced that work.",
+    "Task schema validation and PR Gate pass."
+  ],
+  "allowed_paths": [
+    "AGENTS.md",
+    ".autonomy/tasks/active/reuse-first-component-integration-policy.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "docs/**",
+    "apps/android/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Owner instruction in ChatGPT on 2026-12-14: integrate suitable ready-made blocks instead of reimplementing them"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "reuse-first-component-integration-policy-v1"
+}
