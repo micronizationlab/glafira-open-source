@@ -72,6 +72,6 @@
   ],
   "data_classification": "internal",
   "external_egress": "denied",
-  "approval_reason": "High-risk work requires explicit owner authorization, which is already granted by the standing Stage 1 delegation in AGENTS.md. This is not a request for per-SHA owner attestation or repeated approval. All protected-tag conditions, signing-secret isolation, fail-closed validation, required CI, DCO and actual main-branch protection remain mandatory.",
+  "approval_reason": "High-risk CI workflow work is already authorized by the standing Stage 1 delegation in AGENTS.md; no new per-SHA owner attestation is required. Preserve fail-closed live merge-ref validation, the existing statuses:write permission, DCO, required CI and actual main-branch protection. This task does not change release signing or protected-tag behavior.",
   "idempotency_key": "pr-gate-live-merge-status-593-v1"
 }
