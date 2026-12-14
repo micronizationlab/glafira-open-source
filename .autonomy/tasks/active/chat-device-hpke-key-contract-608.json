@@ -27,8 +27,7 @@
     "Public-key publication does not grant chat.read, chat.send, chat.sync, chat.analyze or chat.delete.",
     "The contract specifies retention of old public keys required to decrypt already-authorized historical envelopes and explicit revocation semantics.",
     "Existing v1 Chat Bridge schemas remain backward compatible; additions are versioned and additive.",
-    "Contract compatibility and PR Gate pass on the exact head SHA.",
-    "New schema_version 2.0 wrapped content-key envelopes identify the exact recipient device key_id and key_version; legacy v1 envelope payloads remain accepted unchanged and are never silently rewritten."
+    "Contract compatibility and PR Gate pass on the exact head SHA."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/chat-device-hpke-key-contract-608.json",
