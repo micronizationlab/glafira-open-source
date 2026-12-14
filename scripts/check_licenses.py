@@ -14,6 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 DEPENDENCY_LEDGER = ROOT / "docs/dependencies/dependency-ledger.csv"
 PACKAGING_REQUIREMENTS = ROOT / "apps/mother-core/packaging-requirements.lock"
+CORE_RUNTIME_REQUIREMENTS = ROOT / "apps/mother-core/requirements.lock"
 ASSET_LEDGER = ROOT / "docs/design/asset-ledger.csv"
 MODEL_MANIFEST = ROOT / "apps/android/app/src/main/assets/model-manifest.json"
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -67,7 +68,7 @@ def canonical_package_name(name: str) -> str:
 def parse_hash_locked_requirements(path: Path) -> list[dict[str, object]]:
     """Parse a pip requirements lock and require exact pins plus SHA-256 hashes."""
     if not path.exists():
-        raise ValueError(f"missing packaging requirements lock: {path.relative_to(ROOT)}")
+        raise ValueError(f"missing requirements lock: {path.relative_to(ROOT)}")
     logical_lines: list[tuple[int, str]] = []
     pending = ""
     pending_line = 0
@@ -86,7 +87,7 @@ def parse_hash_locked_requirements(path: Path) -> list[dict[str, object]]:
         logical_lines.append((pending_line, pending))
         pending = ""
     if pending:
-        raise ValueError(f"packaging lock line {pending_line}: unterminated continuation")
+        raise ValueError(f"requirements lock line {pending_line}: unterminated continuation")
 
     requirements: list[dict[str, object]] = []
     seen: set[str] = set()
@@ -94,19 +95,19 @@ def parse_hash_locked_requirements(path: Path) -> list[dict[str, object]]:
         match = re.fullmatch(r"([A-Za-z0-9][A-Za-z0-9_.-]*)==([^\s]+)(.*)", logical)
         if not match:
             raise ValueError(
-                f"packaging lock line {line_number}: requirement must use an exact name==version pin"
+                f"requirements lock line {line_number}: requirement must use an exact name==version pin"
             )
         name, version, remainder = match.groups()
         canonical_name = canonical_package_name(name)
         if canonical_name in seen:
-            raise ValueError(f"packaging lock line {line_number}: duplicate package {name}")
+            raise ValueError(f"requirements lock line {line_number}: duplicate package {name}")
         seen.add(canonical_name)
         tokens = remainder.strip().split()
         if not tokens or any(
             not re.fullmatch(r"--hash=sha256:[0-9a-f]{64}", token) for token in tokens
         ):
             raise ValueError(
-                f"packaging lock line {line_number}: every package needs one or more valid SHA-256 hashes"
+                f"requirements lock line {line_number}: every package needs one or more valid SHA-256 hashes"
             )
         requirements.append({
             "name": canonical_name,
@@ -178,7 +179,58 @@ def check_packaging_lock(
             errors.append(f"packaging lock: {name} hashes do not match dependency ledger")
 
     for name in sorted(set(ledger_packages) - lock_names):
+        distribution_mode = (ledger_packages[name].get("distribution_mode") or "").lower()
+        if "core lite wheel runtime" in distribution_mode:
+            continue
         errors.append(f"dependency ledger: PyPI package {name} is not present in packaging-requirements.lock")
+    return errors
+
+
+def check_core_runtime_lock(
+    dependency_rows: list[dict[str, str]],
+    path: Path = CORE_RUNTIME_REQUIREMENTS,
+) -> list[str]:
+    """Validate explicitly catalogued Core Lite wheel-runtime packages against their own lock."""
+    errors: list[str] = []
+    try:
+        requirements = parse_hash_locked_requirements(path)
+    except (OSError, UnicodeDecodeError, ValueError) as exc:
+        return [f"Core Lite runtime requirements lock: {exc}"]
+
+    by_name = {str(item["name"]): item for item in requirements}
+    for row in dependency_rows:
+        component_id = (row.get("component_id") or "").strip()
+        distribution_mode = (row.get("distribution_mode") or "").lower()
+        if not component_id.startswith("pypi:") or "core lite wheel runtime" not in distribution_mode:
+            continue
+        parts = component_id.split(":")
+        if len(parts) != 3:
+            errors.append(f"dependency ledger: malformed Core Lite runtime component_id: {component_id}")
+            continue
+        name = canonical_package_name(parts[1])
+        item = by_name.get(name)
+        if item is None:
+            errors.append(f"dependency ledger: Core Lite runtime package {name} is not present in requirements.lock")
+            continue
+        version = str(item["version"])
+        if (row.get("version_or_commit") or "").strip() != version:
+            errors.append(
+                f"Core Lite runtime lock: {name} version {version} does not match dependency ledger "
+                f"version {(row.get('version_or_commit') or '').strip()}"
+            )
+        if not (row.get("license_spdx") or "").strip():
+            errors.append(f"Core Lite runtime lock: {name} has no license in dependency ledger")
+        if not (row.get("license_evidence_url") or "").startswith("https://"):
+            errors.append(f"Core Lite runtime lock: {name} license evidence must be HTTPS")
+        recorded_hashes = {
+            value.strip()
+            for value in (row.get("sha256_hashes") or "").split(";")
+            if value.strip()
+        }
+        if not recorded_hashes or any(not SHA256_PATTERN.fullmatch(value) for value in recorded_hashes):
+            errors.append(f"Core Lite runtime lock: {name} has missing or invalid SHA-256 hashes in dependency ledger")
+        elif recorded_hashes != set(item["hashes"]):
+            errors.append(f"Core Lite runtime lock: {name} hashes do not match dependency ledger")
     return errors
 
 
@@ -293,6 +345,7 @@ def main() -> int:
         errors += check_rows(deps, REQUIRED_DEPENDENCY, "dependency ledger")
         errors += check_rows(assets, REQUIRED_ASSET, "asset ledger")
         errors += check_packaging_lock(deps)
+        errors += check_core_runtime_lock(deps)
         sbom_count, sbom_errors = scan_sboms()
         errors += sbom_errors
         model_errors = check_model_manifest()
@@ -308,6 +361,11 @@ def main() -> int:
         except (OSError, UnicodeDecodeError, ValueError):
             packaging_count = 0
         print(f"Hash-locked Windows packaging packages inspected: {packaging_count}")
+        try:
+            runtime_count = len(parse_hash_locked_requirements(CORE_RUNTIME_REQUIREMENTS))
+        except (OSError, UnicodeDecodeError, ValueError):
+            runtime_count = 0
+        print(f"Hash-locked Core Lite runtime packages inspected: {runtime_count}")
         print(f"Asset ledger rows: {len(assets)}")
         print(f"SBOM components inspected: {sbom_count}")
         try:
