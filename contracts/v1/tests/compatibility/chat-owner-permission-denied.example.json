@@ -1,0 +1,12 @@
+{
+  "case": "device-session-cannot-grant-chat-permissions",
+  "expected_policy_decision": "deny",
+  "session_type": "device",
+  "operation": "chat.permission.grant",
+  "required_authority": "current_owner_session",
+  "scopes": [
+    "chat.read",
+    "chat.send"
+  ],
+  "expected_http_status": 403
+}
