@@ -88,11 +88,44 @@ class ChatBridgeContractTests(unittest.TestCase):
         self.assertEqual(409, fixture["expected_http_status"])
         self.assertEqual(1, fixture["expected_effects_created"])
 
+    def test_device_hpke_public_key_registration_fixture_is_valid(self):
+        fixture = self.fixture("chat-device-hpke-key-registration.example.json")
+        self.assertTrue(fixture["expected_schema_valid"])
+        validator_for(self.schema, "DeviceEncryptionKeyRegistration").validate(
+            fixture["registration"]
+        )
+        record = {
+            "device_id": "device-01",
+            **{
+                key: value
+                for key, value in fixture["registration"].items()
+                if key != "schema_version"
+            },
+            "created_at": "2026-12-14T00:00:00Z",
+            "status": "ACTIVE",
+        }
+        validator_for(self.schema, "DeviceEncryptionKeyRecord").validate(record)
+
+    def test_device_hpke_key_registration_rejects_private_material_and_non_hpke_algorithms(self):
+        fixture = self.fixture("chat-device-hpke-key-registration.example.json")
+        invalid_private = dict(fixture["registration"], private_keyset="must-never-be-sent")
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "DeviceEncryptionKeyRegistration").validate(
+                invalid_private
+            )
+        invalid_algorithm = dict(fixture["registration"], kem="ED25519")
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "DeviceEncryptionKeyRegistration").validate(
+                invalid_algorithm
+            )
+
     def test_openapi_exposes_required_chat_bridge_operations_once(self):
         text = OPENAPI_PATH.read_text(encoding="utf-8")
         expected_paths = (
             "/bridge/v1/chat/conversations:",
             "/bridge/v1/chat/conversations/{conversationId}/messages:",
+            "/bridge/v1/chat/device-encryption-key:",
+            "/bridge/v1/chat/conversations/{conversationId}/device-encryption-keys:",
             "/bridge/v1/chat/changes:",
             "/bridge/v1/chat/permissions:",
             "/bridge/v1/chat/operations/by-idempotency/{idempotencyKey}:",

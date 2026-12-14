@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "chat-device-hpke-key-contract-608",
+  "title": "Define device HPKE public-key registration and rotation in the Chat Bridge contract",
+  "module": "chat-bridge-contract",
+  "goal": "Close the accepted ADR-0020 interoperability gap by defining a device-authenticated, versioned lifecycle for Tink HPKE X25519 public keysets in the existing Chat Bridge contract.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #608",
+    "Issue #591",
+    "Issue #590",
+    "ADR-0020",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json"
+  ],
+  "outputs": [
+    "Additive OpenAPI routes for device-owned HPKE key registration/rotation and conversation-scoped key lookup",
+    "Strict JSON Schema request/response definitions for Tink public keyset metadata",
+    "Compatibility fixtures and tests; no runtime implementation"
+  ],
+  "acceptance_criteria": [
+    "The contract carries only public Tink protobuf keysets; private keysets and content keys never leave Android.",
+    "Device HPKE keys are explicitly distinct from Ed25519 signing keys.",
+    "A device may register or rotate only its own key using its authenticated device session; owner permission grants remain separate.",
+    "Key versions are monotonic and idempotent; stale writes fail with conflict and revocation blocks future envelope creation.",
+    "Conversation-scoped lookup returns only keys for enrolled devices visible under the caller's accepted chat permissions.",
+    "Public-key publication does not grant chat.read, chat.send, chat.sync, chat.analyze or chat.delete.",
+    "The contract specifies retention of old public keys required to decrypt already-authorized historical envelopes and explicit revocation semantics.",
+    "Existing v1 Chat Bridge schemas remain backward compatible; additions are versioned and additive.",
+    "Contract compatibility and PR Gate pass on the exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/chat-device-hpke-key-contract-608.json",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json",
+    "contracts/v1/tests/compatibility/**",
+    "contracts/v1/README.md",
+    "scripts/tests/test_chat_bridge_contract.py",
+    "contracts/v1/tests/compatibility/chat-device-hpke-key-registration.example.json"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    ".github/**",
+    "docs/architecture/adr/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "Risk classification remains high because this contract defines a device-key security boundary. The owner has already delegated Stage 1 contract work under AGENTS.md; this flag does not create a per-SHA owner-attestation or manual-review requirement. The change is additive and contract-only, with no runtime authority, private key handling, or external egress.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #590 completed",
+    "Issue #486 accepted ADR-0020",
+    "Issue #591 consumes this contract"
+  ],
+  "spec_refs": [
+    "Issue #608",
+    "ADR-0020",
+    "Issue #590"
+  ],
+  "required_checks": [
+    "Contract Compatibility",
+    "Architecture Contract Checks",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "chat-device-hpke-key-contract-608-v1"
+}

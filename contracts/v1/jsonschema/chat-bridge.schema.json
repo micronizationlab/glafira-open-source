@@ -553,6 +553,148 @@
           }
         }
       }
+    },
+    "DeviceEncryptionKeyRegistration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "key_id",
+        "key_version",
+        "algorithm",
+        "kem",
+        "kdf",
+        "aead",
+        "keyset_format",
+        "public_keyset"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "key_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "algorithm": {
+          "type": "string",
+          "const": "HPKE"
+        },
+        "kem": {
+          "type": "string",
+          "const": "DHKEM_X25519_HKDF_SHA256"
+        },
+        "kdf": {
+          "type": "string",
+          "const": "HKDF_SHA256"
+        },
+        "aead": {
+          "type": "string",
+          "const": "AES_128_GCM"
+        },
+        "keyset_format": {
+          "type": "string",
+          "const": "TINK_PROTOBUF_KEYSET_V1"
+        },
+        "public_keyset": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 8192,
+          "description": "Tink protobuf public keyset serialized without secret key material."
+        }
+      }
+    },
+    "DeviceEncryptionKeyRecord": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "key_id",
+        "key_version",
+        "algorithm",
+        "kem",
+        "kdf",
+        "aead",
+        "keyset_format",
+        "public_keyset",
+        "created_at",
+        "status"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "key_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "algorithm": {
+          "type": "string",
+          "const": "HPKE"
+        },
+        "kem": {
+          "type": "string",
+          "const": "DHKEM_X25519_HKDF_SHA256"
+        },
+        "kdf": {
+          "type": "string",
+          "const": "HKDF_SHA256"
+        },
+        "aead": {
+          "type": "string",
+          "const": "AES_128_GCM"
+        },
+        "keyset_format": {
+          "type": "string",
+          "const": "TINK_PROTOBUF_KEYSET_V1"
+        },
+        "public_keyset": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 8192,
+          "description": "Tink protobuf public keyset serialized without secret key material."
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "RETIRED",
+            "REVOKED"
+          ]
+        }
+      }
+    },
+    "DeviceEncryptionKeyCollection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conversation_id",
+        "items"
+      ],
+      "properties": {
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/DeviceEncryptionKeyRecord"
+          }
+        }
+      }
     }
   }
 }
