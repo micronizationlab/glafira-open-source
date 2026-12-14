@@ -1,0 +1,24 @@
+{
+  "policy_version": "1.0.0",
+  "enforce_after": "2026-12-14T16:02:11.934Z",
+  "grandfather_preexisting_prs": true,
+  "new_task_schema_version": "1.3.0",
+  "minimum_reuse_first_schema_version": "1.2.0",
+  "legacy_schema_versions": [
+    "1.0.0",
+    "1.1.0",
+    "1.2.0"
+  ],
+  "task_file_glob": ".autonomy/tasks/active/*.json",
+  "check_only_changed_task_records": true,
+  "explicit_output_paths_field": "required_output_paths",
+  "legacy_output_inference": true,
+  "require_output_paths_to_exist": true,
+  "require_new_outputs_in_pr_diff": true,
+  "require_allowed_paths": true,
+  "enforce_forbidden_paths": true,
+  "reject_absolute_paths": true,
+  "reject_parent_traversal": true,
+  "reject_symlinks": true,
+  "reject_directories": true
+}
