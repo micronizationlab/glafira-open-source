@@ -366,6 +366,9 @@ def _stage_verified_backup_generation_locked(
         raise BackupUpdateError("pre_update_snapshot_not_verified")
     if manifest.get("schema_version") != SCHEMA_VERSION:
         raise BackupUpdateError("schema_version_mismatch")
+    require_verified_pre_update_drill(
+        data_dir, backup_id, str(manifest.get("created_at", ""))
+    )
 
     root = Path(data_dir)
     if not root.is_absolute():
@@ -683,6 +686,43 @@ def run_restore_drill(
         foreign_key_violations=int(invariants["foreign_key_violations"]),
     )
 
+
+
+def require_verified_pre_update_drill(
+    data_dir: str | Path, backup_id: str, created_at: str
+) -> dict[str, Any]:
+    """Require a persisted, current-schema restore drill for this exact checkpoint."""
+    if not isinstance(backup_id, str) or not _BACKUP_ID_PATTERN.fullmatch(backup_id):
+        raise BackupUpdateError("backup_id_invalid")
+    try:
+        expected_created = datetime.fromisoformat(
+            created_at.replace("Z", "+00:00")
+        ).astimezone(timezone.utc)
+    except (AttributeError, TypeError, ValueError) as error:
+        raise BackupUpdateError("backup_timestamp_invalid") from error
+    records = load_recovery_metrics(data_dir)
+    for record in reversed(records):
+        if record.get("backup_id") != backup_id:
+            continue
+        try:
+            recorded_created = datetime.fromisoformat(
+                record["created_at"].replace("Z", "+00:00")
+            ).astimezone(timezone.utc)
+        except (AttributeError, TypeError, ValueError) as error:
+            raise BackupUpdateError("recovery_metrics_invalid") from error
+        if (
+            record.get("kind") != "pre_update"
+            or record.get("status") != "verified"
+            or record.get("verified") is not True
+            or record.get("schema_version") != SCHEMA_VERSION
+            or record.get("integrity_check") != "ok"
+            or record.get("required_table_count") != len(_REQUIRED_TABLES)
+            or record.get("foreign_key_violations") != 0
+            or recorded_created != expected_created
+        ):
+            raise BackupUpdateError("pre_update_restore_drill_not_verified")
+        return record
+    raise BackupUpdateError("pre_update_restore_drill_required")
 
 def _validate_recovery_record(record: Any) -> dict[str, Any]:
     expected = {
