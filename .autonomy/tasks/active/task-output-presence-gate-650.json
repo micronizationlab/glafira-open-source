@@ -39,7 +39,9 @@
     "scripts/validate_task_outputs.py",
     "scripts/tests/test_validate_task_outputs.py",
     ".github/workflows/pr-gate.yml",
-    "docs/dependencies/task-output-presence-policy.json"
+    "docs/dependencies/task-output-presence-policy.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py"
   ],
   "forbidden_paths": [
     "apps/**",
@@ -70,7 +72,8 @@
     "python scripts/validate_active_tasks.py",
     "python -m unittest scripts.tests.test_validate_task_outputs",
     "python scripts/validate_task_outputs.py --base BASE_SHA --head HEAD_SHA --pr-created-at GITHUB_PULL_REQUEST_CREATED_AT",
-    "PR Gate"
+    "PR Gate",
+    "python -m unittest scripts.tests.test_validate_reuse_first"
   ],
   "data_classification": "public",
   "external_egress": "denied",
