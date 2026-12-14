@@ -199,7 +199,11 @@ remaining="$(remaining_instrumentation_seconds)" || {
   echo "Android instrumentation exceeded its 1200-second suite deadline." >&2
   exit 124
 }
-timeout --kill-after=5s "$remaining" "$ADB" shell am force-stop com.glafira.mobile
+force_stop_timeout="$remaining"
+if (( force_stop_timeout > 15 )); then
+  force_stop_timeout=15
+fi
+timeout --kill-after=5s "$force_stop_timeout" "$ADB" shell am force-stop com.glafira.mobile
 run_instrumentation class "com.glafira.mobile.PersistedStateVerifyTest"
 
 echo "Android API 33 instrumentation suite completed successfully."
