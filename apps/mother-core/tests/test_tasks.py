@@ -1764,5 +1764,41 @@ class TaskRepositoryTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(remaining, 1)
 
+
+    def test_claim_only_leases_tasks_owned_by_allowlisted_handlers(self) -> None:
+        self.repository.create(
+            task_id="a-unsupported", idempotency_key="idem-unsupported",
+            task_type="desktop.update", payload={"must_not_run": True},
+        )
+        self.repository.create(
+            task_id="z-supported", idempotency_key="idem-supported",
+            task_type="chat.reply", payload={"message": "safe"},
+        )
+
+        claim = self.repository.claim(
+            worker_id="chat-worker", allowed_task_types=frozenset({"chat.reply"})
+        )
+        self.assertIsInstance(claim, Claimed)
+        assert isinstance(claim, Claimed)
+        self.assertEqual(claim.task_id, "z-supported")
+        self.assertEqual(self.repository.get("a-unsupported").status, TaskStatus.PENDING)
+        self.assertEqual(self.repository.get("a-unsupported").attempt_count, 0)
+
+        other_claim = self.repository.claim(
+            worker_id="update-worker", allowed_task_types=("desktop.update",)
+        )
+        self.assertIsInstance(other_claim, Claimed)
+        assert isinstance(other_claim, Claimed)
+        self.assertEqual(other_claim.task_id, "a-unsupported")
+
+    def test_claim_rejects_empty_or_unbounded_task_type_allowlists(self) -> None:
+        with self.assertRaises(ValueError):
+            self.repository.claim(worker_id="worker-empty", allowed_task_types=())
+        with self.assertRaises(ValueError):
+            self.repository.claim(
+                worker_id="worker-large",
+                allowed_task_types=tuple(f"type.{index}" for index in range(33)),
+            )
+
 if __name__ == "__main__":
     unittest.main()
