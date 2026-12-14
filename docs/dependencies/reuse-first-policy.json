@@ -17,6 +17,7 @@
     "docs/architecture/adr/*.md"
   ],
   "implementation_globs": [
+    ".autonomy/tasks/schema.json",
     "apps/**",
     "contracts/**",
     "schemas/**",
