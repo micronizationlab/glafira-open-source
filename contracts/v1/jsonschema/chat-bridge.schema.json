@@ -180,9 +180,7 @@
         "kdf",
         "aead",
         "encapsulated_key",
-        "ciphertext",
-        "device_key_id",
-        "device_key_version"
+        "ciphertext"
       ],
       "properties": {
         "device_id": {
@@ -229,8 +227,63 @@
         "device_key_version": {
           "type": "integer",
           "minimum": 1
+        },
+        "schema_version": {
+          "type": "string",
+          "enum": [
+            "1.0",
+            "2.0"
+          ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": "2.0"
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "required": [
+              "device_key_id",
+              "device_key_version"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "schema_version": {
+                "const": "1.0"
+              }
+            },
+            "required": [
+              "schema_version"
+            ]
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "device_key_id"
+                  ]
+                },
+                {
+                  "required": [
+                    "device_key_version"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
     },
     "Message": {
       "type": "object",
