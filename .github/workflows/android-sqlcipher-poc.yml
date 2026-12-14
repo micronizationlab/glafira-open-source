@@ -1,0 +1,206 @@
+name: Isolated Android SQLCipher API 36 POC
+
+on:
+  pull_request:
+    paths:
+      - "poc/android-sqlcipher/**"
+      - ".github/workflows/android-sqlcipher-poc.yml"
+      - ".autonomy/tasks/active/android-sqlcipher-api36-poc-612.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sqlcipher-poc-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify-poc:
+    name: SQLCipher API 36 compatibility and integrity tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - name: Checkout exact PR head without persisting credentials
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install API 36 build tools and API 35 emulator image
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install \
+            "platforms;android-36" "build-tools;36.0.0" "platform-tools" \
+            "emulator" "system-images;android-35;google_apis;x86_64"
+
+      - name: Bootstrap the independently pinned Gradle distribution
+        working-directory: poc/android-sqlcipher
+        run: ./gradlew --no-daemon --version
+
+      - name: Generate first candidate or prove committed baseline is reproducible
+        working-directory: poc/android-sqlcipher
+        shell: bash
+        run: |
+          set -euo pipefail
+          baseline_present=false
+          if [[ -s gradle/verification-metadata.xml && -s app/gradle.lockfile && -s gradle/dependency-metadata.sha256 ]]; then
+            baseline_present=true
+            cp gradle/verification-metadata.xml "$RUNNER_TEMP/verification-metadata.committed.xml"
+            cp app/gradle.lockfile "$RUNNER_TEMP/app.gradle.lockfile.committed"
+            cp gradle/dependency-metadata.sha256 "$RUNNER_TEMP/dependency-metadata.committed.sha256"
+          fi
+
+          # Maven Central can return transient HTTP 429 responses under shared CI load.
+          # Retry only that rate-limit failure; deterministic build/test failures stop immediately.
+          for attempt in 1 2 3; do
+            log_file="$RUNNER_TEMP/sqlcipher-gradle-attempt-$attempt.log"
+            set +e
+            ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 \
+              :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$log_file"
+            gradle_status=${PIPESTATUS[0]}
+            set -e
+
+            if [[ "$gradle_status" -eq 0 ]]; then
+              break
+            fi
+            if ! grep -Eqi 'status code 429|HTTP 429|Too Many Requests' "$log_file"; then
+              exit "$gradle_status"
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              echo "Maven Central continued returning HTTP 429 after three bounded attempts."
+              exit "$gradle_status"
+            fi
+            sleep "$((attempt * 30))"
+          done
+
+          test -s gradle/verification-metadata.xml
+          test -s app/gradle.lockfile
+          sha256sum gradle/verification-metadata.xml app/gradle.lockfile > gradle/dependency-metadata.sha256
+
+          if [[ "$baseline_present" == "true" ]]; then
+            cmp -s gradle/verification-metadata.xml "$RUNNER_TEMP/verification-metadata.committed.xml" || {
+              echo "Resolved dependency verification metadata differs from the committed baseline."
+              exit 1
+            }
+            cmp -s app/gradle.lockfile "$RUNNER_TEMP/app.gradle.lockfile.committed" || {
+              echo "Resolved dependency locks differ from the committed baseline."
+              exit 1
+            }
+            cmp -s gradle/dependency-metadata.sha256 "$RUNNER_TEMP/dependency-metadata.committed.sha256" || {
+              echo "Dependency fingerprint manifest differs from the committed baseline."
+              exit 1
+            }
+          else
+            echo "::notice::First-run candidate metadata generated. Review and commit the three files from the uploaded baseline artifact before merge."
+            echo "First-run candidate baseline generated; it is not yet committed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Prove candidate/committed baseline is consumable in strict mode
+        working-directory: poc/android-sqlcipher
+        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Inspect APK native libraries and record artifact sizes
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="poc/android-sqlcipher/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          actual="$(unzip -Z1 "$APK" | grep -E '^lib/(armeabi-v7a|arm64-v8a|x86|x86_64)/libsqlcipher\.so$' | sed -E 's#^lib/([^/]+)/.*#\1#' | sort -u)"
+          expected="$(printf '%s\n' arm64-v8a armeabi-v7a x86 x86_64 | sort -u)"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "SQLCipher native ABI set mismatch."
+            echo "Expected:"
+            echo "$expected"
+            echo "Actual:"
+            echo "$actual"
+            exit 1
+          fi
+          apk_bytes="$(stat -c '%s' "$APK")"
+          {
+            echo "### SQLCipher API 36 POC artifact inspection"
+            echo "- APK size: ${apk_bytes} bytes"
+            echo "- Native library: `libsqlcipher.so`"
+            echo "- ABIs: `armeabi-v7a`, `arm64-v8a`, `x86`, `x86_64`"
+            for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+              bytes="$(unzip -p "$APK" "lib/$abi/libsqlcipher.so" | wc -c)"
+              echo "- $abi native library: ${bytes} bytes"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'no\n' | "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" create avd \
+            --name glafira-sqlcipher-api35 \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device pixel_2 --force
+
+      - name: Boot emulator and run SQLCipher instrumentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          EMULATOR="${ANDROID_HOME}/emulator/emulator"
+          ADB="${ANDROID_HOME}/platform-tools/adb"
+          LOG="${RUNNER_TEMP}/sqlcipher-emulator.log"
+          "$EMULATOR" -avd glafira-sqlcipher-api35 -no-window -no-audio \
+            -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader -accel off > "$LOG" 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            status=$?
+            "$ADB" emu kill >/dev/null 2>&1 || true
+            wait "$emulator_pid" 2>/dev/null || true
+            if [[ "$status" -ne 0 ]]; then
+              tail -n 3000 "$LOG" || true
+              "$ADB" logcat -d -v threadtime -t 10000 || true
+            fi
+            return "$status"
+          }
+          trap cleanup EXIT
+          deadline=$((SECONDS + 360))
+          until [[ "$("$ADB" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == "1" ]]; do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "SQLCipher emulator exited before boot completed."
+              exit 1
+            fi
+            if (( SECONDS >= deadline )); then
+              echo "SQLCipher emulator boot timed out."
+              exit 1
+            fi
+            sleep 5
+          done
+          "$ADB" shell settings put global window_animation_scale 0
+          "$ADB" shell settings put global transition_animation_scale 0
+          "$ADB" shell settings put global animator_duration_scale 0
+          cd poc/android-sqlcipher
+          timeout --kill-after=15s 1200 ./gradlew --no-daemon --stacktrace \
+            --dependency-verification=strict :app:connectedDebugAndroidTest
+
+      - name: Upload candidate dependency baseline, APKs and instrumentation reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-SQLCipher-API36-POC-${{ github.run_id }}
+          path: |
+            poc/android-sqlcipher/gradle/verification-metadata.xml
+            poc/android-sqlcipher/app/gradle.lockfile
+            poc/android-sqlcipher/gradle/dependency-metadata.sha256
+            poc/android-sqlcipher/app/build/outputs/apk/debug/app-debug.apk
+            poc/android-sqlcipher/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+            poc/android-sqlcipher/app/build/reports/androidTests/connected/
+            poc/android-sqlcipher/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: warn
+          retention-days: 14
