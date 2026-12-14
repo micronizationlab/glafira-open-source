@@ -222,7 +222,14 @@
               "version",
               "evidence",
               "fit",
-              "disposition"
+              "disposition",
+              "license_provenance",
+              "maintenance_security",
+              "platform_compatibility",
+              "resource_impact",
+              "architecture_data_boundary_fit",
+              "integration_effort",
+              "migration_exit"
             ],
             "properties": {
               "name": {
@@ -255,6 +262,34 @@
                   "rejected",
                   "deferred"
                 ]
+              },
+              "license_provenance": {
+                "type": "string",
+                "minLength": 5
+              },
+              "maintenance_security": {
+                "type": "string",
+                "minLength": 5
+              },
+              "platform_compatibility": {
+                "type": "string",
+                "minLength": 5
+              },
+              "resource_impact": {
+                "type": "string",
+                "minLength": 5
+              },
+              "architecture_data_boundary_fit": {
+                "type": "string",
+                "minLength": 5
+              },
+              "integration_effort": {
+                "type": "string",
+                "minLength": 5
+              },
+              "migration_exit": {
+                "type": "string",
+                "minLength": 5
               }
             }
           }
