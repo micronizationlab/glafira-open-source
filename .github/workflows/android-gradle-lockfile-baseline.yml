@@ -130,8 +130,15 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$REPLACE_EXISTING" != "true" ]]; then
-            test ! -e apps/android/gradle/verification-metadata.xml
-            test ! -e apps/android/app/gradle.lockfile
+            if [[ -e apps/android/gradle/verification-metadata.xml && -e apps/android/app/gradle.lockfile ]]; then
+              python3 scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+              echo "The reviewed Gradle baseline is already present and fingerprint-valid."
+              exit 0
+            fi
+            if [[ -e apps/android/gradle/verification-metadata.xml || -e apps/android/app/gradle.lockfile ]]; then
+              echo "A partial Gradle baseline exists; refusing an implicit replacement."
+              exit 1
+            fi
           fi
           install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml
           install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile
