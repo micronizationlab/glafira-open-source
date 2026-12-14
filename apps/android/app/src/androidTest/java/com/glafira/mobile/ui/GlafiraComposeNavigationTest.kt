@@ -2,6 +2,7 @@ package com.glafira.mobile.ui
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -42,6 +43,7 @@ class GlafiraComposeNavigationTest {
         }
 
         composeRule.onNodeWithText("No private notes yet").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("GLAFIRA").assertIsDisplayed()
         composeRule.onNodeWithText("Connect").performClick()
         composeRule.onNodeWithText("Connect to Windows Mother").assertIsDisplayed()
         composeRule.onNodeWithText("Scan pairing QR").performClick()
@@ -49,6 +51,7 @@ class GlafiraComposeNavigationTest {
 
         composeRule.onNodeWithText("Shared").performClick()
         composeRule.onNodeWithText("Shared projects and tasks").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Data may be stale").assertIsDisplayed()
     }
 
     @Test
