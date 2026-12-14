@@ -356,18 +356,31 @@ class TaskWorkerRuntime:
         )
         guard.start()
         try:
-            if record.status is TaskStatus.CANCEL_REQUESTED:
-                self._finish_cancellation_or_wait(claim, cancellation_event, lease_lost, timed_out, abandoned)
-                return
-
             unresolved = self._unresolved_effects(claim.task_id)
-            if unresolved and not all(
+            if record.status is TaskStatus.CANCEL_REQUESTED:
+                cancellation_event.set()
+                if not unresolved:
+                    self._finish_cancellation_or_wait(
+                        claim, cancellation_event, lease_lost, timed_out, abandoned
+                    )
+                    return
+                if not all(
+                    effect.effect_type in spec.reconcilable_effect_types for effect in unresolved
+                ):
+                    self._wait_for_effect_resolution(
+                        claim, cancellation_event, lease_lost, timed_out, abandoned
+                    )
+                    return
+                # A handler with an explicit effect-type allowlist may reconcile
+                # existing outcomes before cancellation is acknowledged. It must
+                # not start new effects; TaskContext exposes no effect-creation API.
+            elif unresolved and not all(
                 effect.effect_type in spec.reconcilable_effect_types for effect in unresolved
             ):
-                self._wait_for_effect_resolution(
+                if not self._wait_for_effect_resolution(
                     claim, cancellation_event, lease_lost, timed_out, abandoned
-                )
-                return
+                ):
+                    return
 
             try:
                 spec.handler(context)
@@ -585,11 +598,16 @@ class TaskWorkerRuntime:
             ):
                 if not lease_lost.is_set() and not timed_out.is_set() and not abandoned.is_set():
                     try:
-                        self._repository.fail(
-                            task_id=claim.task_id,
-                            lease_token=claim.lease_token,
-                            failure_code=failure_code,
-                        )
+                        if self._owner_cancellation_requested(claim, lease_lost):
+                            self._repository.acknowledge_cancellation(
+                                task_id=claim.task_id, lease_token=claim.lease_token
+                            )
+                        else:
+                            self._repository.fail(
+                                task_id=claim.task_id,
+                                lease_token=claim.lease_token,
+                                failure_code=failure_code,
+                            )
                     except (TaskConflict, TaskLeaseLost):
                         self._record_error("worker.effect_reconciliation_incomplete")
         except TaskLeaseLost:
