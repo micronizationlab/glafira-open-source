@@ -1,6 +1,7 @@
 plugins {
-    id "com.android.application"
-    id "org.jetbrains.kotlin.android"
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -15,6 +16,10 @@ android {
         versionCode 1
         versionName "0.1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    buildFeatures {
+        compose true
     }
 
     compileOptions {
@@ -32,6 +37,17 @@ android {
 }
 
 dependencies {
+    implementation platform(libs.androidx.compose.bom)
+    implementation libs.androidx.activity.compose
+    implementation libs.androidx.compose.ui
+    implementation libs.androidx.compose.material3
+    implementation libs.androidx.navigation.compose
+    implementation libs.androidx.lifecycle.runtime.compose
+
+    debugImplementation libs.androidx.compose.ui.test.manifest
+    androidTestImplementation platform(libs.androidx.compose.bom)
+    androidTestImplementation libs.androidx.compose.ui.test.junit4
+
     testImplementation "junit:junit:4.13.2"
     testImplementation "com.vaadin.external.google:android-json:0.0.20131108.vaadin1"
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
