@@ -733,7 +733,9 @@ paths:
         to the authenticated requesting device for this conversation. The
         opaque cursor is bound to the requesting device and conversation;
         clients persist next_cursor before requesting the next page. A null
-        next_cursor with complete=true means the history is exhausted. Legacy
+        next_cursor with complete=true means the history is exhausted. A cursor
+        invalidated by a restored data generation returns 410 and requires a
+        full key-envelope resync. Legacy
         v1 envelopes remain readable through the v1 route and are never silently
         rewritten. The server never receives plaintext content keys or private
         key material.
@@ -762,7 +764,7 @@ paths:
         '401': { description: "Trusted device session missing, expired or revoked." }
         '403': { description: No chat.read grant for this device and conversation. }
         '404': { description: Conversation or target device is not visible to caller. }
-        '410': { description: Cursor expired or outside the retained envelope window; full key-envelope resync required. }
+        '410': { description: Cursor invalidated by a restored data generation; full key-envelope resync required. }
         '422': { description: Invalid pagination parameters. }
   /bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2/{deviceId}:
     put:
