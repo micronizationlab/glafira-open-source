@@ -53,6 +53,8 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 | Signed Core Lite update distribution | Desktop updater foundation and owner-confirmed install flow are integrated (PR #587). | A separately signed Core Lite candidate remains open in #589; production checkpoint → candidate → health → confirmation/rollback wiring remains open in #303. Protected signing material is not provisioned; release publication must remain fail-closed. |
 | Desktop task queue | Integrated native owner-only bridge and durable queue view (PR #549 and PR #567). | Feature is complete for safe metadata/event viewing and bounded owner actions. Worker execution/agent activation is a separate future task (#502); no local Desktop queue authority is introduced. |
 
+| GLAFIRA five-petal brand mark | Existing owner-approved source snapshot `docs/design/source/android/GlafiraFlowerLogo.kt`; derived SVG `docs/design/assets/glafira-flower.svg`; asset-ledger provenance is recorded. | Selected for direct adaptation into a reusable Android Compose Canvas component; no third-party icon package or ICQ artwork is required. | Integrate in the Notes home header with accessible description and a separate explicit data-freshness semantic; verify with Compose UI tests. This remains **selected / not yet integrated** until the production call site and tests land. |
+
 ## 5. Candidate / release proof gates
 
 | Block | Upstream / license | Why it is not adopted yet | Required proof |
