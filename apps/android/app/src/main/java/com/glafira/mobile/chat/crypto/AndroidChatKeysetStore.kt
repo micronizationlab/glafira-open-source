@@ -45,6 +45,26 @@ internal class AndroidChatKeysetStore(
             }.also(ChatCryptoPrimitives::validateHpkePrivateKeyset)
         }
 
+    fun loadDeviceHpkePrivateKeyset(keyVersion: Int): KeysetHandle =
+        synchronized(PROCESS_LOCK) {
+            require(keyVersion >= 1) { "keyVersion must be positive" }
+            val file = File(directory, "device-hpke-$deviceHash-v$keyVersion.keyset")
+            if (!file.exists() && !File(file.path + ".bak").exists()) {
+                throw KeysetNotFoundException("Device HPKE private keyset version is not present")
+            }
+            val encrypted = readAtomically(file)
+            try {
+                TinkProtoKeysetFormat.parseEncryptedKeyset(
+                    encrypted,
+                    masterAeadForExisting(),
+                    keysetAad("device-hpke-private", deviceId, "", "", keyVersion),
+                    configuration,
+                ).also(ChatCryptoPrimitives::validateHpkePrivateKeyset)
+            } finally {
+                Arrays.fill(encrypted, 0)
+            }
+        }
+
     fun createConversationContentKeyset(
         conversationId: String,
         contentKeyId: String,
@@ -98,14 +118,19 @@ internal class AndroidChatKeysetStore(
         if (!file.exists() && !File(file.path + ".bak").exists()) {
             throw KeysetNotFoundException("Conversation content keyset does not exist")
         }
-        val handle = TinkProtoKeysetFormat.parseEncryptedKeyset(
-            readAtomically(file),
-            masterAeadForExisting(),
-            keysetAad("conversation-content", deviceId, conversationId, contentKeyId, 1),
-            configuration,
-        )
-        ChatCryptoPrimitives.validateConversationContentKeyset(handle)
-        handle
+        val encrypted = readAtomically(file)
+        try {
+            val handle = TinkProtoKeysetFormat.parseEncryptedKeyset(
+                encrypted,
+                masterAeadForExisting(),
+                keysetAad("conversation-content", deviceId, conversationId, contentKeyId, 1),
+                configuration,
+            )
+            ChatCryptoPrimitives.validateConversationContentKeyset(handle)
+            handle
+        } finally {
+            Arrays.fill(encrypted, 0)
+        }
     }
 
     internal fun masterAliasForTest(): String = masterAlias
@@ -119,13 +144,17 @@ internal class AndroidChatKeysetStore(
         create: () -> KeysetHandle,
     ): KeysetHandle {
         if (file.exists() || File(file.path + ".bak").exists()) {
-            val handle = TinkProtoKeysetFormat.parseEncryptedKeyset(
-                readAtomically(file),
-                masterAeadForExisting(),
-                associatedData,
-                configuration,
-            )
-            return handle
+            val encrypted = readAtomically(file)
+            try {
+                return TinkProtoKeysetFormat.parseEncryptedKeyset(
+                    encrypted,
+                    masterAeadForExisting(),
+                    associatedData,
+                    configuration,
+                )
+            } finally {
+                Arrays.fill(encrypted, 0)
+            }
         }
         val aead = masterAeadForCreate()
         val handle = create()
@@ -192,11 +221,14 @@ internal class AndroidChatKeysetStore(
 
     private fun readAtomically(file: File): ByteArray {
         val atomic = AtomicFile(file)
-        val length = file.length()
-        if (length <= 0 || length > MAX_KEYSET_BYTES) {
-            throw IOException("Encrypted keyset file size is invalid")
+        return atomic.openRead().use { input ->
+            input.readBounded(MAX_KEYSET_BYTES).also { bytes ->
+                if (bytes.isEmpty()) {
+                    Arrays.fill(bytes, 0)
+                    throw IOException("Encrypted keyset file is empty")
+                }
+            }
         }
-        return atomic.openRead().use { input -> input.readBounded(MAX_KEYSET_BYTES) }
     }
 
     private fun keysetAad(
@@ -209,6 +241,7 @@ internal class AndroidChatKeysetStore(
         val output = ByteArrayOutputStream()
         DataOutputStream(output).use { data ->
             data.writeInt(1)
+            data.writeInt(5)
             listOf(purpose, device, conversation, keyId, version.toString()).forEach { value ->
                 val bytes = value.toByteArray(StandardCharsets.UTF_8)
                 data.writeInt(bytes.size)
