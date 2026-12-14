@@ -22,7 +22,8 @@
     "Exact source run, source SHA, source branch and artifact identity checks remain fail-closed.",
     "Only the two expected lockfiles for that workflow can be staged; no write to main is possible.",
     "Existing push and manual dispatch behavior remains restricted to the same exact maintenance branch.",
-    "Static workflow regression tests and PR Gate pass on the exact head SHA."
+    "Static workflow regression tests and PR Gate pass on the exact head SHA.",
+    "The artifact ID and SHA-256 digest are pinned/verified, and current Android/desktop dependency manifests byte-match the exact source commit that produced the artifact."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/lockfile-promotion-pr-trigger-613.json",
