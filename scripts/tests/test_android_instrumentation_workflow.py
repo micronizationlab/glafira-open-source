@@ -89,7 +89,10 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
     def test_emulator_boot_tests_and_shutdown_are_bounded(self) -> None:
         self.assertIn("timeout --kill-after=10s 120", RUNNER)
         self.assertIn("BOOT_DEADLINE=$((SECONDS + 300))", RUNNER)
-        self.assertIn("timeout --kill-after=15s 1200", RUNNER)
+        self.assertIn("INSTRUMENTATION_DEADLINE=$((SECONDS + 1200))", RUNNER)
+        self.assertIn("INSTRUMENTATION_DEADLINE - SECONDS", RUNNER)
+        self.assertIn('timeout --kill-after=15s "$remaining"', RUNNER)
+        self.assertNotIn("timeout --kill-after=15s 1200", RUNNER)
         self.assertIn("timeout --kill-after=10s 60", RUNNER)
         self.assertIn("trap cleanup EXIT", RUNNER)
         self.assertIn("capture_failure_diagnostics", RUNNER)
