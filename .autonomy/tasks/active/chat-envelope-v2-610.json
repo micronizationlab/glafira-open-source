@@ -52,7 +52,7 @@
   "priority": "P0",
   "dependencies": [
     "Issue #590 merged",
-    "PR #615 device HPKE public-key contract is the stacked base; merge it before rebasing this PR to main",
+    "PR #615 merged",
     "Issue #486 accepted ADR-0020"
   ],
   "spec_refs": [
