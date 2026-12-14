@@ -77,7 +77,7 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         android_start = WORKFLOW.index("  android-apk:")
         core_start = WORKFLOW.index("  core-lite:")
         android_job = WORKFLOW[android_start:core_start]
-        self.assertIn("if: ${{ inputs.run_android }}", android_job)
+        self.assertIn("if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}", android_job)
         self.assertIn("bash scripts/run_android_instrumentation.sh", android_job)
         step_start = android_job.index("      - name: Run Android API 33 instrumentation suite")
         step_end = android_job.find("\n      - name:", step_start + 1)
