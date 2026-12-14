@@ -110,4 +110,3 @@ Primary source references:
 - [Zetetic Community Edition license requirements](https://www.zetetic.net/sqlcipher/license/)
 - [SQLCipher 4.21.0 / 5.0.0-rc release note](https://www.zetetic.net/blog/2026/12/01/sqlcipher-4.21.0-and-5.0.0-rc-release/)
 - [Android Gradle Plugin compatibility table](https://developer.android.com/build/releases/gradle-plugin)
-
