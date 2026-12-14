@@ -1,7 +1,6 @@
 package com.glafira.mobile.chat.crypto
 
 import android.content.Context
-import com.google.crypto.tink.KeysetHandle
 import java.security.GeneralSecurityException
 
 data class ChatDeviceHpkePublicKey(
@@ -100,7 +99,7 @@ class ChatCryptoManager(
         ) {
             throw GeneralSecurityException("V2 key envelope metadata is invalid")
         }
-        val privateKeyset = store.loadOrCreateDeviceHpkePrivateKeyset(envelope.deviceKeyVersion)
+        val privateKeyset = store.loadDeviceHpkePrivateKeyset(envelope.deviceKeyVersion)
         val contextInfo = encodeHpkeContext(
             conversationId,
             envelope.keyId,
