@@ -64,7 +64,7 @@ def _changed_paths(root: Path, parent: str, commit: str) -> list[str]:
     return [line for line in output.splitlines() if line]
 
 
-def validate_reuse_first(root: Path, base: str, head: str) -> list[str]:
+def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | None = None) -> list[str]:
     root = root.resolve()
     base_sha = _git(root, "rev-parse", base)
     head_sha = _git(root, "rev-parse", head)
@@ -90,10 +90,12 @@ def validate_reuse_first(root: Path, base: str, head: str) -> list[str]:
     if not commits:
         return ["No implementation commits to validate."]
 
-    first_commit_time = _parse_time(_git(root, "show", "-s", "--format=%cI", commits[0]), "first PR commit time")
     enforce_after = _parse_time(policy.get("enforce_after", ""), "policy.enforce_after")
-    if first_commit_time < enforce_after:
-        return ["PR predates reuse-first enforcement and is grandfathered."]
+    if pr_created_at is None:
+        raise ReuseFirstError("trusted GitHub PR created_at timestamp is required for rollout grandfathering")
+    pr_creation_time = _parse_time(pr_created_at, "GitHub PR created_at")
+    if pr_creation_time < enforce_after:
+        return ["PR predates reuse-first enforcement by GitHub server creation time and is grandfathered."]
 
     changed = _git(root, "diff", "--name-only", f"{base_sha}...{head_sha}").splitlines()
     changed = [path for path in changed if path]
@@ -256,9 +258,14 @@ def main() -> int:
     parser.add_argument("--base", required=True, help="Base branch or commit")
     parser.add_argument("--head", default="HEAD", help="PR head branch or commit")
     parser.add_argument("--root", default=".", help="Git repository root")
+    parser.add_argument(
+        "--pr-created-at",
+        required=True,
+        help="GitHub server-provided pull_request.created_at timestamp (ISO-8601)",
+    )
     args = parser.parse_args()
     try:
-        messages = validate_reuse_first(Path(args.root), args.base, args.head)
+        messages = validate_reuse_first(Path(args.root), args.base, args.head, args.pr_created_at)
     except (OSError, ReuseFirstError) as error:
         print(f"REUSE-FIRST ERROR: {error}", file=sys.stderr)
         return 1
