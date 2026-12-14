@@ -8,7 +8,7 @@ Isolated, non-production proof of concept for SQLite3 Multiple Ciphers 2.8.0 And
 - SHA-256: 744e4eccdb87a62a4b5b21fe5eed3039eee93aeb0996b325d0a027aa12885733
 - License: MIT
 
-The dedicated workflow verifies the Sigstore signature on upstream SHA256SUMS, checks the AAR digest, verifies its GitHub artifact attestation, and inspects classes, native library names, four Android ABIs and 16 KB ELF LOAD alignment before compiling.
+The dedicated workflow verifies the Sigstore signature on upstream SHA256SUMS, checks the AAR digest, verifies its GitHub artifact attestation, and inspects the actual manifest package/minSdk, required Java classes, native library name, all four ABIs and ELF LOAD alignment. The verified AAR manifest declares minSdk 21; the isolated app uses minSdk 26. The 64-bit arm64-v8a and x86_64 libraries are 16 KB aligned. The 32-bit armeabi-v7a and x86 libraries use 4 KB alignment; Android's 16 KB page-size compatibility checks apply to 64-bit targets, so these are retained only for legacy 4 KB devices.
 
 The bindings use org.sqlite.database.sqlite; sqliteX must be loaded before any SQLite object is used. The helper applies PRAGMA key before any other SQL and reads sqlite_master immediately because the key pragma itself does not prove that the key is correct.
 
