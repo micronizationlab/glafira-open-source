@@ -799,3 +799,18 @@ h1 { margin: 8px 0 6px; color: #203a2d; font-size: 27px; font-weight: 650; lette
   .shared-read-pagination { flex-wrap: wrap; }
   .shared-read-pagination span { flex: 1 1 100%; text-align: center; }
 }
+
+.model-router-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 16px;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.model-router-toggle input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--green);
+}
