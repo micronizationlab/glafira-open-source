@@ -1,0 +1,127 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "core-lite-pydantic-direct-dependency-001",
+  "title": "Declare Pydantic directly for Core Lite request validation",
+  "module": "core-lite-dependency-hygiene",
+  "goal": "Promote the already-resolved Pydantic runtime package from FastAPI's transitive dependency to an explicit direct Core Lite dependency because Core Lite application modules import Pydantic models and validation APIs directly. Keep the provenance gate accurate by validating runtime packages against the Core Lite runtime lock rather than the separate Windows packaging-tool lock.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/pyproject.toml",
+    "apps/mother-core/requirements.lock",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "scripts/check_licenses.py",
+    "scripts/bots/tests/test_check_licenses.py",
+    "Pydantic v2.14.4 upstream LICENSE"
+  ],
+  "outputs": [
+    "Explicit pydantic==2.14.4 declaration in Core Lite project dependencies",
+    "Dependency ledger records Pydantic as a direct MIT-licensed runtime dependency with the exact requirements.lock hash",
+    "Component register reflects actual direct use and exact version",
+    "Strict license/provenance validator distinguishes Core Lite runtime dependencies from Windows packaging-tool dependencies and tests both paths"
+  ],
+  "required_output_paths": [
+    "apps/mother-core/pyproject.toml",
+    "scripts/check_licenses.py",
+    "scripts/bots/tests/test_check_licenses.py"
+  ],
+  "acceptance_criteria": [
+    "Core Lite pyproject declares pydantic==2.14.4 as a direct dependency because production modules import BaseModel, ConfigDict, Field and ValidationError.",
+    "The existing requirements.lock contains pydantic==2.14.4 and pydantic-core==2.50.5; no version drift or unnecessary upgrade is introduced.",
+    "The exact Pydantic v2.14.4 upstream LICENSE is MIT and is recorded in the dependency ledger with upstream evidence and the exact SHA-256 from requirements.lock.",
+    "GLUE_PACK_MVP.md lists Pydantic as an integrated Core Lite runtime block, not a speculative candidate.",
+    "The strict license checker validates build-tool packages against packaging-requirements.lock and explicitly classified Core Lite wheel-runtime packages against requirements.lock.",
+    "The license checker rejects version or hash drift for Core Lite runtime rows and retains existing packaging-lock checks.",
+    "Core Lite wheel metadata declares Pydantic directly; Core Lite dependency consistency, wheel build and unit tests pass.",
+    "No runtime behavior, request schemas, API routes, database state, retry behavior or security policy changes."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-pydantic-direct-dependency-001.json",
+    "apps/mother-core/pyproject.toml",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "scripts/check_licenses.py",
+    "scripts/bots/tests/test_check_licenses.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "apps/mother-core/src/**",
+    "apps/mother-core/tests/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Pydantic 2.14.4 already resolved through FastAPI in requirements.lock"
+  ],
+  "spec_refs": [
+    "AGENTS.md reuse-first component integration policy",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "https://github.com/pydantic/pydantic/tree/v2.14.4"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/check_licenses.py --strict",
+    "Core Lite dependency lock consistency check",
+    "Core Lite wheel build",
+    "Core Lite unit tests",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "core-lite-pydantic-direct-dependency-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Verified operation_api.py imports pydantic.BaseModel, ConfigDict, Field and StrictInt for strict Bridge request validation.",
+      "Verified owner_memory_api.py imports pydantic.BaseModel, ConfigDict, Field and ValidationError for owner-memory API bodies.",
+      "Verified pydantic==2.14.4 and pydantic-core==2.50.5 are already pinned in apps/mother-core/requirements.lock as FastAPI-resolved dependencies.",
+      "Verified pyproject.toml omits Pydantic from direct dependencies despite direct production imports.",
+      "Verified docs/dependencies/dependency-ledger.csv has no Pydantic entry and GLUE_PACK_MVP.md does not identify it as an integrated direct dependency.",
+      "Verified scripts/check_licenses.py currently validates PyPI ledger rows only against packaging-requirements.lock; the Core Lite runtime has a separate hash-pinned requirements.lock. The checker needs an explicit runtime-lock path rather than misclassifying Pydantic as a packaging-tool dependency."
+    ],
+    "platform_api_review": [
+      "Pydantic v2 is the existing validation API used by the FastAPI Core Lite runtime; no alternative schema framework is needed.",
+      "Python 3.12 is supported by the already-resolved Pydantic 2.14.4 package."
+    ],
+    "approved_dependency_review": [
+      "Pydantic 2.14.4 is already resolved in requirements.lock; direct declaration will not introduce a new version or transitive graph.",
+      "Upstream LICENSE at tag v2.14.4 declares MIT; exact source and license URL are recorded.",
+      "No new package or version update is selected; this is a direct-dependency declaration correction."
+    ],
+    "external_candidates": [
+      {
+        "name": "Pydantic",
+        "upstream": "https://github.com/pydantic/pydantic",
+        "version": "2.14.4",
+        "evidence": "Production imports in operation_api.py and owner_memory_api.py; existing exact pin pydantic==2.14.4 in requirements.lock; upstream v2.14.4 LICENSE retrieved from the release tag.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT, verified from https://github.com/pydantic/pydantic/blob/v2.14.4/LICENSE.",
+        "maintenance_security": "Established actively maintained Python validation library; use existing pinned version without upgrade; strict extra=forbid models already constrain accepted API fields.",
+        "platform_compatibility": "Pydantic 2.14.4 and pydantic-core 2.50.5 are already resolved for Python 3.12 in the Core Lite lock.",
+        "resource_impact": "No incremental runtime package or lock graph cost because the same version is already installed as a FastAPI transitive dependency.",
+        "architecture_data_boundary_fit": "Validation only inside the Core Lite API boundary; no network egress, storage authority or new service.",
+        "integration_effort": "Add the existing exact pin to pyproject dependencies and record its current resolved version/license in the component register and ledger; validate its artifact hash against the Core Lite runtime lock.",
+        "migration_exit": "Remove the explicit dependency if all direct Pydantic imports are later moved behind FastAPI-owned or project-owned validation interfaces; no data migration."
+      }
+    ],
+    "decision": "integrate",
+    "selected_component": "Pydantic 2.14.4 as an explicit Core Lite runtime dependency",
+    "integration_boundary": "apps/mother-core/pyproject.toml dependency metadata and the corresponding lock-aware provenance check only; existing API call sites and behavior remain unchanged.",
+    "rationale": "Core Lite imports Pydantic directly in production modules, so relying on FastAPI to install it transitively misstates the package's direct runtime requirements and can break independently resolved builds. The exact same Pydantic version is already pinned in the lock, so promoting it to a direct dependency adds no runtime package or version drift. The provenance checker must validate this runtime package against the runtime lock rather than the separate Windows packaging-tool lock.",
+    "reviewed_at": "2026-12-14T19:42:00Z",
+    "reviewed_before_implementation": true
+  }
+}
