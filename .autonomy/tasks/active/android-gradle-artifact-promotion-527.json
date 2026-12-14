@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-gradle-artifact-promotion-527",
+  "title": "Add a branch-scoped workflow for reviewed dependency artifact promotion",
+  "module": "ci-dependency-baseline-maintenance",
+  "goal": "Provide a narrowly scoped, auditable way to promote an exact GitHub Actions dependency-baseline artifact into a dedicated maintenance branch. The workflow must verify source run identity, artifact name, and the repository's committed fingerprint manifest before writing.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #527",
+    "scripts/verify_dependency_fingerprints.py",
+    "apps/android/gradle/dependency-metadata.sha256",
+    "GitHub Actions artifact download and GitHub token permission boundaries"
+  ],
+  "outputs": [
+    ".github/workflows/android-gradle-lockfile-baseline.yml"
+  ],
+  "acceptance_criteria": [
+    "The workflow supports a one-time push trigger for maintenance/android-gradle-lockfiles-527 and an explicit workflow_dispatch path for future maintenance branches.",
+    "The source workflow run, head SHA, source branch and artifact name are checked against explicit inputs before download.",
+    "Only the two expected Gradle metadata files are copied into the checked-out maintenance branch.",
+    "The repository fingerprint verification script must pass before commit.",
+    "The workflow cannot push to main, protected release branches, or any branch outside the maintenance/ namespace.",
+    "Writes use GITHUB_TOKEN only, with actions:read and contents:write scoped to this job; no PAT or external secret is introduced.",
+    "The commit includes a DCO sign-off and never changes the source artifact or dependency versions."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-gradle-artifact-promotion-527.json",
+    ".github/workflows/android-gradle-lockfile-baseline.yml"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".github/workflows/pr-gate.yml",
+    ".github/ai-policy.json",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This workflow has a scoped contents:write permission and is therefore classified high risk. The owner has delegated Stage 1 repository workflow maintenance under AGENTS.md. Its runtime checks confine writes to a dedicated maintenance/ branch; it cannot push to main or protected release branches and uses no new secret.",
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #527 reviewed Android Gradle candidate artifact"
+  ],
+  "spec_refs": [
+    "AGENTS.md Stage 1 workflow delegation",
+    "Issue #527"
+  ],
+  "required_checks": [
+    "policy-checks",
+    "Architecture Contract Checks",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-gradle-artifact-promotion-527-v1"
+}
