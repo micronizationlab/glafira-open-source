@@ -1,13 +1,6 @@
 name: Android Gradle lockfile baseline promotion
 
 on:
-  push:
-    branches:
-      - maintenance/android-gradle-lockfiles-527
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -35,11 +28,11 @@ on:
         required: true
         type: string
       target_branch:
-        description: Existing maintenance/ branch to receive the files
+        description: Existing dedicated maintenance branch to receive the files
         required: true
         type: string
       replace_existing:
-        description: Allow replacing existing lockfiles on the maintenance branch
+        description: Allow replacing a different existing baseline on the maintenance branch
         required: true
         default: false
         type: boolean
@@ -54,37 +47,42 @@ concurrency:
 
 jobs:
   promote-reviewed-candidate:
-    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/android-gradle-lockfiles-527' && github.event.pull_request.base.ref == 'main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       actions: read
       contents: write
     steps:
-      - name: Select and validate the maintenance target
+      - name: Validate exact source and maintenance target
         id: target
         shell: bash
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          EVENT_BRANCH: ${{ github.ref_name }}
-          INPUT_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.event.inputs.target_branch }}
-          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
-          EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+          INPUT_RUN_ID: ${{ github.event.inputs.source_run_id }}
+          INPUT_ARTIFACT_NAME: ${{ github.event.inputs.source_artifact_name }}
+          INPUT_ARTIFACT_ID: ${{ github.event.inputs.expected_artifact_id }}
+          INPUT_ARTIFACT_DIGEST: ${{ github.event.inputs.expected_artifact_digest }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.expected_source_sha }}
+          INPUT_SOURCE_BRANCH: ${{ github.event.inputs.expected_source_branch }}
+          INPUT_TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" ]]; then
-            target_branch="$EVENT_BRANCH"
-          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
-            test "$EVENT_HEAD_REPO" = "$GITHUB_REPOSITORY"
-            test "$EVENT_BASE_BRANCH" = "main"
-            target_branch="$EVENT_HEAD_BRANCH"
-          else
-            target_branch="$INPUT_TARGET_BRANCH"
-          fi
-          [[ "$target_branch" == "maintenance/android-gradle-lockfiles-527" ]]
-          git check-ref-format --branch "$target_branch"
-          echo "branch=$target_branch" >> "$GITHUB_OUTPUT"
+          [[ "$INPUT_RUN_ID" =~ ^[0-9]+$ ]]
+          test "$INPUT_RUN_ID" -gt 0
+          [[ "$INPUT_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$INPUT_SOURCE_BRANCH" =~ ^[A-Za-z0-9._/-]+$ ]]
+          git check-ref-format --branch "$INPUT_SOURCE_BRANCH"
+          [[ "$INPUT_ARTIFACT_NAME" =~ ^[A-Za-z0-9._-]+$ ]]
+          [[ "$INPUT_ARTIFACT_ID" =~ ^[0-9]+$ ]]
+          [[ "$INPUT_ARTIFACT_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$INPUT_TARGET_BRANCH" = "maintenance/android-gradle-lockfiles-527"
+          git check-ref-format --branch "$INPUT_TARGET_BRANCH"
+          echo "branch=$INPUT_TARGET_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_RUN_ID=$INPUT_RUN_ID" >> "$GITHUB_ENV"
+          echo "SOURCE_ARTIFACT_NAME=$INPUT_ARTIFACT_NAME" >> "$GITHUB_ENV"
+          echo "EXPECTED_SOURCE_SHA=$INPUT_SOURCE_SHA" >> "$GITHUB_ENV"
+          echo "EXPECTED_SOURCE_BRANCH=$INPUT_SOURCE_BRANCH" >> "$GITHUB_ENV"
+          echo "EXPECTED_ARTIFACT_ID=$INPUT_ARTIFACT_ID" >> "$GITHUB_ENV"
+          echo "EXPECTED_ARTIFACT_DIGEST=$INPUT_ARTIFACT_DIGEST" >> "$GITHUB_ENV"
 
       - name: Checkout only the selected maintenance branch
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -96,53 +94,20 @@ jobs:
       - name: Verify exact source run and artifact identity
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
-          INPUT_RUN_ID: ${{ github.event.inputs.source_run_id }}
-          INPUT_ARTIFACT_NAME: ${{ github.event.inputs.source_artifact_name }}
-          INPUT_ARTIFACT_ID: ${{ github.event.inputs.expected_artifact_id }}
-          INPUT_ARTIFACT_DIGEST: ${{ github.event.inputs.expected_artifact_digest }}
-          INPUT_SOURCE_SHA: ${{ github.event.inputs.expected_source_sha }}
-          INPUT_SOURCE_BRANCH: ${{ github.event.inputs.expected_source_branch }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "pull_request" ]]; then
-            source_run_id="49232653374"
-            source_artifact_name="GLAFIRA-Android-Gradle-Lock-Baseline"
-            source_artifact_id="16725936870"
-            expected_artifact_digest="sha256:030be399ef19634c335883b92407e624d849d6f88f9210e687ef9c3823b10d03"
-            expected_source_sha="005f7add538439a7c543cbd09b4773259ed8ba4d"
-            expected_source_branch="feat/android-compose-shell-496"
-          else
-            source_run_id="$INPUT_RUN_ID"
-            source_artifact_name="$INPUT_ARTIFACT_NAME"
-            source_artifact_id="$INPUT_ARTIFACT_ID"
-            expected_artifact_digest="$INPUT_ARTIFACT_DIGEST"
-            expected_source_sha="$INPUT_SOURCE_SHA"
-            expected_source_branch="$INPUT_SOURCE_BRANCH"
-          fi
-          [[ "$source_run_id" =~ ^[0-9]+$ ]]
-          test "$source_run_id" -gt 0
-          [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ ]]
-          [[ "$expected_source_branch" =~ ^[A-Za-z0-9._/-]+$ ]]
-          git check-ref-format --branch "$expected_source_branch"
-          [[ "$source_artifact_name" =~ ^[A-Za-z0-9._-]+$ ]]
-          [[ "$source_artifact_id" =~ ^[0-9]+$ ]]
-          [[ "$expected_artifact_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
-          run_head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_sha')"
-          run_branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_branch')"
-          run_status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.conclusion')"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" > "$RUNNER_TEMP/source-artifacts.json"
-          artifact_count="$(jq --argjson artifact_id "$source_artifact_id" --arg artifact_name "$source_artifact_name" --arg digest "$expected_artifact_digest" '[.artifacts[] | select(.id == $artifact_id and .name == $artifact_name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/source-artifacts.json")"
-          test "$run_head" = "$expected_source_sha"
-          test "$run_branch" = "$expected_source_branch"
+          run_head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq '.head_sha')"
+          run_branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq '.head_branch')"
+          run_status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID" --jq '.conclusion')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts" > "$RUNNER_TEMP/source-artifacts.json"
+          artifact_count="$(jq --argjson artifact_id "$EXPECTED_ARTIFACT_ID" --arg artifact_name "$SOURCE_ARTIFACT_NAME" --arg digest "$EXPECTED_ARTIFACT_DIGEST" '[.artifacts[] | select(.id == $artifact_id and .name == $artifact_name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/source-artifacts.json")"
+          test "$run_head" = "$EXPECTED_SOURCE_SHA"
+          test "$run_branch" = "$EXPECTED_SOURCE_BRANCH"
           test "$run_status" = "success"
           test "$artifact_count" = "1"
-          echo "SOURCE_RUN_ID=$source_run_id" >> "$GITHUB_ENV"
-          echo "SOURCE_ARTIFACT_NAME=$source_artifact_name" >> "$GITHUB_ENV"
-          echo "EXPECTED_SOURCE_SHA=$expected_source_sha" >> "$GITHUB_ENV"
 
-      - name: Verify Android manifests still match the exact source SHA
+      - name: Verify Android manifests match the exact source SHA
         shell: bash
         run: |
           set -euo pipefail
@@ -153,6 +118,7 @@ jobs:
             "apps/android/app/build.gradle"
             "apps/android/build.gradle"
             "apps/android/gradle.properties"
+            "apps/android/gradle/libs.versions.toml"
             "apps/android/gradle/wrapper/gradle-wrapper.properties"
             "apps/android/settings.gradle"
           )
@@ -166,48 +132,98 @@ jobs:
             fi
           done
 
-      - name: Download the reviewed dependency candidate
+      - name: Download the exact reviewed dependency candidate
         env:
           GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
           set -euo pipefail
-          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
-            --name "$SOURCE_ARTIFACT_NAME" --dir "$RUNNER_TEMP/android-gradle-candidate"
+          candidate_archive="$RUNNER_TEMP/android-gradle-candidate.zip"
+          gh api --method GET -H "Accept: application/vnd.github+json" \
+            "repos/$GITHUB_REPOSITORY/actions/artifacts/$EXPECTED_ARTIFACT_ID/zip" \
+            > "$candidate_archive"
+          expected_digest="${EXPECTED_ARTIFACT_DIGEST#sha256:}"
+          printf '%s  %s\n' "$expected_digest" "$candidate_archive" | sha256sum --check --status
+          mkdir -p "$RUNNER_TEMP/android-gradle-candidate"
+          unzip -q "$candidate_archive" -d "$RUNNER_TEMP/android-gradle-candidate"
           test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml"
           test -s "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile"
+          test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/dependency-metadata.sha256"
+          unexpected_entries="$(find "$RUNNER_TEMP/android-gradle-candidate" -mindepth 1 ! -type d ! -type f -print -quit)"
+          test -z "$unexpected_entries"
+          expected_files="$(printf '%s\n' \
+            "app/gradle.lockfile" \
+            "gradle/dependency-metadata.sha256" \
+            "gradle/verification-metadata.xml" | LC_ALL=C sort)"
+          actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f -printf '%P\n' | LC_ALL=C sort)"
+          test "$actual_files" = "$expected_files"
 
-      - name: Verify and promote only the two expected files
+      - name: Verify candidate fingerprints before promotion
         shell: bash
-        env:
-          REPLACE_EXISTING: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'false' || github.event.inputs.replace_existing }}
         run: |
           set -euo pipefail
-          if [[ "$REPLACE_EXISTING" != "true" ]]; then
-            if [[ -e apps/android/gradle/verification-metadata.xml && -e apps/android/app/gradle.lockfile ]]; then
-              git fetch --no-tags origin main
+          git fetch --no-tags origin main
           git show origin/main:scripts/verify_dependency_fingerprints.py > "$RUNNER_TEMP/verify_dependency_fingerprints.py"
-          python3 "$RUNNER_TEMP/verify_dependency_fingerprints.py" --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
-              echo "The reviewed Gradle baseline is already present and fingerprint-valid."
-              exit 0
+          python3 "$RUNNER_TEMP/verify_dependency_fingerprints.py" \
+            --root "$RUNNER_TEMP/android-gradle-candidate" \
+            --manifest gradle/dependency-metadata.sha256 \
+            --expected gradle/verification-metadata.xml \
+            --expected app/gradle.lockfile
+
+      - name: Verify and promote only the three expected files
+        shell: bash
+        env:
+          REPLACE_EXISTING: ${{ github.event.inputs.replace_existing }}
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/android-gradle-candidate"
+          if [[ "$REPLACE_EXISTING" != "true" ]]; then
+            existing_count=0
+            for path in \
+              apps/android/app/gradle.lockfile \
+              apps/android/gradle/verification-metadata.xml \
+              apps/android/gradle/dependency-metadata.sha256; do
+              if [[ -e "$path" ]]; then existing_count=$((existing_count + 1)); fi
+            done
+            if [[ "$existing_count" -eq 3 ]]; then
+              if cmp -s "$candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile \
+                && cmp -s "$candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml \
+                && cmp -s "$candidate/gradle/dependency-metadata.sha256" apps/android/gradle/dependency-metadata.sha256; then
+                echo "The exact reviewed Gradle baseline is already present."
+                exit 0
+              fi
+              echo "A different complete Android Gradle baseline exists; explicit replacement is required."
+              exit 1
             fi
-            if [[ -e apps/android/gradle/verification-metadata.xml || -e apps/android/app/gradle.lockfile ]]; then
-              echo "A partial Gradle baseline exists; refusing an implicit replacement."
+            if [[ "$existing_count" -ne 0 ]]; then
+              echo "A partial Android Gradle baseline exists; refusing an implicit replacement."
               exit 1
             fi
           fi
-          install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml
-          install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile
+
+          install -D -m 0644 "$candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile
+          install -D -m 0644 "$candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml
+          install -D -m 0644 "$candidate/gradle/dependency-metadata.sha256" apps/android/gradle/dependency-metadata.sha256
+
           git fetch --no-tags origin main
           git show origin/main:scripts/verify_dependency_fingerprints.py > "$RUNNER_TEMP/verify_dependency_fingerprints.py"
-          python3 "$RUNNER_TEMP/verify_dependency_fingerprints.py" --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+          python3 "$RUNNER_TEMP/verify_dependency_fingerprints.py" \
+            --root apps/android \
+            --manifest gradle/dependency-metadata.sha256 \
+            --expected gradle/verification-metadata.xml \
+            --expected app/gradle.lockfile
           git diff --check
-          git add apps/android/gradle/verification-metadata.xml apps/android/app/gradle.lockfile
+          git add \
+            apps/android/app/gradle.lockfile \
+            apps/android/gradle/dependency-metadata.sha256 \
+            apps/android/gradle/verification-metadata.xml
           expected="apps/android/app/gradle.lockfile
+apps/android/gradle/dependency-metadata.sha256
 apps/android/gradle/verification-metadata.xml"
           actual="$(git diff --cached --name-only | sort)"
           test "$actual" = "$expected"
           if git diff --cached --quiet; then
-            echo "Reviewed Gradle baseline is already current on this branch."
+            echo "Reviewed Android Gradle baseline is already current on this branch."
             exit 0
           fi
           git config user.name "github-actions[bot]"

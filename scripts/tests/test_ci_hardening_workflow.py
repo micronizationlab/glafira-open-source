@@ -21,8 +21,16 @@ class CIHardeningWorkflowTests(unittest.TestCase):
         self.assertIn("test -s apps/android/app/gradle.lockfile", self.fast)
         self.assertIn("python scripts/verify_dependency_fingerprints.py --root apps/android", self.fast)
         self.assertIn("--dependency-verification=strict", self.fast)
-        self.assertNotIn("--write-locks", self.fast)
-        self.assertNotIn("--write-verification-metadata", self.fast)
+        normal_build = self.fast.split("Build debug APK using committed dependency baseline", 1)[1].split(
+            "Generate Android Gradle lock and verification candidate", 1
+        )[0]
+        self.assertNotIn("--write-locks", normal_build)
+        self.assertNotIn("--write-verification-metadata", normal_build)
+        candidate_build = self.fast.split("Generate Android Gradle lock and verification candidate", 1)[1].split(
+            "Write and verify exact Android dependency fingerprint manifest", 1
+        )[0]
+        self.assertIn("--write-locks --write-verification-metadata sha256", candidate_build)
+        self.assertIn('test "$EVENT_NAME" = "workflow_dispatch"', self.fast)
         verify = self.fast.index("Verify reviewed Gradle dependency fingerprints before tests")
         build = self.fast.index("Build debug APK using committed dependency baseline")
         upload = self.fast.index("Upload verified Android dependency baseline for Full CI")

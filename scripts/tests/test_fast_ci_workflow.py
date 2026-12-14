@@ -20,8 +20,16 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
 
     def test_android_dependencies_use_committed_strict_baseline_before_tests_and_artifacts(self):
         self.assertIn("--dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest", self.fast)
-        self.assertNotIn("--write-locks", self.fast)
-        self.assertNotIn("--write-verification-metadata", self.fast)
+        normal_build = self.fast.split("Build debug APK using committed dependency baseline", 1)[1].split(
+            "Generate Android Gradle lock and verification candidate", 1
+        )[0]
+        self.assertNotIn("--write-locks", normal_build)
+        self.assertNotIn("--write-verification-metadata", normal_build)
+        candidate_build = self.fast.split("Generate Android Gradle lock and verification candidate", 1)[1].split(
+            "Write and verify exact Android dependency fingerprint manifest", 1
+        )[0]
+        self.assertIn("--write-locks --write-verification-metadata sha256", candidate_build)
+        self.assertIn('test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"', self.fast)
         self.assertIn(":app:testDebugUnitTest", self.fast)
         self.assertIn(":app:testDebugUnitTest", self.android_full)
 
@@ -112,9 +120,9 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}", self.gate)
         self.assertIn("run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}", self.gate)
         self.assertIn("run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}", self.gate)
-        self.assertIn("if: ${{ inputs.run_android }}", self.fast)
-        self.assertIn("if: ${{ inputs.run_core_lite }}", self.fast)
-        self.assertIn("if: ${{ inputs.run_desktop }}", self.fast)
+        self.assertIn("if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}", self.fast)
+        self.assertIn("if: ${{ inputs.run_core_lite && !inputs.generate_android_dependency_candidate }}", self.fast)
+        self.assertIn("if: ${{ inputs.run_desktop && !inputs.generate_android_dependency_candidate }}", self.fast)
         self.assertIn('"apps/mother-desktop/**"', self.soft)
         self.assertIn('".github/workflows/**"', self.soft)
         self.assertIn("needs: [detect-changes, fast-builds]", self.gate)
