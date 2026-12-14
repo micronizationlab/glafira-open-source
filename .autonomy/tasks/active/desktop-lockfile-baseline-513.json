@@ -49,7 +49,8 @@
   "dependencies": [
     "Issue #513",
     "Full CI run 49234945050 completed successfully",
-    "Artifact 16726661291 exact SHA/digest verified"
+    "Artifact 16726661291 exact SHA/digest verified",
+    "PR #617 lockfile promotion workflow hardening merged"
   ],
   "spec_refs": [
     "Issue #513",
