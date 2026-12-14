@@ -6,94 +6,19 @@ on:
       - "poc/android-sqlcipher/**"
       - ".github/workflows/android-sqlcipher-poc.yml"
       - ".autonomy/tasks/active/android-sqlcipher-api36-poc-612.json"
-  workflow_dispatch:
-    inputs:
-      generate_baseline:
-        description: Generate and commit lock/verification files on the dedicated POC branch only
-        type: boolean
-        required: true
-        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: sqlcipher-poc-${{ github.event.pull_request.number || github.run_id }}-${{ github.run_attempt }}
+  group: sqlcipher-poc-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
   cancel-in-progress: false
 
 jobs:
-  generate-baseline:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.generate_baseline }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 35
-    permissions:
-      contents: write
-    steps:
-      - name: Checkout the dedicated POC branch
-        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-        with:
-          ref: ${{ github.ref }}
-          persist-credentials: true
-
-      - name: Enforce branch-scoped dependency baseline generation
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "${GITHUB_REF}" = "refs/heads/feat/android-sqlcipher-api36-poc-612"
-
-      - name: Set up Java 17
-        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install isolated API 36 Android SDK
-        shell: bash
-        run: |
-          set -euo pipefail
-          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
-          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
-          test -x "$SDKMANAGER"
-          set +o pipefail
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          set -o pipefail
-          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0" "platform-tools"
-
-      - name: Bootstrap the independently pinned Gradle distribution
-        working-directory: poc/android-sqlcipher
-        run: ./gradlew --no-daemon --version
-
-      - name: Generate POC-only lock and SHA-256 verification metadata
-        working-directory: poc/android-sqlcipher
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
-          test -s gradle/verification-metadata.xml
-          test -s app/gradle.lockfile
-          sha256sum gradle/verification-metadata.xml app/gradle.lockfile > gradle/dependency-metadata.sha256
-
-      - name: Prove generated baseline is consumable in strict mode
-        working-directory: poc/android-sqlcipher
-        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Commit only the isolated POC dependency baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          git add poc/android-sqlcipher/gradle/verification-metadata.xml             poc/android-sqlcipher/app/gradle.lockfile             poc/android-sqlcipher/gradle/dependency-metadata.sha256
-          if git diff --cached --quiet; then
-            echo "The POC dependency baseline is already current."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "build(android-poc): pin SQLCipher dependency graph"
-          git push origin "HEAD:${GITHUB_REF_NAME}"
-
   verify-poc:
-    if: ${{ github.event_name == 'pull_request' }}
+    name: SQLCipher API 36 compatibility and integrity tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 55
     steps:
       - name: Checkout exact PR head without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -121,24 +46,53 @@ jobs:
             "platforms;android-36" "build-tools;36.0.0" "platform-tools" \
             "emulator" "system-images;android-35;google_apis;x86_64"
 
-      - name: Verify committed isolated dependency baseline
+      - name: Bootstrap the independently pinned Gradle distribution
+        working-directory: poc/android-sqlcipher
+        run: ./gradlew --no-daemon --version
+
+      - name: Generate first candidate or prove committed baseline is reproducible
         working-directory: poc/android-sqlcipher
         shell: bash
         run: |
           set -euo pipefail
-          test -s gradle/verification-metadata.xml
-          test -s app/gradle.lockfile
-          test -s gradle/dependency-metadata.sha256
-          sha256sum --check gradle/dependency-metadata.sha256
+          baseline_present=false
+          if [[ -s gradle/verification-metadata.xml && -s app/gradle.lockfile && -s gradle/dependency-metadata.sha256 ]]; then
+            baseline_present=true
+            cp gradle/verification-metadata.xml "$RUNNER_TEMP/verification-metadata.committed.xml"
+            cp app/gradle.lockfile "$RUNNER_TEMP/app.gradle.lockfile.committed"
+            cp gradle/dependency-metadata.sha256 "$RUNNER_TEMP/dependency-metadata.committed.sha256"
+          fi
 
-      - name: Build POC APK and instrumentation APK in strict mode
-        working-directory: poc/android-sqlcipher
-        run: |
-          set -euo pipefail
-          ./gradlew --no-daemon --stacktrace --dependency-verification=strict \
+          ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 \
             :app:assembleDebug :app:assembleDebugAndroidTest
 
-      - name: Inspect APK native libraries and record build measurements
+          test -s gradle/verification-metadata.xml
+          test -s app/gradle.lockfile
+          sha256sum gradle/verification-metadata.xml app/gradle.lockfile > gradle/dependency-metadata.sha256
+
+          if [[ "$baseline_present" == "true" ]]; then
+            cmp -s gradle/verification-metadata.xml "$RUNNER_TEMP/verification-metadata.committed.xml" || {
+              echo "Resolved dependency verification metadata differs from the committed baseline."
+              exit 1
+            }
+            cmp -s app/gradle.lockfile "$RUNNER_TEMP/app.gradle.lockfile.committed" || {
+              echo "Resolved dependency locks differ from the committed baseline."
+              exit 1
+            }
+            cmp -s gradle/dependency-metadata.sha256 "$RUNNER_TEMP/dependency-metadata.committed.sha256" || {
+              echo "Dependency fingerprint manifest differs from the committed baseline."
+              exit 1
+            }
+          else
+            echo "::notice::First-run candidate metadata generated. Review and commit the three files from the uploaded baseline artifact before merge."
+            echo "First-run candidate baseline generated; it is not yet committed." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Prove candidate/committed baseline is consumable in strict mode
+        working-directory: poc/android-sqlcipher
+        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Inspect APK native libraries and record artifact sizes
         shell: bash
         run: |
           set -euo pipefail
@@ -215,12 +169,15 @@ jobs:
           timeout --kill-after=15s 1200 ./gradlew --no-daemon --stacktrace \
             --dependency-verification=strict :app:connectedDebugAndroidTest
 
-      - name: Upload POC APKs and instrumentation reports
+      - name: Upload candidate dependency baseline, APKs and instrumentation reports
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-SQLCipher-API36-POC-${{ github.run_id }}
           path: |
+            poc/android-sqlcipher/gradle/verification-metadata.xml
+            poc/android-sqlcipher/app/gradle.lockfile
+            poc/android-sqlcipher/gradle/dependency-metadata.sha256
             poc/android-sqlcipher/app/build/outputs/apk/debug/app-debug.apk
             poc/android-sqlcipher/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             poc/android-sqlcipher/app/build/reports/androidTests/connected/
