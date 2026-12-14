@@ -1,0 +1,143 @@
+name: Android Gradle lockfile baseline promotion
+
+on:
+  push:
+    branches:
+      - maintenance/android-gradle-lockfiles-527
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful workflow run containing the reviewed Android Gradle candidate
+        required: true
+        type: string
+      source_artifact_name:
+        description: Exact artifact name from that run
+        required: true
+        type: string
+      expected_source_sha:
+        description: Exact source commit SHA to verify
+        required: true
+        type: string
+      expected_source_branch:
+        description: Exact source branch to verify
+        required: true
+        type: string
+      target_branch:
+        description: Existing maintenance/ branch to receive the files
+        required: true
+        type: string
+      replace_existing:
+        description: Allow replacing existing lockfiles on the maintenance branch
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: android-gradle-lockfile-promotion-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  promote-reviewed-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Select and validate the maintenance target
+        id: target
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BRANCH: ${{ github.ref_name }}
+          INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            target_branch="$EVENT_BRANCH"
+          else
+            target_branch="$INPUT_TARGET_BRANCH"
+          fi
+          [[ "$target_branch" == maintenance/* ]]
+          [[ "$target_branch" != "maintenance" ]]
+          [[ "$target_branch" != "main" ]]
+          echo "branch=$target_branch" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout only the selected maintenance branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ steps.target.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify exact source run and artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_RUN_ID: ${{ inputs.source_run_id }}
+          INPUT_ARTIFACT_NAME: ${{ inputs.source_artifact_name }}
+          INPUT_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+          INPUT_SOURCE_BRANCH: ${{ inputs.expected_source_branch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            source_run_id="49232653374"
+            source_artifact_name="GLAFIRA-Android-Gradle-Lock-Baseline"
+            expected_source_sha="005f7add538439a7c543cbd09b4773259ed8ba4d"
+            expected_source_branch="feat/android-compose-shell-496"
+          else
+            source_run_id="$INPUT_RUN_ID"
+            source_artifact_name="$INPUT_ARTIFACT_NAME"
+            expected_source_sha="$INPUT_SOURCE_SHA"
+            expected_source_branch="$INPUT_SOURCE_BRANCH"
+          fi
+          test "$source_run_id" -gt 0
+          run_head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_sha')"
+          run_branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_branch')"
+          run_status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.conclusion')"
+          artifact_count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" --jq "[.artifacts[] | select(.name == \"$source_artifact_name\" and .expired == false)] | length")"
+          test "$run_head" = "$expected_source_sha"
+          test "$run_branch" = "$expected_source_branch"
+          test "$run_status" = "success"
+          test "$artifact_count" = "1"
+          echo "SOURCE_RUN_ID=$source_run_id" >> "$GITHUB_ENV"
+          echo "SOURCE_ARTIFACT_NAME=$source_artifact_name" >> "$GITHUB_ENV"
+
+      - name: Download the reviewed dependency candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+            --name "$SOURCE_ARTIFACT_NAME" --dir "$RUNNER_TEMP/android-gradle-candidate"
+          test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml"
+          test -s "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile"
+
+      - name: Verify and promote only the two expected files
+        shell: bash
+        env:
+          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || inputs.replace_existing }}
+        run: |
+          set -euo pipefail
+          if [[ "$REPLACE_EXISTING" != "true" ]]; then
+            test ! -e apps/android/gradle/verification-metadata.xml
+            test ! -e apps/android/app/gradle.lockfile
+          fi
+          install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml
+          install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile
+          python3 scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+          git diff --check
+          git add apps/android/gradle/verification-metadata.xml apps/android/app/gradle.lockfile
+          expected="apps/android/app/gradle.lockfile
+apps/android/gradle/verification-metadata.xml"
+          actual="$(git diff --cached --name-only | sort)"
+          test "$actual" = "$expected"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -s -m "chore(android): commit reviewed Gradle lock baseline"
+          git push origin "HEAD:${{ steps.target.outputs.branch }}"
