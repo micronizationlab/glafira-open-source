@@ -1089,6 +1089,7 @@ def create_identity_router(
             peer_is_loopback = False
         if (
             not peer_is_loopback
+            or request_proof is None
             or len(request_proof) != 64
             or any(character not in "0123456789abcdef" for character in request_proof)
         ):
