@@ -8,8 +8,9 @@ from scripts.validate_active_tasks import validate_active_tasks
 SCHEMA = Path(__file__).resolve().parents[2] / ".autonomy" / "tasks" / "schema.json"
 
 
-def valid_task(task_id="sample-task-001", risk="low", approval=False):
+def valid_task(task_id="sample-task-001", risk="low", approval=False, schema_version="1.0.0"):
     return {
+        "schema_version": schema_version,
         "schema_version": "1.0.0",
         "task_id": task_id,
         "title": "Sample autonomy task",
@@ -22,6 +23,23 @@ def valid_task(task_id="sample-task-001", risk="low", approval=False):
         "forbidden_paths": [".env*"],
         "risk_level": risk,
         "requires_human_approval": approval,
+    }
+
+
+
+
+def valid_reuse_assessment():
+    return {
+        "status": "evaluated",
+        "repository_review": ["Reviewed existing task schema and validator."],
+        "platform_api_review": ["JSON Schema Draft 2020-12 is the existing contract format."],
+        "approved_dependency_review": ["Reused existing pinned jsonschema validator."],
+        "external_candidates": [],
+        "decision": "adapt",
+        "selected_component": "JSON Schema Draft 2020-12 and existing jsonschema validator",
+        "integration_boundary": ".autonomy/tasks/schema.json",
+        "rationale": "The existing validator and JSON Schema standard already provide the needed structural enforcement; extend them rather than create a second task-planning system.",
+        "reviewed_at": "2026-12-14"
     }
 
 
@@ -47,6 +65,32 @@ class ActiveTaskSchemaValidationTests(unittest.TestCase):
         self.write_task("low.json", valid_task("low-task-001", "low", False))
         self.write_task("medium.json", valid_task("medium-task-001", "medium", False))
         self.assertEqual([], self.errors())
+
+    def test_legacy_v1_0_task_remains_valid_without_reuse_assessment(self):
+        self.write_task("legacy.json", valid_task())
+        self.assertEqual([], self.errors())
+
+    def test_v1_1_task_requires_reuse_assessment(self):
+        task = valid_task(schema_version="1.1.0")
+        self.write_task("missing-reuse.json", task)
+        self.assertTrue(any("reuse_assessment" in error for error in self.errors()))
+
+    def test_v1_1_task_with_complete_reuse_assessment_passes(self):
+        task = valid_task(schema_version="1.1.0")
+        task["reuse_assessment"] = valid_reuse_assessment()
+        self.write_task("reuse-reviewed.json", task)
+        self.assertEqual([], self.errors())
+
+    def test_v1_1_reuse_assessment_rejects_empty_evidence_and_invalid_decision(self):
+        task = valid_task(schema_version="1.1.0")
+        assessment = valid_reuse_assessment()
+        assessment["repository_review"] = []
+        assessment["decision"] = "maybe"
+        task["reuse_assessment"] = assessment
+        self.write_task("bad-reuse.json", task)
+        errors = self.errors()
+        self.assertTrue(any("repository_review" in error for error in errors))
+        self.assertTrue(any("decision" in error for error in errors))
 
     def test_high_and_critical_without_approval_requirement_fail(self):
         self.write_task("high.json", valid_task("high-task-001", "high", False))
