@@ -1,0 +1,224 @@
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+VALIDATOR = ROOT / "scripts" / "validate_reuse_first.py"
+TASK_PATH = ".autonomy/tasks/active/test-task.json"
+POLICY_PATH = "docs/dependencies/reuse-first-policy.json"
+
+
+class ReuseFirstPreflightTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.temp.name)
+        self._git("init", "-q")
+        self._git("config", "user.name", "Reuse Gate Test")
+        self._git("config", "user.email", "reuse-gate@example.invalid")
+        self._write(
+            POLICY_PATH,
+            {
+                "policy_version": "test",
+                "enforce_after": "2000-01-01T00:00:00Z",
+                "required_task_schema_version": "1.2.0",
+                "task_file_glob": ".autonomy/tasks/active/*.json",
+                "preflight_globs": [
+                    ".autonomy/tasks/active/*.json",
+                    "docs/dependencies/reuse-first-policy.json",
+                    "docs/dependencies/GLUE_PACK_MVP.md",
+                ],
+                "implementation_globs": ["apps/**", "scripts/**", ".github/workflows/**"],
+            },
+        )
+        self._git("add", ".")
+        self._git("commit", "-m", "base policy")
+        self.base = self._git("rev-parse", "HEAD")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def _git(self, *args: str) -> str:
+        result = subprocess.run(
+            ["git", *args],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if result.returncode:
+            self.fail(f"git {' '.join(args)} failed: {result.stderr}")
+        return result.stdout.strip()
+
+    def _write(self, relative: str, value) -> None:
+        path = self.repo / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(value, (dict, list)):
+            path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+        else:
+            path.write_text(str(value), encoding="utf-8")
+
+    def _task(self, *, decision="adapt", candidates=None, allowed=None):
+        if candidates is None:
+            candidates = [
+                {
+                    "name": "Existing repository component",
+                    "upstream": "internal:apps/core/existing.py",
+                    "version": "main@base",
+                    "evidence": "Existing implementation and tests are present in the repository.",
+                    "fit": "fit",
+                    "disposition": "selected",
+                    "license_provenance": "Project-owned source.",
+                    "maintenance_security": "Maintained in the same repository.",
+                    "platform_compatibility": "Runs on the existing supported platform.",
+                    "resource_impact": "No new runtime dependency.",
+                    "architecture_data_boundary_fit": "No external egress or authority change.",
+                    "integration_effort": "Small adapter change.",
+                    "migration_exit": "Can be replaced behind the existing interface.",
+                }
+            ]
+        return {
+            "schema_version": "1.2.0",
+            "task_id": "test-task",
+            "title": "Test task",
+            "module": "test",
+            "goal": "Test preflight validation.",
+            "inputs": ["Issue #test"],
+            "outputs": ["Test output"],
+            "acceptance_criteria": ["Preflight precedes implementation."],
+            "allowed_paths": allowed or [TASK_PATH, "apps/**"],
+            "forbidden_paths": ["secrets/**"],
+            "risk_level": "low",
+            "requires_human_approval": False,
+            "owner": "@test",
+            "priority": "P2",
+            "dependencies": [],
+            "spec_refs": ["Issue #test"],
+            "required_checks": ["reuse-first"],
+            "data_classification": "public",
+            "external_egress": "denied",
+            "idempotency_key": "test-task-v1",
+            "reuse_assessment": {
+                "status": "evaluated",
+                "reviewed_before_implementation": True,
+                "repository_review": ["Inspected the existing repository implementation."],
+                "platform_api_review": ["No additional platform API is required."],
+                "approved_dependency_review": ["No new dependency is required."],
+                "external_candidates": candidates,
+                "decision": decision,
+                "selected_component": "Existing repository component" if decision != "custom" else "Custom implementation after candidate rejection",
+                "integration_boundary": "apps/core",
+                "rationale": "Reuse the existing component rather than duplicate it.",
+                "reviewed_at": "2000-01-01T00:00:00Z",
+            },
+        }
+
+    def _preflight(self, task=None):
+        self._write(TASK_PATH, task or self._task())
+        self._git("add", TASK_PATH)
+        self._git("commit", "-m", "chore(task): record reuse-first preflight")
+
+    def _implementation(self):
+        self._write("apps/core/implementation.py", "VALUE = 'implemented'\n")
+        self._git("add", "apps/core/implementation.py")
+        self._git("commit", "-m", "feat(core): implement task")
+
+    def _run_validator(self):
+        return subprocess.run(
+            [
+                sys.executable,
+                str(VALIDATOR),
+                "--root",
+                str(self.repo),
+                "--base",
+                self.base,
+                "--head",
+                "HEAD",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def test_valid_preflight_commit_precedes_implementation(self):
+        self._preflight()
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("Reuse-first preflight passed", result.stdout)
+
+    def test_task_added_after_implementation_is_rejected(self):
+        self._implementation()
+        self._preflight()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("does not contain the completed task contract", result.stderr)
+
+    def test_reuse_assessment_cannot_be_changed_after_implementation(self):
+        self._preflight()
+        self._implementation()
+        task = json.loads((self.repo / TASK_PATH).read_text(encoding="utf-8"))
+        task["reuse_assessment"]["rationale"] = "Changed after implementation started."
+        self._write(TASK_PATH, task)
+        self._git("add", TASK_PATH)
+        self._git("commit", "-m", "docs(task): edit assessment after implementation")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("reuse_assessment changed", result.stderr)
+
+    def test_adapt_decision_without_selected_candidate_is_rejected(self):
+        self._preflight(self._task(decision="adapt", candidates=[]))
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("require a selected suitable candidate", result.stderr)
+
+    def test_custom_decision_requires_rejected_candidates(self):
+        rejected = self._task()["reuse_assessment"]["external_candidates"][0]
+        rejected["disposition"] = "rejected"
+        rejected["fit"] = "unfit"
+        self._preflight(self._task(decision="custom", candidates=[rejected]))
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_multiple_active_task_records_are_rejected(self):
+        self._write(TASK_PATH, self._task())
+        second = ".autonomy/tasks/active/another-task.json"
+        another = self._task()
+        another["task_id"] = "another-task"
+        self._write(second, another)
+        self._git("add", ".autonomy/tasks/active")
+        self._git("commit", "-m", "chore(task): add multiple preflight records")
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exactly one active task JSON", result.stderr)
+
+    def test_implementation_path_must_be_covered_by_allowed_paths(self):
+        self._preflight(self._task(allowed=[TASK_PATH]))
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outside allowed_paths", result.stderr)
+
+    def test_legacy_pr_before_enforcement_is_grandfathered(self):
+        policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
+        policy["enforce_after"] = "2999-01-01T00:00:00Z"
+        self._write(POLICY_PATH, policy)
+        self._git("add", POLICY_PATH)
+        self._git("commit", "-m", "test(policy): set future rollout time")
+        self.base = self._git("rev-parse", "HEAD")
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("grandfathered", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
