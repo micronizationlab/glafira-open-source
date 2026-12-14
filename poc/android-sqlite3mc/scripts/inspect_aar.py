@@ -48,7 +48,7 @@ def main():
 
         libraries = {}
         for name in names:
-            match = re.fullmatch(r"jni/([^/]+)/libsqliteX\\.so", name)
+            match = re.fullmatch(r"jni/([^/]+)/libsqliteX\.so", name)
             if match:
                 libraries[match.group(1)] = aar.read(name)
         if set(libraries) != EXPECTED_ABIS:
