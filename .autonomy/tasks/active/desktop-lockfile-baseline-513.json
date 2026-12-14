@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-lockfile-baseline-513",
+  "title": "Promote the exact reviewed Desktop npm and Cargo lockfile candidate",
+  "module": "desktop-supply-chain",
+  "goal": "Promote the existing successful Full CI artifact from Issue #483's exact source SHA into the maintenance branch, then propose only the two reproducible lockfiles for main.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #513",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "Successful Full CI run 49234945050",
+    "Artifact 16726661291"
+  ],
+  "outputs": [
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ],
+  "acceptance_criteria": [
+    "Use only the reviewed artifact GLAFIRA-Desktop-Dependency-Lock-Baseline from successful run 49234945050, source branch feat/desktop-model-router-settings-483, exact SHA 3bb3fb677e8ff59083763b6568138a54adc05491 and digest sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19.",
+    "Commit exactly package-lock.json and Cargo.lock in the Desktop package; no manifests, dependencies, source files or workflows are changed.",
+    "Lockfiles correspond exactly to the package.json and Cargo.toml in the reviewed source run; no ad-hoc regeneration or version drift.",
+    "CI uses npm ci and cargo build --locked with committed lockfiles; the existing Windows build and dependency/license/SBOM checks pass.",
+    "The final PR is one independent task and passes DCO, PR Gate and required CI on its exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-baseline-513.json",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/**/src/**",
+    "contracts/**",
+    "scripts/**",
+    ".github/**",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "approval_reason": "This is a deterministic promotion of an already successful, exact-SHA reviewed CI artifact. The standing Stage 1 delegation applies; no dependency or manifest change is introduced.",
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #513",
+    "Full CI run 49234945050 completed successfully",
+    "Artifact 16726661291 exact SHA/digest verified"
+  ],
+  "spec_refs": [
+    "Issue #513",
+    "docs/dependencies/DEPENDENCY_MANAGEMENT.md",
+    "AGENTS.md Stage 1 delegation"
+  ],
+  "required_checks": [
+    "DCO Check",
+    "PR Gate",
+    "Full CI",
+    "Dependency and license audit"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-lockfile-baseline-513-v1"
+}
