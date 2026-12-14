@@ -67,3 +67,10 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0025](0025-pr-gate-live-merge-status.md) | Publish required-ci on the validated live PR merge ref without weakening merge gates | Accepted — within the standing Stage 1 delegation in AGENTS.md |
 
 | [0024](0024-signed-core-lite-candidate.md) | Separately signed Core Lite release candidate; reuses the protected Tauri signing pipeline | Accepted — within the standing Stage 1 delegation in AGENTS.md |
+
+
+## Accepted Stage 1 additive contracts
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0026](0026-chat-bridge-wire-contract.md) | Versioned, ciphertext-only Stage 1 Chat Bridge wire contract, device-scoped grants, consent, idempotency and deletion semantics | Accepted — contract only; runtime implementation remains separate |
