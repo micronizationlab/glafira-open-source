@@ -22,7 +22,6 @@ import org.junit.runner.RunWith;
 import java.io.File;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
-import java.util.Arrays;
 
 @RunWith(AndroidJUnit4.class)
 public final class SqlCipherCompatibilityTest {
