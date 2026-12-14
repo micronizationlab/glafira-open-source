@@ -29,7 +29,7 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("pull_request:", workflow)
         self.assertIn("types: [opened, synchronize, reopened]", workflow)
         self.assertIn("branches:\n      - main", workflow)
-        self.assertIn("if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' }}", workflow)
+        self.assertIn("if: ${{ github.event_name == 'push' || github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/desktop-lockfiles-513' && github.event.pull_request.base.ref == 'main') }}", workflow)
         self.assertIn("EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", workflow)
         self.assertIn("EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}", workflow)
         self.assertIn("EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}", workflow)
