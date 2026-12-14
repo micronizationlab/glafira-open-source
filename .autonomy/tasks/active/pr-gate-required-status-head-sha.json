@@ -1,0 +1,52 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "pr-gate-required-status-head-sha",
+  "title": "Publish the required PR status against the protected PR head commit",
+  "module": "ci-governance",
+  "goal": "Ensure the required-ci commit status is published on the exact pull-request head SHA evaluated by the PR Gate, so GitHub branch protection can observe the required status on the commit it evaluates for merge. Keep the existing validation logic and failure behavior unchanged.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".github/workflows/pr-gate.yml",
+    "Issue #577 merge-block evidence"
+  ],
+  "outputs": [
+    "PR Gate publishes pending, success and failure required-ci statuses against the exact PR head SHA and synthetic merge SHA",
+    "Workflow status descriptions explicitly identify both target commits"
+  ],
+  "acceptance_criteria": [
+    "The pending status is published against both the live PR head SHA and the synthetic merge SHA.",
+    "The success status is published against both exact SHAs after all required validations pass.",
+    "The failure status is published against both exact SHAs when a required validation fails.",
+    "Non-pull-request workflow behavior is unchanged.",
+    "The active task validator and PR Gate pass on the exact PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/pr-gate-required-status-head-sha.json",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "docs/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #577: merge API rejected with required status check required-ci expected despite successful PR Gate job."
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied"
+}
