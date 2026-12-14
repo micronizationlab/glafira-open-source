@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "lockfile-promotion-pr-trigger-613",
+  "title": "Enable fail-closed PR-triggered Android and Desktop lockfile promotion",
+  "module": "ci-supply-chain",
+  "goal": "Allow the existing exact-artifact lockfile promotion workflows to run on same-repository maintenance PRs while retaining strict branch, source-artifact and output-path restrictions.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #613",
+    ".github/workflows/android-gradle-lockfile-baseline.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py"
+  ],
+  "outputs": [
+    "Same-repository PR trigger and exact maintenance-head validation for Android and Desktop promotion workflows",
+    "Static regression tests for fork, branch, base and output-path restrictions"
+  ],
+  "acceptance_criteria": [
+    "Each workflow runs on pull_request opened/synchronize/reopened only for same-repository PRs from its one exact maintenance branch into main.",
+    "The target branch is derived only from the PR head ref and must equal the exact expected maintenance branch before checkout or write.",
+    "Fork PRs, unrelated branches, wrong base branches and arbitrary refs are skipped or rejected before checkout/write.",
+    "Exact source run, source SHA, source branch and artifact identity checks remain fail-closed.",
+    "Only the two expected lockfiles for that workflow can be staged; no write to main is possible.",
+    "Existing push and manual dispatch behavior remains restricted to the same exact maintenance branch.",
+    "Static workflow regression tests and PR Gate pass on the exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/lockfile-promotion-pr-trigger-613.json",
+    ".github/workflows/android-gradle-lockfile-baseline.yml",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/**",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This is a high-risk workflow permission change, narrowly restricted to two exact maintenance branches and exact pre-reviewed artifacts. The standing Stage 1 delegation applies; this classification does not require per-SHA owner attestation. No workflow can write to main or accept fork-controlled refs/artifacts.",
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #513 Desktop lockfile promotion",
+    "Issue #527 Android lockfile baseline",
+    "AGENTS.md Stage 1 workflow delegation"
+  ],
+  "spec_refs": [
+    "Issue #613",
+    "AGENTS.md",
+    "desktop-lockfile-baseline.yml",
+    "android-gradle-lockfile-baseline.yml"
+  ],
+  "required_checks": [
+    "Policy Checks",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "lockfile-promotion-pr-trigger-613-v1"
+}
