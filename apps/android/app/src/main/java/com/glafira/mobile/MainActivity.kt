@@ -2,18 +2,12 @@ package com.glafira.mobile
 
 import androidx.activity.ComponentActivity
 import androidx.activity.result.ActivityResultLauncher
-import android.app.AlertDialog
-import android.graphics.Color
+import androidx.activity.compose.setContent
+import androidx.lifecycle.ViewModelProvider
+import com.glafira.mobile.ui.GlafiraApp
+import com.glafira.mobile.ui.GlafiraViewModel
 import android.os.Bundle
 import android.os.Build
-import android.view.Gravity
-import android.view.View
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
-import android.widget.Toast
 import com.glafira.mobile.bridge.BridgePairingClient
 import com.glafira.mobile.bridge.BridgeConnection
 import com.glafira.mobile.bridge.BridgeConnectionStore
@@ -37,22 +31,13 @@ import com.journeyapps.barcodescanner.ScanOptions
 class MainActivity : ComponentActivity() {
     private lateinit var pairingScanLauncher: ActivityResultLauncher<ScanOptions>
     private lateinit var notesStore: PrivateNotesStore
-    private lateinit var content: LinearLayout
-    private lateinit var pairingDeviceName: EditText
-    private lateinit var pairingStatus: TextView
-    private var pairingInProgress = false
     private lateinit var bridgeConnectionStore: BridgeConnectionStore
-    private lateinit var sharedReadStatus: TextView
-    private lateinit var deviceSessionStatus: TextView
-    private lateinit var deviceSessionAction: Button
-    private lateinit var sharedReadItems: LinearLayout
+    private lateinit var uiModel: GlafiraViewModel
     private var sharedReadClient: SharedReadClient? = null
     private var sharedReadStore: OutboxStore? = null
     @Volatile private var sharedReadInProgress = false
     @Volatile private var closeSharedReadStoreWhenIdle = false
     private val sharedReadGeneration = SharedReadRequestGate()
-    private lateinit var disconnectButton: Button
-    @Volatile private var disconnectInProgress = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,12 +46,54 @@ class MainActivity : ComponentActivity() {
         }
         notesStore = PrivateNotesStore(this)
         bridgeConnectionStore = BridgeConnectionStore(this)
-        renderList()
+        uiModel = ViewModelProvider(this)[GlafiraViewModel::class.java]
+        uiModel.update { if (it.pairingDeviceName.isBlank()) it.copy(pairingDeviceName = Build.MODEL.take(80)) else it }
+        refreshNotes()
+        setContent {
+            GlafiraApp(
+                viewModel = uiModel,
+                onScanPairingQr = ::startPairingScan,
+                onConfirmPairing = {
+                    val payload = uiModel.consumePendingPairingPayload()
+                    uiModel.update { it.copy(showPairingConfirmation = false) }
+                    if (payload != null) submitPairingClaim(payload)
+                },
+                onCancelPairing = {
+                    uiModel.setPendingPairingPayload(null)
+                    uiModel.update { it.copy(showPairingConfirmation = false) }
+                },
+                onConfirmDisconnect = {
+                    uiModel.update { it.copy(showDisconnectConfirmation = false) }
+                    disconnectLocally()
+                },
+                onCancelDisconnect = {
+                    uiModel.update { it.copy(showDisconnectConfirmation = false) }
+                },
+                onRefreshShared = { refreshSharedData(forceSessionRenewal = true) },
+                onProjectClick = ::showProjectDetail,
+                onTaskClick = ::showTaskDetail,
+                onSessionAction = { action ->
+                    when (action) {
+                        DeviceSessionAction.SCAN_PAIRING_QR -> startPairingScan()
+                        DeviceSessionAction.REFRESH -> refreshSharedData(forceSessionRenewal = true)
+                        DeviceSessionAction.REENROLL -> confirmLocalDisconnect()
+                        DeviceSessionAction.NONE -> Unit
+                    }
+                },
+                onSaveNote = ::saveNote,
+                onConfirmDelete = {
+                    uiModel.state.value.editingNoteId?.let(::deleteNote)
+                    uiModel.update { it.copy(showDeleteConfirmation = false) }
+                },
+                onCancelDelete = { uiModel.update { it.copy(showDeleteConfirmation = false) } },
+            )
+        }
+        refreshSharedData()
     }
 
     override fun onResume() {
         super.onResume()
-        if (disconnectInProgress) return
+        if (uiModel.state.value.disconnectInProgress) return
         val ownerId = OwnerContextStore(this).currentOwnerScopeId() ?: return
         Thread({
             try {
@@ -88,97 +115,8 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private fun renderList() {
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.rgb(245, 248, 246))
-        }
-        content.addView(TextView(this).apply {
-            text = "GLAFIRA READY"; textSize = 24f; setTextColor(Color.rgb(24, 75, 49))
-            gravity = Gravity.CENTER; contentDescription = "GLAFIRA READY"
-        }, matchWrap())
-        content.addView(TextView(this).apply {
-            text = "Private notes"; textSize = 20f; setTextColor(Color.DKGRAY); setPadding(0, 24, 0, 12)
-        }, matchWrap())
-        content.addView(Button(this).apply {
-            id = R.id.newNoteButton; text = "New note"; setOnClickListener { renderEditor(null, "", "") }
-        }, matchWrap())
-        content.addView(TextView(this).apply {
-            text = "Connect Android to Windows Mother"; textSize = 18f
-            setTextColor(Color.rgb(24, 75, 49)); setPadding(0, 28, 0, 8)
-        }, matchWrap())
-        pairingDeviceName = EditText(this).apply {
-            hint = "Device name"; setSingleLine(true); setText(Build.MODEL.take(80))
-        }
-        content.addView(pairingDeviceName, matchWrap())
-        content.addView(Button(this).apply {
-            text = "Scan pairing QR"
-            setOnClickListener { startPairingScan() }
-        }, matchWrap())
-        pairingStatus = TextView(this).apply {
-            textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 8, 0, 12)
-        }
-        content.addView(pairingStatus, matchWrap())
-        disconnectButton = Button(this).apply {
-            text = "Disconnect / forget this device"
-            visibility = View.VISIBLE
-            setOnClickListener { confirmLocalDisconnect() }
-        }
-        content.addView(disconnectButton, matchWrap())
-        content.addView(TextView(this).apply {
-            text = "Shared projects and tasks"; textSize = 20f
-            setTextColor(Color.rgb(24, 75, 49)); setPadding(0, 28, 0, 8)
-        }, matchWrap())
-        sharedReadStatus = TextView(this).apply {
-            textSize = 14f; setTextColor(Color.DKGRAY); setPadding(0, 4, 0, 8)
-        }
-        content.addView(sharedReadStatus, matchWrap())
-        deviceSessionStatus = TextView(this).apply {
-            textSize = 14f
-            setTextColor(Color.DKGRAY)
-            setPadding(0, 4, 0, 8)
-            contentDescription = "Device session status"
-        }
-        content.addView(deviceSessionStatus, matchWrap())
-        deviceSessionAction = Button(this).apply {
-            visibility = View.GONE
-            setOnClickListener {
-                when (deviceSessionAction.tag as? DeviceSessionAction) {
-                    DeviceSessionAction.SCAN_PAIRING_QR -> startPairingScan()
-                    DeviceSessionAction.REFRESH -> refreshSharedData(forceSessionRenewal = true)
-                    DeviceSessionAction.REENROLL -> confirmLocalDisconnect()
-                    DeviceSessionAction.NONE, null -> Unit
-                }
-            }
-        }
-        content.addView(deviceSessionAction, matchWrap())
-        content.addView(Button(this).apply {
-            text = "Refresh from Core Lite"
-            setOnClickListener { refreshSharedData(forceSessionRenewal = true) }
-        }, matchWrap())
-        sharedReadItems = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(sharedReadItems, matchWrap())
-
-        val notes = notesStore.listNotes()
-        if (notes.isEmpty()) {
-            content.addView(TextView(this).apply {
-                id = R.id.notesEmptyState; text = "No private notes yet"; textSize = 16f
-                setTextColor(Color.DKGRAY); gravity = Gravity.CENTER; setPadding(0, 32, 0, 0)
-            }, matchWrap())
-        } else {
-            notes.forEach { note ->
-                content.addView(Button(this).apply {
-                    id = R.id.noteItem
-                    text = if (note.body.isBlank()) note.title else note.title + "\n" + note.body.take(100)
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    contentDescription = "Private note: " + note.title
-                    setOnClickListener { renderEditor(note, note.title, note.body) }
-                }, matchWrap())
-            }
-        }
-        setContentView(ScrollView(this).apply { addView(content) })
-        refreshSharedData()
+    private fun refreshNotes() {
+        uiModel.update { it.copy(notes = notesStore.listNotes()) }
     }
 
     private fun startPairingScan() {
@@ -192,38 +130,40 @@ class MainActivity : ComponentActivity() {
 
     private fun handlePairingScanResult(contents: String?) {
         when (val result = classifyPairingScanResult(contents)) {
-            PairingScanResult.Cancelled -> {
-                pairingStatus.text = "QR scanning was cancelled or camera permission was not granted"
+            PairingScanResult.Cancelled -> uiModel.update {
+                it.copy(pairingStatus = "QR scanning was cancelled or camera permission was not granted")
             }
-            is PairingScanResult.Invalid -> {
-                pairingStatus.text = result.message
-            }
+            is PairingScanResult.Invalid -> uiModel.update { it.copy(pairingStatus = result.message) }
             is PairingScanResult.AwaitingOwnerConfirmation -> {
                 val payload = result.payload
-                AlertDialog.Builder(this)
-                    .setTitle("Connect to GLAFIRA Windows Mother?")
-                    .setMessage(
-                        "A one-time pairing request will be sent to " + payload.bridgeUrl + ". " +
-                            "The device will remain pending until the owner approves it. " +
-                            "The QR code expires at " + payload.expiresAt + "."
+                uiModel.setPendingPairingPayload(payload)
+                uiModel.update {
+                    it.copy(
+                        showPairingConfirmation = true,
+                        pairingConfirmationMessage =
+                            "A one-time pairing request will be sent to " + payload.bridgeUrl + ". " +
+                                "The device will remain pending until the owner approves it. " +
+                                "The QR code expires at " + payload.expiresAt + ".",
                     )
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Connect") { _, _ -> submitPairingClaim(payload) }
-                    .show()
+                }
             }
         }
     }
 
     private fun submitPairingClaim(payload: PairingQrPayload) {
-        if (pairingInProgress || disconnectInProgress) return
-        val name = pairingDeviceName.text.toString()
-        pairingInProgress = true
+        if (uiModel.state.value.pairingInProgress || uiModel.state.value.disconnectInProgress) return
+        val name = uiModel.state.value.pairingDeviceName
         sharedReadGeneration.invalidate()
         sharedReadInProgress = false
         sharedReadClient = null
-        sharedReadStatus.text = "Switching Bridge pairing; previous shared data is no longer current"
-        sharedReadItems.removeAllViews()
-        pairingStatus.text = "Connecting securely…"
+        uiModel.update {
+            it.copy(
+                pairingInProgress = true,
+                sharedReadStatus = "Switching Bridge pairing; previous shared data is no longer current",
+                sharedSnapshot = SharedReadSnapshot(),
+                pairingStatus = "Connecting securely…",
+            )
+        }
         Thread({
             try {
                 val claim = BridgePairingClient(DeviceIdentityStore(this)).claim(payload, name)
@@ -234,21 +174,23 @@ class MainActivity : ComponentActivity() {
                     bridgeConnectionStore.save(payload, claim.deviceId)
                 }
                 runOnUiThread {
-                    pairingInProgress = false
+                    uiModel.update {
+                        it.copy(
+                            pairingInProgress = false,
+                            pairingStatus = "Pending owner approval. Device ID: " + claim.deviceId,
+                        )
+                    }
                     if (!isFinishing && !isDestroyed) {
-                        pairingStatus.text = "Pending owner approval. Device ID: " + claim.deviceId
-                        disconnectButton.visibility = View.VISIBLE
                         sharedReadClient = null
                         refreshSharedData(forceSessionRenewal = true)
                     }
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    pairingInProgress = false
-                    if (!isFinishing && !isDestroyed) {
-                        pairingStatus.text = error.message ?: "Pairing failed"
-                        refreshSharedData()
+                    uiModel.update {
+                        it.copy(pairingInProgress = false, pairingStatus = error.message ?: "Pairing failed")
                     }
+                    if (!isFinishing && !isDestroyed) refreshSharedData()
                 }
             }
         }, "glafira-bridge-pairing").apply {
@@ -257,31 +199,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-
     private fun confirmLocalDisconnect() {
-        if (pairingInProgress || disconnectInProgress) return
-        AlertDialog.Builder(this)
-            .setTitle("Disconnect this device?")
-            .setMessage(
-                "This removes the local Bridge pairing, owner context and Android Keystore identity. " +
-                    "Private notes remain on this device. This does not revoke the trusted-device record " +
-                    "in Windows Mother and is not a remote wipe."
-            )
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Disconnect") { _, _ -> disconnectLocally() }
-            .show()
+        if (uiModel.state.value.pairingInProgress || uiModel.state.value.disconnectInProgress) return
+        uiModel.update { it.copy(showDisconnectConfirmation = true) }
     }
 
     private fun disconnectLocally() {
-        if (pairingInProgress || disconnectInProgress) return
-        disconnectInProgress = true
+        if (uiModel.state.value.pairingInProgress || uiModel.state.value.disconnectInProgress) return
         sharedReadGeneration.invalidate()
         sharedReadInProgress = false
         sharedReadClient = null
-        sharedReadStatus.text = "Disconnecting local Bridge pairing…"
-        sharedReadItems.removeAllViews()
-        pairingStatus.text = "Stopping local Bridge access…"
-        disconnectButton.isEnabled = false
+        uiModel.update {
+            it.copy(
+                disconnectInProgress = true,
+                sharedReadStatus = "Disconnecting local Bridge pairing…",
+                sharedSnapshot = SharedReadSnapshot(),
+                pairingStatus = "Stopping local Bridge access…",
+            )
+        }
 
         Thread({
             val result = LocalDisconnectCoordinator(
@@ -295,18 +230,21 @@ class MainActivity : ComponentActivity() {
                 deleteDeviceIdentity = { DeviceIdentityStore(this).deleteForReEnrollment() },
             ).disconnect()
             runOnUiThread {
-                disconnectInProgress = false
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                disconnectButton.isEnabled = true
                 when (result) {
-                    is LocalDisconnectResult.Completed -> {
-                        pairingStatus.text = "Disconnected locally. Remote Windows trust remains until the owner revokes it."
-                        sharedReadStatus.text = "NOT PAIRED · Scan a new QR code to connect again."
-                        disconnectButton.visibility = View.GONE
+                    is LocalDisconnectResult.Completed -> uiModel.update {
+                        it.copy(
+                            disconnectInProgress = false,
+                            pairingStatus = "Disconnected locally. Remote Windows trust remains until the owner revokes it.",
+                            sharedReadStatus = "NOT PAIRED · Scan a new QR code to connect again.",
+                            sessionPresentation = null,
+                        )
                     }
-                    is LocalDisconnectResult.PartialFailure -> {
-                        pairingStatus.text = "Local disconnect incomplete at: ${result.failedStep}. Completed: ${result.completedSteps.joinToString()}. Retry to finish. ${result.reason}"
-                        sharedReadStatus.text = "LOCAL DISCONNECT INCOMPLETE · Do not treat this device as fully reset."
+                    is LocalDisconnectResult.PartialFailure -> uiModel.update {
+                        it.copy(
+                            disconnectInProgress = false,
+                            pairingStatus = "Local disconnect incomplete at: ${result.failedStep}. Completed: ${result.completedSteps.joinToString()}. Retry to finish. ${result.reason}",
+                            sharedReadStatus = "LOCAL DISCONNECT INCOMPLETE · Do not treat this device as fully reset.",
+                        )
                     }
                 }
             }
@@ -317,7 +255,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshSharedData(forceSessionRenewal: Boolean = false) {
-        if (!::sharedReadStatus.isInitialized || pairingInProgress || disconnectInProgress || sharedReadInProgress) return
+        if (uiModel.state.value.pairingInProgress || uiModel.state.value.disconnectInProgress || sharedReadInProgress) return
         val requestGeneration = sharedReadGeneration.capture()
         val client = try {
             if (sharedReadClient == null) {
@@ -339,16 +277,16 @@ class MainActivity : ComponentActivity() {
             }
             sharedReadClient
         } catch (error: Exception) {
-            sharedReadStatus.text = error.message ?: "Saved Bridge connection is invalid; scan the QR again"
+            uiModel.update { it.copy(sharedReadStatus = error.message ?: "Saved Bridge connection is invalid; scan the QR again") }
             return
         }
         if (client == null) {
-            sharedReadStatus.text = "Pair this device with Windows Mother to load shared data"
+            uiModel.update { it.copy(sharedReadStatus = "Pair this device with Windows Mother to load shared data") }
             return
         }
         val requestPairing = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
         sharedReadInProgress = true
-        sharedReadStatus.text = "Connecting securely to Core Lite…"
+        uiModel.update { it.copy(sharedReadStatus = "Connecting securely to Core Lite…") }
         Thread({
             var completionPosted = false
             try {
@@ -405,7 +343,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun renderSharedSnapshot(snapshot: SharedReadSnapshot) {
-        sharedReadStatus.text = when (snapshot.freshness) {
+        val status = when (snapshot.freshness) {
             SharedReadFreshness.CURRENT -> "CURRENT · " + snapshot.message
             SharedReadFreshness.STALE -> "STALE · " + snapshot.message
             SharedReadFreshness.OFFLINE -> "OFFLINE · " + snapshot.message
@@ -414,10 +352,6 @@ class MainActivity : ComponentActivity() {
             SharedReadFreshness.NOT_PAIRED -> "NOT PAIRED · " + snapshot.message
             SharedReadFreshness.ERROR -> "ERROR · " + snapshot.message
         }
-        sharedReadStatus.setTextColor(
-            if (snapshot.freshness == SharedReadFreshness.CURRENT) Color.rgb(24, 110, 65)
-            else Color.rgb(120, 75, 25)
-        )
         val ownerScopeId = OwnerContextStore(this).currentOwnerScopeId()
         val pairing = try { bridgeConnectionStore.load() } catch (_: Exception) { null }
         val writeGrantDenied = ownerScopeId != null && pairing != null &&
@@ -427,45 +361,12 @@ class MainActivity : ComponentActivity() {
             paired = pairing != null,
             writeGrantDenied = writeGrantDenied,
         )
-        deviceSessionStatus.text = presentation.title + "\n" + presentation.detail
-        deviceSessionAction.tag = presentation.action
-        deviceSessionAction.text = presentation.actionLabel
-        deviceSessionAction.visibility =
-            if (presentation.action == DeviceSessionAction.NONE) View.GONE else View.VISIBLE
-        deviceSessionStatus.setTextColor(
-            if (presentation.action == DeviceSessionAction.NONE) Color.rgb(24, 110, 65)
-            else Color.rgb(120, 75, 25)
-        )
-        sharedReadItems.removeAllViews()
-        if (snapshot.projects.isNotEmpty()) {
-            sharedReadItems.addView(TextView(this).apply {
-                text = "Projects"; textSize = 17f; setTextColor(Color.DKGRAY); setPadding(0, 12, 0, 4)
-            }, matchWrap())
-            snapshot.projects.forEach { project ->
-                sharedReadItems.addView(Button(this).apply {
-                    text = project.name + if (snapshot.freshness != SharedReadFreshness.CURRENT) " · stale" else ""
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setOnClickListener { showProjectDetail(project.id) }
-                }, matchWrap())
-            }
-        }
-        if (snapshot.tasks.isNotEmpty()) {
-            sharedReadItems.addView(TextView(this).apply {
-                text = "Tasks"; textSize = 17f; setTextColor(Color.DKGRAY); setPadding(0, 16, 0, 4)
-            }, matchWrap())
-            snapshot.tasks.forEach { task ->
-                sharedReadItems.addView(Button(this).apply {
-                    text = task.title + if (snapshot.freshness != SharedReadFreshness.CURRENT) " · stale" else ""
-                    gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                    setOnClickListener { showTaskDetail(task.id) }
-                }, matchWrap())
-            }
-        }
-        if (snapshot.projects.isEmpty() && snapshot.tasks.isEmpty()) {
-            sharedReadItems.addView(TextView(this).apply {
-                text = "No shared projects or tasks are currently available"
-                setTextColor(Color.DKGRAY); setPadding(0, 12, 0, 8)
-            }, matchWrap())
+        uiModel.update {
+            it.copy(
+                sharedReadStatus = status,
+                sharedSnapshot = snapshot,
+                sessionPresentation = presentation,
+            )
         }
     }
 
@@ -479,11 +380,10 @@ class MainActivity : ComponentActivity() {
                     if (!isFinishing && !isDestroyed &&
                         sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
-                        AlertDialog.Builder(this)
-                            .setTitle(project.name)
-                            .setMessage((project.description ?: "No description") + "\n\nCore version: " + project.version)
-                            .setPositiveButton("Close", null)
-                            .show()
+                        uiModel.showDetail(
+                            project.name,
+                            (project.description ?: "No description") + "\n\nCore version: " + project.version,
+                        )
                     }
                 }
             } catch (error: Exception) {
@@ -510,11 +410,7 @@ class MainActivity : ComponentActivity() {
                     if (!isFinishing && !isDestroyed &&
                         sharedReadGeneration.isCurrent(requestGeneration) && client === sharedReadClient
                     ) {
-                        AlertDialog.Builder(this)
-                            .setTitle(task.title)
-                            .setMessage(details)
-                            .setPositiveButton("Close", null)
-                            .show()
+                        uiModel.showDetail(task.title, details)
                     }
                 }
             } catch (error: Exception) {
@@ -537,60 +433,31 @@ class MainActivity : ComponentActivity() {
                     is BridgeHttpException -> error.message ?: "Core Lite read failed"
                     else -> error.message ?: "Unable to read shared item"
                 }
-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                uiModel.showDetail("Unable to verify shared item", message)
             }
         }
     }
 
-    private fun renderEditor(note: PrivateNote?, initialTitle: String, initialBody: String) {
-        content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(24, 24, 24, 24)
-            setBackgroundColor(Color.rgb(245, 248, 246))
+    private fun saveNote(noteId: Long?, title: String, body: String): Boolean {
+        try {
+            if (noteId == null) notesStore.createNote(title, body)
+            else notesStore.updateNote(noteId, title, body)
+            refreshNotes()
+            uiModel.closeEditor()
+            return true
+        } catch (error: IllegalArgumentException) {
+            uiModel.showDetail("Invalid note", error.message ?: "Invalid note")
+            return false
+        } catch (error: IllegalStateException) {
+            uiModel.showDetail("Unable to save note", error.message ?: "Unable to save note")
+            return false
         }
-        content.addView(TextView(this).apply {
-            text = if (note == null) "New private note" else "Edit private note"
-            textSize = 22f; setTextColor(Color.rgb(24, 75, 49))
-        }, matchWrap())
-        val titleInput = EditText(this).apply {
-            id = R.id.noteTitleInput; hint = "Title"; setSingleLine(true); setText(initialTitle)
-        }
-        val bodyInput = EditText(this).apply {
-            id = R.id.noteBodyInput; hint = "Note"; minLines = 5
-            gravity = Gravity.TOP or Gravity.START; setText(initialBody)
-        }
-        content.addView(titleInput, matchWrap())
-        content.addView(bodyInput, matchWrap())
-        content.addView(Button(this).apply {
-            id = R.id.saveNoteButton; text = "Save note"
-            setOnClickListener {
-                try {
-                    if (note == null) notesStore.createNote(titleInput.text.toString(), bodyInput.text.toString())
-                    else notesStore.updateNote(note.id, titleInput.text.toString(), bodyInput.text.toString())
-                    renderList()
-                } catch (error: IllegalArgumentException) {
-                    Toast.makeText(this@MainActivity, error.message ?: "Invalid note", Toast.LENGTH_SHORT).show()
-                } catch (error: IllegalStateException) {
-                    Toast.makeText(this@MainActivity, error.message ?: "Unable to save note", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }, matchWrap())
-        content.addView(Button(this).apply {
-            id = R.id.cancelNoteButton; text = "Cancel"; setOnClickListener { renderList() }
-        }, matchWrap())
-        if (note != null) content.addView(Button(this).apply {
-            id = R.id.deleteNoteButton; text = "Delete note"
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity).setTitle("Delete note?")
-                    .setMessage("This note will be removed from this device.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete") { _, _ -> notesStore.deleteNote(note.id); renderList() }
-                    .show()
-            }
-        }, matchWrap())
-        setContentView(ScrollView(this).apply { addView(content) })
     }
 
-    private fun matchWrap() = LinearLayout.LayoutParams(
-        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-    )
+    private fun deleteNote(noteId: Long) {
+        notesStore.deleteNote(noteId)
+        refreshNotes()
+        uiModel.closeEditor()
+    }
+
 }
