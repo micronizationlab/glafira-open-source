@@ -62,9 +62,8 @@ jobs:
           else
             target_branch="$INPUT_TARGET_BRANCH"
           fi
-          [[ "$target_branch" == maintenance/* ]]
-          [[ "$target_branch" != "maintenance" ]]
-          [[ "$target_branch" != "main" ]]
+          [[ "$target_branch" =~ ^maintenance/[A-Za-z0-9._/-]+$ ]]
+          git check-ref-format --branch "$target_branch"
           echo "branch=$target_branch" >> "$GITHUB_OUTPUT"
 
       - name: Checkout only the selected maintenance branch
@@ -96,11 +95,17 @@ jobs:
             expected_source_sha="$INPUT_SOURCE_SHA"
             expected_source_branch="$INPUT_SOURCE_BRANCH"
           fi
+          [[ "$source_run_id" =~ ^[0-9]+$ ]]
           test "$source_run_id" -gt 0
+          [[ "$expected_source_sha" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$expected_source_branch" =~ ^[A-Za-z0-9._/-]+$ ]]
+          git check-ref-format --branch "$expected_source_branch"
+          [[ "$source_artifact_name" =~ ^[A-Za-z0-9._-]+$ ]]
           run_head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_sha')"
           run_branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_branch')"
           run_status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.conclusion')"
-          artifact_count="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" --jq "[.artifacts[] | select(.name == \"$source_artifact_name\" and .expired == false)] | length")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" > "$RUNNER_TEMP/source-artifacts.json"
+          artifact_count="$(jq --arg artifact_name "$source_artifact_name" '[.artifacts[] | select(.name == $artifact_name and .expired == false)] | length' "$RUNNER_TEMP/source-artifacts.json")"
           test "$run_head" = "$expected_source_sha"
           test "$run_branch" = "$expected_source_branch"
           test "$run_status" = "success"
