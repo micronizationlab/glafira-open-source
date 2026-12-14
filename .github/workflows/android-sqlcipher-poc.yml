@@ -167,12 +167,27 @@ jobs:
           emulator_pid=$!
           cleanup() {
             status=$?
-            "$ADB" emu kill >/dev/null 2>&1 || true
-            wait "$emulator_pid" 2>/dev/null || true
+            set +e
             if [[ "$status" -ne 0 ]]; then
               tail -n 3000 "$LOG" || true
               "$ADB" logcat -d -v threadtime -t 10000 || true
             fi
+            "$ADB" emu kill >/dev/null 2>&1
+            for _ in {1..10}; do
+              kill -0 "$emulator_pid" 2>/dev/null || break
+              sleep 2
+            done
+            if kill -0 "$emulator_pid" 2>/dev/null; then
+              kill -TERM "$emulator_pid" 2>/dev/null
+              for _ in {1..5}; do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 1
+              done
+            fi
+            if kill -0 "$emulator_pid" 2>/dev/null; then
+              kill -KILL "$emulator_pid" 2>/dev/null
+            fi
+            wait "$emulator_pid" 2>/dev/null
             return "$status"
           }
           trap cleanup EXIT
@@ -195,17 +210,12 @@ jobs:
           timeout --kill-after=15s 1200 ./gradlew --no-daemon --stacktrace \
             --dependency-verification=strict :app:connectedDebugAndroidTest
 
-      - name: Upload candidate dependency baseline, APKs and instrumentation reports
+      - name: Upload non-distributable instrumentation diagnostics
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-SQLCipher-API36-POC-${{ github.run_id }}
           path: |
-            poc/android-sqlcipher/gradle/verification-metadata.xml
-            poc/android-sqlcipher/app/gradle.lockfile
-            poc/android-sqlcipher/gradle/dependency-metadata.sha256
-            poc/android-sqlcipher/app/build/outputs/apk/debug/app-debug.apk
-            poc/android-sqlcipher/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
             poc/android-sqlcipher/app/build/reports/androidTests/connected/
             poc/android-sqlcipher/app/build/outputs/androidTest-results/connected/
           if-no-files-found: warn
