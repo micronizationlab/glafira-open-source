@@ -54,6 +54,20 @@ class LockfilePromotionPullRequestTests(unittest.TestCase):
                 self.assertIn('git diff --cached --name-only | sort', workflow)
                 self.assertIn('git commit -s', workflow)
 
+    def test_source_artifact_and_manifest_identity_are_pinned(self):
+        android = (ROOT / CASES[0][0]).read_text(encoding="utf-8")
+        self.assertIn('source_artifact_id="16725936870"', android)
+        self.assertIn('expected_artifact_digest="sha256:030be399ef19634c335883b92407e624d849d6f88f9210e687ef9c3823b10d03"', android)
+        self.assertIn("git show \"$EXPECTED_SOURCE_SHA:$path\"", android)
+        self.assertIn("apps/android/gradle/wrapper/gradle-wrapper.properties", android)
+        self.assertIn("origin/main:scripts/verify_dependency_fingerprints.py", android)
+
+        desktop = (ROOT / CASES[1][0]).read_text(encoding="utf-8")
+        self.assertIn('source_artifact_id="16726661291"', desktop)
+        self.assertIn('expected_artifact_digest="sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19"', desktop)
+        self.assertIn('git show "$expected_source_sha:apps/mother-desktop/package.json"', desktop)
+        self.assertIn('git show "$expected_source_sha:apps/mother-desktop/src-tauri/Cargo.toml"', desktop)
+
     def test_pull_request_promotion_cannot_replace_existing_baseline_implicitly(self):
         for relative_path, _, _, _ in CASES:
             with self.subTest(workflow=relative_path):
