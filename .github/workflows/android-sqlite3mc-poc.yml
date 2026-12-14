@@ -1,0 +1,110 @@
+name: Android SQLite3MC POC
+on:
+  pull_request:
+    paths:
+      - "poc/android-sqlite3mc/**"
+      - ".github/workflows/android-sqlite3mc-poc.yml"
+      - ".autonomy/tasks/active/android-sqlite3mc-poc-658.json"
+  workflow_dispatch:
+permissions:
+  contents: read
+  attestations: read
+concurrency:
+  group: android-sqlite3mc-poc-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+jobs:
+  encrypted-sqlite-poc:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Checkout exact revision
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify signed upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_base="https://github.com/utelle/SQLite3MultipleCiphers/releases/download/v2.8.0"
+          mkdir -p poc/android-sqlite3mc/app/libs "$RUNNER_TEMP/sqlite3mc-release"
+          cd "$RUNNER_TEMP/sqlite3mc-release"
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS" -o SHA256SUMS
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS.pem" -o SHA256SUMS.pem
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-SHA256SUMS.sig" -o SHA256SUMS.sig
+          curl --fail --location --retry 3 --retry-delay 2 "$release_base/sqlite3mc-2.8.0-sqlite-3.54.1-android.aar" -o sqlite3mc-2.8.0-sqlite-3.54.1-android.aar
+          GOBIN="$RUNNER_TEMP/bin" go install github.com/sigstore/cosign/v2/cmd/cosign@v2.4.1
+          "$RUNNER_TEMP/bin/cosign" verify-blob \
+            --certificate SHA256SUMS.pem \
+            --signature SHA256SUMS.sig \
+            --certificate-identity-regexp '^https://github.com/utelle/SQLite3MultipleCiphers/.*' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            SHA256SUMS
+          expected="744e4eccdb87a62a4b5b21fe5eed3039eee93aeb0996b325d0a027aa12885733"
+          grep -F "$expected  sqlite3mc-2.8.0-sqlite-3.54.1-android.aar" SHA256SUMS
+          printf '%s  %s\n' "$expected" sqlite3mc-2.8.0-sqlite-3.54.1-android.aar | sha256sum --check
+          gh attestation verify sqlite3mc-2.8.0-sqlite-3.54.1-android.aar --repo utelle/SQLite3MultipleCiphers
+          cp sqlite3mc-2.8.0-sqlite-3.54.1-android.aar "$GITHUB_WORKSPACE/poc/android-sqlite3mc/app/libs/"
+      - name: Install Android SDK, emulator and NDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0" "platform-tools" "emulator" "ndk;27.2.12479018" "system-images;android-35;google_apis;x86_64"
+      - name: Inspect exact AAR packages, ABIs and ELF alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/27.2.12479018"
+          LLVM_READelf="$(find "$NDK/toolchains/llvm/prebuilt" -name llvm-readelf -print -quit)"
+          echo "Using NDK readelf: $LLVM_READelf"
+          test -x "$LLVM_READelf"
+          echo "AAR entries relevant to bindings and native ABIs:"
+          unzip -Z1 poc/android-sqlite3mc/app/libs/sqlite3mc-2.8.0-sqlite-3.54.1-android.aar | grep -E "^(AndroidManifest.xml|classes.jar|jni/)" | head -n 80
+          python3 poc/android-sqlite3mc/scripts/inspect_aar.py \
+            --aar poc/android-sqlite3mc/app/libs/sqlite3mc-2.8.0-sqlite-3.54.1-android.aar \
+            --llvm-readelf "$LLVM_READelf" | tee "$RUNNER_TEMP/sqlite3mc-aar-inspection.json"
+          {
+            echo "### SQLite3MC 2.8.0 AAR inspection"
+            cat "$RUNNER_TEMP/sqlite3mc-aar-inspection.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Build isolated Android POC
+        run: ./poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Create and boot API 35 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "no" | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name sqlite3mc-api35 --package "system-images;android-35;google_apis;x86_64" --device pixel_2
+          nohup "$ANDROID_HOME/emulator/emulator" -avd sqlite3mc-api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 60); do
+            booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+      - name: Run encryption and fail-closed instrumentation
+        run: ./poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace connectedDebugAndroidTest
+      - name: Upload POC reports
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: sqlite3mc-android-poc-reports-${{ github.run_id }}
+          path: |
+            poc/android-sqlite3mc/app/build/reports/
+            poc/android-sqlite3mc/app/build/outputs/androidTest-results/
+            poc/android-sqlite3mc/app/build/outputs/apk/
+            poc/android-sqlite3mc/app/libs/*.aar
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: ignore
+          retention-days: 14
