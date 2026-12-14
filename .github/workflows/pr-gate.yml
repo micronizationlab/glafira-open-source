@@ -13,6 +13,7 @@ permissions:
   contents: read
   pull-requests: read
   actions: read
+  attestations: read
   statuses: write
 
 concurrency:
@@ -32,6 +33,7 @@ jobs:
       run_license: ${{ steps.scope.outputs.run_license }}
       run_design: ${{ steps.scope.outputs.run_design }}
       run_python_tests: ${{ steps.scope.outputs.run_python_tests }}
+      run_sqlite3mc_poc: ${{ steps.sqlite3mc.outputs.run_sqlite3mc_poc }}
     steps:
       - name: Checkout exact PR head or manual-dispatch revision
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -61,6 +63,19 @@ jobs:
           BASE_SHA: ${{ steps.base.outputs.base_sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: python scripts/classify_ci_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" --output "$GITHUB_OUTPUT"
+      - name: Detect isolated SQLite3MC POC scope
+        id: sqlite3mc
+        env:
+          BASE_SHA: ${{ steps.base.outputs.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -q '^poc/android-sqlite3mc/'; then
+            echo "run_sqlite3mc_poc=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run_sqlite3mc_poc=false" >> "$GITHUB_OUTPUT"
+          fi
 
   policy-checks:
     name: policy-checks
@@ -147,6 +162,7 @@ jobs:
       run_android: ${{ needs.detect-changes.outputs.run_android == 'true' }}
       run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}
       run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}
+      run_sqlite3mc_poc: ${{ needs.detect-changes.outputs.run_sqlite3mc_poc == 'true' }}
 
   full-builds:
     name: Full CI when requested
