@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-sqlcipher-api36-poc-612",
+  "title": "Validate SQLCipher Community 4.21.0 on an isolated API 36 Android toolchain",
+  "module": "android-encrypted-storage-poc",
+  "goal": "Build and test a standalone, non-production Android POC for net.zetetic:sqlcipher-android:4.21.0 and androidx.sqlite:sqlite:2.7.0 using an isolated API 36 toolchain. Prove all published ABIs, encrypted database lifecycle, wrong-key and tamper failure, and strict dependency provenance without touching the production Android app, its stores, keys, manifests or dependency graph.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #612",
+    "Issue #518",
+    "Issue #609 evidence and vendor notice findings",
+    "docs/architecture/adr/0027-android-local-storage-encryption.md",
+    "apps/android/gradle-bootstrap.ps1",
+    "apps/android/gradlew",
+    "apps/android/gradlew.bat",
+    "apps/android/gradle/wrapper/gradle-wrapper.properties"
+  ],
+  "outputs": [
+    "Isolated standalone Android POC project under poc/android-sqlcipher/ with a separately pinned Gradle bootstrap and API 36/AGP toolchain",
+    "Pinned SQLCipher 4.21.0 Community and AndroidX SQLite 2.7.0 dependencies with committed strict SHA-256 verification metadata and dependency locks",
+    "Instrumentation tests for explicit native initialization, create/write/close/reopen, wrong-key rejection and tamper/integrity failure",
+    "ABI inspection proving armeabi-v7a, arm64-v8a, x86 and x86_64 are present in the produced artifact",
+    "Exact build time, APK/AAR and native library sizes, upstream license/provenance evidence and unresolved vendor notice discrepancy",
+    "Dedicated CI workflow isolated from production Android build and data stores"
+  ],
+  "acceptance_criteria": [
+    "The POC is standalone and does not become an included production app module or alter apps/android settings, manifests, Gradle plugins, compileSdk, targetSdk, dependency catalog, lockfiles or verification metadata.",
+    "Use exact pinned net.zetetic:sqlcipher-android:4.21.0 and androidx.sqlite:sqlite:2.7.0 coordinates; keep SQLCipher 5.0.0-rc excluded.",
+    "Use an AGP 8.9.1-or-newer and Gradle 8.11.1-or-newer compatible pair with compileSdk 36; keep Kotlin 2.0.21 only if the actual dependency graph resolves and compiles.",
+    "POC dependency locking and strict SHA-256 verification metadata are generated and committed for the isolated project only; no dynamic versions or write flags are used in normal verification.",
+    "Produced APK/AAR native inspection confirms all four published ABIs.",
+    "API 26+ instrumentation tests prove encrypted create/write/close/reopen, wrong-key rejection and tamper/integrity failure; failures preserve the original encrypted database and never silently create an empty replacement.",
+    "Native library initialization is explicit and tested before database open.",
+    "Vendor notice and copyright-year discrepancy are quoted exactly from the upstream artifact/source and recorded as unresolved where evidence is inconclusive; no production notice/license acceptance is implied.",
+    "Record CI build duration and artifact sizes; do not claim Realme 8i performance or production recovery acceptance.",
+    "Production apps/android files and PrivateNotesStore/OutboxStore are untouched; no key management, migration, backup changes or plaintext cleanup are introduced.",
+    "Dedicated POC CI and repository-required DCO, policy, contract compatibility and PR Gate checks pass on the exact final PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-sqlcipher-api36-poc-612.json",
+    "poc/android-sqlcipher/**",
+    ".github/workflows/android-sqlcipher-poc.yml",
+    "docs/architecture/adr/0027-android-local-storage-encryption.md",
+    "docs/architecture/MODEL_LICENSE_LEDGER.md"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "High risk is retained as required by the task schema. The owner explicitly directed GLAFIRA to resume Stage 1 work and AGENTS.md delegates isolated Stage 1 implementation and CI without per-SHA owner attestation. This POC does not adopt SQLCipher in production, alter live data, create production keys or authorize a license change.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #518 evaluation merged in PR #609",
+    "Issue #612 owner-created isolated POC scope"
+  ],
+  "spec_refs": [
+    "Issue #612",
+    "Issue #518",
+    "ADR-0027",
+    "AGENTS.md Stage 1 delegation"
+  ],
+  "required_checks": [
+    "SQLCipher isolated POC Gradle build",
+    "API 26+ instrumentation tests",
+    "Four-ABI native artifact inspection",
+    "Strict dependency verification and lock checks",
+    "Architecture Contract Checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-sqlcipher-api36-poc-612-v1"
+}
