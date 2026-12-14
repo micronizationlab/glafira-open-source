@@ -25,7 +25,12 @@
     "V2 GET returns only opaque wrapped envelopes for the selected conversation and authorized devices; server never receives plaintext content keys or private key material.",
     "Idempotency behavior is deterministic and stale recipient key versions cannot be silently substituted.",
     "Rotation does not rewrite historical envelopes; legacy v1 envelopes remain readable and are not silently upgraded.",
-    "OpenAPI and JSON Schema additions are strictly additive; Contract Compatibility and PR Gate pass."
+    "OpenAPI and JSON Schema additions are strictly additive; Contract Compatibility and PR Gate pass.",
+    "The X25519 encapsulated_key is canonical base64 encoding of exactly 32 bytes; the JSON Schema pattern enforces this rather than relying on contentEncoding annotation alone.",
+    "Ciphertext is canonical base64 and bounded; malformed or noncanonical encodings are rejected by compatibility tests.",
+    "V2 GET uses a bounded 1..64 page size and opaque cursor bound to the authenticated device and conversation; responses include next_cursor and complete and preserve historical envelope retrieval beyond one page.",
+    "After owner and target-device authorization, an identical retry with the same Idempotency-Key and request fingerprint returns the original durable receipt even after recipient key rotation; reuse with a different fingerprint returns 409.",
+    "A new write must use the currently active recipient key ID/version; unknown, stale, retired or revoked recipient keys return 409. 404 is reserved for missing conversation or target device; malformed cursors return 400 and expired cursors return 410."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/chat-envelope-v2-610.json",
@@ -47,7 +52,7 @@
   ],
   "risk_level": "high",
   "requires_human_approval": true,
-  "approval_reason": "This is a high-risk contract security boundary within the accepted ADR-0020 Stage 1 scope. Standing owner delegation applies; this classification does not require per-SHA owner attestation. The change is additive, stores only opaque ciphertext and introduces no new cryptography or runtime authority.",
+  "approval_reason": "This is a high-risk contract security boundary within the accepted ADR-0020 Stage 1 scope. Standing owner delegation applies; this classification does not require per-SHA owner attestation. The change is additive, stores only opaque ciphertext and introduces no new cryptography or runtime authority. Pagination, exact X25519 encoding and deterministic idempotent replay are contract clarifications, not new runtime behavior.",
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
