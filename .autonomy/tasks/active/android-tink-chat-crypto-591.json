@@ -63,16 +63,16 @@
     "Issue #486 accepted ADR-0020",
     "Issue #590 merged",
     "PR #615 merged",
-    "Issue #610 merged",
+    "PR #616 merged",
     "Issue #527 Android lockfile baseline merged"
   ],
   "spec_refs": [
-    "#615",
-    "#615",
-    "#615",
-    "PR #615",
-    "#615",
-    "#615"
+    "#616",
+    "#616",
+    "#616",
+    "#616",
+    "#616",
+    "#616"
   ],
   "required_checks": [
     "Android APK",
