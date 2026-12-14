@@ -85,6 +85,12 @@ class AndroidGradleLockCandidateWorkflowTests(unittest.TestCase):
         self.assertIn('actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f', self.promotion)
         self.assertIn('test "$actual_files" = "$expected_files"', self.promotion)
 
+    def test_promotion_downloads_exact_artifact_id_and_verifies_archive_digest(self):
+        self.assertIn('actions/artifacts/$EXPECTED_ARTIFACT_ID/zip', self.promotion)
+        self.assertIn('sha256sum --check --status', self.promotion)
+        self.assertIn('unzip -q "$candidate_archive"', self.promotion)
+        self.assertNotIn('gh run download "$SOURCE_RUN_ID"', self.promotion)
+
     def test_promotion_verifies_and_stages_exact_three_files(self):
         self.assertIn("--manifest gradle/dependency-metadata.sha256", self.promotion)
         self.assertIn("--expected gradle/verification-metadata.xml", self.promotion)
