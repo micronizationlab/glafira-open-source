@@ -43,6 +43,7 @@ dependencies {
     implementation libs.androidx.compose.material3
     implementation libs.androidx.navigation.compose
     implementation libs.androidx.lifecycle.runtime.compose
+    implementation libs.tink.android
 
     debugImplementation libs.androidx.compose.ui.test.manifest
     androidTestImplementation platform(libs.androidx.compose.bom)
