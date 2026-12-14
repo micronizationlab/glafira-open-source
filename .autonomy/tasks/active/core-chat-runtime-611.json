@@ -60,15 +60,15 @@
   "dependencies": [
     "Issue #486 accepted ADR-0020",
     "Issue #590 merged",
-    "Issue #608 merged",
+    "PR #615 merged",
     "Issue #610 merged"
   ],
   "spec_refs": [
-    "Issue #611",
-    "ADR-0020",
-    "ADR-0026",
-    "contracts/v1/openapi.yaml",
-    "contracts/v1/jsonschema/chat-bridge.schema.json"
+    "#615",
+    "#615",
+    "#615",
+    "#615",
+    "#615"
   ],
   "required_checks": [
     "Core Lite wheel and unit tests",
