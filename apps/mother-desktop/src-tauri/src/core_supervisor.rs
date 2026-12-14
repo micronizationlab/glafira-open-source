@@ -435,6 +435,7 @@ pub struct CoreSupervisor {
     data_dir: PathBuf,
     cancellation: Arc<AtomicBool>,
     bridge_environment: Option<BridgeEnvironment>,
+    model_environment: Option<ModelEnvironment>,
     setup_token: Option<Secret>,
     bridge_secret: Secret,
     #[cfg(test)]
@@ -593,13 +594,32 @@ const MODEL_ENVIRONMENT_KEYS: [&str; 3] = [
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct ModelEnvironment {
+pub(crate) struct ModelEnvironment {
     url: String,
     model: String,
     timeout_seconds: String,
 }
 
 impl ModelEnvironment {
+    pub(crate) fn from_settings(
+        enabled: bool,
+        port: u16,
+        model: &str,
+        timeout: u16,
+    ) -> Result<Option<Self>, String> {
+        let parsed = Self::from_lookup(|name| match name {
+            "GLAFIRA_LLAMA_CPP_URL" => Some(OsString::from(format!("http://127.0.0.1:{port}"))),
+            "GLAFIRA_LLAMA_CPP_MODEL" => Some(OsString::from(model)),
+            "GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS" => Some(OsString::from(timeout.to_string())),
+            _ => None,
+        })?;
+        if enabled {
+            Ok(parsed)
+        } else {
+            Ok(None)
+        }
+    }
+
     fn from_lookup(
         mut lookup: impl FnMut(&str) -> Option<OsString>,
     ) -> Result<Option<Self>, String> {
@@ -715,6 +735,40 @@ impl CoreSupervisor {
         cancellation: Arc<AtomicBool>,
         bridge_environment: Option<BridgeEnvironment>,
     ) -> Result<Self, String> {
+        let model_environment = model_environment_for_start(|name| std::env::var_os(name));
+        Self::start_with_configuration(
+            executable,
+            data_dir,
+            cancellation,
+            bridge_environment,
+            model_environment,
+        )
+    }
+
+    pub(crate) fn start_with_model_environment(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
+        model_environment: Option<ModelEnvironment>,
+    ) -> Result<Self, String> {
+        let bridge_environment =
+            bridge_environment_for_start(data_dir, |name| std::env::var_os(name))?;
+        Self::start_with_configuration(
+            executable,
+            data_dir,
+            cancellation,
+            bridge_environment,
+            model_environment,
+        )
+    }
+
+    fn start_with_configuration(
+        executable: &Path,
+        data_dir: &Path,
+        cancellation: Arc<AtomicBool>,
+        bridge_environment: Option<BridgeEnvironment>,
+        model_environment: Option<ModelEnvironment>,
+    ) -> Result<Self, String> {
         if cancellation.load(Ordering::Acquire) {
             return Err("Core Lite startup was cancelled".to_string());
         }
@@ -743,8 +797,7 @@ impl CoreSupervisor {
             .env("GLAFIRA_DATA_DIR", data_dir)
             .env("GLAFIRA_CORE_BOOTSTRAP_STDIN", "1");
 
-        if let Some(model_environment) = model_environment_for_start(|name| std::env::var_os(name))
-        {
+        if let Some(model_environment) = model_environment.as_ref() {
             model_environment.apply_to(&mut command);
         }
 
@@ -922,6 +975,7 @@ impl CoreSupervisor {
             data_dir: data_dir.to_path_buf(),
             cancellation,
             bridge_environment,
+            model_environment,
             setup_token: Some(setup_token),
             bridge_secret,
             #[cfg(test)]
@@ -1025,6 +1079,56 @@ impl CoreSupervisor {
         self.restart_with_bridge_environment(self.bridge_environment.clone())
     }
 
+    /// Restart Core Lite with a newly validated local Model Router configuration.
+    /// The previous adapter environment is restored if the replacement is not ready.
+    pub(crate) fn restart_with_model_environment(
+        &mut self,
+        model_environment: Option<ModelEnvironment>,
+    ) -> Result<(), String> {
+        let executable = self.executable.clone();
+        let data_dir = self.data_dir.clone();
+        let cancellation = Arc::clone(&self.cancellation);
+        let bridge_environment = self.bridge_environment.clone();
+        let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
+        let previous_model_environment = self.model_environment.clone();
+        if !self.shutdown() {
+            return Err("Core Lite did not exit within the bounded shutdown deadline; Model Router restart aborted".to_string());
+        }
+
+        match Self::start_ready(
+            &executable,
+            &data_dir,
+            Arc::clone(&cancellation),
+            bridge_environment.clone(),
+            model_environment,
+            bridge_environment.is_some(),
+        ) {
+            Ok(replacement) => {
+                *self = replacement;
+                Ok(())
+            }
+            Err(restart_error) if cancellation.load(Ordering::Acquire) => Err(restart_error),
+            Err(restart_error) => match Self::start_ready(
+                &executable,
+                &data_dir,
+                Arc::clone(&cancellation),
+                bridge_environment,
+                previous_model_environment,
+                require_bridge_ready,
+            ) {
+                Ok(restored) => {
+                    *self = restored;
+                    Err(format!(
+                        "Core Lite Model Router restart failed; previous configuration was restored: {restart_error}"
+                    ))
+                }
+                Err(rollback_error) => Err(format!(
+                    "Core Lite Model Router restart failed and previous configuration could not be restored: {restart_error}; rollback: {rollback_error}"
+                )),
+            },
+        }
+    }
+
     /// Replace the active executable/data generation only after the caller has
     /// staged and verified both candidate paths. The old paths remain untouched.
     /// If candidate startup/readiness fails, restore the previous executable/data
@@ -1063,6 +1167,7 @@ impl CoreSupervisor {
         }
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
+        let model_environment = self.model_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
         if !self.shutdown() {
             return Err(
@@ -1080,6 +1185,7 @@ impl CoreSupervisor {
                 &previous_data_dir,
                 Arc::clone(&cancellation),
                 bridge_environment.clone(),
+                model_environment.clone(),
                 require_bridge_ready,
             ) {
                 Ok(restored) => {
@@ -1097,6 +1203,7 @@ impl CoreSupervisor {
             &candidate_data_dir,
             Arc::clone(&cancellation),
             bridge_environment.clone(),
+            model_environment.clone(),
             bridge_environment.is_some(),
         ) {
             Ok(replacement) => {
@@ -1109,6 +1216,7 @@ impl CoreSupervisor {
                 &previous_data_dir,
                 Arc::clone(&cancellation),
                 bridge_environment,
+                model_environment,
                 require_bridge_ready,
             ) {
                 Ok(restored) => {
@@ -1132,6 +1240,7 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
+        let model_environment = self.model_environment.clone();
         if !self.shutdown() {
             return Err("Previous Core Lite process did not exit within the bounded shutdown deadline; recovery aborted".to_string());
         }
@@ -1141,6 +1250,7 @@ impl CoreSupervisor {
             &data_dir,
             cancellation,
             bridge_environment.clone(),
+            model_environment,
             bridge_environment.is_some(),
         )?;
         *self = replacement;
@@ -1152,13 +1262,15 @@ impl CoreSupervisor {
         data_dir: &Path,
         cancellation: Arc<AtomicBool>,
         bridge_environment: Option<BridgeEnvironment>,
+        model_environment: Option<ModelEnvironment>,
         require_bridge_ready: bool,
     ) -> Result<Self, String> {
-        let mut replacement = Self::start_with_bridge_environment(
+        let mut replacement = Self::start_with_configuration(
             executable,
             data_dir,
             Arc::clone(&cancellation),
             bridge_environment,
+            model_environment,
         )?;
         let readiness_deadline = Instant::now() + STARTUP_TIMEOUT;
         loop {
@@ -1193,6 +1305,7 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let previous_bridge_environment = self.bridge_environment.clone();
+        let model_environment = self.model_environment.clone();
         let previous_bridge_ready = self.is_bridge_ready();
         if !self.shutdown() {
             return Err("Core Lite did not exit within the bounded shutdown deadline; Bridge restart aborted".to_string());
@@ -1203,6 +1316,7 @@ impl CoreSupervisor {
             &data_dir,
             Arc::clone(&cancellation),
             bridge_environment.clone(),
+            model_environment.clone(),
             bridge_environment.is_some(),
         ) {
             Ok(replacement) => {
@@ -1216,6 +1330,7 @@ impl CoreSupervisor {
                     &data_dir,
                     Arc::clone(&cancellation),
                     previous_bridge_environment,
+                    model_environment,
                     previous_bridge_ready,
                 ) {
                     Ok(restored) => {
@@ -2944,6 +3059,48 @@ mod tests {
             Some(&Some("90".to_string()))
         );
         assert!(!forwarded.contains_key("UNRELATED_PARENT_SECRET"));
+    }
+
+    #[test]
+    fn persisted_model_settings_build_only_a_fixed_loopback_environment() {
+        use std::collections::HashMap;
+
+        let disabled = ModelEnvironment::from_settings(false, 8080, "local-model", 120)
+            .expect("valid disabled settings");
+        assert!(disabled.is_none());
+
+        let enabled = ModelEnvironment::from_settings(true, 8080, "qwen2.5-1.5b", 90)
+            .expect("valid enabled settings")
+            .expect("enabled settings produce an adapter environment");
+        let mut command = Command::new("core-lite-test");
+        command.env_clear();
+        enabled.apply_to(&mut command);
+        let forwarded = command
+            .get_envs()
+            .map(|(name, value)| {
+                (
+                    name.to_string_lossy().into_owned(),
+                    value.map(|value| value.to_string_lossy().into_owned()),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        assert_eq!(forwarded.len(), 3);
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_URL"),
+            Some(&Some("http://127.0.0.1:8080".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_MODEL"),
+            Some(&Some("qwen2.5-1.5b".to_string()))
+        );
+        assert_eq!(
+            forwarded.get("GLAFIRA_LLAMA_CPP_TIMEOUT_SECONDS"),
+            Some(&Some("90".to_string()))
+        );
+
+        assert!(ModelEnvironment::from_settings(true, 0, "qwen2.5-1.5b", 90).is_err());
+        assert!(ModelEnvironment::from_settings(true, 8080, "bad model", 90).is_err());
+        assert!(ModelEnvironment::from_settings(true, 8080, "qwen2.5-1.5b", 601).is_err());
     }
 
     #[test]
