@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -89,6 +90,20 @@ def validate_active_tasks(
             location = ".".join(str(part) for part in error.absolute_path)
             suffix = f" at {location}" if location else ""
             errors.append(f"{relative}{suffix}: {error.message}")
+
+        if task.get("schema_version") == "1.2.0":
+            assessment = task.get("reuse_assessment")
+            reviewed_at = assessment.get("reviewed_at") if isinstance(assessment, dict) else None
+            try:
+                parsed_reviewed_at = datetime.fromisoformat(
+                    reviewed_at.replace("Z", "+00:00")
+                ) if isinstance(reviewed_at, str) else None
+            except ValueError:
+                parsed_reviewed_at = None
+            if parsed_reviewed_at is None or parsed_reviewed_at.tzinfo is None:
+                errors.append(
+                    f"{relative}: reuse_assessment.reviewed_at must be an ISO-8601 timestamp with timezone"
+                )
 
     return errors
 
