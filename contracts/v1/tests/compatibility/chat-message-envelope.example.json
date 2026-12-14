@@ -1,0 +1,16 @@
+{
+  "case": "encrypted-chat-message-valid",
+  "expected_schema_valid": true,
+  "message_submission": {
+    "schema_version": "1.0",
+    "message_id": "msg-01HCHAT000000000000000001",
+    "sender_device_id": "device-01",
+    "content": {
+      "schema_version": "1.0",
+      "content_key_id": "ck-01",
+      "algorithm": "AES_256_GCM",
+      "nonce": "MDEyMzQ1Njc4OWFiY2RlZg==",
+      "ciphertext": "Y2lwaGVydGV4dC1ub3QtcGxhaW50ZXh0"
+    }
+  }
+}
