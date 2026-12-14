@@ -1,0 +1,137 @@
+name: Desktop lockfile baseline promotion
+
+on:
+  push:
+    branches:
+      - maintenance/desktop-lockfiles-513
+  workflow_dispatch:
+    inputs:
+      target_branch:
+        description: Existing maintenance/ branch to receive the lockfiles
+        required: true
+        type: string
+      replace_existing:
+        description: Replace a different existing baseline after explicit manual dispatch
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: desktop-lockfile-promotion-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  promote-reviewed-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Select and validate the maintenance target
+        id: target
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_BRANCH: ${{ github.ref_name }}
+          INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            target_branch="$EVENT_BRANCH"
+          else
+            target_branch="$INPUT_TARGET_BRANCH"
+          fi
+          [[ "$target_branch" == "maintenance/desktop-lockfiles-513" ]]
+          git check-ref-format --branch "$target_branch"
+          echo "branch=$target_branch" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout only the selected maintenance branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ steps.target.outputs.branch }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify exact successful source run and artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_run_id="49234945050"
+          source_artifact_id="16726661291"
+          source_artifact_name="GLAFIRA-Desktop-Dependency-Lock-Baseline"
+          expected_source_sha="3bb3fb677e8ff59083763b6568138a54adc05491"
+          expected_source_branch="feat/desktop-model-router-settings-483"
+          expected_artifact_digest="sha256:b6a40c5e4c381f980340a26d682944d3968278aff7fdad3d6b293035f287ef19"
+
+          run_head="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_sha')"
+          run_branch="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.head_branch')"
+          run_status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id" --jq '.conclusion')"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$source_run_id/artifacts" > "$RUNNER_TEMP/source-artifacts.json"
+          artifact_count="$(jq --argjson artifact_id "$source_artifact_id" --arg artifact_name "$source_artifact_name" --arg digest "$expected_artifact_digest" '[.artifacts[] | select(.id == $artifact_id and .name == $artifact_name and .digest == $digest and .expired == false)] | length' "$RUNNER_TEMP/source-artifacts.json")"
+
+          test "$run_head" = "$expected_source_sha"
+          test "$run_branch" = "$expected_source_branch"
+          test "$run_status" = "success"
+          test "$artifact_count" = "1"
+
+      - name: Download the reviewed Desktop dependency candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download 49234945050 --repo "$GITHUB_REPOSITORY" \
+            --name "GLAFIRA-Desktop-Dependency-Lock-Baseline" \
+            --dir "$RUNNER_TEMP/desktop-lock-candidate"
+          test -s "$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
+          test -s "$RUNNER_TEMP/desktop-lock-candidate/src-tauri/Cargo.lock"
+
+      - name: Verify and promote only the two expected lockfiles
+        shell: bash
+        env:
+          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || inputs.replace_existing }}
+        run: |
+          set -euo pipefail
+          candidate_npm="$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
+          candidate_cargo="$RUNNER_TEMP/desktop-lock-candidate/src-tauri/Cargo.lock"
+          current_npm="apps/mother-desktop/package-lock.json"
+          current_cargo="apps/mother-desktop/src-tauri/Cargo.lock"
+
+          if [[ -e "$current_npm" && -e "$current_cargo" ]]; then
+            if cmp -s "$candidate_npm" "$current_npm" && cmp -s "$candidate_cargo" "$current_cargo"; then
+              echo "The reviewed Desktop lockfiles are already present and identical."
+              exit 0
+            fi
+            if [[ "$REPLACE_EXISTING" != "true" ]]; then
+              echo "A different Desktop lockfile baseline exists; refusing implicit replacement."
+              exit 1
+            fi
+          elif [[ -e "$current_npm" || -e "$current_cargo" ]]; then
+            if [[ "$REPLACE_EXISTING" != "true" ]]; then
+              echo "A partial Desktop lockfile baseline exists; refusing implicit replacement."
+              exit 1
+            fi
+          fi
+
+          install -D -m 0644 "$candidate_npm" "$current_npm"
+          install -D -m 0644 "$candidate_cargo" "$current_cargo"
+          git diff --check
+          git add "$current_npm" "$current_cargo"
+          expected="apps/mother-desktop/package-lock.json
+apps/mother-desktop/src-tauri/Cargo.lock"
+          actual="$(git diff --cached --name-only | sort)"
+          test "$actual" = "$expected"
+          if git diff --cached --quiet; then
+            echo "Desktop lockfile baseline is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -s -m "chore(desktop): commit reviewed npm and Cargo lockfiles"
+          git push origin "HEAD:${{ steps.target.outputs.branch }}"
