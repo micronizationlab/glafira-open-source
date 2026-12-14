@@ -1065,7 +1065,10 @@ impl CoreSupervisor {
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
         if !self.shutdown() {
-            return Err("Core Lite did not exit within the bounded shutdown deadline; replacement aborted".to_string());
+            return Err(
+                "Core Lite did not exit within the bounded shutdown deadline; replacement aborted"
+                    .to_string(),
+            );
         }
 
         let digest_matches = hash_update_candidate(&candidate_executable)
