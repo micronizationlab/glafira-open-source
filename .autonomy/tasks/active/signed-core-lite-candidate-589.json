@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "signed-core-lite-candidate-589",
+  "title": "Publish a separately signed Windows Core Lite candidate from protected releases",
+  "module": "release-security",
+  "goal": "Extend the existing protected Windows release pipeline to build, package, version-bind, verify and publish a standalone Core Lite candidate archive using the existing Tauri updater signing key. Do not implement the production update coordinator or alter Core Lite runtime/restore behavior.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #589",
+    "Issue #303 and its explicit separation boundary",
+    ".github/workflows/tauri-release.yml",
+    ".github/workflows/mother-core-windows.yml",
+    "apps/mother-core/scripts/package_windows.ps1",
+    "apps/mother-desktop/src-tauri/tauri.conf.json",
+    "scripts/create_tauri_update_manifest.py",
+    "Tauri CLI signer sign documentation"
+  ],
+  "outputs": [
+    "Reusable Mother Core Windows workflow input that allows Core Lite-only builds while preserving current default Desktop behavior",
+    "Deterministic Core Lite Windows x64 archive with an authenticated internal file manifest",
+    "Tauri Minisign signature bound to the exact SemVer release tag",
+    "External Core Lite download manifest with immutable tag URL, signature URL, SHA-256 and size",
+    "Protected release job that verifies the signature and signed version before publishing assets",
+    "Unit and workflow-policy tests plus ADR documentation"
+  ],
+  "acceptance_criteria": [
+    "The reusable Mother Core workflow defaults to its current behavior and can skip only the Desktop job when explicitly called for Core Lite release packaging.",
+    "The protected tag release builds the candidate from the exact protected tag commit and the existing tested Core Lite packaging job.",
+    "The candidate archive contains only the expected Core Lite runtime files and a strict internal version/platform manifest; path traversal, symlinks/reparse points and unexpected root files are rejected.",
+    "Archive generation is deterministic: stable sorted paths, normalized timestamps and stable file metadata.",
+    "The archive is signed with the existing TAURI_SIGNING_PRIVATE_KEY and password; no second signing key is introduced.",
+    "Tauri signer sign binds the exact release SemVer in the Minisign trusted comment; rsign2 verifies the signature against the configured public key before upload.",
+    "The workflow independently checks that the authenticated trusted comment contains the exact release version before publishing.",
+    "The external manifest includes the immutable version-tag asset URL, signature URL, SHA-256, byte size, platform and schema version.",
+    "Missing or malformed public/private signing material, missing artifact/signature, version mismatch or verification failure stops publication; no unsigned Core Lite candidate is uploaded.",
+    "Existing Desktop NSIS bundle signing and latest.json publication remain unchanged.",
+    "Pull-request workflows never receive signing secrets and cannot publish release assets.",
+    "The workflow write-capable release job remains separate from the read-only build/sign job; the existing least-privilege publish boundary is preserved.",
+    "All task validator, Python packaging/manifest tests, workflow policy tests and PR Gate checks pass on the exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/signed-core-lite-candidate-589.json",
+    ".github/workflows/mother-core-windows.yml",
+    ".github/workflows/tauri-release.yml",
+    "scripts/create_core_lite_candidate.py",
+    "scripts/create_core_lite_update_manifest.py",
+    "scripts/tests/test_create_core_lite_candidate.py",
+    "scripts/tests/test_create_core_lite_update_manifest.py",
+    "scripts/tests/test_core_lite_release_workflow.py",
+    "docs/architecture/adr/0024-signed-core-lite-candidate.md",
+    "docs/architecture/adr/README.md",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/android/**",
+    "apps/mother-core/src/**",
+    "apps/mother-core/tests/**",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src-tauri/src/update_transaction.rs",
+    "apps/mother-desktop/src-tauri/src/main.rs",
+    "contracts/**",
+    "schemas/**",
+    "apps/server/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #293 signed Tauri updater pipeline is merged.",
+    "Issue #295 isolated Core Lite restore-generation staging API is merged.",
+    "Issue #303 consumes the separately signed Core Lite candidate after this task is merged."
+  ],
+  "spec_refs": [
+    "Issue #589",
+    "Issue #303 independence boundary",
+    "https://v2.tauri.app/reference/cli/#signer-sign",
+    "https://docs.rs/minisign-verify/latest/minisign_verify/"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "python -m unittest scripts.tests.test_create_core_lite_candidate",
+    "python -m unittest scripts.tests.test_create_core_lite_update_manifest",
+    "python -m unittest scripts.tests.test_core_lite_release_workflow",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "explicitly_approved",
+  "approval_reason": "High-risk work requires explicit owner authorization, which is already granted by the standing Stage 1 delegation in AGENTS.md. This is not a request for per-SHA owner attestation or repeated approval. All protected-tag conditions, signing-secret isolation, fail-closed validation, required CI, DCO and actual main-branch protection remain mandatory.",
+  "idempotency_key": "signed-core-lite-candidate-589-v1"
+}
