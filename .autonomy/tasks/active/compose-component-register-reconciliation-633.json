@@ -1,0 +1,88 @@
+{
+  "schema_version": "1.1.0",
+  "task_id": "compose-component-register-reconciliation-633",
+  "title": "Reconcile Stage 1 component register with the merged Jetpack Compose implementation",
+  "module": "dependency-governance",
+  "goal": "Correct the Stage 1 component register so it reflects the already-merged AndroidX Compose implementation and no longer presents integrated building blocks as unimplemented candidates.",
+  "inputs": [
+    "Issue #633",
+    "PR #586",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/architecture/adr/0022-android-compose-ui-foundation.md",
+    "apps/android/gradle/libs.versions.toml",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/ui/GlafiraApp.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/ui/GlafiraComposeNavigationTest.kt"
+  ],
+  "outputs": [
+    "Updated Integrated Stage 1 building blocks row for Android Compose UI foundation",
+    "Removed stale Compose not-integrated / Views-based candidate row"
+  ],
+  "acceptance_criteria": [
+    "GLUE_PACK_MVP.md marks the Android Compose foundation as integrated, not merely accepted or candidate.",
+    "Exact versions are taken from the Gradle version catalog and ADR-0022.",
+    "Integration evidence names the actual MainActivity Compose root, GlafiraApp, navigation/lifecycle APIs and UI test.",
+    "The register preserves #501 as a separate future chat UI task that must reuse the existing Compose shell.",
+    "No runtime source, manifests, dependency versions, lockfiles or architecture decisions are changed."
+  ],
+  "allowed_paths": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    ".autonomy/tasks/active/compose-component-register-reconciliation-633.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "dependency manifests",
+    "lockfiles"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #586 merged",
+    "Issue #496 completed"
+  ],
+  "spec_refs": [
+    "Issue #633",
+    "PR #586",
+    "ADR-0022",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "compose-component-register-reconciliation-633-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Verified PR #586 is merged and Issue #496 is completed.",
+      "Inspected current MainActivity.kt and confirmed the real setContent { GlafiraApp(...) } Compose root.",
+      "Inspected GlafiraApp.kt, GlafiraComposeNavigationTest.kt, ADR-0022 and the current Gradle version catalog.",
+      "Found the Glue Pack still says Compose is not integrated and MainActivity remains Views-based."
+    ],
+    "platform_api_review": [
+      "The selected UI foundation is the official AndroidX Jetpack Compose platform API family; no alternative UI runtime is needed for this documentation reconciliation."
+    ],
+    "approved_dependency_review": [
+      "Compose BOM 2025.01.01, Activity Compose 1.10.1, Navigation Compose 2.8.8 and Lifecycle 2.8.7 are already pinned in the Gradle version catalog; Compose UI 1.7.7 and Material 3 1.3.1 are recorded in ADR-0022.",
+      "No dependency addition or version change is proposed."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Already integrated AndroidX Jetpack Compose UI 1.7.7 / Material 3 1.3.1 / Navigation Compose 2.8.8 / Activity Compose 1.10.1 / Lifecycle Runtime Compose 2.8.7",
+    "integration_boundary": "Documentation-only status reconciliation in docs/dependencies/GLUE_PACK_MVP.md; runtime integration remains in the existing Android UI module.",
+    "rationale": "The reusable AndroidX components are already integrated in merged PR #586 and verified in current main. The only gap is stale register metadata. Writing another UI implementation or adding dependencies would duplicate existing functionality; update the register only.",
+    "reviewed_at": "2026-12-14"
+  }
+}

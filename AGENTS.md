@@ -159,3 +159,16 @@ GLAFIRA самостоятельно сливает PR, когда одновр�
 - In `mother-core-windows.yml`, ordinary Rust unit tests remain blocking on standalone push/manual runs even when `strict_checks` is false; that input may relax only formatting, frontend typecheck and the packaged lifecycle test.
 - Selective routing changes only which component is relevant to a PR. It must never weaken or skip APK, Core Lite build, Core Lite unit tests, Rust unit tests, Tauri native compile, security checks, or contract compatibility checks for a component that the changed paths affect.
 - Restore strict per-PR formatting, typecheck, and lifecycle gates only after Stage 1 P0 work (Authority Model, Offline Sync, Security/device trust, Model Router) is closed and contracts have an owner-accepted stable baseline.
+
+
+## Mandatory reuse assessment before implementation (task schema 1.1.0)
+
+- Every newly created implementation task MUST use autonomy task schema version `1.1.0` and include a complete `reuse_assessment`. Version `1.0.0` is retained only for already-existing legacy tasks; do not create new 1.0.0 tasks.
+- Complete the assessment during task planning, before creating overlapping implementation files, branches of code, or custom modules. The assessment is a start gate, not a retrospective checklist.
+- Review, at minimum: (1) existing GLAFIRA code/contracts and current module boundaries; (2) platform-native APIs/SDKs; (3) already-approved direct and transitive dependencies in the dependency ledger/lockfiles; (4) the component catalogue and Glue Pack candidate register; and (5) credible maintained upstream projects where a gap remains.
+- Record the search scope and findings in `reuse_assessment`. For every serious candidate, record its exact upstream URL and version/revision (or explicitly state that it is unknown), evidence, compatibility, license/provenance, maintenance/security, resource impact, architecture/data-boundary fit, integration effort and migration/exit implications. Do not treat a catalogue entry or package name as proof of suitability.
+- Choose exactly one disposition: `integrate`, `adapt`, `custom`, or `no_new_code`. Name the selected component and GLAFIRA integration boundary for integrate/adapt decisions. For custom/no-new-code decisions, explain concretely why existing code, APIs and candidates do not satisfy the requirement or why no implementation is needed.
+- A task with missing or incomplete assessment is not ready for implementation. Stop before writing overlapping custom code; complete and review the assessment first. Reassess if scope or requirements materially change.
+- If a suitable component is found after implementation has started, pause expansion of the custom path and compare migration/integration cost against retaining it. Existing custom work is not, by itself, a reason to reject reuse.
+- Reuse does not authorize an unreviewed dependency. Exact pins, license/provenance and security review, required owner approval, lockfiles, SBOM and CI remain mandatory.
+- The active-task schema validates structure; the task planner/GLAFIRA coordinator must also inspect evidence and reject empty, generic or retrospective assessments.

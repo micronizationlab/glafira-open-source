@@ -17,6 +17,7 @@ def validate_live_merge_ref(
     live_pr: dict[str, Any],
     live_merge_sha: str,
     live_merge_commit: dict[str, Any],
+    expected_base_ref: str,
 ) -> tuple[bool, str | None, str]:
     """Accept a regenerated merge SHA only when it represents the exact tested tree and parents."""
     if not isinstance(live_pr, dict):
@@ -29,9 +30,9 @@ def validate_live_merge_ref(
         return True, None, f"Superseded PR head {event_head_sha}; current head is {live_head_sha}"
 
     live_base = live_pr.get("base")
-    live_base_sha = live_base.get("sha") if isinstance(live_base, dict) else None
-    if not isinstance(live_base_sha, str) or live_base_sha != event_base_sha:
-        return False, None, "Live PR base changed after this PR Gate event"
+    live_base_ref = live_base.get("ref") if isinstance(live_base, dict) else None
+    if not isinstance(live_base_ref, str) or live_base_ref != expected_base_ref:
+        return False, None, "Live PR base branch changed after this PR Gate event"
 
     expected_shas = (event_head_sha, event_base_sha, event_merge_sha, event_merge_tree_sha, live_merge_sha)
     if any(
@@ -155,6 +156,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--event-head-sha", required=True)
     parser.add_argument("--event-base-sha", required=True)
+    parser.add_argument("--expected-base-ref", required=True)
     parser.add_argument("--event-merge-sha", required=True)
     parser.add_argument("--event-merge-tree-sha", required=True)
     parser.add_argument("--live-merge-sha", required=True)
@@ -188,6 +190,7 @@ def main() -> int:
         live_pr,
         args.live_merge_sha,
         live_merge_commit,
+        args.expected_base_ref,
     )
     status_publishable = True
     if not merge_valid:

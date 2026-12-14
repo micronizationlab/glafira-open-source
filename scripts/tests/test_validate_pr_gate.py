@@ -14,7 +14,7 @@ class ValidatePrGateTests(unittest.TestCase):
     def merge_pr(self, head="a" * 40, base="b" * 40):
         return {
             "head": {"sha": head},
-            "base": {"sha": base},
+            "base": {"sha": base, "ref": "main"},
             "labels": [],
         }
 
@@ -28,7 +28,7 @@ class ValidatePrGateTests(unittest.TestCase):
     def test_regenerated_merge_sha_is_accepted_for_identical_tree_and_exact_parents(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(), "c" * 40, self.merge_commit(),
+            self.merge_pr(), "c" * 40, self.merge_commit(), "main",
         )
         self.assertTrue(passed)
         self.assertEqual(live_sha, "c" * 40)
@@ -39,7 +39,7 @@ class ValidatePrGateTests(unittest.TestCase):
         commit = self.merge_commit(sha=sha)
         passed, live_sha, _ = validate_live_merge_ref(
             "a" * 40, "b" * 40, sha, "f" * 40,
-            self.merge_pr(), sha, commit,
+            self.merge_pr(), sha, commit, "main",
         )
         self.assertTrue(passed)
         self.assertEqual(live_sha, sha)
@@ -47,25 +47,36 @@ class ValidatePrGateTests(unittest.TestCase):
     def test_changed_head_is_superseded_without_targeting_new_merge_ref(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(head="d" * 40), "c" * 40, self.merge_commit(),
+            self.merge_pr(head="d" * 40), "c" * 40, self.merge_commit(), "main",
         )
         self.assertTrue(passed)
         self.assertIsNone(live_sha)
         self.assertIn("Superseded PR head", message)
 
-    def test_changed_base_fails_closed(self):
+    def test_stale_pr_base_sha_is_accepted_when_live_base_ref_and_merge_parent_match(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(base="c" * 40), "c" * 40, self.merge_commit(),
+            self.merge_pr(base="d" * 40), "c" * 40, self.merge_commit(), "main",
+        )
+        self.assertTrue(passed)
+        self.assertEqual(live_sha, "c" * 40)
+        self.assertIn("matches the tested tree", message)
+
+    def test_changed_base_branch_fails_closed(self):
+        pr = self.merge_pr()
+        pr["base"]["ref"] = "release"
+        passed, live_sha, message = validate_live_merge_ref(
+            "a" * 40, "b" * 40, "e" * 40, "f" * 40,
+            pr, "c" * 40, self.merge_commit(), "main",
         )
         self.assertFalse(passed)
         self.assertIsNone(live_sha)
-        self.assertIn("base changed", message)
+        self.assertIn("base branch changed", message)
 
     def test_changed_merge_tree_fails_closed(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(), "c" * 40, self.merge_commit(tree="d" * 40),
+            self.merge_pr(), "c" * 40, self.merge_commit(tree="d" * 40), "main",
         )
         self.assertFalse(passed)
         self.assertIsNone(live_sha)
@@ -76,7 +87,7 @@ class ValidatePrGateTests(unittest.TestCase):
             with self.subTest(parents=parents):
                 passed, live_sha, message = validate_live_merge_ref(
                     "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-                    self.merge_pr(), "c" * 40, self.merge_commit(parents=parents),
+                    self.merge_pr(), "c" * 40, self.merge_commit(parents=parents), "main",
                 )
                 self.assertFalse(passed)
                 self.assertIsNone(live_sha)
@@ -85,14 +96,14 @@ class ValidatePrGateTests(unittest.TestCase):
     def test_missing_or_mismatched_live_merge_object_fails_closed(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(), "", self.merge_commit(),
+            self.merge_pr(), "", self.merge_commit(), "main",
         )
         self.assertFalse(passed)
         self.assertIsNone(live_sha)
         self.assertIn("malformed", message)
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(), "c" * 40, self.merge_commit(sha="d" * 40),
+            self.merge_pr(), "c" * 40, self.merge_commit(sha="d" * 40), "main",
         )
         self.assertFalse(passed)
         self.assertIsNone(live_sha)

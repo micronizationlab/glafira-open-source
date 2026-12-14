@@ -1,0 +1,85 @@
+{
+  "schema_version": "1.1.0",
+  "task_id": "reuse-first-task-contract-v1-1",
+  "title": "Enforce reuse-first assessment in new implementation task contracts",
+  "module": "project-governance",
+  "goal": "Make a structured, evidence-based reuse assessment mandatory before implementation begins for every new autonomy task.",
+  "inputs": [
+    "AGENTS.md",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "docs/dependencies/dependency-ledger.csv",
+    ".autonomy/tasks/schema.json",
+    "scripts/validate_active_tasks.py",
+    "scripts/tests/test_validate_active_tasks.py"
+  ],
+  "outputs": [
+    "Backward-compatible autonomy task schema 1.1.0 with required reuse_assessment",
+    "AGENTS.md implementation start gate",
+    "Schema regression tests",
+    "This task's completed reuse assessment"
+  ],
+  "acceptance_criteria": [
+    "Existing schema 1.0.0 tasks continue to validate unchanged.",
+    "New schema 1.1.0 tasks fail validation unless reuse_assessment is complete.",
+    "The assessment records repository code, platform APIs, approved dependencies, external candidates, decision, integration boundary and evidence-backed rationale.",
+    "AGENTS.md requires assessment during planning before overlapping implementation begins.",
+    "Tests cover legacy compatibility, missing assessment, valid assessment and invalid assessment fields.",
+    "Active-task validation and PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/schema.json",
+    ".autonomy/tasks/active/reuse-first-task-contract-v1-1.json",
+    "AGENTS.md",
+    "scripts/tests/test_validate_active_tasks.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "runtime dependencies",
+    "lockfiles",
+    ".github/workflows/**",
+    "secrets/**",
+    "release configuration"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #630",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "AGENTS.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "reuse-first-task-contract-v1-1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected AGENTS.md reuse-first policy, COMPONENT_SELECTION.md, OSS_COMPONENT_CATALOG.md, the active task schema, validator and tests.",
+      "Confirmed the current task schema does not require any reuse assessment."
+    ],
+    "platform_api_review": [
+      "Reused JSON Schema Draft 2020-12 as the existing machine-readable contract mechanism; no new platform API is needed."
+    ],
+    "approved_dependency_review": [
+      "Reused the existing pinned jsonschema dependency and validate_active_tasks.py implementation; no dependency addition is needed."
+    ],
+    "external_candidates": [],
+    "decision": "adapt",
+    "selected_component": "Existing JSON Schema Draft 2020-12 schema and active-task validator",
+    "integration_boundary": ".autonomy/tasks/schema.json plus scripts/validate_active_tasks.py test contract",
+    "rationale": "The repository already has a component-selection process and JSON Schema validator. The missing capability is enforcement, so extend the existing schema compatibly instead of building a parallel planner or introducing a new dependency.",
+    "reviewed_at": "2026-12-14"
+  }
+}
