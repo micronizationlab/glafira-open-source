@@ -74,7 +74,7 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Verify committed Android dependency baseline before build
+      - name: Verify reviewed Gradle dependency fingerprints before tests
         shell: bash
         run: |
           set -euo pipefail
