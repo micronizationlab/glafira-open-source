@@ -46,6 +46,12 @@ export async function installOwnerConfirmedUpdate(
     dependencies.onProgress?.("download");
     await dependencies.candidate.download();
 
+    // Download can take long enough for the owner session to expire or be revoked.
+    // Revalidate immediately before invoking the native installer.
+    if ((await dependencies.ownerSessionStatus()) !== true) {
+      return "session-expired";
+    }
+
     dependencies.onProgress?.("install");
     await dependencies.candidate.install();
     return "installed";
