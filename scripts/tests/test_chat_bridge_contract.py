@@ -119,6 +119,42 @@ class ChatBridgeContractTests(unittest.TestCase):
                 invalid_algorithm
             )
 
+    def test_v2_key_envelope_fixture_binds_exact_recipient_key_version(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        self.assertTrue(fixture["expected_schema_valid"])
+        envelope = fixture["envelope"]
+        validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+        collection = {
+            "schema_version": "2.0",
+            "conversation_id": "conversation-01",
+            "items": [envelope],
+        }
+        validator_for(self.schema, "KeyEnvelopeCollectionV2").validate(collection)
+
+    def test_v2_key_envelope_rejects_missing_or_mismatched_recipient_key_version(self):
+        fixture = self.fixture("chat-key-envelope-v2.example.json")
+        envelope = dict(fixture["envelope"])
+        del envelope["device_key_version"]
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+        envelope = dict(fixture["envelope"], content_key_format="PLAINTEXT")
+        with self.assertRaises(ValidationError):
+            validator_for(self.schema, "WrappedContentKeyV2").validate(envelope)
+
+    def test_legacy_v1_key_envelope_shape_remains_valid(self):
+        legacy = {
+            "device_id": "device-02",
+            "key_id": "conversation-key-01",
+            "algorithm": "HPKE",
+            "mode": "BASE",
+            "kem": "DHKEM_X25519_HKDF_SHA256",
+            "kdf": "HKDF_SHA256",
+            "aead": "AES_128_GCM",
+            "encapsulated_key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+            "ciphertext": "Y2lwaGVydGV4dC1lbmNyeXB0ZWQ="
+        }
+        validator_for(self.schema, "WrappedContentKey").validate(legacy)
+
     def test_openapi_exposes_required_chat_bridge_operations_once(self):
         text = OPENAPI_PATH.read_text(encoding="utf-8")
         expected_paths = (
@@ -126,6 +162,8 @@ class ChatBridgeContractTests(unittest.TestCase):
             "/bridge/v1/chat/conversations/{conversationId}/messages:",
             "/bridge/v1/chat/device-encryption-key:",
             "/bridge/v1/chat/conversations/{conversationId}/device-encryption-keys:",
+            "/bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2:",
+            "/bridge/v1/chat/conversations/{conversationId}/key-envelopes/v2/{deviceId}:",
             "/bridge/v1/chat/changes:",
             "/bridge/v1/chat/permissions:",
             "/bridge/v1/chat/operations/by-idempotency/{idempotencyKey}:",
