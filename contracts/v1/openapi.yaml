@@ -635,8 +635,8 @@ paths:
                 $ref: './jsonschema/chat-bridge.schema.json#/$defs/DeviceEncryptionKeyRecord'
         '401': { description: "Trusted device session missing, expired or revoked." }
         '403': { description: Device session cannot register a key for another device. }
-        '409': { description: Idempotency conflict, key-id reuse, or stale key version. }
-        '422': { description: Invalid keyset, unsupported keyset format, or algorithm mismatch. }
+        '409': { description: "Idempotency conflict, key-id reuse, or stale key version." }
+        '422': { description: "Invalid keyset, unsupported keyset format, or algorithm mismatch." }
   /bridge/v1/chat/conversations/{conversationId}/device-encryption-keys:
     get:
       operationId: listConversationDeviceEncryptionKeys
