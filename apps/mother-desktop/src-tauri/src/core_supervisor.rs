@@ -2510,8 +2510,9 @@ fn with_log(message: String, log_path: &Path) -> String {
 mod tests {
     use super::{
         decode_hex, generate_setup_token, health_ready, hex_encode, parse_bound_port,
-        read_http_response_with_limits, request_core, wait_for_child_exit, BridgeEnvironment,
-        CoreSupervisor, ModelEnvironment, RequestLimits, Secret, LOOPBACK_HOST,
+        read_http_response_with_limits, request_core, request_limits_for_path,
+        wait_for_child_exit, BridgeEnvironment, CoreSupervisor, ModelEnvironment, RequestLimits,
+        Secret, SHARED_READ_RESPONSE_BODY_LIMIT, LOOPBACK_HOST,
     };
     use hmac::{Hmac, Mac};
     use sha2::Sha256;
