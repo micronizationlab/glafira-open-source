@@ -372,18 +372,29 @@ class TaskWorkerRuntime:
             try:
                 spec.handler(context)
             except TaskCancelled:
-                if lease_lost.is_set() or timed_out.is_set() or abandoned.is_set():
+                if lease_lost.is_set() or abandoned.is_set():
                     return
                 self._finish_cancellation_or_wait(
                     claim, cancellation_event, lease_lost, timed_out, abandoned
                 )
                 return
             except RetryableTaskError:
+                # An owner cancellation takes precedence once the handler has stopped.
+                if self._owner_cancellation_requested(claim, lease_lost):
+                    self._finish_cancellation_or_wait(
+                        claim, cancellation_event, lease_lost, timed_out, abandoned
+                    )
+                    return
                 # Preserve the running lease until expiry. TaskRepository performs
                 # recovery/backoff and converts any IN_FLIGHT effect to OUTCOME_UNKNOWN.
                 return
             except PermanentTaskError as error:
-                if lease_lost.is_set() or timed_out.is_set() or abandoned.is_set():
+                if lease_lost.is_set() or abandoned.is_set():
+                    return
+                if timed_out.is_set():
+                    self._finish_cancellation_or_wait(
+                        claim, cancellation_event, lease_lost, timed_out, abandoned
+                    )
                     return
                 self._finish_failure_or_wait(
                     claim, error.failure_code, cancellation_event, lease_lost, timed_out, abandoned
@@ -394,7 +405,12 @@ class TaskWorkerRuntime:
                 cancellation_event.set()
                 return
             except Exception:
-                if lease_lost.is_set() or timed_out.is_set() or abandoned.is_set():
+                if lease_lost.is_set() or abandoned.is_set():
+                    return
+                if timed_out.is_set():
+                    self._finish_cancellation_or_wait(
+                        claim, cancellation_event, lease_lost, timed_out, abandoned
+                    )
                     return
                 self._finish_failure_or_wait(
                     claim, "worker.handler_failed", cancellation_event,
@@ -402,12 +418,14 @@ class TaskWorkerRuntime:
                 )
                 return
 
-            if lease_lost.is_set() or timed_out.is_set() or abandoned.is_set():
+            if lease_lost.is_set() or abandoned.is_set():
                 return
             if self._owner_cancellation_requested(claim, lease_lost):
                 self._finish_cancellation_or_wait(
                     claim, cancellation_event, lease_lost, timed_out, abandoned
                 )
+                return
+            if timed_out.is_set():
                 return
             self._finish_success_or_wait(
                 claim, cancellation_event, lease_lost, timed_out, abandoned
@@ -550,6 +568,11 @@ class TaskWorkerRuntime:
         timed_out: threading.Event,
         abandoned: threading.Event,
     ) -> None:
+        if self._owner_cancellation_requested(claim, lease_lost):
+            self._finish_cancellation_or_wait(
+                claim, cancellation_event, lease_lost, timed_out, abandoned
+            )
+            return
         try:
             self._repository.fail(
                 task_id=claim.task_id,
