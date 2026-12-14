@@ -476,6 +476,448 @@ paths:
                   detail:
                     type: string
                     enum: [Local access only, Origin not allowed]
+  /bridge/v1/chat/conversations:
+    get:
+      operationId: listChatConversations
+      summary: List bounded conversation metadata visible to the trusted device
+      description: >
+        Requires chat.read on each returned conversation. Returns metadata only;
+        message bodies remain encrypted and are never included in this listing.
+        Unknown or expired grants fail closed. The cursor is device-bound and
+        opaque; a denied conversation is not disclosed.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Bounded conversation metadata page.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/ConversationPage'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No matching chat.read grant. }
+        '422': { description: Invalid pagination parameters. }
+  /bridge/v1/chat/conversations/{conversationId}/messages:
+    get:
+      operationId: listEncryptedChatMessages
+      summary: Read a bounded page of encrypted messages
+      description: >
+        Requires chat.read for this conversation. Message content is ciphertext
+        only. The cursor is bound to the device and conversation; unknown schema
+        versions or invalid cursors fail closed and never advance the cursor.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Encrypted message page.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/MessagePage'
+        '400': { description: Malformed or conversation-mismatched cursor. }
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No chat.read grant for this device and conversation. }
+        '404': { description: Conversation not visible to caller. }
+        '410': { description: Cursor expired or outside the retained tombstone window; full chat resync required. }
+        '422': { description: Invalid pagination parameters. }
+    post:
+      operationId: submitEncryptedChatMessage
+      summary: Submit an encrypted message as a durable idempotent operation
+      description: >
+        Requires chat.send for this device and conversation. The server accepts
+        ciphertext and envelope metadata only; plaintext is not part of this
+        contract. A 202 receipt is durable only after the operation and its
+        idempotency fingerprint are committed. Retries must reuse the same key
+        and byte-equivalent request fingerprint for 90 days.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/MessageSubmission'
+      responses:
+        '202':
+          description: Durable operation receipt; accepted does not imply remote delivery.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/OperationReceipt'
+        '400': { description: Invalid envelope or malformed request. }
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No chat.send grant for this device and conversation. }
+        '404': { description: Conversation not visible to caller. }
+        '409': { description: Idempotency key reused with a different request fingerprint. }
+        '413': { description: Encrypted message or envelope exceeds the 1 MiB request limit. }
+        '422': { description: Unsupported message schema version or algorithm identifier. }
+  /bridge/v1/chat/conversations/{conversationId}/selection:
+    put:
+      operationId: setSelectedChatSync
+      summary: Explicitly select or deselect one conversation for synchronization
+      description: >
+        Requires chat.sync. Selection is per trusted device. Deselecting cancels
+        unsent queued sync operations; in-flight or unknown outcomes are
+        quarantined for reconciliation and are never silently replayed.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/Selection'
+      responses:
+        '200': { description: Device-scoped selected-chat synchronization state. }
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No chat.sync grant for this device and conversation. }
+        '404': { description: Conversation not visible to caller. }
+  /bridge/v1/chat/conversations/{conversationId}/key-envelopes:
+    get:
+      operationId: listChatKeyEnvelopes
+      summary: Read encrypted per-device conversation content-key envelopes
+      description: >
+        Requires chat.read. Returns only wrapped content-key envelopes addressed
+        to the requesting device. Ed25519 signing keys are not encryption keys.
+        The server never receives plaintext content keys or private key material.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Encrypted per-device key-envelope collection.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/KeyEnvelopeCollection'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: No chat.read grant for this device and conversation. }
+        '404': { description: Conversation or device envelope not visible. }
+  /bridge/v1/chat/conversations/{conversationId}/key-envelopes/{deviceId}:
+    put:
+      operationId: putChatDeviceKeyEnvelope
+      summary: Register a wrapped conversation key for an owner-approved device
+      description: >
+        Requires a current owner session and an enrolled target device explicitly
+        approved for this conversation. The payload contains only a wrapped key;
+        plaintext key material is forbidden. Device revocation prevents future
+        envelopes and requires key rotation for future messages.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: deviceId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/WrappedContentKey'
+      responses:
+        '202': { description: Durable envelope-registration receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Target device is not owner-approved for this conversation. }
+        '404': { description: Conversation or target device not found. }
+        '409': { description: Idempotency conflict or stale key version. }
+        '422': { description: Invalid or unsupported envelope algorithm. }
+  /bridge/v1/chat/permissions:
+    post:
+      operationId: grantChatPermissions
+      summary: Grant independent chat scopes to one enrolled device for one conversation
+      description: >
+        Owner-only operation. Grants default deny and are bound to exactly one
+        enrolled device and one conversation. Scope names are independent and
+        are not inherited from device pairing or another conversation.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/PermissionGrant'
+      responses:
+        '202':
+          description: Durable owner-authorized grant receipt.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/PermissionGrantReceipt'
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization or enrolled-device check failed. }
+        '404': { description: Conversation or enrolled device not found. }
+        '409': { description: Idempotency conflict or incompatible grant. }
+        '422': { description: "Unknown scope, invalid expiry or invalid grant." }
+  /bridge/v1/chat/permissions/{grantId}:
+    delete:
+      operationId: revokeChatPermissions
+      summary: Revoke one device- and conversation-scoped chat grant
+      description: >
+        Owner-only operation. Revocation immediately blocks new operations.
+        Queued analysis is cancelled or quarantined; uncertain in-flight outcomes
+        are reconciled by operation identity. Revocation does not recall plaintext
+        already processed or copied by an authorized device.
+      parameters:
+        - name: grantId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '202': { description: Durable revocation receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization failed. }
+        '404': { description: Grant not found or not visible. }
+        '409': { description: Idempotency conflict. }
+  /bridge/v1/chat/messages/{messageId}/analysis-consent:
+    post:
+      operationId: consentToOneTimeChatAnalysis
+      summary: Grant one-time local Mother analysis consent for one message
+      description: >
+        Requires chat.analyze and an explicit current owner action. Consent
+        applies to this message only, never a conversation or session. No cloud
+        or external-provider egress is authorized.
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/AnalysisConsent'
+      responses:
+        '202':
+          description: Durable one-message consent/analysis receipt.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/AnalysisState'
+        '401': { description: Current owner session required. }
+        '403': { description: No chat.analyze grant or owner action. }
+        '404': { description: Message not visible to caller. }
+        '409': { description: Consent already consumed or idempotency conflict. }
+        '422': { description: Consent must be explicit true for this message. }
+    delete:
+      operationId: revokeOneTimeChatAnalysisConsent
+      summary: Revoke not-yet-started analysis for one message
+      description: >
+        Revocation cancels queued analysis or quarantines an unknown in-flight
+        outcome. Completed computation and an answer already shown cannot be
+        recalled; content is not reused for future memory extraction, training
+        or external-provider egress.
+      parameters:
+        - name: messageId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '202': { description: Durable consent-revocation receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization failed. }
+        '404': { description: Message or analysis operation not found. }
+        '409': { description: Idempotency conflict. }
+  /bridge/v1/chat/operations/{operationId}:
+    get:
+      operationId: getChatOperationOutcome
+      summary: Reconcile the durable outcome of an idempotent chat operation
+      description: >
+        Requires the same device and conversation scope as the original operation.
+        Outcomes are retained for at least 90 days. After expiry, the server
+        returns EXPIRED and the client must not silently create a new key for the
+        same uncertain side effect.
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Authoritative operation state.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/OperationReceipt'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: Original device/conversation scope no longer authorized. }
+        '404': { description: Operation not found or not visible to caller. }
+  /bridge/v1/chat/conversations/{conversationId}/trash:
+    post:
+      operationId: trashChatConversation
+      summary: Move a conversation to the 30-day owner-controlled Trash
+      description: >
+        Owner-only operation requiring chat.delete. Local Trash does not delete
+        the remote copy. The purge timestamp is explicit and visible to the owner.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '202': { description: Durable Trash operation receipt; purge_at is 30 days after deletion. }
+        '401': { description: Current owner session required. }
+        '403': { description: No chat.delete grant or owner action. }
+        '404': { description: Conversation not found. }
+        '409': { description: Idempotency conflict or conversation already purged. }
+  /bridge/v1/chat/conversations/{conversationId}/restore:
+    post:
+      operationId: restoreChatConversation
+      summary: Restore a trashed conversation before automatic permanent purge
+      description: Owner-only; restoring does not implicitly re-enable selected-chat sync.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '202': { description: Durable restore receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization failed. }
+        '404': { description: Conversation not found. }
+        '409': { description: Idempotency conflict or purge already completed. }
+  /bridge/v1/chat/conversations/{conversationId}/purge:
+    post:
+      operationId: permanentlyDeleteChatConversation
+      summary: Permanently delete a conversation before its scheduled purge
+      description: >
+        Owner-only early permanent deletion. Requires a current owner session
+        and chat.delete. The operation applies only to the addressed chat copy;
+        remote copies require a separate owner-authorized operation. Existing
+        verified backups retain their independent backup/restore lifecycle.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '202': { description: Durable permanent-deletion receipt. }
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization failed. }
+        '404': { description: Conversation not found. }
+        '409': { description: Idempotency conflict or already purged. }
+
+  /bridge/v1/chat/changes:
+    get:
+      operationId: listChatChanges
+      summary: Read a bounded device-scoped chat change and tombstone feed
+      description: >
+        Requires chat.sync and chat.read for each visible selected conversation.
+        The opaque cursor is bound to the trusted device and fixed watermark.
+        Tombstones are retained for at least the 90-day idempotency horizon.
+        A cursor below the retained floor or ahead of a restored Core watermark
+        returns 410 and requires a full chat snapshot; no partial baseline is valid.
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema: { type: string, maxLength: 512 }
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Deterministic chat changes and tombstones at one watermark.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/ChatChangePage'
+        '400': { description: Malformed or device-mismatched cursor. }
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: Missing chat.read or chat.sync grant for a selected conversation. }
+        '410': { description: Cursor expired or ahead of restored Core watermark; full snapshot required. }
+        '422': { description: Invalid pagination parameters. }
+  /bridge/v1/chat/operations/by-idempotency/{idempotencyKey}:
+    get:
+      operationId: getChatOperationByIdempotencyKey
+      summary: Reconcile an uncertain operation when its response was not received
+      description: >
+        The lookup is scoped to the original authenticated device and conversation.
+        The server returns the stored outcome for the original request fingerprint.
+        After 90 days it returns EXPIRED; the client must not create a new key
+        automatically for the same uncertain side effect.
+      parameters:
+        - name: idempotencyKey
+          in: path
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      responses:
+        '200':
+          description: Authoritative durable operation receipt.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/OperationReceipt'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: Original device/conversation scope no longer authorized. }
+        '404': { description: Idempotency key not found or not visible to caller. }
+
 components:
   schemas:
     CoreError:
