@@ -359,14 +359,16 @@ def create_task_router() -> APIRouter:
             current = repository.get(task_id, connection=connection)
             if current.status is TaskStatus.CANCELLED:
                 return current
-            if current.status is not TaskStatus.PENDING:
-                raise TaskConflict("only pending tasks can be cancelled by the owner")
-            return repository.transition(
-                task_id=task_id,
-                expected_status=TaskStatus.PENDING,
-                new_status=TaskStatus.CANCELLED,
-                connection=connection,
-            )
+            if current.status is TaskStatus.PENDING:
+                return repository.transition(
+                    task_id=task_id,
+                    expected_status=TaskStatus.PENDING,
+                    new_status=TaskStatus.CANCELLED,
+                    connection=connection,
+                )
+            if current.status in {TaskStatus.RUNNING, TaskStatus.CANCEL_REQUESTED}:
+                return repository.request_cancellation(task_id, connection=connection)
+            raise TaskConflict("only pending or running tasks can be cancelled by the owner")
 
         try:
             record = await _execute_owner_task(request, token, cancel, write=True)
