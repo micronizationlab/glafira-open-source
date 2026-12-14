@@ -1,7 +1,7 @@
 # ADR-0020 — Stage 1 Android Chat Authority, Consent and Message Lifecycle
 
-- **Status:** Proposed — owner decisions outstanding
-- **Date:** 2026-12-13
+- **Status:** Accepted by project owner
+- **Date:** 2026-12-14
 - **Decision owner:** Repository owner
 - **Related:** ADR-0008, ADR-0010–ADR-0016; LOCAL_FIRST_SYNC_SEMANTICS.md; ANDROID_BACKEND_BOUNDARY.md; Issue #486
 
@@ -13,7 +13,7 @@ For Stage 1, ADR-0010 through ADR-0016 are the normative authority, Core Lite, o
 
 ## Proposed Stage 1 boundaries
 
-The following requirements are consistent with the accepted ADRs and the owner's previously supplied chat preferences. They are recorded here as the proposed chat-specific baseline; unresolved details below remain blocked pending explicit owner decisions.
+The following chat-specific decisions were explicitly authorized by the repository owner on 2026-12-14 in response to Issue #522. They supplement, and do not weaken, accepted ADR-0010–ADR-0016.
 
 ### 1. Authority and device access
 
@@ -24,18 +24,18 @@ The following requirements are consistent with the accepted ADRs and the owner's
 - A device session must never be treated as an owner session or allowed to call owner-only chat routes. Core Lite revalidates device, session, conversation scope, consent and revocation at operation acceptance/commit.
 - Device revocation or session expiry blocks new server-authoritative chat operations. An offline device cannot learn a new revocation and therefore cannot continue server-authoritative work until it reconnects and reauthenticates.
 
-Exact Bridge scope names, claims and endpoint contracts are not selected by this ADR.
+The approved permission vocabulary is `chat.read`, `chat.send`, `chat.sync`, `chat.analyze` and `chat.delete`. Each grant is independently scoped to one enrolled device and one conversation, with explicit expiry/revocation. `chat.delete` additionally requires a current owner session; a device session cannot grant itself delete authority.
 
 ### 2. Conversation selection, synchronization and privacy
 
 - Chat history is a separate domain from persistent owner memory. No automatic extraction, summarization into owner memory, indexing or RAG ingestion is authorized.
 - Only conversations explicitly selected by the owner may synchronize between Android and Core Lite. Unselected conversations and drafts remain device-local.
 - Sync selection is not permission to send the content to an external provider. Every external-provider action still requires separate explicit owner approval under the accepted Model Router and privacy boundaries.
-- Chat content is end-to-end encrypted. Mother/Core analysis is denied by default and requires explicit owner consent with a narrowly scoped authorization; the exact consent unit and lifetime remain unresolved.
-- Consent for one approved content scope does not authorize access to unrelated conversations, general owner memory, unrelated files or external-provider egress.
+- Chat content is end-to-end encrypted between explicitly enrolled owner-controlled devices. Mother analysis is denied by default and requires a separate, explicit, one-time consent for each message before plaintext is passed to the local Core Model Router.
+- Per-message analysis consent is not a conversation-wide or session-wide grant. It never authorizes unrelated messages, conversations, general owner memory, attachments or external-provider egress. External-provider egress remains separately denied unless a distinct owner-approved policy authorizes it.
 - Ordinary logs and diagnostics contain metadata only; never record message bodies, bearer tokens, private keys or recovery material.
 
-The E2EE requirement is recorded as a product/privacy boundary only. No cipher suite, key hierarchy, device-key sharing scheme, recovery protocol or cryptographic dependency is selected here.
+Each conversation has an independent random content key. The content key is wrapped separately to each enrolled device's encryption public key; Ed25519 device identity keys remain signing-only and must never be repurposed for encryption. Device encryption keys are generated and protected by platform facilities and are not exported in plaintext. A newly paired device receives access only after a separate owner approval. Device revocation rotates the conversation key for future messages and removes the revoked device's future key envelopes; it cannot erase plaintext or keys already retained by that device. An owner-controlled encrypted recovery copy may be included in the existing protected backup flow; no plaintext key export or server-side plaintext key storage is allowed. If every authorized device and the protected recovery copy are lost, the affected history is intentionally unrecoverable. No custom cryptography is permitted; the exact audited implementation/library and supported Android API compatibility must be verified before dependency adoption.
 
 ### 3. Message lifecycle and offline behavior
 
@@ -58,7 +58,7 @@ Use stable message/operation identities, at-least-once delivery, idempotent proc
 - Deleting a local copy is not a remote-delete instruction. Remote deletion is a separate Core-authorized operation and must use the accepted tombstone/stale-client protections.
 - Conversation archive follows ADR-0008 §42: encrypted export, manifest/checksums, integrity verification, owner-controlled restore/read, and explicit owner confirmation before removing active source records. Archived conversations are not automatically injected into model context.
 
-The previously discussed 30-day trash behavior and the exact point at which a trashed local or remote conversation may be permanently removed are not yet reconciled with ADR-0008 §42. No automatic TTL deletion or remote purge may be implemented until the owner resolves this conflict.
+Owner decision (2026-12-14): use a 30-day trash period, followed by automatic permanent purge at expiry. This is an explicit, narrow exception to ADR-0008 §42's earlier deferral of automatic TTL deletion and supersedes that deferral only for chat items placed in Trash. Local-only deletion removes only the local copy and never implies remote deletion. Remote deletion is a separate owner-authorized Core operation; it enters Trash and is permanently purged after 30 days. The UI must disclose the expiry date and support owner-initiated permanent deletion before expiry. Backups and already-exported archives remain governed by their own retention/restore controls; a chat purge does not silently rewrite an existing verified backup.
 
 ### 5. Model and execution boundary
 
@@ -80,18 +80,18 @@ The previously discussed 30-day trash behavior and the exact point at which a tr
 | Custom cryptography or an unreviewed E2EE dependency | Rejected; no cryptographic implementation may be invented in this ADR. |
 | Defer offline drafts entirely | Unnecessarily removes permitted device-local work; queued operations still cannot claim server acceptance. |
 
-## Owner decisions still required — implementation blockers
+## Owner decisions — accepted 2026-12-14
 
-The following items must be resolved explicitly before #501 can implement the corresponding behavior. They are not silently selected by this ADR.
+Issue #522 was resolved by the repository owner with the following explicit choices:
 
-1. **Analysis-consent granularity and lifetime:** per message, per conversation, or per session; how revocation affects future analysis and already processed/model-derived content.
-2. **Bridge permission vocabulary:** exact read/send/sync/analyze/delete scopes, whether each is separately granted, and whether a grant can be limited to one conversation and device.
-3. **E2EE key lifecycle:** conversation key generation, multi-device distribution, rotation, backup/recovery, device revocation and the narrowly scoped mechanism (if any) by which Core may analyze consented content. No library or cipher suite is selected.
-4. **Trash and permanent deletion:** confirm the 30-day trash period, whether expiry triggers automatic permanent deletion or an owner prompt, and how local-only deletion differs from an explicit remote deletion. Reconcile with ADR-0008 §42.
-5. **Message and event contract:** exact wire-level states, message envelope, ordering/cursor, cancellation rules, attachment/file transfer boundary and endpoint paths. These belong in versioned API/Bridge contracts.
-6. **Selected-chat synchronization UX:** how the owner selects/deselects conversations, what happens to already queued messages when consent or sync selection is revoked, and whether the owner must confirm each device's access separately.
+1. **Mother analysis consent:** one-time consent per message. No default consent, blanket conversation consent or session-wide consent. Revocation prevents any not-yet-started analysis and cancels/quarantines queued analysis work. Content already processed cannot be recalled from the local model's completed computation or from an answer already shown; it is not reused for future analysis, memory extraction, training or external-provider egress.
+2. **Permission scopes:** separately grant `chat.read`, `chat.send`, `chat.sync`, `chat.analyze` and `chat.delete`, each scoped to a specific enrolled device and conversation. Grants expire and can be revoked independently. Delete additionally requires a current owner session.
+3. **E2EE key lifecycle:** per-conversation random content keys, wrapped to each enrolled device's distinct encryption public key. Ed25519 keys are signing-only. Device keys remain platform-protected and are never exported in plaintext. New-device access requires explicit owner approval. Revocation rotates keys for future messages; already copied plaintext/keys cannot be recalled. An owner-controlled encrypted recovery copy may be retained inside the protected backup boundary. Loss of every authorized device and recovery copy means data is unrecoverable. No custom cryptography; select and pin an audited compatible implementation only after license, API-level and security review.
+4. **Trash and permanent deletion:** 30-day Trash, then automatic permanent purge. This is an explicit chat-only exception to ADR-0008 §42's former TTL deferral. Local deletion never deletes the remote copy. Remote deletion is a separate owner-authorized Core operation, also subject to the 30-day Trash period. The UI shows the purge date and offers explicit early permanent deletion.
+5. **Selected-chat sync revocation:** unsent queued sync operations are cancelled locally; in-flight/unknown-outcome operations are quarantined and reconciled by the same operation ID before any retry; already accepted messages remain in Core until a separate remote-delete action. Revoked analysis consent cancels queued analysis and blocks new analysis. No implicit remote delete is performed.
+6. **Message contract boundary:** attachments remain separate, explicit user-initiated transfer operations with their own permission and bounded transfer lifecycle. The six decisions above do not authorize automatic attachment sync, memory extraction, RAG ingestion, provider egress or arbitrary tool execution.
 
-Until these decisions are recorded in an accepted ADR and the corresponding API/Bridge contract is approved, Android chat implementation must remain blocked. No dependency addition, provider egress, new permission or data-retention behavior is authorized by this Proposed ADR.
+These choices resolve the owner-decision gate. The exact wire schemas, endpoint names, error codes, cursors and compatibility behavior still require a versioned API/Bridge contract and tests before application implementation.
 
 ## Validation required after owner decisions
 
@@ -109,5 +109,6 @@ Stage 2 may replace the SQLite/Core Lite persistence adapter with Mother Core/Po
 
 ## Approval
 
-- **Current status:** Proposed; owner decisions 1–6 above remain open.
-- **No implementation approval:** merging this ADR records the design and blockers only. It does not authorize chat code, E2EE dependencies, endpoint changes or provider access.
+- **Current status:** Accepted by project owner on 2026-12-14; Issue #522 owner decisions 1–6 are resolved.
+- **Implementation:** authorized to proceed within Stage 1 after the versioned API/Bridge contract is added and validated. Cryptographic dependency adoption remains subject to audited implementation, compatibility, license and provenance checks.
+- **No external egress:** per-message consent authorizes local Core analysis only; it does not authorize third-party providers.
