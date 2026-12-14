@@ -144,15 +144,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export ANDROID_AVD_HOME="${RUNNER_TEMP}/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           printf 'no\n' | "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" create avd \
             --name glafira-sqlcipher-api35 \
             --package "system-images;android-35;google_apis;x86_64" \
             --device pixel_2 --force
+          "${ANDROID_HOME}/cmdline-tools/latest/bin/avdmanager" list avd
+          test -s "$ANDROID_AVD_HOME/glafira-sqlcipher-api35.ini"
 
       - name: Boot emulator and run SQLCipher instrumentation
         shell: bash
         run: |
           set -euo pipefail
+          test -s "$ANDROID_AVD_HOME/glafira-sqlcipher-api35.ini"
           EMULATOR="${ANDROID_HOME}/emulator/emulator"
           ADB="${ANDROID_HOME}/platform-tools/adb"
           LOG="${RUNNER_TEMP}/sqlcipher-emulator.log"
