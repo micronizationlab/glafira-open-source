@@ -69,12 +69,18 @@ class TaskHandlerSpec:
     handler: Callable[["TaskContext"], None]
     max_runtime_seconds: float = 300.0
     reconcilable_effect_types: frozenset[str] = frozenset()
+    external_egress: bool = False
+    external_effects: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.task_type, str) or not _TASK_TYPE.fullmatch(self.task_type):
             raise ValueError("task_type must be a bounded lowercase identifier")
         if not callable(self.handler):
             raise ValueError("handler must be callable")
+        if self.external_egress or self.external_effects:
+            raise ValueError(
+                "external egress/effects require a separate owner-approved task contract"
+            )
         if (
             isinstance(self.max_runtime_seconds, bool)
             or not isinstance(self.max_runtime_seconds, (int, float))
@@ -503,7 +509,7 @@ class TaskWorkerRuntime:
                 except TaskLeaseLost:
                     lease_lost.set()
                     return False
-            cancellation_event.wait(0.1)
+            time.sleep(0.1)
         return False
 
     def _finish_success_or_wait(
