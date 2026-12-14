@@ -130,13 +130,22 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertEqual(unauthenticated.status_code, 401, unauthenticated.text)
 
     def test_app_lifespan_starts_and_stops_dormant_worker_runtime(self):
-        runtime = self.app.state.task_worker_runtime
-        self.assertEqual(runtime.diagnostics()["status"], "disabled_no_handlers")
-        self.assertEqual(runtime.diagnostics()["workers_started"], 0)
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            with TestClient(app, base_url="http://127.0.0.1"):
+                runtime = app.state.task_worker_runtime
+                self.assertEqual(runtime.diagnostics()["status"], "disabled_no_handlers")
+                self.assertEqual(runtime.diagnostics()["workers_started"], 0)
 
-        self.client.__exit__(None, None, None)
-        self.assertEqual(self.app.state.task_worker_shutdown["status"], "stopped")
-        self.assertTrue(self.app.state.task_worker_shutdown["drained"])
+            self.assertEqual(app.state.task_worker_shutdown["status"], "stopped")
+            self.assertTrue(app.state.task_worker_shutdown["drained"])
 
     def test_owner_can_list_get_and_read_append_only_state_events(self):
         created = self.post(token=self.owner_token)
