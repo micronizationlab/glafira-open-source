@@ -1,0 +1,62 @@
+{
+  "description": "Owner-only conversation creation. The created conversation is empty and local-only; no device grants or sync selection are created.",
+  "required_session_type": "owner",
+  "expected_http_status": 201,
+  "expected_device_scopes": [],
+  "expected_sync_selected": false,
+  "request": {
+    "title": "GLAFIRA owner-created conversation"
+  },
+  "response": {
+    "conversation_id": "conversation-owner-001",
+    "title": "GLAFIRA owner-created conversation",
+    "created_at": "2026-12-14T15:00:00Z",
+    "updated_at": "2026-12-14T15:00:00Z",
+    "message_count": 0,
+    "sync_state": "LOCAL_ONLY",
+    "lifecycle": "ACTIVE"
+  },
+  "overlong_title_request": {
+    "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  "unknown_field_request": {
+    "title": "GLAFIRA owner-created conversation",
+    "device_id": "device-should-not-be-accepted"
+  },
+  "idempotency": {
+    "header_required": true,
+    "missing_header_status": 400,
+    "identical_retry": {
+      "first_key": "conversation-create-idem-0001",
+      "retry_key": "conversation-create-idem-0001",
+      "first_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "retry_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "first_response": {
+        "conversation_id": "conversation-owner-001",
+        "title": "GLAFIRA owner-created conversation",
+        "created_at": "2026-12-14T15:00:00Z",
+        "updated_at": "2026-12-14T15:00:00Z",
+        "message_count": 0,
+        "sync_state": "LOCAL_ONLY",
+        "lifecycle": "ACTIVE"
+      },
+      "retry_response": {
+        "conversation_id": "conversation-owner-001",
+        "title": "GLAFIRA owner-created conversation",
+        "created_at": "2026-12-14T15:00:00Z",
+        "updated_at": "2026-12-14T15:00:00Z",
+        "message_count": 0,
+        "sync_state": "LOCAL_ONLY",
+        "lifecycle": "ACTIVE"
+      },
+      "expected_http_status": 201
+    },
+    "conflicting_retry": {
+      "first_key": "conversation-create-idem-0002",
+      "retry_key": "conversation-create-idem-0002",
+      "first_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "retry_fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "expected_http_status": 409
+    }
+  }
+}
