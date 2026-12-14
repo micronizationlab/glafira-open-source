@@ -118,6 +118,30 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertEqual(len(events.json()["items"]), 1)
         self.assertEqual(events.json()["items"][0]["to_status"], "pending")
 
+    def test_owner_cancel_of_running_task_requests_cooperative_cancellation(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertEqual(claim.task_id, task_id)
+        response = self.post(
+            f"/owner/v1/task-queue/{task_id}/cancel",
+            body={},
+            token=self.owner_token,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancel_requested")
+        self.assertTrue(self.repository.cancellation_requested(
+            task_id=task_id, lease_token=claim.lease_token
+        ))
+        repeated = self.post(
+            f"/owner/v1/task-queue/{task_id}/cancel",
+            body={},
+            token=self.owner_token,
+        )
+        self.assertEqual(repeated.status_code, 200, repeated.text)
+        self.assertEqual(repeated.json()["status"], "cancel_requested")
+        self.assertEqual(len(self.repository.events(task_id)), 2)
+
     def test_task_events_are_stably_paginated_with_bounded_query_parameters(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
