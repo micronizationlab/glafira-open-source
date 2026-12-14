@@ -41,6 +41,58 @@ from .operation_api import create_operation_router
 logger = logging.getLogger(__name__)
 TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
 TASK_WORKER_SHUTDOWN_DRAIN_SECONDS = 5.0
+
+_CHAT_ID = r"[^/]{1,128}"
+
+
+def _is_chat_bridge_route(method: str, path: str) -> bool:
+    """Allow only contract-defined chat routes through the remote TLS Bridge."""
+    chat_id = _CHAT_ID
+    routes = {
+        "GET": (
+            r"/bridge/v1/chat/conversations",
+            rf"/bridge/v1/chat/conversations/{chat_id}/messages",
+            rf"/bridge/v1/chat/conversations/{chat_id}/device-encryption-keys",
+            rf"/bridge/v1/chat/conversations/{chat_id}/key-envelopes",
+            rf"/bridge/v1/chat/conversations/{chat_id}/key-envelopes/v2",
+            rf"/bridge/v1/chat/operations/{chat_id}",
+            r"/bridge/v1/chat/changes",
+            rf"/bridge/v1/chat/operations/by-idempotency/{chat_id}",
+        ),
+        "POST": (
+            rf"/bridge/v1/chat/conversations/{chat_id}/messages",
+            r"/bridge/v1/chat/permissions",
+            rf"/bridge/v1/chat/messages/{chat_id}/analysis-consent",
+            rf"/bridge/v1/chat/conversations/{chat_id}/trash",
+            rf"/bridge/v1/chat/conversations/{chat_id}/restore",
+            rf"/bridge/v1/chat/conversations/{chat_id}/purge",
+        ),
+        "PUT": (
+            rf"/bridge/v1/chat/conversations/{chat_id}/selection",
+            r"/bridge/v1/chat/device-encryption-key",
+            rf"/bridge/v1/chat/conversations/{chat_id}/key-envelopes/{chat_id}",
+            rf"/bridge/v1/chat/conversations/{chat_id}/key-envelopes/v2/{chat_id}",
+        ),
+        "DELETE": (
+            rf"/bridge/v1/chat/permissions/{chat_id}",
+            rf"/bridge/v1/chat/messages/{chat_id}/analysis-consent",
+        ),
+    }
+    return any(re.fullmatch(pattern, path) is not None for pattern in routes.get(method, ()))
+
+
+def _is_chat_no_body_request(method: str, path: str) -> bool:
+    if method == "GET":
+        return _is_chat_bridge_route(method, path)
+    if method == "DELETE":
+        return _is_chat_bridge_route(method, path)
+    if method == "POST":
+        return re.fullmatch(
+            rf"/bridge/v1/chat/conversations/{_CHAT_ID}/(?:trash|restore|purge)",
+            path,
+        ) is not None
+    return False
+
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
     BridgeShutdownChallengeStore,
@@ -532,6 +584,7 @@ def create_app(
                     "/bridge/v1/snapshots",
                 }
             )
+            or _is_chat_bridge_route(request.method, request.url.path)
             or bridge_session_challenge
         )
         remote_bridge_request = (
@@ -567,6 +620,7 @@ def create_app(
                     or bridge_session_challenge
                 )
             )
+            or _is_chat_no_body_request(request.method, request.url.path)
         )
         if bridge_no_body_request:
             content_lengths = request.headers.getlist("content-length")
@@ -692,6 +746,7 @@ def create_app(
             or request.url.path.startswith("/owner/v1/task-queue/")
             or request.url.path == "/owner/v1/memory"
             or request.url.path.startswith("/owner/v1/memory/")
+            or request.url.path.startswith("/bridge/v1/chat/")
         ):
             result.headers["Cache-Control"] = "no-store"
         return result
