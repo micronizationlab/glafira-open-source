@@ -62,6 +62,18 @@ class BackupUpdateTests(unittest.TestCase):
         self.scheduler.stop()
         self.temporary.cleanup()
 
+    def _record_pre_update_drill(self, backup_id: str) -> None:
+        manifest, archive = find_verified_backup(self.scheduler, backup_id)
+        result = run_restore_drill(
+            archive_path=archive,
+            backup_id=backup_id,
+            kind=str(manifest["kind"]),
+            created_at=str(manifest["created_at"]),
+            recovery_key=self.key,
+            data_dir=self.data_dir,
+        )
+        persist_recovery_metrics(self.data_dir, result)
+
     def test_restore_drill_verifies_current_core_and_preserves_live_database(self) -> None:
         before = self.database.path.read_bytes()
         outcome = self.scheduler.create_pre_update()
@@ -233,6 +245,7 @@ class BackupUpdateTests(unittest.TestCase):
                 "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
             ).fetchone()["feed_generation"]
         outcome = self.scheduler.create_pre_update()
+        self._record_pre_update_drill(outcome.backup_id)
         before = self.database.path.read_bytes()
 
         def active_pair(store):
@@ -301,6 +314,23 @@ class BackupUpdateTests(unittest.TestCase):
         self.assertNotIn(str(self.root), encoded)
         self.assertNotIn(self.key, encoded)
 
+    def test_staging_requires_a_persisted_drill_for_the_exact_preupdate_checkpoint(self) -> None:
+        (self.data_dir / "security").mkdir(exist_ok=True)
+        outcome = self.scheduler.create_pre_update()
+        with self.assertRaisesRegex(
+            BackupUpdateError, "pre_update_restore_drill_required"
+        ):
+            stage_verified_backup_generation(
+                self.scheduler, outcome.backup_id, self.key, self.data_dir
+            )
+
+        self._record_pre_update_drill(outcome.backup_id)
+        result = stage_verified_backup_generation(
+            self.scheduler, outcome.backup_id, self.key, self.data_dir
+        )
+        self.assertTrue(result["verified"])
+        self.assertEqual(result["backup_id"], outcome.backup_id)
+
     def test_staging_rejects_non_preupdate_backup(self) -> None:
         (self.data_dir / "security").mkdir(exist_ok=True)
         outcome = self.scheduler.create_manual()
@@ -314,6 +344,7 @@ class BackupUpdateTests(unittest.TestCase):
     def test_wrong_recovery_key_removes_incomplete_staging_directory(self) -> None:
         (self.data_dir / "security").mkdir(exist_ok=True)
         outcome = self.scheduler.create_pre_update()
+        self._record_pre_update_drill(outcome.backup_id)
         with self.assertRaises(BackupUpdateError):
             stage_verified_backup_generation(
                 self.scheduler, outcome.backup_id, generate_recovery_key(), self.data_dir
@@ -333,6 +364,7 @@ class BackupUpdateTests(unittest.TestCase):
         except (OSError, NotImplementedError):
             self.skipTest("symlink creation is unavailable")
         outcome = self.scheduler.create_pre_update()
+        self._record_pre_update_drill(outcome.backup_id)
         with self.assertRaises(BackupUpdateError):
             stage_verified_backup_generation(
                 self.scheduler, outcome.backup_id, self.key, self.data_dir
@@ -442,6 +474,27 @@ class BackupUpdateTests(unittest.TestCase):
             self.assertTrue(response.json()["update_allowed"])
             self.assertTrue(response.json()["verified"])
             self.assertEqual(response.headers["cache-control"], "no-store")
+
+            metrics_path = self.data_dir / "security" / "recovery-metrics.json"
+            metrics_path.unlink()
+            missing_drill = client.post(
+                "/owner/v1/backup/stage-restore",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"backup_id": response.json()["backup_id"]},
+            )
+            self.assertEqual(missing_drill.status_code, 503)
+            self.assertEqual(
+                missing_drill.json()["detail"]["code"],
+                "pre_update_restore_drill_required",
+            )
+
+            drill = client.post(
+                "/owner/v1/backup/restore-drill",
+                headers={"Authorization": f"Bearer {owner_token}"},
+                json={"backup_id": response.json()["backup_id"]},
+            )
+            self.assertEqual(drill.status_code, 200, drill.text)
+            self.assertTrue(drill.json()["verified"])
 
             denied_stage = client.post(
                 "/owner/v1/backup/stage-restore",
