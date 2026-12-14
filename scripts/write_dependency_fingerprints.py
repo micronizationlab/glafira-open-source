@@ -18,11 +18,9 @@ EXPECTED_PATHS = (
 DEFAULT_MANIFEST = "gradle/dependency-metadata.sha256"
 
 
-def write_manifest(root: Path | str, manifest: Path | str = DEFAULT_MANIFEST) -> int:
+def write_manifest(root: Path | str) -> int:
     root_path = Path(root).resolve()
-    manifest_path = Path(manifest)
-    if not manifest_path.is_absolute():
-        manifest_path = root_path / manifest_path
+    manifest_path = root_path / DEFAULT_MANIFEST
     manifest_parent = manifest_path.parent.resolve()
     try:
         manifest_parent.relative_to(root_path)
@@ -70,10 +68,9 @@ def write_manifest(root: Path | str, manifest: Path | str = DEFAULT_MANIFEST) ->
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", default="apps/android", help="Android project root")
-    parser.add_argument("--manifest", default=DEFAULT_MANIFEST, help="Manifest path relative to --root")
     args = parser.parse_args()
     try:
-        count = write_manifest(args.root, args.manifest)
+        count = write_manifest(args.root)
     except (OSError, ValueError) as error:
         print(f"DEPENDENCY FINGERPRINT WRITE ERROR: {error}", file=sys.stderr)
         return 1
