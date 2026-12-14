@@ -70,6 +70,22 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
             self.assertIn(command, self.source)
             self.assertLess(self.source.index(command), test_step)
 
+
+    def test_required_status_targets_live_merge_ref_only_after_tree_and_parent_validation(self):
+        self.assertIn("EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}", self.source)
+        self.assertIn("EVENT_MERGE_SHA: ${{ github.sha }}", self.source)
+        self.assertIn('gh api "repos/${GH_REPO}/git/commits/${EVENT_MERGE_SHA}"', self.source)
+        self.assertIn("event-merge-commit.json", self.source)
+        self.assertIn("EVENT_PARENT_SHAS=", self.source)
+        self.assertIn("LIVE_MERGE_SHA=\"$(jq -r '.merge_commit_sha // empty' \"$RUNNER_TEMP/live-pr.json\")\"", self.source)
+        self.assertNotIn('git/ref/pull/${PR_NUMBER}/merge', self.source)
+        self.assertIn('git/commits/${LIVE_MERGE_SHA}', self.source)
+        self.assertIn("--event-base-sha \"$EVENT_BASE_SHA\"", self.source)
+        self.assertIn("--event-merge-tree-sha \"$EVENT_MERGE_TREE_SHA\"", self.source)
+        self.assertIn("--live-merge-json \"$RUNNER_TEMP/live-merge-commit.json\"", self.source)
+        self.assertIn('merge_status_sha="${LIVE_MERGE_SHA:-$EVENT_MERGE_SHA}"', self.source)
+        self.assertIn('if [[ "${PR_GATE_STATUS_PUBLISHABLE:-false}" != "true" ]]', self.source)
+
     def test_android_build_and_emulator_tests_remain_out_of_this_gate(self):
         self.assertNotIn("assembleDebug", self.source)
         self.assertNotIn("connectedAndroidTest", self.source)

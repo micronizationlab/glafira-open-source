@@ -1,0 +1,77 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "pr-gate-live-merge-status-593",
+  "title": "Publish required-ci to the validated live PR merge ref",
+  "module": "ci-required-status",
+  "goal": "Ensure the required-ci commit status is published on the current GitHub pull-request merge ref after the workflow validates that the live PR head/base and merge tree/parents are exactly the revisions tested by this run. Preserve every existing CI, policy and owner-approval gate.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #593",
+    ".github/workflows/pr-gate.yml",
+    "scripts/validate_pr_gate.py",
+    "scripts/tests/test_validate_pr_gate.py",
+    "scripts/tests/test_pr_gate_workflow.py",
+    "GitHub PR event head/base/merge SHAs and live pull/{number}/merge ref"
+  ],
+  "outputs": [
+    "Fail-closed live merge-ref validation",
+    "Required-ci success/failure publication against validated live refs",
+    "Regression tests for regenerated merge SHA, changed base/head/tree/parents and missing ref",
+    "Workflow regression test proving no gate is bypassed"
+  ],
+  "acceptance_criteria": [
+    "The validator treats a regenerated merge SHA as equivalent only when the live PR head and base are unchanged, the live merge tree equals the event merge tree, and the live merge commit has exactly the expected base and head parents.",
+    "A changed PR head is treated as a superseded run and never receives a status on the newer head or merge ref.",
+    "A changed PR base, tree, parent set, missing merge ref, malformed merge object or unreadable live PR fails closed and never receives success.",
+    "After live merge identity is validated, the current live merge SHA is exported for final required-ci success or failure publication.",
+    "Existing latest-run/run-attempt validation, full-ci label validation, component-scope requirements and all existing policy/build checks remain unchanged.",
+    "No permissions are added; existing statuses:write remains the only status-write permission.",
+    "No branch protection is relaxed, no required status is removed, and no branch-protection requirement is bypassed; the standing AGENTS.md delegation is not a branch-protection bypass.",
+    "All validator tests, workflow regression tests, active-task validation and PR Gate pass on exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/pr-gate-live-merge-status-593.json",
+    ".github/workflows/pr-gate.yml",
+    "scripts/validate_pr_gate.py",
+    "scripts/tests/test_validate_pr_gate.py",
+    "scripts/tests/test_pr_gate_workflow.py",
+    "docs/architecture/adr/0025-pr-gate-live-merge-status.md",
+    "docs/architecture/adr/README.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*",
+    ".github/workflows/tauri-release.yml",
+    ".github/workflows/mother-core-windows.yml"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Existing PR Gate required-ci status publication",
+    "Issue #593 observed regenerated merge-ref status mismatch"
+  ],
+  "spec_refs": [
+    "Issue #593",
+    "GitHub REST Git References API",
+    "GitHub REST Commit Statuses API"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "python -m unittest scripts.tests.test_validate_pr_gate",
+    "python -m unittest scripts.tests.test_pr_gate_workflow",
+    "python scripts/run_unit_tests.py --exclude-core-lite",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "approval_reason": "High-risk work requires explicit owner authorization, which is already granted by the standing Stage 1 delegation in AGENTS.md. This is not a request for per-SHA owner attestation or repeated approval. All protected-tag conditions, signing-secret isolation, fail-closed validation, required CI, DCO and actual main-branch protection remain mandatory.",
+  "idempotency_key": "pr-gate-live-merge-status-593-v1"
+}

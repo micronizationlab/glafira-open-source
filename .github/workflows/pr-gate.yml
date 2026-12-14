@@ -174,6 +174,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           EVENT_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          EVENT_MERGE_SHA: ${{ github.sha }}
           CHANGES_RESULT: ${{ needs.detect-changes.result }}
           POLICY_RESULT: ${{ needs.policy-checks.result }}
           FAST_RESULT: ${{ needs.fast-builds.result }}
@@ -195,6 +197,25 @@ jobs:
             echo "Live PR has no readable source repository; refusing to infer run ownership."
             exit 1
           fi
+          # The synthetic merge ref can be regenerated after the event. Only accept
+          # it when its tree and exact base/head parents are identical to this run.
+          gh api "repos/${GH_REPO}/git/commits/${EVENT_MERGE_SHA}" > "$RUNNER_TEMP/event-merge-commit.json"
+          EVENT_MERGE_TREE_SHA="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/event-merge-commit.json")"
+          EVENT_PARENT_SHAS="$(jq -r '[.parents[].sha] | sort | join(",")' "$RUNNER_TEMP/event-merge-commit.json")"
+          EXPECTED_PARENT_SHAS="$(printf '%s\n' "$EVENT_BASE_SHA" "$EVENT_HEAD_SHA" | sort | paste -sd, -)"
+          if [[ "$EVENT_PARENT_SHAS" != "$EXPECTED_PARENT_SHAS" ]]; then
+            echo "Event merge commit parents do not match the triggering PR base and head."
+            exit 1
+          fi
+          # The Pull Request API's merge_commit_sha tracks GitHub's current synthetic merge ref.
+          # Read it from the same live PR snapshot rather than requesting the hidden refs/pull namespace
+          # through the Git References API (which does not expose that namespace).
+          LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/live-pr.json")"
+          if [[ -z "$LIVE_MERGE_SHA" ]]; then
+            echo "Could not resolve the live PR merge ref."
+            exit 1
+          fi
+          gh api "repos/${GH_REPO}/git/commits/${LIVE_MERGE_SHA}" > "$RUNNER_TEMP/live-merge-commit.json"
           # The current run may not yet appear in the paginated listing when
           # a docs-only PR reaches this job immediately. Fetch it directly and
           # merge it into the candidate set before selecting the latest attempt.
@@ -215,6 +236,12 @@ jobs:
           fi
           python scripts/validate_pr_gate.py \
             --event-head-sha "$EVENT_HEAD_SHA" \
+             --event-base-sha "$EVENT_BASE_SHA" \
+             --event-merge-sha "$EVENT_MERGE_SHA" \
+             --event-merge-tree-sha "$EVENT_MERGE_TREE_SHA" \
+             --live-merge-sha "$LIVE_MERGE_SHA" \
+             --live-merge-json "$RUNNER_TEMP/live-merge-commit.json" \
+             --github-env-file "$GITHUB_ENV" \
             --live-pr-json "$RUNNER_TEMP/live-pr.json" \
             --policy-result "$POLICY_RESULT" \
             --fast-result "$FAST_RESULT" \
@@ -227,17 +254,22 @@ jobs:
             --run-core-lite "$RUN_CORE_LITE" \
             --run-desktop "$RUN_DESKTOP"
 
-      - name: Publish required-ci success status on PR head and merge commits
+      - name: Publish required-ci success status on PR head and live merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_MERGE_SHA: ${{ github.sha }}
+          EVENT_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          for status_sha in "$PR_HEAD_SHA" "$PR_MERGE_SHA"; do
+          if [[ "${PR_GATE_STATUS_PUBLISHABLE:-false}" != "true" ]]; then
+            echo "Superseded PR Gate run; leaving the latest run's status untouched."
+            exit 0
+          fi
+          merge_status_sha="${LIVE_MERGE_SHA:-$EVENT_MERGE_SHA}"
+          for status_sha in "$PR_HEAD_SHA" "$merge_status_sha"; do
             gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
               -f state=success \
               -f context=required-ci \
@@ -245,17 +277,19 @@ jobs:
               -f target_url="${RUN_URL}"
           done
 
-      - name: Publish required-ci failure status on PR head and merge commits
+      - name: Publish required-ci failure status on PR head and validated merge ref
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_MERGE_SHA: ${{ github.sha }}
+          PR_MERGE_SHA: ${{ env.LIVE_MERGE_SHA }}
+          EVENT_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          for status_sha in "$PR_HEAD_SHA" "$PR_MERGE_SHA"; do
+          merge_status_sha="${PR_MERGE_SHA:-$EVENT_MERGE_SHA}"
+          for status_sha in "$PR_HEAD_SHA" "$merge_status_sha"; do
             gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
               -f state=failure \
               -f context=required-ci \
