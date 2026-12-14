@@ -79,7 +79,9 @@ jobs:
             cat "$RUNNER_TEMP/sqlite3mc-aar-inspection.json"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build isolated Android POC
-        run: ./poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          set -o pipefail
+          ./poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace --info :app:assembleDebug :app:assembleDebugAndroidTest 2>&1 | tee "$RUNNER_TEMP/sqlite3mc-gradle-build.log"
       - name: Verify packaged APK 16 KB native-library zip alignment
         shell: bash
         run: |
@@ -108,6 +110,8 @@ jobs:
           name: sqlite3mc-android-poc-reports-${{ github.run_id }}
           path: |
             poc/android-sqlite3mc/app/build/reports/
+            poc/android-sqlite3mc/app/build/outputs/logs/
+            ${{ runner.temp }}/sqlite3mc-gradle-build.log
             poc/android-sqlite3mc/app/build/outputs/androidTest-results/
             poc/android-sqlite3mc/app/build/outputs/apk/
             poc/android-sqlite3mc/app/libs/*.aar
