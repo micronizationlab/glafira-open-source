@@ -76,7 +76,7 @@ class ValidatePrGateTests(unittest.TestCase):
     def test_changed_merge_tree_fails_closed(self):
         passed, live_sha, message = validate_live_merge_ref(
             "a" * 40, "b" * 40, "e" * 40, "f" * 40,
-            self.merge_pr(), "c" * 40, self.merge_commit(tree="d" * 40),
+            self.merge_pr(), "c" * 40, self.merge_commit(tree="d" * 40), "main",
         )
         self.assertFalse(passed)
         self.assertIsNone(live_sha)
