@@ -814,8 +814,8 @@ paths:
         '401': { description: Current owner session required. }
         '403': { description: Target device is not owner-approved or lacks active chat.read. }
         '404': { description: Conversation or target device not found. }
-        '409': { description: Idempotency fingerprint conflict or unknown, stale, retired, revoked or mismatched recipient key version. }
-        '422': { description: Invalid v2 envelope, keyset format or unsupported HPKE algorithm. }
+        '409': { description: "Idempotency fingerprint conflict or unknown, stale, retired, revoked or mismatched recipient key version." }
+        '422': { description: "Invalid v2 envelope, keyset format or unsupported HPKE algorithm." }
   /bridge/v1/chat/permissions:
     post:
       operationId: grantChatPermissions
