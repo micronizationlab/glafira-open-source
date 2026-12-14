@@ -37,6 +37,64 @@ class ChatBridgeContractTests(unittest.TestCase):
     def fixture(self, name):
         return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
 
+    def test_owner_conversation_creation_fixture_is_valid_and_starts_local_only(self):
+        fixture = self.fixture("chat-conversation-create.example.json")
+        self.assertEqual("owner", fixture["required_session_type"])
+        self.assertEqual(201, fixture["expected_http_status"])
+        self.assertEqual([], fixture["expected_device_scopes"])
+        self.assertFalse(fixture["expected_sync_selected"])
+        validator_for(self.schema, "ConversationCreateRequest").validate(
+            fixture["request"]
+        )
+        validator_for(self.schema, "Conversation").validate(fixture["response"])
+        self.assertEqual(0, fixture["response"]["message_count"])
+        self.assertEqual("LOCAL_ONLY", fixture["response"]["sync_state"])
+        self.assertEqual("ACTIVE", fixture["response"]["lifecycle"])
+
+    def test_owner_conversation_creation_allows_omitted_or_empty_title(self):
+        fixture = self.fixture("chat-conversation-create.example.json")
+        validator = validator_for(self.schema, "ConversationCreateRequest")
+        validator.validate({})
+        validator.validate({"title": ""})
+
+    def test_owner_conversation_creation_rejects_overlong_title_and_unknown_fields(self):
+        fixture = self.fixture("chat-conversation-create.example.json")
+        validator = validator_for(self.schema, "ConversationCreateRequest")
+        with self.assertRaises(ValidationError):
+            validator.validate(fixture["overlong_title_request"])
+        with self.assertRaises(ValidationError):
+            validator.validate(fixture["unknown_field_request"])
+
+    def test_owner_conversation_creation_requires_idempotency_and_is_retry_safe(self):
+        fixture = self.fixture("chat-conversation-create.example.json")
+        self.assertTrue(fixture["idempotency"]["header_required"])
+        self.assertEqual(400, fixture["idempotency"]["missing_header_status"])
+        retry = fixture["idempotency"]["identical_retry"]
+        self.assertEqual(retry["first_key"], retry["retry_key"])
+        self.assertEqual(retry["first_fingerprint"], retry["retry_fingerprint"])
+        self.assertEqual(retry["first_response"], retry["retry_response"])
+        self.assertEqual(201, retry["expected_http_status"])
+        conflict = fixture["idempotency"]["conflicting_retry"]
+        self.assertEqual(conflict["first_key"], conflict["retry_key"])
+        self.assertNotEqual(conflict["first_fingerprint"], conflict["retry_fingerprint"])
+        self.assertEqual(409, conflict["expected_http_status"])
+
+    def test_openapi_conversation_creation_is_owner_only_and_does_not_grant_or_sync(self):
+        text = OPENAPI_PATH.read_text(encoding="utf-8")
+        self.assertEqual(1, text.count("operationId: createChatConversation"))
+        start = text.index("  /bridge/v1/chat/conversations:")
+        end = text.index("  /bridge/v1/chat/conversations/{conversationId}/messages:", start)
+        operation = text[start:end]
+        self.assertIn("name: Idempotency-Key", operation)
+        self.assertIn("required: true", operation)
+        self.assertIn("Current authenticated owner session", operation)
+        self.assertIn("device-only session", operation)
+        self.assertIn("LOCAL_ONLY", operation)
+        self.assertIn("grants no device scopes or permissions", operation)
+        self.assertIn("does not select", operation)
+        self.assertIn("'201':", operation)
+        self.assertIn("'409':", operation)
+
     def test_encrypted_message_fixture_is_valid(self):
         fixture = self.fixture("chat-message-envelope.example.json")
         self.assertTrue(fixture["expected_schema_valid"])
