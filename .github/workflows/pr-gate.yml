@@ -253,17 +253,20 @@ jobs:
             --run-desktop "$RUN_DESKTOP"
 
       - name: Publish required-ci success status on PR head and live merge ref
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success() && env.PR_GATE_STATUS_PUBLISHABLE == 'true'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_MERGE_SHA: ${{ env.LIVE_MERGE_SHA }}
           EVENT_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          merge_status_sha="${PR_MERGE_SHA:-$EVENT_MERGE_SHA}"
+          if [[ "${PR_GATE_STATUS_PUBLISHABLE:-true}" != "true" ]]; then
+            echo "Superseded PR Gate run; leaving the latest run's status untouched."
+            exit 0
+          fi
+          merge_status_sha="${LIVE_MERGE_SHA:-$EVENT_MERGE_SHA}"
           for status_sha in "$PR_HEAD_SHA" "$merge_status_sha"; do
             gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
               -f state=success \
@@ -273,7 +276,7 @@ jobs:
           done
 
       - name: Publish required-ci failure status on PR head and validated merge ref
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure() && env.PR_GATE_STATUS_PUBLISHABLE == 'true'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
