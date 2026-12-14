@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "glue-pack-android-lock-baseline-001",
+  "title": "Correct Android and Desktop lockfile evidence in component register",
+  "module": "dependency-component-register",
+  "goal": "Update the supply-chain evidence section of GLUE_PACK_MVP.md to reflect the files actually present on main: Android's Gradle lockfile and verification metadata baseline are committed, while the Desktop npm and Cargo lockfiles remain absent. Keep Android and Desktop supply-chain tasks separate.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256",
+    "apps/android/build.gradle",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "Issue #527",
+    "Issue #513",
+    "Issue #632",
+    "Issue #617"
+  ],
+  "outputs": [
+    "Update Section 9 supply-chain evidence in GLUE_PACK_MVP.md to distinguish committed Android metadata from missing Desktop lockfiles."
+  ],
+  "acceptance_criteria": [
+    "Register states that apps/android/app/gradle.lockfile and apps/android/gradle/verification-metadata.xml are tracked on main and fingerprinted by apps/android/gradle/dependency-metadata.sha256.",
+    "Register states that apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock remain absent from main and references the active Desktop recovery work.",
+    "Android and Desktop lockfile workstreams remain explicitly separate; no claim that Android Tink's new dependency graph is already included in the baseline.",
+    "No runtime dependency, lockfile, workflow, manifest or source code is changed.",
+    "Preflight task record is committed before the documentation implementation commit."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/glue-pack-android-lock-baseline-001.json",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Current main contains the Android lock and verification files",
+    "Desktop lockfile absence verified on current main"
+  ],
+  "spec_refs": [
+    "AGENTS.md reuse-first component integration policy",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/android/build.gradle",
+    "Issue #527",
+    "Issue #513",
+    "Issue #632",
+    "Issue #617"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glue-pack-android-lock-baseline-001-v1",
+  "required_output_paths": [
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Verified apps/android/app/gradle.lockfile exists on main (64,588 bytes).",
+      "Verified apps/android/gradle/verification-metadata.xml exists on main (181,457 bytes).",
+      "Verified apps/android/gradle/dependency-metadata.sha256 records SHA-256 fingerprints for both files.",
+      "Verified apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock are absent from main.",
+      "Verified Issue #527 is closed and its requested Android baseline files are now present; Issue #632 remains open for Desktop recovery."
+    ],
+    "platform_api_review": [
+      "Gradle dependency locking and strict SHA-256 verification are already configured in apps/android/build.gradle; this is a register correction, not a platform change."
+    ],
+    "approved_dependency_review": [
+      "No new dependency is required; the correction documents existing reviewed supply-chain files."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing Gradle dependency locking and dependency verification metadata",
+    "integration_boundary": "Documentation register only; do not modify Gradle files, manifests, CI workflows or dependency versions.",
+    "rationale": "The component register incorrectly says both Android and Desktop lockfiles are absent. The Android baseline files and fingerprints are already tracked on main, while Desktop's two lockfiles are still missing. Correcting the evidence avoids repeating completed Android work and keeps the remaining Desktop gap visible.",
+    "reviewed_at": "2026-12-14T20:50:00Z",
+    "reviewed_before_implementation": true
+  }
+}

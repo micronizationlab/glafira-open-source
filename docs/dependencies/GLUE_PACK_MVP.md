@@ -96,7 +96,7 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 ## 9. Supply-chain evidence limits
 
 - Direct dependency pins above are read from current manifests, not inferred from a candidate list.
-- Desktop `package-lock.json` / `Cargo.lock` and Android `gradle.lockfile` / `verification-metadata.xml` are not yet committed to `main`; #513 and #527 track reproducible lockfile integration.
+- Android's `app/gradle.lockfile` and `gradle/verification-metadata.xml` are committed under `apps/android/` and fingerprinted by `gradle/dependency-metadata.sha256` (#527 complete). New Android dependency additions, such as the Tink E2EE candidate, still require an exact reviewed lock/verification update through the approved maintenance path; the existing baseline does not imply those new artifacts are already included. - Desktop's `apps/mother-desktop/package-lock.json` and `apps/mother-desktop/src-tauri/Cargo.lock` remain absent from `main`; recovery is tracked separately by #632 / #668 and the Desktop maintenance workflow.
 - A lockfile does not prove a feature is wired. SBOM/license scans must be generated separately for Android, Desktop and Core Lite.
 - Do not copy server-only dependencies into Android or Desktop. Do not add a dependency merely to make a table appear complete.
 
