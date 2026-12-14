@@ -104,6 +104,49 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertNotIn("lease_token", first.json())
         self.assertNotIn("worker_id", first.json())
 
+    def test_owner_can_read_worker_readiness_without_sensitive_diagnostics(self):
+        headers = {"Authorization": f"Bearer {self.owner_token}"}
+        response = self.client.get("/owner/v1/task-workers/status", headers=headers)
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        body = response.json()
+        self.assertEqual(body["status"], "disabled_no_handlers")
+        self.assertEqual(body["registered_task_types"], [])
+        self.assertEqual(body["workers_started"], 0)
+        self.assertEqual(body["active_task_count"], 0)
+        self.assertNotIn("lease_token", response.text)
+        self.assertNotIn("payload", response.text)
+        self.assertNotIn("worker_id", response.text)
+
+    def test_device_session_cannot_read_owner_worker_diagnostics(self):
+        response = self.client.get(
+            "/owner/v1/task-workers/status",
+            headers={"Authorization": f"Bearer {self.device_token}"},
+        )
+        self.assertEqual(response.status_code, 401, response.text)
+
+        unauthenticated = self.client.get("/owner/v1/task-workers/status")
+        self.assertEqual(unauthenticated.status_code, 401, unauthenticated.text)
+
+    def test_app_lifespan_starts_and_stops_dormant_worker_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            settings = Settings(
+                profile="local",
+                host="127.0.0.1",
+                port=0,
+                data_dir=Path(directory),
+                allowed_origins=("http://tauri.localhost",),
+            )
+            app = create_app(settings=settings)
+            with TestClient(app, base_url="http://127.0.0.1"):
+                runtime = app.state.task_worker_runtime
+                self.assertEqual(runtime.diagnostics()["status"], "disabled_no_handlers")
+                self.assertEqual(runtime.diagnostics()["workers_started"], 0)
+
+            self.assertEqual(app.state.task_worker_shutdown["status"], "stopped")
+            self.assertTrue(app.state.task_worker_shutdown["drained"])
+
     def test_owner_can_list_get_and_read_append_only_state_events(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
@@ -117,6 +160,30 @@ class OwnerTaskApiTests(unittest.TestCase):
             self.assertNotIn("lease_token", response.text)
         self.assertEqual(len(events.json()["items"]), 1)
         self.assertEqual(events.json()["items"][0]["to_status"], "pending")
+
+    def test_owner_cancel_of_running_task_requests_cooperative_cancellation(self):
+        created = self.post(token=self.owner_token)
+        task_id = created.json()["task_id"]
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        self.assertEqual(claim.task_id, task_id)
+        response = self.post(
+            f"/owner/v1/task-queue/{task_id}/cancel",
+            body={},
+            token=self.owner_token,
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancel_requested")
+        self.assertTrue(self.repository.cancellation_requested(
+            task_id=task_id, lease_token=claim.lease_token
+        ))
+        repeated = self.post(
+            f"/owner/v1/task-queue/{task_id}/cancel",
+            body={},
+            token=self.owner_token,
+        )
+        self.assertEqual(repeated.status_code, 200, repeated.text)
+        self.assertEqual(repeated.json()["status"], "cancel_requested")
+        self.assertEqual(len(self.repository.events(task_id)), 3)
 
     def test_task_events_are_stably_paginated_with_bounded_query_parameters(self):
         created = self.post(token=self.owner_token)
@@ -508,7 +575,7 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertEqual(retried.status_code, 200, retried.text)
         self.assertEqual(retried.json()["status"], "pending")
 
-    def test_running_task_cannot_be_cancelled_or_have_worker_lease_exposed(self):
+    def test_running_task_can_receive_cooperative_cancel_without_exposing_worker_lease(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
@@ -516,12 +583,16 @@ class OwnerTaskApiTests(unittest.TestCase):
         response = self.post(
             f"/owner/v1/task-queue/{task_id}/cancel", body={}, token=self.owner_token
         )
-        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "cancel_requested")
+        self.assertTrue(self.repository.cancellation_requested(
+            task_id=task_id, lease_token=claim.lease_token
+        ))
         detail = self.client.get(
             f"/owner/v1/task-queue/{task_id}", headers={"Authorization": f"Bearer {self.owner_token}"}
         )
         self.assertEqual(detail.status_code, 200)
-        self.assertEqual(detail.json()["status"], "running")
+        self.assertEqual(detail.json()["status"], "cancel_requested")
         for field in ("lease_token", "lease_token_hash", "worker_id", "payload"):
             self.assertNotIn(field, detail.json())
 

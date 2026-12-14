@@ -267,6 +267,25 @@ def create_task_router() -> APIRouter:
         response.headers["Cache-Control"] = "no-store"
         return _safe_task(record)
 
+    @router.get("/owner/v1/task-workers/status")
+    async def task_worker_status(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        token = _bearer(authorization)
+        runtime = getattr(request.app.state, "task_worker_runtime", None)
+        if runtime is None:
+            raise HTTPException(status_code=503, detail="Task worker runtime is unavailable")
+        diagnostics = await _execute_owner_task(
+            request,
+            token,
+            lambda _connection: runtime.diagnostics(),
+            write=False,
+        )
+        response.headers["Cache-Control"] = "no-store"
+        return diagnostics
+
     @router.get("/owner/v1/task-queue")
     async def list_tasks(
         request: Request,
@@ -359,14 +378,16 @@ def create_task_router() -> APIRouter:
             current = repository.get(task_id, connection=connection)
             if current.status is TaskStatus.CANCELLED:
                 return current
-            if current.status is not TaskStatus.PENDING:
-                raise TaskConflict("only pending tasks can be cancelled by the owner")
-            return repository.transition(
-                task_id=task_id,
-                expected_status=TaskStatus.PENDING,
-                new_status=TaskStatus.CANCELLED,
-                connection=connection,
-            )
+            if current.status is TaskStatus.PENDING:
+                return repository.transition(
+                    task_id=task_id,
+                    expected_status=TaskStatus.PENDING,
+                    new_status=TaskStatus.CANCELLED,
+                    connection=connection,
+                )
+            if current.status in {TaskStatus.RUNNING, TaskStatus.CANCEL_REQUESTED}:
+                return repository.request_cancellation(task_id, connection=connection)
+            raise TaskConflict("only pending or running tasks can be cancelled by the owner")
 
         try:
             record = await _execute_owner_task(request, token, cancel, write=True)
