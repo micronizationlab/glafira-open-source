@@ -1,8 +1,9 @@
 import unittest
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
-from scripts.check_licenses import check_model_manifest, model_manifest_entry_count
+from scripts.check_licenses import check_core_runtime_lock, check_model_manifest, model_manifest_entry_count
 
 
 def model(**overrides):
@@ -85,6 +86,41 @@ class ModelManifestTests(unittest.TestCase):
         self.assertEqual(model_manifest_entry_count({"models": {"first": 1}}), 0)
         self.assertEqual(model_manifest_entry_count({"models": "not-an-array"}), 0)
         self.assertEqual(model_manifest_entry_count(None), 0)
+
+
+class CoreRuntimeLockTests(unittest.TestCase):
+    def test_pydantic_runtime_row_matches_the_separate_core_lock(self):
+        digest = "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc"
+        row = {
+            "component_id": "pypi:pydantic:2.14.4",
+            "version_or_commit": "2.14.4",
+            "license_spdx": "MIT",
+            "license_evidence_url": "https://github.com/pydantic/pydantic/blob/v2.14.4/LICENSE",
+            "distribution_mode": "Core Lite wheel runtime; pinned in requirements.lock",
+            "sha256_hashes": digest,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "requirements.lock"
+            lock.write_text(
+                f"pydantic==2.14.4 --hash=sha256:{digest}\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(check_core_runtime_lock([row], lock), [])
+
+    def test_core_runtime_lock_rejects_hash_drift(self):
+        digest = "653a2ad9f6d8858529c77c72717d0ea991d6c6837fe683246b2f4b2bbfc3fadc"
+        row = {
+            "component_id": "pypi:pydantic:2.14.4",
+            "version_or_commit": "2.14.4",
+            "license_spdx": "MIT",
+            "license_evidence_url": "https://github.com/pydantic/pydantic/blob/v2.14.4/LICENSE",
+            "distribution_mode": "Core Lite wheel runtime; pinned in requirements.lock",
+            "sha256_hashes": "0" * 64,
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            lock = Path(directory) / "requirements.lock"
+            lock.write_text(f"pydantic==2.14.4 --hash=sha256:{digest}\n", encoding="utf-8")
+            self.assertTrue(any("hashes do not match" in error for error in check_core_runtime_lock([row], lock)))
 
 
 if __name__ == "__main__":
