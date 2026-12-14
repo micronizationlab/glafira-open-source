@@ -166,6 +166,18 @@ class ModelRequest:
 
 
 @dataclass(frozen=True, slots=True)
+class ModelHealth:
+    state: Literal["disabled", "unavailable", "not_ready", "ready", "error"]
+    message: str
+
+    def __post_init__(self) -> None:
+        if self.state not in ("disabled", "unavailable", "not_ready", "ready", "error"):
+            raise ValueError("model health state is invalid")
+        if not isinstance(self.message, str) or not self.message or len(self.message) > 256:
+            raise ValueError("model health message must be bounded and non-empty")
+
+
+@dataclass(frozen=True, slots=True)
 class ModelResult:
     content: str
     profile: str
@@ -208,9 +220,15 @@ class ModelRouter(Protocol):
     async def generate(self, request: ModelRequest) -> ModelResult:
         """Generate a response or raise a normalized router error."""
 
+    def health_check(self) -> ModelHealth:
+        """Return a bounded runtime state without generating or exposing model data."""
+
 
 class DisabledModelRouter:
     """Safe Stage 1 default when no approved local model adapter is configured."""
+
+    def health_check(self) -> ModelHealth:
+        return ModelHealth("disabled", "Local model adapter is disabled.")
 
     async def generate(self, request: ModelRequest) -> ModelResult:
         del request
@@ -288,6 +306,30 @@ class LlamaCppRouter:
         )
         self._request_slot = threading.BoundedSemaphore(1)
 
+    def health_check(self) -> ModelHealth:
+        """Probe only the configured loopback health endpoint; never send a prompt."""
+        try:
+            status, _ = self._open(
+                self.health_url,
+                method="GET",
+                body=None,
+                max_bytes=MAX_MODEL_HEALTH_BYTES,
+                timeout_seconds=min(self.timeout_seconds, 5),
+            )
+        except ModelTimeout:
+            return ModelHealth("not_ready", "Local model runtime health check timed out.")
+        except ModelUnavailable:
+            return ModelHealth("unavailable", "Local model runtime is not reachable.")
+        except ModelRouterError:
+            return ModelHealth("error", "Local model runtime health check was rejected.")
+        if status == 200:
+            return ModelHealth("ready", "Local model runtime is ready.")
+        if status == 404:
+            return ModelHealth("unavailable", "Local model health endpoint is unavailable.")
+        if status in (301, 302, 303, 307, 308, 401, 403):
+            return ModelHealth("error", "Local model health endpoint was redirected or denied.")
+        return ModelHealth("not_ready", "Local model runtime is not ready.")
+
     async def generate(self, request: ModelRequest) -> ModelResult:
         if not isinstance(request, ModelRequest):
             raise ValueError("llama.cpp router requires a validated ModelRequest")
@@ -311,6 +353,7 @@ class LlamaCppRouter:
         method: str,
         body: bytes | None,
         max_bytes: int,
+        timeout_seconds: int | None = None,
     ) -> tuple[int, bytes]:
         headers = {"Accept": "application/json"}
         if body is not None:
@@ -322,7 +365,10 @@ class LlamaCppRouter:
             method=method,
         )
         try:
-            with self._opener.open(request, timeout=self.timeout_seconds) as response:
+            with self._opener.open(
+                request,
+                timeout=self.timeout_seconds if timeout_seconds is None else timeout_seconds,
+            ) as response:
                 status = int(response.status)
                 payload = response.read(max_bytes + 1)
         except urllib.error.HTTPError as error:
