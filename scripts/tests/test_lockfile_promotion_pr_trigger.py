@@ -37,6 +37,26 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn('target_branch="$EVENT_HEAD_BRANCH"', workflow)
         self.assertIn(f'[[ "$target_branch" == "{DESKTOP_BRANCH}" ]]', workflow)
 
+    def test_desktop_promotion_has_trusted_workflow_run_fallback(self):
+        workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
+        self.assertIn("workflow_run:", workflow)
+        self.assertIn('workflows: ["PR Gate", "Trusted PR Policy Audit"]', workflow)
+        self.assertIn("types: [completed]", workflow)
+        self.assertIn("github.event.workflow_run.workflow_id == 440250196", workflow)
+        self.assertIn("github.event.workflow_run.workflow_id == 440387559", workflow)
+        self.assertIn('test "$RUN_HEAD_SHA" = "$pr_head_sha"', workflow)
+        self.assertIn('select(.context == "required-ci")', workflow)
+        self.assertIn('select(.context == "trusted-pr-policy-audit")', workflow)
+        self.assertIn('repo_owner="${GITHUB_REPOSITORY%%/*}"', workflow)
+        self.assertIn('-f head="$repo_owner:$target_branch"', workflow)
+        self.assertIn("promotion_ready=true", workflow)
+        self.assertIn("promotion_ready=false", workflow)
+        self.assertIn("pull-requests: read", workflow)
+        self.assertIn("statuses: read", workflow)
+        self.assertIn("ref: ${{ steps.target.outputs.branch }}", workflow)
+        self.assertIn('test "$(git rev-parse HEAD)" =', workflow)
+        self.assertNotIn("pull_request_target:", workflow)
+
     def test_promotions_checkout_and_push_only_the_validated_branch(self):
         for relative_path, branch in ((ANDROID, ANDROID_BRANCH), (DESKTOP, DESKTOP_BRANCH)):
             with self.subTest(workflow=relative_path):
