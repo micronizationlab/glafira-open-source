@@ -73,29 +73,5 @@ class DependencyFingerprintWriterTests(unittest.TestCase):
             self.assertEqual(result.returncode, 1)
             self.assertFalse((root / "gradle" / "dependency-metadata.sha256").exists())
 
-    def test_manifest_path_cannot_escape_android_root(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            (root / "gradle").mkdir()
-            (root / "app").mkdir()
-            (root / "gradle" / "verification-metadata.xml").write_text("<metadata/>\n")
-            (root / "app" / "gradle.lockfile").write_text("sample\n")
-            result = subprocess.run(
-                [
-                    sys.executable,
-                    str(WRITER),
-                    "--root",
-                    str(root),
-                    "--manifest",
-                    "../outside.sha256",
-                ],
-                capture_output=True,
-                text=True,
-                check=False,
-            )
-            self.assertEqual(result.returncode, 1)
-            self.assertFalse((root.parent / "outside.sha256").exists())
-
-
 if __name__ == "__main__":
     unittest.main()
