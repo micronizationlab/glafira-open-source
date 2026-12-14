@@ -13,7 +13,7 @@
     "kem": "DHKEM_X25519_HKDF_SHA256",
     "kdf": "HKDF_SHA256",
     "aead": "AES_128_GCM",
-    "encapsulated_key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+    "encapsulated_key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
     "ciphertext": "Y2lwaGVydGV4dC1lbmNyeXB0ZWQ="
   }
 }
