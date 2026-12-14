@@ -1,0 +1,8 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:allowBackup="false"
+        android:label="GLAFIRA SQLite3MC POC"
+        android:supportsRtl="true"
+        tools:replace="android:allowBackup,android:label" />
+</manifest>
