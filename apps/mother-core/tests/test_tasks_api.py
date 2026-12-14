@@ -104,6 +104,40 @@ class OwnerTaskApiTests(unittest.TestCase):
         self.assertNotIn("lease_token", first.json())
         self.assertNotIn("worker_id", first.json())
 
+    def test_owner_can_read_worker_readiness_without_sensitive_diagnostics(self):
+        headers = {"Authorization": f"Bearer {self.owner_token}"}
+        response = self.client.get("/owner/v1/task-workers/status", headers=headers)
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        body = response.json()
+        self.assertEqual(body["status"], "disabled_no_handlers")
+        self.assertEqual(body["registered_task_types"], [])
+        self.assertEqual(body["workers_started"], 0)
+        self.assertEqual(body["active_task_count"], 0)
+        self.assertNotIn("lease_token", response.text)
+        self.assertNotIn("payload", response.text)
+        self.assertNotIn("worker_id", response.text)
+
+    def test_device_session_cannot_read_owner_worker_diagnostics(self):
+        response = self.client.get(
+            "/owner/v1/task-workers/status",
+            headers={"Authorization": f"Bearer {self.device_token}"},
+        )
+        self.assertEqual(response.status_code, 401, response.text)
+
+        unauthenticated = self.client.get("/owner/v1/task-workers/status")
+        self.assertEqual(unauthenticated.status_code, 401, unauthenticated.text)
+
+    def test_app_lifespan_starts_and_stops_dormant_worker_runtime(self):
+        runtime = self.app.state.task_worker_runtime
+        self.assertEqual(runtime.diagnostics()["status"], "disabled_no_handlers")
+        self.assertEqual(runtime.diagnostics()["workers_started"], 0)
+
+        self.client.__exit__(None, None, None)
+        self.assertEqual(self.app.state.task_worker_shutdown["status"], "stopped")
+        self.assertTrue(self.app.state.task_worker_shutdown["drained"])
+
     def test_owner_can_list_get_and_read_append_only_state_events(self):
         created = self.post(token=self.owner_token)
         task_id = created.json()["task_id"]
