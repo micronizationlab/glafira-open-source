@@ -430,13 +430,21 @@ class TaskRepository:
                 if recovery_scan_count >= MAX_RECOVERY_ROWS_PER_CLAIM:
                     candidates = connection.execute(
                         """SELECT * FROM tasks
-                           WHERE status='pending'
-                             AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"""
+                           WHERE ((status='pending'
+                                   AND (lease_expires_at IS NULL OR lease_expires_at <= ?))
+                               OR (status='running' AND cancel_requested_at IS NOT NULL
+                                   AND lease_expires_at IS NOT NULL AND lease_expires_at <= ?))"""
                         + task_type_filter + " ORDER BY updated_at, created_at, task_id LIMIT ?",
-                        (now, *task_type_params, MAX_PENDING_SCAN_ROWS_PER_CLAIM),
+                        (now, now, *task_type_params, MAX_PENDING_SCAN_ROWS_PER_CLAIM),
                     ).fetchall()
                     row = None
                     for candidate in candidates:
+                        if (
+                            candidate["status"] == TaskStatus.RUNNING.value
+                            and candidate["cancel_requested_at"] is not None
+                        ):
+                            row = candidate
+                            break
                         candidate_policy = self._retry_policy_for(candidate["task_type"])
                         if int(candidate["attempt_count"]) < candidate_policy.max_attempts:
                             row = candidate
