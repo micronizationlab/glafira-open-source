@@ -4,6 +4,7 @@ import { check } from "@tauri-apps/plugin-updater";
 import { DevicePairingScreen } from "./DevicePairing";
 import { AssistantChat } from "./AssistantChat";
 import { TaskQueueScreen } from "./TaskQueue";
+import { OwnerMemoryScreen } from "./OwnerMemory";
 import { DeviceManagementScreen } from "./DeviceManagement";
 import { BridgeSettingsScreen } from "./BridgeSettings";
 import { ModelRouterSettingsScreen } from "./ModelRouterSettings";
@@ -1514,6 +1515,15 @@ export default function App() {
             <BridgeSettingsScreen coreStatus={coreStatus} />
           ) : activePage === "models" ? (
             <ModelRouterSettingsScreen
+              coreStatus={coreStatus}
+              onSessionExpired={() => {
+                setAuthMode("login");
+                setAuthError("Сессия владельца истекла. Войдите снова.");
+              }}
+            />
+          ) : activePage === "memory" ? (
+            <OwnerMemoryScreen
+              invoke={invoke}
               coreStatus={coreStatus}
               onSessionExpired={() => {
                 setAuthMode("login");
