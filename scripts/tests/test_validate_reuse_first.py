@@ -157,7 +157,7 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self._preflight()
         result = self._run_validator()
         self.assertEqual(result.returncode, 1)
-        self.assertIn("does not contain the completed task contract", result.stderr)
+        self.assertIn("preflight-only commit before implementation", result.stderr)
 
     def test_reuse_assessment_cannot_be_changed_after_implementation(self):
         self._preflight()
