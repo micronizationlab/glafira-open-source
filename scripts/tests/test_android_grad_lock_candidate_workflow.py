@@ -80,6 +80,11 @@ class AndroidGradleLockCandidateWorkflowTests(unittest.TestCase):
         self.assertIn("apps/android/app/build.gradle", self.promotion)
         self.assertIn("apps/android/settings.gradle", self.promotion)
 
+    def test_promotion_rejects_extra_candidate_files_and_non_regular_entries(self):
+        self.assertIn('unexpected_entries="$(find "$RUNNER_TEMP/android-gradle-candidate"', self.promotion)
+        self.assertIn('actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f', self.promotion)
+        self.assertIn('test "$actual_files" = "$expected_files"', self.promotion)
+
     def test_promotion_verifies_and_stages_exact_three_files(self):
         self.assertIn("--manifest gradle/dependency-metadata.sha256", self.promotion)
         self.assertIn("--expected gradle/verification-metadata.xml", self.promotion)
