@@ -15,6 +15,14 @@ on:
         type: boolean
         required: false
         default: true
+      generate_android_dependency_candidate:
+        type: boolean
+        required: false
+        default: false
+      expected_source_sha:
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
     inputs:
       run_android:
@@ -32,6 +40,16 @@ on:
         type: boolean
         required: false
         default: true
+      generate_android_dependency_candidate:
+        description: Generate an Android Gradle lock/verification candidate (manual dispatch only)
+        type: boolean
+        required: false
+        default: false
+      expected_source_sha:
+        description: Exact checked-out source SHA required for candidate generation
+        type: string
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -74,7 +92,20 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+      - name: Validate exact manual Android dependency candidate request
+        if: ${{ inputs.generate_android_dependency_candidate }}
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
+        run: |
+          set -euo pipefail
+          test "$EVENT_NAME" = "workflow_dispatch"
+          [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"
+
       - name: Verify reviewed Gradle dependency fingerprints before tests
+        if: ${{ !inputs.generate_android_dependency_candidate }}
         shell: bash
         run: |
           set -euo pipefail
@@ -82,10 +113,25 @@ jobs:
           test -s apps/android/app/gradle.lockfile
           python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
       - name: Build debug APK using committed dependency baseline
+        if: ${{ !inputs.generate_android_dependency_candidate }}
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
 
+      - name: Generate Android Gradle lock and verification candidate
+        if: ${{ inputs.generate_android_dependency_candidate }}
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:assembleDebugAndroidTest
+
+      - name: Write and verify exact Android dependency fingerprint manifest
+        if: ${{ inputs.generate_android_dependency_candidate }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/write_dependency_fingerprints.py --root apps/android
+          python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+
       - name: Upload verified Android dependency baseline for Full CI
+        if: ${{ success() && !inputs.generate_android_dependency_candidate }}
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: GLAFIRA-Android-Gradle-Lock-Baseline
@@ -95,7 +141,20 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+      - name: Upload exact Android dependency candidate
+        if: ${{ success() && inputs.generate_android_dependency_candidate }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-Android-Gradle-Lock-Candidate-${{ github.sha }}
+          path: |
+            apps/android/app/gradle.lockfile
+            apps/android/gradle/verification-metadata.xml
+            apps/android/gradle/dependency-metadata.sha256
+          if-no-files-found: error
+          retention-days: 90
+
       - name: Run Android JVM unit tests after dependency verification
+        if: ${{ !inputs.generate_android_dependency_candidate }}
         working-directory: apps/android
         run: ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest
 
@@ -159,7 +218,7 @@ jobs:
           retention-days: 3
 
   core-lite:
-    if: ${{ inputs.run_core_lite }}
+    if: ${{ inputs.run_core_lite && !inputs.generate_android_dependency_candidate }}
     name: Core Lite wheel and unit tests
     runs-on: windows-2025
     timeout-minutes: 15
@@ -210,7 +269,7 @@ jobs:
           retention-days: 3
 
   tauri-native-build:
-    if: ${{ inputs.run_desktop }}
+    if: ${{ inputs.run_desktop && !inputs.generate_android_dependency_candidate }}
     name: Tauri native build
     runs-on: windows-2025
     timeout-minutes: 20
