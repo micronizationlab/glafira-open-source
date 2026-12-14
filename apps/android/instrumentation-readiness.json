@@ -33,10 +33,10 @@
         "#486",
         "#501"
       ],
-      "status": "architecture and authority design only; Android chat UI and message lifecycle are not implemented",
+      "status": "Compose shell (#586) and versioned Chat Bridge wire contract (#595) are merged; Android conversation UI, E2EE integration and message lifecycle remain unimplemented.",
       "required_evidence": [
-        "Android conversation/message UI",
-        "owner-authorized message lifecycle tests",
+        "Android conversation/message UI and owner-authorized lifecycle tests",
+        "Tink-backed per-device envelope and message-encryption tests after #527/#591",
         "offline/retry/cancel behavior tests",
         "selected-chat sync and deletion-boundary tests"
       ]
@@ -47,7 +47,7 @@
         "#475",
         "#483"
       ],
-      "status": "Core Lite local adapter exists; owner-facing runtime configuration is still tracked separately; no Android provider runtime is claimed",
+      "status": "Core Lite local adapter and owner-managed Desktop Model Router settings (#588) are implemented; Android provider runtime and Android secret-safe settings persistence remain unimplemented.",
       "required_evidence": [
         "owner-authenticated configuration tests",
         "secret-safe settings persistence tests",
@@ -61,12 +61,12 @@
         "#489",
         "#502"
       ],
-      "status": "durable repository exists but is not exposed through the owner API; #489 explicitly excludes worker/executor implementation",
+      "status": "Owner-only task management API (#489) is merged and tested; bounded local worker execution and its lifecycle remain unimplemented under #502.",
       "required_evidence": [
         "owner-only task create/list/get/event/cancel/retry API tests",
         "device-session denial tests",
         "lease/effect isolation tests",
-        "separately scoped worker lifecycle and execution tests"
+        "bounded worker startup/shutdown, lease heartbeat, checkpoint resume and cancellation tests"
       ]
     },
     {
@@ -75,15 +75,14 @@
         "#485",
         "#487"
       ],
-      "status": "owner-managed memory API and its encryption/recovery boundary remain incomplete",
+      "status": "Core Lite owner-memory implementation is under PR #598; Android-side persistence, production at-rest encryption/recovery and chat/memory separation remain incomplete.",
       "required_evidence": [
-        "owner-consented persistence tests",
-        "encryption-at-rest tests",
-        "recovery and deletion tests",
-        "memory/chat separation tests"
+        "owner-consented Core Lite persistence, versioning and deletion tests",
+        "SQLCipher/Keystore migration and recovery tests after #518 compatibility POC",
+        "Android chat/memory separation tests"
       ]
     }
   ],
   "owner_attestation": null,
-  "notes": "The current MainActivity is a legacy Android Views-based MVP, not a demonstration counter and not yet a Jetpack Compose application. Source currently includes device-local private notes, QR pairing, device-session handling, Bridge connectivity and shared project/task reads; this manifest marks only the separately unit-tested pairing, device-identity, TLS-pinning, session-presentation, local-disconnect and operation-client components as implemented. Private notes, shared-read rendering, background refresh and end-to-end Android-to-Core workflows are not counted as test-backed readiness evidence here. Unit tests are not emulator instrumentation evidence. Keep status blocked; do not enable emulator instrumentation until every required feature is implemented and verified and a separate owner attestation is supplied."
+  "notes": "The Stage 1 Android shell has now been migrated to Jetpack Compose (#586), and the versioned Chat Bridge contract is merged (#595). The current Compose shell is not yet the conversation UI or full message lifecycle. The legacy pairing, device-session, Bridge connectivity, shared-read and local disconnect boundaries remain distinct. Only the separately named and test-backed components in implemented_features are counted as instrumentation readiness evidence. Unit/JVM tests and a shell migration do not substitute for the required end-to-end emulator evidence. Keep status blocked and owner_attestation null until every required feature is implemented, verified and separately attested."
 }
