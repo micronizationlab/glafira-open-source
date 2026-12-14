@@ -643,12 +643,15 @@ paths:
       summary: List HPKE public keys for owner-approved devices in one conversation
       description: >
         Requires a current owner session. Returns only public keysets belonging
-        to enrolled devices explicitly approved for this conversation. The
-        caller uses these public keysets to create per-device wrapped content
-        keys. Historical public keys remain available while retained envelopes
-        reference them; revoked devices are not eligible for new envelopes.
-        This read does not grant or alter any chat permission. Private keys,
-        private keysets and plaintext content keys are never returned.
+        to enrolled devices explicitly approved for this conversation and
+        holding an active chat.read grant. The caller uses these public keysets
+        to create per-device wrapped content keys. Each envelope binds the exact
+        recipient key_id and key_version so rotations cannot silently redirect
+        old envelopes. Historical key records remain available while retained
+        envelopes reference them; revoked devices are not eligible for new
+        envelopes. This read does not grant or alter any chat permission.
+        Private keys, private keysets and plaintext content keys are never
+        returned.
       parameters:
         - name: conversationId
           in: path
