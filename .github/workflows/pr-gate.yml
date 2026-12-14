@@ -213,7 +213,6 @@ jobs:
             exit 1
           fi
           gh api "repos/${GH_REPO}/git/commits/${LIVE_MERGE_SHA}" > "$RUNNER_TEMP/live-merge-commit.json"
-          echo "PR_GATE_STATUS_PUBLISHABLE=true" >> "$GITHUB_ENV"
           # The current run may not yet appear in the paginated listing when
           # a docs-only PR reaches this job immediately. Fetch it directly and
           # merge it into the candidate set before selecting the latest attempt.
@@ -262,7 +261,7 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          if [[ "${PR_GATE_STATUS_PUBLISHABLE:-true}" != "true" ]]; then
+          if [[ "${PR_GATE_STATUS_PUBLISHABLE:-false}" != "true" ]]; then
             echo "Superseded PR Gate run; leaving the latest run's status untouched."
             exit 0
           fi
