@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - maintenance/android-gradle-lockfiles-527
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       source_run_id:
@@ -42,6 +46,7 @@ concurrency:
 
 jobs:
   promote-reviewed-candidate:
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/android-gradle-lockfiles-527' && github.event.pull_request.base.ref == 'main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -54,15 +59,22 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_BRANCH: ${{ github.ref_name }}
-          INPUT_TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
+          INPUT_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.event.inputs.target_branch }}
+          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "push" ]]; then
             target_branch="$EVENT_BRANCH"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            test "$EVENT_HEAD_REPO" = "$GITHUB_REPOSITORY"
+            test "$EVENT_BASE_BRANCH" = "main"
+            target_branch="$EVENT_HEAD_BRANCH"
           else
             target_branch="$INPUT_TARGET_BRANCH"
           fi
-          [[ "$target_branch" =~ ^maintenance/[A-Za-z0-9._/-]+$ ]]
+          [[ "$target_branch" == "maintenance/android-gradle-lockfiles-527" ]]
           git check-ref-format --branch "$target_branch"
           echo "branch=$target_branch" >> "$GITHUB_OUTPUT"
 
@@ -84,7 +96,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "push" ]]; then
+          if [[ "$EVENT_NAME" == "push" || "$EVENT_NAME" == "pull_request" ]]; then
             source_run_id="49232653374"
             source_artifact_name="GLAFIRA-Android-Gradle-Lock-Baseline"
             expected_source_sha="005f7add538439a7c543cbd09b4773259ed8ba4d"
@@ -126,7 +138,7 @@ jobs:
       - name: Verify and promote only the two expected files
         shell: bash
         env:
-          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || github.event.inputs.replace_existing }}
+          REPLACE_EXISTING: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'false' || github.event.inputs.replace_existing }}
         run: |
           set -euo pipefail
           if [[ "$REPLACE_EXISTING" != "true" ]]; then
