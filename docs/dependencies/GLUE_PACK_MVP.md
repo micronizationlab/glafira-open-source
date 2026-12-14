@@ -83,7 +83,7 @@ A package appearing in a lockfile, SBOM or ADR is not proof that its runtime int
 | Android storage security | #518 define encrypted-at-rest storage and migration before production data. |
 | Android background/pairing | #514 migrate QR flow; #314 execute instrumentation tests on an emulator lane. |
 | Core Lite memory | #485 memory v0.1; #487 encryption/recovery boundary. |
-| Model Router | PR #588 implements owner-authenticated local llama.cpp settings, supervised restart/rollback and explicit health probe; pending merge. |
+| Model Router | Integrated by merged PR #588: owner-authenticated local llama.cpp settings, supervised restart/rollback and explicit loopback health probe. The adapter remains opt-in and provider-neutral; no model is required or enabled by default. |
 | Desktop lifecycle | #488 bounded graceful Core Lite shutdown; #539 Core task-executor drain. |
 | Backup / recovery | #275 clean-environment restore drill and verified update checkpoint integration. |
 | Supply chain | #513 Desktop lockfiles; #527 Android Gradle lockfiles and verification metadata. |
