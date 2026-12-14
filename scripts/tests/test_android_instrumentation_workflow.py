@@ -92,6 +92,8 @@ class AndroidInstrumentationWorkflowTests(unittest.TestCase):
         self.assertIn("INSTRUMENTATION_DEADLINE=$((SECONDS + 1200))", RUNNER)
         self.assertIn("INSTRUMENTATION_DEADLINE - SECONDS", RUNNER)
         self.assertIn('timeout --kill-after=15s "$remaining"', RUNNER)
+        self.assertIn("force_stop_timeout=15", RUNNER)
+        self.assertIn('timeout --kill-after=5s "$force_stop_timeout"', RUNNER)
         self.assertNotIn("timeout --kill-after=15s 1200", RUNNER)
         self.assertIn("timeout --kill-after=10s 60", RUNNER)
         self.assertIn("trap cleanup EXIT", RUNNER)
