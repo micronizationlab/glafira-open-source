@@ -53,6 +53,27 @@
 - Reuse-first does not bypass dependency governance: exact pins, license/provenance review, owner approval where required, generated lock/verification metadata, SBOM and CI remain mandatory. Prefer already-approved dependencies and native platform APIs when they satisfy the requirement.
 - During implementation, re-check the candidate register when a task crosses a stage gate or discovers a new requirement. If a suitable component becomes available before the feature is complete, stop expanding the custom implementation and reassess integration before proceeding.
 
+### Mandatory pre-implementation reuse-first gate
+
+For every PR that changes application code, contracts/schemas, dependencies/lockfiles, build tooling, CI workflows or executable scripts, use a two-phase branch history. A reuse assessment written after implementation has started is not accepted.
+
+**Phase A — preflight commit (must come first):**
+1. Create exactly one active task record using schema version `1.2.0`.
+2. Inspect existing GLAFIRA code and the Glue Pack, then evaluate relevant platform APIs, already-approved dependencies and maintained upstream components before choosing a custom implementation.
+3. Record the selected component or custom decision, exact version/upstream/evidence, license/provenance, maintenance/security, platform compatibility, resource impact, architecture/data-boundary fit, integration effort and migration/exit path.
+4. For `integrate` or `adapt`, identify at least one selected candidate. For `custom`, list the suitable-looking candidates that were rejected/deferred and the concrete reasons; an empty candidate list is not a valid custom justification.
+5. Update `docs/dependencies/GLUE_PACK_MVP.md` and the dependency ledger in this same preflight phase when a component/dependency selection changes.
+6. Commit only the task JSON and preflight decision documents (component register/ledger/ADR as applicable). Do not include application code, tests, dependency manifests/lockfiles, scripts or workflow implementation in this commit.
+
+**Phase B — implementation commits (only after Phase A):**
+- Start code, tests, manifests or workflow implementation in a later commit whose parent already contains the complete preflight task record.
+- Keep the task's `reuse_assessment` unchanged after implementation begins. If the assessment must change because new evidence appears, stop implementation, make a new preflight decision commit, then continue.
+- Keep one task per PR and ensure every changed implementation path is covered by that task's `allowed_paths`; never touch a `forbidden_paths` entry.
+- If a suitable reusable block is found before the feature is complete, stop expanding the custom implementation and pivot to integration. Do not dismiss a suitable block because bespoke files have already been started.
+- PR Gate validates commit ordering, the preflight timestamp, candidate selection, one-task scope and path boundaries. A PR that writes code before its preflight commit fails the gate.
+
+Existing PRs and legacy schema 1.0.0/1.1.0 task records are grandfathered by the rollout policy. New implementation PRs must use schema 1.2.0.
+
 ## GLAFIRA review anti-loop policy
 
 - This is GLAFIRA's internal change-review method; it does not enable or instruct reviewer bots. Coding bots remain code-authoring-only and must not review, test, audit, or make merge decisions.
@@ -161,9 +182,9 @@ GLAFIRA самостоятельно сливает PR, когда одновр�
 - Restore strict per-PR formatting, typecheck, and lifecycle gates only after Stage 1 P0 work (Authority Model, Offline Sync, Security/device trust, Model Router) is closed and contracts have an owner-accepted stable baseline.
 
 
-## Mandatory reuse assessment before implementation (task schema 1.1.0)
+## Mandatory reuse assessment before implementation (task schema 1.2.0)
 
-- Every newly created implementation task MUST use autonomy task schema version `1.1.0` and include a complete `reuse_assessment`. Version `1.0.0` is retained only for already-existing legacy tasks; do not create new 1.0.0 tasks.
+- Every newly created implementation task MUST use autonomy task schema version `1.2.0` and include a complete `reuse_assessment` with the pre-implementation attestation. Existing task records using schema `1.0.0` or `1.1.0` remain valid as legacy records; do not create new implementation tasks with those versions.
 - Complete the assessment during task planning, before creating overlapping implementation files, branches of code, or custom modules. The assessment is a start gate, not a retrospective checklist.
 - Review, at minimum: (1) existing GLAFIRA code/contracts and current module boundaries; (2) platform-native APIs/SDKs; (3) already-approved direct and transitive dependencies in the dependency ledger/lockfiles; (4) the component catalogue and Glue Pack candidate register; and (5) credible maintained upstream projects where a gap remains.
 - Record the search scope and findings in `reuse_assessment`. For every serious candidate, record its exact upstream URL and version/revision (or explicitly state that it is unknown), evidence, compatibility, license/provenance, maintenance/security, resource impact, architecture/data-boundary fit, integration effort and migration/exit implications. Do not treat a catalogue entry or package name as proof of suitability.

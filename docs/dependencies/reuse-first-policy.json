@@ -1,0 +1,43 @@
+{
+  "policy_version": "1.0.0",
+  "enforce_after": "2026-12-14T14:25:15Z",
+  "grandfather_preexisting_prs": true,
+  "required_task_schema_version": "1.2.0",
+  "task_file_glob": ".autonomy/tasks/active/*.json",
+  "exactly_one_task_file": true,
+  "require_preflight_commit": true,
+  "require_reuse_assessment_unchanged": true,
+  "require_allowed_paths": true,
+  "preflight_globs": [
+    ".autonomy/tasks/active/*.json",
+    "AGENTS.md",
+    "docs/dependencies/reuse-first-policy.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/architecture/adr/*.md"
+  ],
+  "implementation_globs": [
+    ".autonomy/tasks/schema.json",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "packages/**",
+    "scripts/**",
+    ".github/workflows/**",
+    "**/gradle.lockfile",
+    "**/package-lock.json",
+    "**/Cargo.lock",
+    "**/libs.versions.toml",
+    "**/build.gradle",
+    "**/build.gradle.kts",
+    "**/settings.gradle",
+    "**/settings.gradle.kts",
+    "**/pom.xml",
+    "**/requirements*.txt",
+    "**/pyproject.toml",
+    "**/Cargo.toml",
+    "**/package.json"
+  ],
+  "custom_decision": "custom",
+  "no_new_code_decision": "no_new_code"
+}

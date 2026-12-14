@@ -1,0 +1,118 @@
+{
+  "schema_version": "1.2.0",
+  "task_id": "reuse-first-preimplementation-gate-648",
+  "title": "Enforce pre-implementation reuse-first commit ordering",
+  "module": "project-governance",
+  "goal": "Make component discovery and selection a verifiable precondition for implementation by requiring a separate preflight-only commit before code, dependency, test or workflow implementation.",
+  "inputs": [
+    "Issue #648",
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    "scripts/validate_active_tasks.py",
+    ".github/workflows/pr-gate.yml",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv",
+    ".autonomy/tasks/active/reuse-first-task-contract-v1-1.json"
+  ],
+  "outputs": [
+    "Backward-compatible task schema 1.2.0 with pre-implementation assessment fields",
+    "Repository reuse-first enforcement policy",
+    "Git-history validator for preflight-before-implementation ordering",
+    "PR Gate enforcement and regression tests"
+  ],
+  "acceptance_criteria": [
+    "Schema 1.0.0 and 1.1.0 task records remain valid.",
+    "New 1.2.0 implementation tasks require reviewed_before_implementation=true and an ISO-8601 reviewed_at.",
+    "integrate/adapt/custom decisions require evidence-backed candidate records; integrate/adapt require a selected suitable candidate and custom requires documented rejected/deferred candidates.",
+    "Implementation PRs contain exactly one active task record and a separate preflight-only commit before any implementation path changes.",
+    "The first implementation commit has a parent containing the complete task contract and reuse assessment.",
+    "The final reuse_assessment is byte-for-byte semantically unchanged from the pre-implementation record.",
+    "Every changed implementation path is covered by allowed_paths and no forbidden path is changed.",
+    "PR Gate validates the new rule while existing PRs created before the enforcement timestamp remain grandfathered.",
+    "Tests cover valid preflight ordering, missing/late task record, post-hoc assessment mutation, invalid candidate selection, multiple task records and path-scope violations."
+  ],
+  "allowed_paths": [
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    ".autonomy/tasks/active/reuse-first-preimplementation-gate-648.json",
+    "docs/dependencies/reuse-first-policy.json",
+    "scripts/validate_reuse_first.py",
+    "scripts/tests/test_validate_reuse_first.py",
+    "scripts/tests/test_validate_active_tasks.py",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "runtime dependencies",
+    "lockfiles",
+    "secrets/**",
+    ".env*",
+    "release configuration"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #630 reuse-assessment schema 1.1.0 merged"
+  ],
+  "spec_refs": [
+    "Issue #648",
+    "Issue #630",
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    ".github/workflows/pr-gate.yml",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "python -m unittest scripts.tests.test_validate_reuse_first",
+    "python scripts/validate_reuse_first.py --base origin/main --head HEAD",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "reuse-first-preimplementation-gate-648-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the existing AGENTS.md reuse-first policy, schema 1.1.0, validate_active_tasks.py, PR Gate policy-checks job and active reuse-first task records.",
+      "Confirmed schema 1.1.0 requires a structured assessment but does not verify that the assessment was committed before implementation.",
+      "Confirmed docs/dependencies/GLUE_PACK_MVP.md is the current component register and dependency-ledger.csv is the existing dependency ledger."
+    ],
+    "platform_api_review": [
+      "Reuses the Git CLI already available in GitHub Actions to inspect base/head commits, parents, changed paths and commit timestamps.",
+      "Reuses the existing PR Gate policy-checks job; no new GitHub API or external service is needed."
+    ],
+    "approved_dependency_review": [
+      "Reuses the existing jsonschema==4.23.0 dependency and Draft 2020-12 schema validator.",
+      "The new chronology/path validator uses Python standard library and Git only; no package or runtime dependency is added."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing Draft 2020-12 task schema + active-task validator + Git history",
+        "upstream": "internal: .autonomy/tasks/schema.json; scripts/validate_active_tasks.py; Git",
+        "version": "main@2026-12-14",
+        "evidence": "PR Gate already runs validate_active_tasks.py and the repository already stores complete commit history in checkout; the missing behavior is chronological preflight enforcement.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned scripts and schema; Python standard library and Git are already part of the CI runner.",
+        "maintenance_security": "No third-party service or dependency; validation runs locally against immutable Git objects and task JSON.",
+        "platform_compatibility": "Supported by the existing Ubuntu GitHub Actions runner and Python 3.12 policy-checks job.",
+        "resource_impact": "Small bounded scan of the PR commit range and one task record; no runtime impact.",
+        "architecture_data_boundary_fit": "Governance-only metadata; no product payloads, secrets, external egress or production authority.",
+        "integration_effort": "Extend the existing schema/validator and add one PR Gate policy-check step.",
+        "migration_exit": "Schema 1.0.0 and 1.1.0 remain valid; enforcement is activated by a base-branch policy file and can be rolled back by reverting that policy and gate step."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Draft 2020-12 autonomy task schema, validate_active_tasks.py and Git commit history",
+    "integration_boundary": "Extend .autonomy/tasks/schema.json; add scripts/validate_reuse_first.py; invoke it from .github/workflows/pr-gate.yml policy-checks; document the two-phase process in AGENTS.md.",
+    "rationale": "The repository already has structured task contracts, a schema validator, a component register and complete Git history. The missing control is timing, not discovery infrastructure. Extending those existing mechanisms prevents post-hoc reuse assessments without adding a planner, service or dependency.",
+    "reviewed_at": "2026-12-14T14:25:15Z"
+  }
+}
