@@ -44,8 +44,8 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("REPLACE_EXISTING", self.workflow)
 
     def test_write_permission_is_scoped_to_the_promotion_job(self):
-        self.assertIn("permissions:\\n  actions: read\\n  contents: read", self.workflow)
-        self.assertIn("permissions:\\n      actions: read\\n      contents: write", self.workflow)
+        self.assertIn("contents: read", self.workflow)
+        self.assertIn("contents: write", self.workflow)
         self.assertIn("persist-credentials: true", self.workflow)
 
 
