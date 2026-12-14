@@ -5728,6 +5728,28 @@ fn main() {
 }
 
 #[cfg(test)]
+mod owner_memory_ipc_tests {
+    use super::{owner_memory_path, owner_memory_query_path};
+
+    #[test]
+    fn memory_paths_validate_identifiers_and_encode_search_as_utf8_query() {
+        assert_eq!(
+            owner_memory_path(Some("a1b2c3"), "/versions?limit=20&offset=0").unwrap(),
+            "/owner/v1/memory/a1b2c3/versions?limit=20&offset=0"
+        );
+        assert!(owner_memory_path(Some("../escape"), "").is_err());
+        assert!(owner_memory_path(Some(""), "").is_err());
+        assert_eq!(
+            owner_memory_query_path(Some("amber + resin/шунгит"), 20, 40).unwrap(),
+            "/owner/v1/memory?limit=20&offset=40&query=amber%20%2B%20resin%2F%D1%88%D1%83%D0%BD%D0%B3%D0%B8%D1%82"
+        );
+        assert!(owner_memory_query_path(Some("  "), 20, 0).is_err());
+        assert!(owner_memory_query_path(None, 0, 0).is_err());
+        assert!(owner_memory_query_path(None, 20, 1001).is_err());
+    }
+}
+
+#[cfg(test)]
 mod bridge_tls_file_tests {
     use super::selected_bridge_tls_paths;
     use std::path::PathBuf;
