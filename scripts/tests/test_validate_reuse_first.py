@@ -118,9 +118,13 @@ class ReuseFirstPreflightTests(unittest.TestCase):
             },
         }
 
-    def _preflight(self, task=None):
+    def _preflight(self, task=None, glue_entry=None):
         self._write(TASK_PATH, task or self._task())
-        self._git("add", TASK_PATH)
+        paths = [TASK_PATH]
+        if glue_entry is not None:
+            self._write("docs/dependencies/GLUE_PACK_MVP.md", glue_entry)
+            paths.append("docs/dependencies/GLUE_PACK_MVP.md")
+        self._git("add", *paths)
         self._git("commit", "-m", "chore(task): record reuse-first preflight")
 
     def _implementation(self):
@@ -177,6 +181,29 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         result = self._run_validator()
         self.assertEqual(result.returncode, 1)
         self.assertIn("require a selected suitable candidate", result.stderr)
+
+    def test_new_external_candidate_requires_preflight_component_register_entry(self):
+        task = self._task()
+        candidate = task["reuse_assessment"]["external_candidates"][0]
+        candidate["name"] = "Vendor encryption SDK"
+        candidate["upstream"] = "https://github.com/vendor/encryption-sdk"
+        task["reuse_assessment"]["selected_component"] = "Vendor encryption SDK"
+        self._preflight(task)
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must be entered in GLUE_PACK_MVP.md during preflight", result.stderr)
+
+    def test_new_external_candidate_passes_when_registered_in_preflight(self):
+        task = self._task(allowed=[TASK_PATH, "apps/**", "docs/dependencies/GLUE_PACK_MVP.md"])
+        candidate = task["reuse_assessment"]["external_candidates"][0]
+        candidate["name"] = "Vendor encryption SDK"
+        candidate["upstream"] = "https://github.com/vendor/encryption-sdk"
+        task["reuse_assessment"]["selected_component"] = "Vendor encryption SDK"
+        self._preflight(task, glue_entry="Vendor encryption SDK | https://github.com/vendor/encryption-sdk\n")
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
 
     def test_custom_decision_requires_rejected_candidates(self):
         rejected = self._task()["reuse_assessment"]["external_candidates"][0]
