@@ -837,8 +837,7 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now,
-                allow_cancel_requested=True,
+                connection, task_id=task_id, lease_token=lease_token, now=now
             )
             duplicate_id = connection.execute(
                 "SELECT task_id, idempotency_key FROM task_effects WHERE effect_id = ?",
@@ -895,8 +894,7 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now,
-                allow_cancel_requested=True,
+                connection, task_id=task_id, lease_token=lease_token, now=now
             )
             task = connection.execute(
                 "SELECT task_type, attempt_count FROM tasks WHERE task_id = ?", (task_id,)
@@ -957,7 +955,8 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now
+                connection, task_id=task_id, lease_token=lease_token, now=now,
+                allow_cancel_requested=True,
             )
             cursor = connection.execute(
                 """UPDATE task_effects SET status=?, provider_reference=?, updated_at=?
@@ -1003,7 +1002,8 @@ class TaskRepository:
             connection.execute("BEGIN IMMEDIATE")
             now = _utc_now()
             self._require_active_lease(
-                connection, task_id=task_id, lease_token=lease_token, now=now
+                connection, task_id=task_id, lease_token=lease_token, now=now,
+                allow_cancel_requested=True,
             )
             cursor = connection.execute(
                 """UPDATE task_effects SET status=?, provider_reference=?,
