@@ -58,6 +58,7 @@ test("creates verified recovery before downloading and installing", async () => 
     "recovery",
     "progress:download",
     "download",
+    "session",
     "progress:install",
     "install",
   ]);
