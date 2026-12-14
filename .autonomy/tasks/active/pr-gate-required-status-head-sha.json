@@ -11,13 +11,13 @@
     "Issue #577 merge-block evidence"
   ],
   "outputs": [
-    "PR Gate publishes pending, success and failure required-ci statuses against github.event.pull_request.head.sha",
-    "Workflow status descriptions explicitly identify the PR head commit"
+    "PR Gate publishes pending, success and failure required-ci statuses against the exact PR head SHA and synthetic merge SHA",
+    "Workflow status descriptions explicitly identify both target commits"
   ],
   "acceptance_criteria": [
-    "The pending status is published against the live PR head SHA, not the synthetic merge ref.",
-    "The success status is published against the same exact PR head SHA after all required validations pass.",
-    "The failure status is published against the same exact PR head SHA when a required validation fails.",
+    "The pending status is published against both the live PR head SHA and the synthetic merge SHA.",
+    "The success status is published against both exact SHAs after all required validations pass.",
+    "The failure status is published against both exact SHAs when a required validation fails.",
     "Non-pull-request workflow behavior is unchanged.",
     "The active task validator and PR Gate pass on the exact PR head."
   ],
