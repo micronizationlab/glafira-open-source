@@ -35,6 +35,8 @@ dependencies {
     testImplementation "junit:junit:4.13.2"
     testImplementation "com.vaadin.external.google:android-json:0.0.20131108.vaadin1"
     implementation "com.journeyapps:zxing-android-embedded:4.3.0"
+    // Explicitly pinned for ComponentActivity and registerForActivityResult / ScanContract.
+    implementation "androidx.activity:activity:1.10.1"
     androidTestImplementation "androidx.test:runner:1.6.2"
     androidTestImplementation "androidx.test:rules:1.6.1"
     androidTestImplementation "androidx.test:core:1.6.1"
