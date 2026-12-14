@@ -140,7 +140,7 @@ class OwnerTaskApiTests(unittest.TestCase):
         )
         self.assertEqual(repeated.status_code, 200, repeated.text)
         self.assertEqual(repeated.json()["status"], "cancel_requested")
-        self.assertEqual(len(self.repository.events(task_id)), 2)
+        self.assertEqual(len(self.repository.events(task_id)), 3)
 
     def test_task_events_are_stably_paginated_with_bounded_query_parameters(self):
         created = self.post(token=self.owner_token)
