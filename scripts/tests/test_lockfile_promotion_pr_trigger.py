@@ -26,15 +26,21 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
 
     def test_desktop_promotion_pr_trigger_remains_limited_to_its_maintenance_branch(self):
         workflow = (ROOT / DESKTOP).read_text(encoding="utf-8")
-        self.assertIn("pull_request:", workflow)
+        event_block = workflow.split("on:", 1)[1].split("permissions:", 1)[0]
+        validation = workflow.split("  validate-promotion:", 1)[1].split("  promote-lockfiles:", 1)[0]
+        self.assertIn("pull_request:", event_block)
         self.assertIn("types: [opened, synchronize, reopened]", workflow)
         self.assertIn("branches:\n      - main", workflow)
-        self.assertIn("if: ${{ github.event_name == 'push' || github.event_name == 'workflow_run' || github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/desktop-lockfiles-513' && github.event.pull_request.base.ref == 'main') }}", workflow)
+        self.assertIn("paths:", event_block)
+        self.assertIn(".autonomy/tasks/active/desktop-lockfile-promotion-recovery-632.json", event_block)
+        self.assertIn("apps/mother-desktop/package-lock.json", event_block)
+        self.assertIn("apps/mother-desktop/src-tauri/Cargo.lock", event_block)
+        self.assertNotIn("    if:", validation)
         self.assertIn("EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", workflow)
         self.assertIn("EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}", workflow)
         self.assertIn("EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}", workflow)
-        self.assertIn('test "$EVENT_HEAD_REPO" = "$GITHUB_REPOSITORY"', workflow)
-        self.assertIn('test "$EVENT_BASE_BRANCH" = "main"', workflow)
+        self.assertIn('if [[ "$EVENT_HEAD_REPO" != "$GITHUB_REPOSITORY"', validation)
+        self.assertIn('"$EVENT_BASE_BRANCH" != "main"', validation)
         self.assertIn('target_branch="$EVENT_HEAD_BRANCH"', workflow)
         self.assertIn(f'[[ "$target_branch" == "{DESKTOP_BRANCH}" ]]', workflow)
 
@@ -46,7 +52,7 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("RUN_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}", workflow)
         self.assertIn('[[ "$RUN_WORKFLOW_ID" == "440250196" ]]', workflow)
         self.assertIn('[[ "$RUN_WORKFLOW_ID" == "440387559" ]]', workflow)
-        self.assertIn('test "$RUN_HEAD_SHA" = "$pr_head_sha"', workflow)
+        self.assertIn('"$RUN_HEAD_SHA" != "$pr_head_sha"', workflow)
         self.assertIn('select(.context == "required-ci")', workflow)
         self.assertIn('select(.context == "trusted-pr-policy-audit")', workflow)
         self.assertIn('repo_owner="${GITHUB_REPOSITORY%%/*}"', workflow)
@@ -129,7 +135,7 @@ class LockfilePromotionWorkflowTests(unittest.TestCase):
 
         desktop = (ROOT / DESKTOP).read_text(encoding="utf-8")
         self.assertIn("REPLACE_EXISTING", desktop)
-        self.assertIn("github.event_name == 'pull_request'", desktop)
+        self.assertIn("workflow_dispatch", desktop)
         self.assertIn("refusing", desktop)
         self.assertIn("replacement", desktop)
 
