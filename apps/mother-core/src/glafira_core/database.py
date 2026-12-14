@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -710,6 +710,43 @@ class Database:
         connection.execute("PRAGMA user_version = 19")
 
     @staticmethod
+    def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
+        """Add a separate owner-confirmed memory domain with version history."""
+        connection.execute(
+            """CREATE TABLE owner_memory_entries (
+                memory_id TEXT PRIMARY KEY CHECK (length(memory_id) = 32),
+                title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
+                content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 16384),
+                source_label TEXT CHECK (source_label IS NULL OR length(source_label) <= 80),
+                source_reference TEXT CHECK (source_reference IS NULL OR length(source_reference) <= 512),
+                version INTEGER NOT NULL CHECK (version >= 1),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                deleted_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE owner_memory_versions (
+                memory_id TEXT NOT NULL REFERENCES owner_memory_entries(memory_id) ON DELETE CASCADE,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                source_label TEXT,
+                source_reference TEXT,
+                change_type TEXT NOT NULL CHECK (change_type IN ('created','updated','restored','deleted')),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(memory_id, version)
+            )"""
+        )
+        connection.execute("CREATE INDEX idx_owner_memory_active_updated ON owner_memory_entries(deleted_at, updated_at DESC, memory_id)")
+        connection.execute(
+            """CREATE TRIGGER owner_memory_versions_no_update
+               BEFORE UPDATE ON owner_memory_versions
+               BEGIN SELECT RAISE(ABORT, 'owner memory versions are immutable'); END"""
+        )
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "20"))
+        connection.execute("PRAGMA user_version = 20")
+    @staticmethod
     def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
         """Create the task-list performance index without changing data schema version."""
         task_columns = {
@@ -832,9 +869,12 @@ class Database:
                     if current_version == 18:
                         self._migrate_v18_to_v19(connection)
                         current_version = 19
+                    if current_version == 19:
+                        self._migrate_v19_to_v20(connection)
+                        current_version = 20
 
                     # This index is safe to ensure on every startup and does not
-                    # invalidate existing v19 backup/restore compatibility.
+                    # invalidate existing v20 backup/restore compatibility.
                     self._ensure_task_chronology_index(connection)
                 return
             except sqlite3.OperationalError as error:
