@@ -89,6 +89,16 @@ jobs:
       - name: Test active autonomy task validation
         run: python -m unittest scripts.tests.test_validate_active_tasks
 
+      - name: Test reuse-first preflight ordering
+        run: python -m unittest scripts.tests.test_validate_reuse_first
+
+      - name: Validate reuse-first preflight ordering
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: python scripts/validate_reuse_first.py --base "$BASE_SHA" --head "$HEAD_SHA"
+
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
         env:
