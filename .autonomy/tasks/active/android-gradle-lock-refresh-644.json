@@ -1,0 +1,92 @@
+{
+  "schema_version": "1.1.0",
+  "task_id": "android-gradle-lock-refresh-644",
+  "title": "Add reviewed Android Gradle dependency-baseline refresh workflow",
+  "module": "android-dependency-supply-chain",
+  "goal": "Provide a branch/SHA-bound, immutable candidate-generation and reviewed-promotion path for Android Gradle lock and verification metadata, without weakening normal strict CI or writing to main.",
+  "inputs": [
+    "Issue #644",
+    "AGENTS.md",
+    "Issue #527 and its fixed-artifact promotion workflow",
+    ".github/workflows/android-gradle-lockfile-baseline.yml",
+    ".github/workflows/fast-ci.yml",
+    "apps/android/gradle/dependency-metadata.sha256",
+    "scripts/verify_dependency_fingerprints.py",
+    "Issue #591 and its Tink dependency graph"
+  ],
+  "outputs": [
+    "A candidate-generation path isolated from ordinary PR builds",
+    "Immutable artifact with exact run, source branch, source SHA, artifact ID/name/digest and two allowed files",
+    "Reviewed promotion path restricted to the selected maintenance/feature branch",
+    "Workflow contract tests for fail-closed source and artifact validation"
+  ],
+  "acceptance_criteria": [
+    "Only explicitly selected same-repository branches and exact source SHAs can generate candidates.",
+    "Candidate generation does not modify committed dependency metadata and cannot write to main.",
+    "Candidate artifacts contain only apps/android/app/gradle.lockfile and apps/android/gradle/verification-metadata.xml.",
+    "Promotion verifies run conclusion, source branch/SHA, artifact identity/digest, exact file set and dependency fingerprints before writing.",
+    "Normal Fast/Full CI remains strict and never regenerates lockfiles or verification hashes.",
+    "Workflow tests reject unapproved branches, stale SHAs, mismatched artifacts, extra files and main writes.",
+    "No runtime dependencies are added; policy checks, Contract Compatibility and PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-gradle-lock-refresh-644.json",
+    ".github/workflows/android-gradle-lockfile-baseline.yml",
+    "scripts/tests/test_android_gradle_lockfile_baseline_workflow.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    ".github/workflows/fast-ci.yml",
+    ".github/workflows/android-build.yml",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #527 baseline merged",
+    "Issue #591 selected Tink dependency graph; this workflow must not modify that implementation"
+  ],
+  "spec_refs": [
+    "Issue #644",
+    "Issue #527",
+    "Issue #591",
+    "AGENTS.md reuse-first component integration policy",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_android_gradle_lockfile_baseline_workflow",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-gradle-lock-refresh-644-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected .github/workflows/android-gradle-lockfile-baseline.yml; it only promotes the fixed #586 artifact and has no general candidate-generation path.",
+      "Inspected .github/workflows/fast-ci.yml; normal Android CI verifies committed fingerprints and builds with strict dependency verification.",
+      "Inspected scripts/verify_dependency_fingerprints.py and the existing dependency metadata manifest; these should remain the integrity gate."
+    ],
+    "platform_api_review": [
+      "Reuse GitHub Actions workflow_dispatch and immutable run artifacts, GitHub run metadata and branch refs; no new platform service is needed."
+    ],
+    "approved_dependency_review": [
+      "Reuse the pinned Gradle wrapper, existing Gradle dependency locking and dependency-verification metadata; no runtime or build dependency addition is needed."
+    ],
+    "external_candidates": [],
+    "decision": "adapt",
+    "selected_component": "Existing Android Gradle baseline promotion workflow, GitHub Actions artifacts and fingerprint verifier",
+    "integration_boundary": ".github/workflows/android-gradle-lockfile-baseline.yml plus isolated workflow contract tests",
+    "rationale": "The project already has a safe fixed-artifact promotion workflow and a strict normal-CI verifier. The missing capability is generating a new candidate for a newly approved dependency graph; extend the existing mechanism rather than hand-edit lockfiles, invent hashes or introduce a second supply-chain service.",
+    "reviewed_at": "2026-12-14"
+  }
+}
