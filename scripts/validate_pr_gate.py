@@ -57,7 +57,14 @@ def validate_live_merge_ref(
     parent_shas = [
         parent.get("sha") for parent in parents if isinstance(parent, dict)
     ]
-    if len(parent_shas) != 2 or len(set(parent_shas)) != 2:
+    if len(parent_shas) != 2 or any(
+        not isinstance(parent_sha, str)
+        or len(parent_sha) != 40
+        or any(character not in "0123456789abcdef" for character in parent_sha.lower())
+        for parent_sha in parent_shas
+    ):
+        return False, None, "Live merge commit has malformed or duplicate parents"
+    if len(set(parent_shas)) != 2:
         return False, None, "Live merge commit has malformed or duplicate parents"
     if set(parent_shas) != {event_head_sha, event_base_sha}:
         return False, None, "Live merge commit parents do not match the validated PR head and base"
