@@ -36,33 +36,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download Fast CI verified Gradle dependency baseline
-        id: download-fast-baseline
-        if: github.event_name == 'pull_request'
-        continue-on-error: true
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          name: GLAFIRA-Android-Gradle-Lock-Baseline
-          path: apps/android
-
-      - name: Detect Fast CI dependency baseline
-        id: android-baseline
-        shell: bash
-        run: |
-          if [[ -s apps/android/gradle/verification-metadata.xml && -s apps/android/app/gradle.lockfile ]]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          fi
-
       - name: Restore Full CI Gradle dependency cache
-        if: github.event_name == 'pull_request' && steps.android-baseline.outputs.available == 'true'
+        if: github.event_name == 'pull_request'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: full-gradle-v1-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/dependency-metadata.sha256') }}
+          key: full-gradle-v1-${{ runner.os }}-${{ hashFiles('apps/android/**/*.gradle*', 'apps/android/gradle/wrapper/gradle-wrapper.properties', 'apps/android/gradle/dependency-metadata.sha256', 'apps/android/gradle/verification-metadata.xml', 'apps/android/app/gradle.lockfile') }}
 
       - name: Verify Kotlin Android plugin-marker bypass
         run: |
@@ -87,26 +68,17 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Generate candidate locks and build APKs on clean non-PR runs
-        if: github.event_name != 'pull_request' || steps.android-baseline.outputs.available != 'true'
-        working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify committed Android dependency baseline before build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s apps/android/gradle/verification-metadata.xml
+          test -s apps/android/app/gradle.lockfile
+          python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
 
-      - name: Build APKs using Fast CI verified dependency baseline
-        if: github.event_name == 'pull_request' && steps.android-baseline.outputs.available == 'true'
+      - name: Build APKs using committed dependency baseline
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
-
-      - name: Preserve candidate Gradle metadata before baseline enforcement
-        if: always()
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: GLAFIRA-Android-Full-Gradle-Candidate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            apps/android/gradle/verification-metadata.xml
-            apps/android/app/gradle.lockfile
-          if-no-files-found: warn
-          retention-days: 7
+        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Enforce reviewed Gradle dependency baseline before tests and publishing
         run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
@@ -132,7 +104,6 @@ jobs:
           name: GLAFIRA-Android-Gradle-Locks
           path: |
             apps/android/gradle/verification-metadata.xml
-            apps/android/gradle.lockfile
             apps/android/app/gradle.lockfile
           if-no-files-found: error
           retention-days: 7

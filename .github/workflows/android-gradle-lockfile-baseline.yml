@@ -54,7 +54,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_BRANCH: ${{ github.ref_name }}
-          INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
+          INPUT_TARGET_BRANCH: ${{ github.event.inputs.target_branch }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "push" ]]; then
@@ -77,10 +77,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT_NAME: ${{ github.event_name }}
-          INPUT_RUN_ID: ${{ inputs.source_run_id }}
-          INPUT_ARTIFACT_NAME: ${{ inputs.source_artifact_name }}
-          INPUT_SOURCE_SHA: ${{ inputs.expected_source_sha }}
-          INPUT_SOURCE_BRANCH: ${{ inputs.expected_source_branch }}
+          INPUT_RUN_ID: ${{ github.event.inputs.source_run_id }}
+          INPUT_ARTIFACT_NAME: ${{ github.event.inputs.source_artifact_name }}
+          INPUT_SOURCE_SHA: ${{ github.event.inputs.expected_source_sha }}
+          INPUT_SOURCE_BRANCH: ${{ github.event.inputs.expected_source_branch }}
         shell: bash
         run: |
           set -euo pipefail
@@ -126,12 +126,19 @@ jobs:
       - name: Verify and promote only the two expected files
         shell: bash
         env:
-          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || inputs.replace_existing }}
+          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || github.event.inputs.replace_existing }}
         run: |
           set -euo pipefail
           if [[ "$REPLACE_EXISTING" != "true" ]]; then
-            test ! -e apps/android/gradle/verification-metadata.xml
-            test ! -e apps/android/app/gradle.lockfile
+            if [[ -e apps/android/gradle/verification-metadata.xml && -e apps/android/app/gradle.lockfile ]]; then
+              python3 scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+              echo "The reviewed Gradle baseline is already present and fingerprint-valid."
+              exit 0
+            fi
+            if [[ -e apps/android/gradle/verification-metadata.xml || -e apps/android/app/gradle.lockfile ]]; then
+              echo "A partial Gradle baseline exists; refusing an implicit replacement."
+              exit 1
+            fi
           fi
           install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml" apps/android/gradle/verification-metadata.xml
           install -D -m 0644 "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile" apps/android/app/gradle.lockfile
