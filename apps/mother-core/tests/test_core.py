@@ -49,6 +49,8 @@ class DatabaseTests(unittest.TestCase):
             database = Database(Path(directory) / "owner-action-proofs.sqlite3")
             database.initialize()
             with database.connection() as connection:
+                connection.execute("DROP TABLE owner_memory_versions")
+                connection.execute("DROP TABLE owner_memory_entries")
                 connection.execute("DROP TABLE owner_action_proofs")
                 connection.execute(
                     "UPDATE core_metadata SET value='17' WHERE key='schema_version'"
@@ -58,7 +60,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 19)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 20)
                 columns = {
                     row["name"] for row in connection.execute("PRAGMA table_info(owner_action_proofs)")
                 }
@@ -93,6 +95,8 @@ class DatabaseTests(unittest.TestCase):
                        ) VALUES ('tasks', 'task-deleted', 'operation-delete', 3, 7,
                                  '2026-01-03T00:00:00Z')"""
                 )
+                connection.execute("DROP TABLE owner_memory_versions")
+                connection.execute("DROP TABLE owner_memory_entries")
                 connection.execute("DROP TABLE shared_change_log")
                 connection.execute("DROP TABLE shared_change_feed_metadata")
                 connection.execute("DROP INDEX idx_operation_tombstones_created_at")
@@ -104,7 +108,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 19)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 20)
                 self.assertIsNotNone(connection.execute(
                     "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
                 ).fetchone())

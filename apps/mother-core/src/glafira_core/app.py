@@ -31,6 +31,7 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
+from .owner_memory_api import create_owner_memory_router
 from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
 from .operation_api import create_operation_router
@@ -434,7 +435,7 @@ def create_app(
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(active_settings.allowed_origins),
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-GLAFIRA-Setup-Token",
         "Idempotency-Key"],
     )
@@ -666,6 +667,8 @@ def create_app(
             request.url.path == "/owner/v1/model/generate"
             or request.url.path == "/owner/v1/task-queue"
             or request.url.path.startswith("/owner/v1/task-queue/")
+            or request.url.path == "/owner/v1/memory"
+            or request.url.path.startswith("/owner/v1/memory/")
         ):
             result.headers["Cache-Control"] = "no-store"
         return result
@@ -674,6 +677,7 @@ def create_app(
     app.include_router(create_operation_router())
     app.include_router(create_shared_read_router())
     app.include_router(create_task_router())
+    app.include_router(create_owner_memory_router())
     app.include_router(create_model_router())
     app.include_router(backup_api_router)
 

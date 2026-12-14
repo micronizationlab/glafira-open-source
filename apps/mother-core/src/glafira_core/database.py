@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 19
+SCHEMA_VERSION = 20
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -710,6 +710,43 @@ class Database:
         connection.execute("PRAGMA user_version = 19")
 
     @staticmethod
+    def _migrate_v19_to_v20(connection: sqlite3.Connection) -> None:
+        """Add a separate owner-confirmed memory domain with version history."""
+        connection.execute(
+            """CREATE TABLE owner_memory_entries (
+                memory_id TEXT PRIMARY KEY CHECK (length(memory_id) = 32),
+                title TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 160),
+                content TEXT NOT NULL CHECK (length(content) BETWEEN 1 AND 16384),
+                source_label TEXT CHECK (source_label IS NULL OR length(source_label) <= 80),
+                source_reference TEXT CHECK (source_reference IS NULL OR length(source_reference) <= 512),
+                version INTEGER NOT NULL CHECK (version >= 1),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                deleted_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE owner_memory_versions (
+                memory_id TEXT NOT NULL REFERENCES owner_memory_entries(memory_id) ON DELETE CASCADE,
+                version INTEGER NOT NULL CHECK (version >= 1),
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                source_label TEXT,
+                source_reference TEXT,
+                change_type TEXT NOT NULL CHECK (change_type IN ('created','updated','restored','deleted')),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(memory_id, version)
+            )"""
+        )
+        connection.execute("CREATE INDEX idx_owner_memory_active_updated ON owner_memory_entries(deleted_at, updated_at DESC, memory_id)")
+        connection.execute(
+            """CREATE TRIGGER owner_memory_versions_no_update
+               BEFORE UPDATE ON owner_memory_versions
+               BEGIN SELECT RAISE(ABORT, 'owner memory versions are immutable'); END"""
+        )
+        connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "20"))
+        connection.execute("PRAGMA user_version = 20")
+    @staticmethod
     def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
         """Create the task-list performance index without changing data schema version."""
         task_columns = {
@@ -832,9 +869,12 @@ class Database:
                     if current_version == 18:
                         self._migrate_v18_to_v19(connection)
                         current_version = 19
+                    if current_version == 19:
+                        self._migrate_v19_to_v20(connection)
+                        current_version = 20
 
                     # This index is safe to ensure on every startup and does not
-                    # invalidate existing v19 backup/restore compatibility.
+                    # invalidate existing v20 backup/restore compatibility.
                     self._ensure_task_chronology_index(connection)
                 return
             except sqlite3.OperationalError as error:
@@ -860,7 +900,46 @@ class Database:
                     "SELECT value FROM core_metadata WHERE key = ?",
                     ("schema_version",),
                 ).fetchone()
-                return row is not None and row["value"] == str(SCHEMA_VERSION)
+                if row is None or row["value"] != str(SCHEMA_VERSION):
+                    return False
+                memory_integrity = connection.execute(
+                    """SELECT 1
+                       FROM owner_memory_entries AS entry
+                       LEFT JOIN (
+                           SELECT memory_id, COUNT(*) AS version_count,
+                                  MIN(version) AS min_version, MAX(version) AS max_version
+                           FROM owner_memory_versions GROUP BY memory_id
+                       ) AS history ON history.memory_id = entry.memory_id
+                       LEFT JOIN owner_memory_versions AS latest
+                         ON latest.memory_id = entry.memory_id AND latest.version = entry.version
+                       LEFT JOIN owner_memory_versions AS first
+                         ON first.memory_id = entry.memory_id AND first.version = 1
+                       WHERE history.memory_id IS NULL
+                          OR history.version_count != entry.version
+                          OR history.min_version != 1
+                          OR history.max_version != entry.version
+                          OR latest.memory_id IS NULL
+                          OR first.memory_id IS NULL
+                          OR first.change_type != 'created'
+                          OR entry.title IS NOT latest.title
+                          OR entry.content IS NOT latest.content
+                          OR entry.source_label IS NOT latest.source_label
+                          OR entry.source_reference IS NOT latest.source_reference
+                          OR entry.created_at IS NOT first.created_at
+                          OR entry.updated_at IS NOT latest.created_at
+                          OR (entry.deleted_at IS NULL AND latest.change_type = 'deleted')
+                          OR (entry.deleted_at IS NOT NULL AND latest.change_type != 'deleted')
+                       LIMIT 1"""
+                ).fetchone()
+                if memory_integrity is not None:
+                    return False
+                orphaned_history = connection.execute(
+                    """SELECT 1 FROM owner_memory_versions AS history
+                       LEFT JOIN owner_memory_entries AS entry
+                         ON entry.memory_id = history.memory_id
+                       WHERE entry.memory_id IS NULL LIMIT 1"""
+                ).fetchone()
+                return orphaned_history is None
             finally:
                 connection.close()
         except (OSError, sqlite3.Error, RuntimeError, ValueError):
