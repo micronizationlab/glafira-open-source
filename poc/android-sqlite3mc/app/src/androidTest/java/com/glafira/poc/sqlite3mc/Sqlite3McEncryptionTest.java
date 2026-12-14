@@ -47,7 +47,7 @@ public final class Sqlite3McEncryptionTest {
   db.execSQL("INSERT INTO secret_record(payload) VALUES ('preserve-me')");db.close();good.close();byte[] before=digest(f);
   Sqlite3McOpenHelper wrong=helper(f,wrongKey);
   try{SQLiteDatabase rejected=wrong.getReadableDatabase();try{scalar(rejected,"SELECT payload FROM secret_record");fail("wrong key accepted");}finally{rejected.close();}}
-  catch(SQLiteException expected){}finally{wrong.close();}
+  catch(SQLException expected){}finally{wrong.close();}
   assertTrue(f.isFile());assertArrayEquals(before,digest(f));assertFalse(wrong.onCreateCalled);
  }
  @Test public void tamperedPageFailsClosedWithoutReplacement()throws Exception{
@@ -56,7 +56,7 @@ public final class Sqlite3McEncryptionTest {
   byte[] bytes=Files.readAllBytes(f.toPath());assertTrue(bytes.length>=4096);bytes[2048]^=0x40;Files.write(f.toPath(),bytes);
   byte[] damagedBytes=Files.readAllBytes(f.toPath());Sqlite3McOpenHelper damaged=helper(f,key);
   try{SQLiteDatabase rejected=damaged.getReadableDatabase();try{scalar(rejected,"SELECT payload FROM secret_record");fail("tampered page accepted");}finally{rejected.close();}}
-  catch(SQLiteException expected){}finally{damaged.close();}
+  catch(SQLException expected){}finally{damaged.close();}
   assertArrayEquals(damagedBytes,Files.readAllBytes(f.toPath()));assertFalse(damaged.onCreateCalled);
  }
  @Test public void transactionsWalCheckpointAndCursorsWork()throws Exception{
