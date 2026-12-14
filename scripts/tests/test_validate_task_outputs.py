@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -71,9 +72,22 @@ class TaskOutputPresenceTests(unittest.TestCase):
             task["required_output_paths"] = outputs if outputs is not None else []
         return task
 
-    def _commit(self, message):
+    def _commit(self, message, committer_date=None):
         self._git("add", "-A")
-        self._git("commit", "-m", message)
+        env = None
+        if committer_date is not None:
+            env = os.environ.copy()
+            env["GIT_COMMITTER_DATE"] = committer_date
+        result = subprocess.run(
+            ["git", "commit", "-m", message],
+            cwd=self.repo,
+            capture_output=True,
+            text=True,
+            check=False,
+            env=env,
+        )
+        if result.returncode != 0:
+            self.fail(result.stderr or result.stdout)
         return self._git("rev-parse", "HEAD")
 
     def _validate(self, pr_created_at=AFTER_CUTOFF):
@@ -105,6 +119,15 @@ class TaskOutputPresenceTests(unittest.TestCase):
         result = self._validate()
         self.assertEqual(result.returncode, 1)
         self.assertIn("missing from PR head tree", result.stderr)
+
+    def test_schema_1_3_requires_explicit_output_paths(self):
+        task = self._task(outputs=[])
+        task.pop("required_output_paths")
+        self._add_task(task)
+        self._commit("add schema 1.3 task without output paths")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("requires required_output_paths array", result.stderr)
 
     def test_added_output_in_allowed_path_passes(self):
         self._add_task(self._task(outputs=["apps/core/chat_api.py"]))
@@ -174,6 +197,31 @@ class TaskOutputPresenceTests(unittest.TestCase):
         result = self._validate()
         self.assertEqual(result.returncode, 1)
         self.assertIn("regular file", result.stderr)
+
+    def test_output_outside_allowed_paths_fails(self):
+        self._add_task(self._task(outputs=["apps/other/output.py"], allowed=["apps/allowed/**"]))
+        self._write("apps/other/output.py", "VALUE = 1\\n")
+        self._commit("add output outside allowed paths")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("outside task allowed_paths", result.stderr)
+
+    def test_multiple_changed_task_records_fail(self):
+        self._add_task(self._task(outputs=[]))
+        second = dict(self._task(outputs=[]))
+        second["task_id"] = "second-output-task"
+        self._write(".autonomy/tasks/active/second-output-task.json", second)
+        self._commit("add two active task records")
+        result = self._validate()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exactly one changed active task record", result.stderr)
+
+    def test_backdated_git_commit_does_not_grandfather_post_cutoff_pr(self):
+        self._add_task(self._task(outputs=["apps/core/missing.py"]))
+        self._commit("backdated task commit", committer_date="2000-01-01T00:00:00Z")
+        result = self._validate(AFTER_CUTOFF)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing from PR head tree", result.stderr)
 
     def test_forbidden_output_fails_even_when_allowed(self):
         self._add_task(
