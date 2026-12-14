@@ -1064,7 +1064,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
         let require_bridge_ready = bridge_environment.is_some() && self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not exit within the bounded shutdown deadline; replacement aborted".to_string());
+        }
 
         let digest_matches = hash_update_candidate(&candidate_executable)
             .map(|digest| digest == expected_sha256)
@@ -1127,7 +1129,9 @@ impl CoreSupervisor {
         let data_dir = self.data_dir.clone();
         let cancellation = Arc::clone(&self.cancellation);
         let bridge_environment = self.bridge_environment.clone();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Previous Core Lite process did not exit within the bounded shutdown deadline; recovery aborted".to_string());
+        }
 
         let replacement = Self::start_ready(
             &executable,
@@ -1187,7 +1191,9 @@ impl CoreSupervisor {
         let cancellation = Arc::clone(&self.cancellation);
         let previous_bridge_environment = self.bridge_environment.clone();
         let previous_bridge_ready = self.is_bridge_ready();
-        self.shutdown();
+        if !self.shutdown() {
+            return Err("Core Lite did not exit within the bounded shutdown deadline; Bridge restart aborted".to_string());
+        }
 
         match Self::start_ready(
             &executable,
