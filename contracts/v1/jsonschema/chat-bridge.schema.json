@@ -802,7 +802,8 @@
             "string",
             "null"
           ],
-          "maxLength": 512
+          "maxLength": 512,
+          "minLength": 1
         },
         "complete": {
           "type": "boolean"
