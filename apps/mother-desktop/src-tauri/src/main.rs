@@ -3765,6 +3765,174 @@ async fn owner_shared_read(
     .map_err(|_| "Core shared-data worker failed".to_string())?
 }
 
+
+fn owner_memory_path(memory_id: Option<&str>, suffix: &str) -> Result<String, String> {
+    let mut path = String::from("/owner/v1/memory");
+    if let Some(id) = memory_id {
+        let bytes = id.as_bytes();
+        if bytes.is_empty() || bytes.len() > 64
+            || !bytes.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_'))
+        {
+            return Err("Invalid memory identifier".to_string());
+        }
+        path.push('/');
+        path.push_str(id);
+    }
+    path.push_str(suffix);
+    Ok(path)
+}
+
+fn owner_memory_query_path(query: Option<&str>, limit: u32, offset: u32) -> Result<String, String> {
+    if !(1..=100).contains(&limit) || offset > 1000 {
+        return Err("Invalid memory page bounds".to_string());
+    }
+    let mut path = format!("/owner/v1/memory?limit={limit}&offset={offset}");
+    if let Some(query) = query {
+        if query.trim().is_empty() || query.chars().count() > 128 || query.contains('\0') {
+            return Err("Invalid memory search query".to_string());
+        }
+        path.push_str("&query=");
+        for byte in query.as_bytes() {
+            if byte.is_ascii_alphanumeric() || matches!(*byte, b'-' | b'_' | b'.' | b'~') {
+                path.push(*byte as char);
+            } else {
+                path.push_str(&format!("%{byte:02X}"));
+            }
+        }
+    }
+    Ok(path)
+}
+
+fn owner_memory_core_request(
+    app: &tauri::AppHandle,
+    method: &str,
+    path: &str,
+    body: Option<&[u8]>,
+) -> Result<CoreHttpResponse, String> {
+    let state = Arc::clone(app.state::<Arc<CoreState>>().inner());
+    let _auth_operation = state.auth_operation.lock().unwrap_or_else(|error| error.into_inner());
+    ensure_auth_available(&state)?;
+    let has_pending_login = state.pending_owner_login.lock().unwrap_or_else(|error| error.into_inner()).is_some();
+    ensure_no_pending_owner_login(has_pending_login)?;
+    let pending_revocations = state.pending_owner_logout_tokens.lock().unwrap_or_else(|error| error.into_inner()).len();
+    ensure_no_pending_owner_logout_tokens(pending_revocations)?;
+    let token = owner_bridge_session_token(&state)
+        .map_err(|_| "owner_session_expired: sign in to manage memory".to_string())?;
+    let response = core_request(&state, method, path, None, Some(token.as_bytes()), body)
+        .map_err(|_| "core_unavailable: local memory request failed".to_string())?;
+    if response.status == 401 {
+        clear_owner_session_if_matches(&state, token.as_bytes());
+        return Err("owner_session_expired: sign in again to manage memory".to_string());
+    }
+    if !(200..300).contains(&response.status) {
+        return Err(match response.status {
+            403 => "memory_access_denied: owner access is required".to_string(),
+            404 => "memory_not_found: refresh the memory list".to_string(),
+            409 => "memory_conflict: refresh the memory entry before retrying".to_string(),
+            413 => "memory_request_too_large".to_string(),
+            422 => "memory_request_invalid: check the entry fields".to_string(),
+            429 | 503 => "memory_busy: Core Lite is temporarily unavailable".to_string(),
+            _ if method != "GET" && matches!(response.status, 500 | 502 | 504) =>
+                "memory_outcome_unknown: refresh memory state before retrying".to_string(),
+            _ => format!("memory_request_failed: Core Lite returned HTTP {}", response.status),
+        });
+    }
+    Ok(response)
+}
+
+fn owner_memory_json_request(
+    app: &tauri::AppHandle,
+    method: &str,
+    path: &str,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, String> {
+    let encoded = body.map(|value| serde_json::to_vec(&value)
+        .map_err(|_| "Unable to encode memory request".to_string())).transpose()?;
+    let response = owner_memory_core_request(app, method, path, encoded.as_deref())?;
+    if response.body.len() > 128 * 1024 {
+        return Err("Core Lite returned an oversized memory response".to_string());
+    }
+    serde_json::from_slice(&response.body)
+        .map_err(|_| "Core Lite returned an invalid memory response".to_string())
+}
+
+#[tauri::command]
+async fn owner_memory_list(
+    app: tauri::AppHandle, query: Option<String>, limit: Option<u32>, offset: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_query_path(query.as_deref(), limit.unwrap_or(50), offset.unwrap_or(0))?;
+        owner_memory_json_request(&app, "GET", &path, None)
+    }).await.map_err(|_| "Core memory list worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_get(app: tauri::AppHandle, memory_id: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_path(Some(&memory_id), "")?;
+        owner_memory_json_request(&app, "GET", &path, None)
+    }).await.map_err(|_| "Core memory detail worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_versions(
+    app: tauri::AppHandle, memory_id: String, limit: Option<u32>, offset: Option<u32>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let limit = limit.unwrap_or(100);
+        let offset = offset.unwrap_or(0);
+        if !(1..=100).contains(&limit) || offset > 1000 {
+            return Err("Invalid memory version page bounds".to_string());
+        }
+        let path = owner_memory_path(Some(&memory_id), &format!("/versions?limit={limit}&offset={offset}"))?;
+        owner_memory_json_request(&app, "GET", &path, None)
+    }).await.map_err(|_| "Core memory versions worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_create(
+    app: tauri::AppHandle, title: String, content: String,
+    source_label: Option<String>, source_reference: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_path(None, "")?;
+        let body = serde_json::json!({"title":title,"content":content,"source_label":source_label,"source_reference":source_reference});
+        owner_memory_json_request(&app, "POST", &path, Some(body))
+    }).await.map_err(|_| "Core memory create worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_update(
+    app: tauri::AppHandle, memory_id: String, expected_version: u64,
+    title: String, content: String, source_label: Option<String>, source_reference: Option<String>,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_path(Some(&memory_id), "")?;
+        let body = serde_json::json!({"expected_version":expected_version,"title":title,"content":content,"source_label":source_label,"source_reference":source_reference});
+        owner_memory_json_request(&app, "PUT", &path, Some(body))
+    }).await.map_err(|_| "Core memory update worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_delete(
+    app: tauri::AppHandle, memory_id: String, expected_version: u64,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_path(Some(&memory_id), "")?;
+        owner_memory_json_request(&app, "DELETE", &path, Some(serde_json::json!({"expected_version":expected_version})))
+    }).await.map_err(|_| "Core memory delete worker failed".to_string())?
+}
+
+#[tauri::command]
+async fn owner_memory_rollback(
+    app: tauri::AppHandle, memory_id: String, expected_version: u64, target_version: u64,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = owner_memory_path(Some(&memory_id), "/rollback")?;
+        owner_memory_json_request(&app, "POST", &path, Some(serde_json::json!({"expected_version":expected_version,"target_version":target_version})))
+    }).await.map_err(|_| "Core memory rollback worker failed".to_string())?
+}
+
 #[tauri::command]
 async fn owner_task_queue_list(
     app: tauri::AppHandle,
@@ -5505,6 +5673,13 @@ fn main() {
             owner_bridge_tls_disable,
             owner_logout,
             owner_shared_read,
+            owner_memory_list,
+            owner_memory_get,
+            owner_memory_versions,
+            owner_memory_create,
+            owner_memory_update,
+            owner_memory_delete,
+            owner_memory_rollback,
             owner_task_queue_list,
             owner_task_queue_get,
             owner_task_queue_events,
