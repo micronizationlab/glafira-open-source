@@ -19,6 +19,7 @@ from glafira_core.identity import IdentityStore
 from glafira_core.identity_api import RequestBodyLimitMiddleware
 from glafira_core.model_router import (
     ModelAdapterFailure,
+    ModelHealth,
     ModelInvalidResponse,
     ModelMessage,
     ModelPolicyDenied,
@@ -38,6 +39,10 @@ class FakeModelRouter:
         self.calls = 0
         self.last_request: ModelRequest | None = None
         self.started = threading.Event()
+        self.health = ModelHealth("ready", "Local model runtime is ready.")
+
+    def health_check(self) -> ModelHealth:
+        return self.health
 
     async def generate(self, request: ModelRequest) -> ModelResult:
         self.calls += 1
@@ -126,6 +131,44 @@ class OwnerModelGenerationApiTests(unittest.TestCase):
             json=self.body() if body is None else body,
             headers=headers,
         )
+
+    def test_model_health_route_requires_owner_session_and_returns_no_store_status(self):
+        self.assertEqual(self.client.get("/owner/v1/model/health").status_code, 401)
+        self.assertEqual(
+            self.client.get(
+                "/owner/v1/model/health",
+                headers={"Authorization": f"Bearer {self.device_token}"},
+            ).status_code,
+            401,
+        )
+        response = self.client.get(
+            "/owner/v1/model/health",
+            headers={"Authorization": f"Bearer {self.owner_token}"},
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json(), {
+            "state": "ready",
+            "message": "Local model runtime is ready.",
+        })
+        self.assertEqual(self.router.calls, 0)
+
+    def test_model_health_route_distinguishes_disabled_unavailable_not_ready_and_error(self):
+        for health, expected in (
+            (ModelHealth("disabled", "Local model adapter is disabled."), "disabled"),
+            (ModelHealth("unavailable", "Local model runtime is not reachable."), "unavailable"),
+            (ModelHealth("not_ready", "Local model runtime is not ready."), "not_ready"),
+            (ModelHealth("error", "Local model health check failed."), "error"),
+        ):
+            with self.subTest(state=expected):
+                self.router.health = health
+                response = self.client.get(
+                    "/owner/v1/model/health",
+                    headers={"Authorization": f"Bearer {self.owner_token}"},
+                )
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["state"], expected)
+        self.assertEqual(self.router.calls, 0)
 
     def test_owner_session_reaches_injected_model_router_and_returns_normalized_result(self):
         response = self.post(token=self.owner_token)
