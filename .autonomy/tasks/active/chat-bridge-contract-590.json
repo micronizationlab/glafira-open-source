@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "chat-bridge-contract-590",
+  "title": "Define the versioned Stage 1 Chat Bridge wire contract",
+  "module": "chat-bridge-contract",
+  "goal": "Extend the existing Contracts v1 OpenAPI and JSON Schema surface for the local Core Lite Chat Bridge. Define bounded conversation/message reads, selected-chat synchronization, encrypted message envelopes, durable idempotent receipts, owner-scoped device/conversation grants, one-time analysis consent, cancellation/reconciliation and owner-controlled trash/delete. Do not implement runtime routes, persistence, UI or cryptography.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #590",
+    "Issue #522",
+    "docs/architecture/adr/0020-stage1-android-chat-authority-consent-lifecycle.md",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/README.md",
+    "contracts/v1/jsonschema/"
+  ],
+  "outputs": [
+    "Additive OpenAPI paths for the Stage 1 local Chat Bridge",
+    "Reusable Draft 2020-12 JSON Schema definitions for encrypted chat envelopes, permissions, receipts and tombstones",
+    "Positive and negative compatibility fixtures with no plaintext or secrets",
+    "ADR documenting wire semantics, bounds, idempotency and failure behavior",
+    "Updated contract documentation and compatibility evidence"
+  ],
+  "acceptance_criteria": [
+    "Only the existing versioned contracts/v1/openapi.yaml and Draft 2020-12 JSON Schema format are extended; no parallel API/schema toolchain is introduced.",
+    "Every conversation operation is scoped to an enrolled device and conversation; owner-only grant/revoke, trash, restore and permanent deletion require a current owner session.",
+    "The independent scopes chat.read, chat.send, chat.sync, chat.analyze and chat.delete are represented exactly and default deny.",
+    "Selected-chat sync is explicit; unknown scope, state, schema version or operation outcome fails closed without advancing durable cursors.",
+    "Encrypted message bodies and per-device wrapped content-key metadata are represented without plaintext, private keys, recovery material or bearer credentials.",
+    "One-time per-message local analysis consent and revocation semantics are explicit; queued analysis is cancelled or quarantined and uncertain outcomes are reconciled by stable operation identity.",
+    "Mutating requests require Idempotency-Key, stable operation identity and durable acknowledgements; retries retain the same fingerprint and 90-day horizon.",
+    "Pagination, payload sizes, Trash 30-day expiry, early permanent deletion, local-vs-remote deletion and tombstone behavior are bounded and unambiguous.",
+    "Positive and negative fixtures cover authorization denial, unknown scopes/versions, missing consent, idempotency conflict and plaintext rejection.",
+    "Existing v1 endpoints and schema behavior remain unchanged; contract compatibility and PR Gate pass.",
+    "Executable unittest checks validate the Draft 2020-12 Chat Bridge message/permission/consent schemas, negative fixtures and required OpenAPI paths."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/chat-bridge-contract-590.json",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json",
+    "contracts/v1/tests/compatibility/README.md",
+    "contracts/v1/tests/compatibility/chat-message-envelope.example.json",
+    "contracts/v1/tests/compatibility/chat-owner-permission-denied.example.json",
+    "contracts/v1/tests/compatibility/chat-plaintext-rejected.example.json",
+    "docs/architecture/adr/0026-chat-bridge-wire-contract.md",
+    "docs/architecture/adr/README.md",
+    "contracts/v1/README.md",
+    "contracts/v1/tests/compatibility/chat-unknown-scope-denied.example.json",
+    "contracts/v1/tests/compatibility/chat-idempotency-conflict.example.json",
+    "contracts/v1/tests/compatibility/chat-analysis-without-consent-denied.example.json",
+    "scripts/tests/test_chat_bridge_contract.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/v1/generated/**",
+    "contracts/v2/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #522 owner decisions and accepted ADR-0020",
+    "Existing Bridge pagination/snapshot and 90-day idempotency conventions"
+  ],
+  "spec_refs": [
+    "Issue #590",
+    "Issue #522",
+    "ADR-0020",
+    "Contracts v1 OpenAPI and JSON Schema conventions"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "Contract Compatibility",
+    "Architecture Contract Checks",
+    "PR Gate",
+    "python -m unittest scripts.tests.test_chat_bridge_contract"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "chat-bridge-contract-590-v1"
+}
