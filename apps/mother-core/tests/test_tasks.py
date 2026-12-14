@@ -522,7 +522,7 @@ class TaskRepositoryTests(unittest.TestCase):
         replay = self.repository.request_cancellation(claim.task_id)
         self.assertEqual(requested.status, TaskStatus.CANCEL_REQUESTED)
         self.assertEqual(replay.status, TaskStatus.CANCEL_REQUESTED)
-        self.assertEqual(len(self.repository.events(claim.task_id)), 2)
+        self.assertEqual(len(self.repository.events(claim.task_id)), 3)
         self.assertTrue(self.repository.cancellation_requested(
             task_id=claim.task_id, lease_token=claim.lease_token
         ))
