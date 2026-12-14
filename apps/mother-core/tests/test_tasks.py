@@ -595,6 +595,7 @@ class TaskRepositoryTests(unittest.TestCase):
             )
         assert isinstance(replacement, Claimed)
         self.assertEqual(replacement.task_id, claim.task_id)
+        self.assertEqual(replacement.attempt, claim.attempt)
         self.assertTrue(self.repository.cancellation_requested(
             task_id=claim.task_id, lease_token=replacement.lease_token
         ))
