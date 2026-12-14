@@ -180,7 +180,9 @@
         "kdf",
         "aead",
         "encapsulated_key",
-        "ciphertext"
+        "ciphertext",
+        "device_key_id",
+        "device_key_version"
       ],
       "properties": {
         "device_id": {
@@ -220,6 +222,13 @@
         "aead": {
           "type": "string",
           "const": "AES_128_GCM"
+        },
+        "device_key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "device_key_version": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
