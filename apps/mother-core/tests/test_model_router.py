@@ -258,6 +258,47 @@ class LlamaCppRouterTests(unittest.TestCase):
         self.assertFalse(sent["stream"])
         self.assertEqual(sent["messages"], [{"role": "user", "content": "Hello"}])
 
+    def test_health_check_does_not_generate_or_follow_redirects(self) -> None:
+        router = LlamaCppRouter(self.base_url, timeout_seconds=5)
+        health = router.health_check()
+        self.assertEqual(health.state, "ready")
+        self.assertIsNone(self.server.request_body)
+        self.assertFalse(self.server.chat_started.is_set())
+
+        self.server.health_status = 503
+        health = router.health_check()
+        self.assertEqual(health.state, "not_ready")
+        self.assertIsNone(self.server.request_body)
+        self.assertFalse(self.server.chat_started.is_set())
+
+        self.server.health_status = 302
+        health = router.health_check()
+        self.assertEqual(health.state, "error")
+        self.assertIsNone(self.server.request_body)
+        self.assertFalse(self.server.chat_started.is_set())
+
+
+    def test_health_check_uses_a_short_bounded_timeout(self) -> None:
+        router = LlamaCppRouter(self.base_url, timeout_seconds=600)
+        observed: dict[str, int | None] = {}
+
+        def capture_open(
+            url: str,
+            *,
+            method: str,
+            body: bytes | None,
+            max_bytes: int,
+            timeout_seconds: int | None = None,
+        ) -> tuple[int, bytes]:
+            observed["timeout_seconds"] = timeout_seconds
+            self.assertEqual(method, "GET")
+            self.assertIsNone(body)
+            return 200, b"{}"
+
+        router._open = capture_open  # type: ignore[method-assign]
+        self.assertEqual(router.health_check().state, "ready")
+        self.assertEqual(observed["timeout_seconds"], 5)
+
     def test_adapter_checks_runtime_health_before_generation(self) -> None:
         self.server.health_status = 503
         router = LlamaCppRouter(self.base_url, timeout_seconds=5)
