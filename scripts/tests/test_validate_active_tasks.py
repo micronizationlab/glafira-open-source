@@ -145,6 +145,14 @@ class ActiveTaskSchemaValidationTests(unittest.TestCase):
         self.write_task("custom-selected-candidate.json", task)
         self.assertTrue(any("external_candidates" in error for error in self.errors()))
 
+    def test_v1_2_rejects_reviewed_at_without_timezone(self):
+        task = valid_task(schema_version="1.2.0")
+        assessment = valid_reuse_assessment_v1_2()
+        assessment["reviewed_at"] = "2026-12-14T14:25:15"
+        task["reuse_assessment"] = assessment
+        self.write_task("reviewed-at-without-timezone.json", task)
+        self.assertTrue(any("ISO-8601 timestamp with timezone" in error for error in self.errors()))
+
     def test_v1_2_custom_decision_accepts_documented_rejected_candidates(self):
         task = valid_task(schema_version="1.2.0")
         task["reuse_assessment"] = valid_reuse_assessment_v1_2(
