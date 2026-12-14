@@ -142,6 +142,10 @@ jobs:
 apps/android/gradle/verification-metadata.xml"
           actual="$(git diff --cached --name-only | sort)"
           test "$actual" = "$expected"
+          if git diff --cached --quiet; then
+            echo "Reviewed Gradle baseline is already current on this branch."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -s -m "chore(android): commit reviewed Gradle lock baseline"
