@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.1.0",
+  "task_id": "model-router-sqlite-register-reconciliation-635",
+  "title": "Reconcile Stage 1 component register with merged model-router and SQLite migrations",
+  "module": "dependency-governance",
+  "goal": "Update stale Stage 1 register entries for the Core Lite SQLite schema version and the merged opt-in llama.cpp adapter.",
+  "inputs": [
+    "Issue #635",
+    "PR #588",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/model_router.py",
+    "apps/mother-core/src/glafira_core/model_api.py",
+    "apps/mother-desktop/src-tauri/src/model_router_settings.rs",
+    "apps/mother-desktop/src-tauri/src/core_supervisor.rs",
+    "apps/mother-desktop/src/ModelRouterSettings.tsx"
+  ],
+  "outputs": [
+    "SQLite schema version corrected to current main",
+    "Local model adapter register entry reflects merged, opt-in loopback-only implementation"
+  ],
+  "acceptance_criteria": [
+    "SQLite logical schema version in the register exactly matches SCHEMA_VERSION in database.py on current main.",
+    "Local llama.cpp adapter is marked integrated based on merged PR #588.",
+    "The row accurately records opt-in configuration, literal 127.0.0.1 restriction and no cloud fallback/external provider egress.",
+    "The register names the actual Core Lite and Desktop integration paths and tests.",
+    "No runtime source, dependencies, manifests, lockfiles, model defaults or architecture decisions change."
+  ],
+  "allowed_paths": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    ".autonomy/tasks/active/model-router-sqlite-register-reconciliation-635.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "dependency manifests",
+    "lockfiles"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #588 merged"
+  ],
+  "spec_refs": [
+    "Issue #635",
+    "PR #588",
+    "ADR-0014",
+    "ADR-0023",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "model-router-sqlite-register-reconciliation-635-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Inspected current database.py and confirmed SCHEMA_VERSION = 20, while the Glue Pack still records 19.",
+      "Verified PR #588 is merged and inspected the current LlamaCppRouter, model API, Tauri settings/supervisor and React settings-panel paths.",
+      "Confirmed the Glue Pack incorrectly describes PR #588 as pending merge."
+    ],
+    "platform_api_review": [
+      "No new platform API is needed; this is a status correction for the existing Core Lite/Tauri integration."
+    ],
+    "approved_dependency_review": [
+      "The llama.cpp adapter uses the existing provider-neutral ModelRouter boundary and no new dependency is proposed.",
+      "SQLite remains Python standard-library persistence; no database library is added."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing SQLite standard-library persistence and merged LlamaCppRouter adapter",
+    "integration_boundary": "Documentation-only reconciliation in docs/dependencies/GLUE_PACK_MVP.md; source integrations remain unchanged.",
+    "rationale": "Both capabilities already exist in current main. The defect is stale register metadata, not missing runtime functionality. Reimplementing or adding dependencies would duplicate the integrated path; update only the register.",
+    "reviewed_at": "2026-12-14"
+  }
+}

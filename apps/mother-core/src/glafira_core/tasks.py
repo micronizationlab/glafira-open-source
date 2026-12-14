@@ -380,9 +380,33 @@ class TaskRepository:
             raise TaskConflict("task identity or idempotency key conflicts with an existing task") from error
 
 
-    def claim(self, *, worker_id: str, lease_duration_seconds: float = 60.0) -> TaskClaim:
-        """Atomically claim pending work or reclaim an expired lease."""
+    def claim(
+        self,
+        *,
+        worker_id: str,
+        lease_duration_seconds: float = 60.0,
+        allowed_task_types: tuple[str, ...] | set[str] | frozenset[str] | None = None,
+    ) -> TaskClaim:
+        """Atomically claim pending work, optionally limited to handler-owned types.
+
+        Filtering is applied before lease recovery or effect reconciliation so a
+        worker can never lease an unsupported task merely to inspect its type.
+        """
         worker_id = _required_text(worker_id, "worker_id", 128)
+        if allowed_task_types is None:
+            task_type_filter = ""
+            task_type_params: tuple[str, ...] = ()
+        else:
+            if not isinstance(allowed_task_types, (tuple, set, frozenset)):
+                raise ValueError("allowed_task_types must be a non-empty finite collection")
+            normalized_types = tuple(sorted({
+                _required_text(task_type, "task_type", 64)
+                for task_type in allowed_task_types
+            }))
+            if not normalized_types or len(normalized_types) > 32:
+                raise ValueError("allowed_task_types must contain between 1 and 32 task types")
+            task_type_filter = " AND task_type IN (" + ",".join("?" for _ in normalized_types) + ")"
+            task_type_params = normalized_types
         if (isinstance(lease_duration_seconds, bool)
             or not isinstance(lease_duration_seconds, (int, float))
             or not 1.0 <= float(lease_duration_seconds) <= 3600.0):
@@ -401,10 +425,9 @@ class TaskRepository:
                     candidates = connection.execute(
                         """SELECT * FROM tasks
                            WHERE status='pending'
-                             AND (lease_expires_at IS NULL OR lease_expires_at <= ?)
-                           ORDER BY updated_at, created_at, task_id
-                           LIMIT ?""",
-                        (now, MAX_PENDING_SCAN_ROWS_PER_CLAIM),
+                             AND (lease_expires_at IS NULL OR lease_expires_at <= ?)"""
+                        + task_type_filter + " ORDER BY updated_at, created_at, task_id LIMIT ?",
+                        (now, *task_type_params, MAX_PENDING_SCAN_ROWS_PER_CLAIM),
                     ).fetchall()
                     row = None
                     for candidate in candidates:
@@ -450,8 +473,9 @@ class TaskRepository:
                             """SELECT MIN(lease_expires_at) FROM tasks
                                WHERE lease_expires_at > ?
                                  AND (status='pending' OR
-                                      (status='running' AND lease_token_hash IS NULL))""",
-                            (now,),
+                                      (status='running' AND lease_token_hash IS NULL))"""
+                            + task_type_filter,
+                            (now, *task_type_params),
                         ).fetchone()[0]
                         retry_after = deferred_retry_after
                         if future is not None:
@@ -469,20 +493,21 @@ class TaskRepository:
                 else:
                     row = connection.execute(
                         """SELECT * FROM tasks
-                           WHERE (status='pending' AND
-                                  (lease_expires_at IS NULL OR lease_expires_at <= ?))
+                           WHERE ((status='pending' AND
+                                   (lease_expires_at IS NULL OR lease_expires_at <= ?))
                               OR (status='running' AND lease_expires_at IS NOT NULL
-                                  AND lease_expires_at <= ?)
-                           ORDER BY updated_at, created_at, task_id LIMIT 1""",
-                        (now, now),
+                                  AND lease_expires_at <= ?))"""
+                        + task_type_filter + " ORDER BY updated_at, created_at, task_id LIMIT 1",
+                        (now, now, *task_type_params),
                     ).fetchone()
                 if row is None:
                     future = connection.execute(
                         """SELECT MIN(lease_expires_at) FROM tasks
                            WHERE lease_expires_at > ?
                              AND (status='pending' OR
-                                  (status='running' AND lease_token_hash IS NULL))""",
-                        (now,),
+                                  (status='running' AND lease_token_hash IS NULL))"""
+                        + task_type_filter,
+                        (now, *task_type_params),
                     ).fetchone()[0]
                     retry_after = deferred_retry_after
                     if future is not None:
