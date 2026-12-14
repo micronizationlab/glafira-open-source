@@ -1,0 +1,173 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "android-sqlite3mc-poc-658",
+  "title": "Build an isolated SQLite3MC 2.8.0 Android encryption proof of concept",
+  "module": "android-storage-security",
+  "goal": "Validate SQLite3 Multiple Ciphers 2.8.0 as a non-production Android encrypted SQLite candidate using the upstream prebuilt Android AAR. Prove artifact provenance, runtime loading, authenticated encryption, fail-closed behavior and compatibility boundaries before any production adoption decision.",
+  "inputs": [
+    "Issue #658 and its acceptance criteria",
+    "AGENTS.md and .autonomy/tasks/schema.json (current schema 1.3.0)",
+    "apps/android/app/build.gradle and current Android API/ABI policy",
+    "apps/android/gradle/wrapper/gradle-wrapper.properties and existing Android CI workflow",
+    "SQLite3MC v2.8.0 signed upstream release and Android Bindings documentation",
+    "SQLite3MC v2.8.0 AAR SHA-256 744e4eccdb87a62a4b5b21fe5eed3039eee93aeb0996b325d0a027aa12885733"
+  ],
+  "outputs": [
+    ".autonomy/tasks/active/android-sqlite3mc-poc-658.json",
+    "poc/android-sqlite3mc/settings.gradle",
+    "poc/android-sqlite3mc/build.gradle",
+    "poc/android-sqlite3mc/gradle.properties",
+    "poc/android-sqlite3mc/gradle/wrapper/gradle-wrapper.properties",
+    "poc/android-sqlite3mc/gradlew",
+    "poc/android-sqlite3mc/gradlew.bat",
+    "poc/android-sqlite3mc/app/build.gradle",
+    "poc/android-sqlite3mc/app/src/main/AndroidManifest.xml",
+    "poc/android-sqlite3mc/app/src/main/java/com/glafira/poc/sqlite3mc/Sqlite3McOpenHelper.java",
+    "poc/android-sqlite3mc/app/src/androidTest/java/com/glafira/poc/sqlite3mc/Sqlite3McEncryptionTest.java",
+    "poc/android-sqlite3mc/README.md",
+    ".github/workflows/android-sqlite3mc-poc.yml",
+    "docs/dependencies/GLUE_PACK_MVP.md — register SQLite3MC as a POC-only candidate",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "acceptance_criteria": [
+    "The task contract is committed alone before any implementation file or workflow is changed.",
+    "The exact upstream SQLite3MC v2.8.0 Android AAR is downloaded from the immutable release asset URL and its SHA-256 is checked against the signed upstream SHA256SUMS record.",
+    "The Sigstore signature on SHA256SUMS is verified in CI using the documented GitHub Actions OIDC issuer and upstream repository identity; artifact attestation verification is recorded where the GitHub CLI supports it.",
+    "The POC inspects the actual AAR for Java package namespaces, native library names, ABI directories, minSdk metadata and native ELF load-segment alignment; no ABI or 16 KB compatibility is asserted without artifact evidence.",
+    "The Android app explicitly loads sqliteX before any SQLite Android Bindings API use and uses org.sqlite.database.sqlite namespace imports.",
+    "Instrumentation proves encrypted create/write/close/reopen, wrong-key rejection, tamper/integrity failure, transaction rollback, WAL checkpoint/reopen and cursor behavior.",
+    "Failure paths preserve the original database and never create or silently substitute an empty database after wrong-key or corruption errors.",
+    "A random key is used only in the isolated POC test harness; production Android Keystore wrapping and key lifecycle remain a separate required adoption gate.",
+    "The POC compares required SQLiteOpenHelper/SQLiteDatabase API behavior with GLAFIRA's current Android usage and records Room compatibility as unknown unless separately proven.",
+    "No production apps/android/** source, Gradle manifest, lockfile, database, migration, backup policy, signing identity or key store is changed.",
+    "No measured device-performance claim is made unless tests actually run on the reference device.",
+    "Dedicated CI builds the POC and runs instrumentation on a supported emulator; all repository-required checks pass on the exact PR head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-sqlite3mc-poc-658.json",
+    "poc/android-sqlite3mc/**",
+    ".github/workflows/android-sqlite3mc-poc.yml",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/**",
+    "gradle/**",
+    "secrets/**",
+    ".env*",
+    "production database files",
+    "production key material",
+    "backup and migration code"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/android-sqlite3mc-poc-658.json",
+    "poc/android-sqlite3mc/README.md",
+    "poc/android-sqlite3mc/app/build.gradle",
+    "poc/android-sqlite3mc/app/src/androidTest/java/com/glafira/poc/sqlite3mc/Sqlite3McEncryptionTest.java",
+    ".github/workflows/android-sqlite3mc-poc.yml"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #658",
+    "Existing Android instrumentation CI and Gradle wrapper baseline"
+  ],
+  "spec_refs": [
+    "Issue #658",
+    "AGENTS.md",
+    "SQLite3MC v2.8.0 upstream release",
+    "SQLite Android Bindings documentation",
+    "Android 16 KB page-size compatibility guidance"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "python scripts/validate_task_outputs.py --base origin/main --head HEAD",
+    "Dedicated SQLite3MC Android emulator instrumentation workflow",
+    "DCO Check",
+    "License and Provenance Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "android-sqlite3mc-poc-658-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the current Android app module and confirmed it currently imports the platform SQLite API only indirectly; production Gradle uses Android API 35 with minSdk 26 and does not yet include Room in this module's dependency graph.",
+      "Inspected the current Android Gradle lockfile and workflow layout; the POC will be an independent Gradle project and will not modify apps/android/** or its dependency baseline.",
+      "Inspected existing Android local-storage design/evaluation task records and issue #658; SQLCipher PR #621 was blocked at dependency resolution before instrumentation, not rejected for a cryptographic defect.",
+      "Inspected the current task schema and confirmed new tasks must use schema 1.3.0 with explicit required_output_paths.",
+      "Registered SQLite3MC in the existing GLUE_PACK_MVP component register during the preflight-only commit, explicitly as a proof-gated candidate rather than an adopted production dependency.",
+      "Updated both required reuse-first records in the preflight-only commit: GLUE_PACK_MVP component register and docs/dependencies/dependency-ledger.csv. SQLite3MC is explicitly marked POC-only/proof-gated, not adopted."
+    ],
+    "platform_api_review": [
+      "Reuse the upstream SQLite Android Bindings AAR and Android instrumentation APIs; replace android.database.sqlite namespace references with org.sqlite.database.sqlite as required by the binding.",
+      "Use Android's native library loading contract and explicitly load sqliteX before constructing any SQLite object.",
+      "Use Android SDK/NDK ELF inspection tools to verify ABI and 16 KB load alignment rather than assuming the release artifact supports all target devices."
+    ],
+    "approved_dependency_review": [
+      "SQLite3MC upstream repository is MIT licensed; the exact v2.8.0 AAR and signed SHA256SUMS are pinned by immutable release asset and digest.",
+      "The release fixes a libsodium symbol collision affecting 2.6.0, 2.6.1, 2.7.0 and 2.7.1; use v2.8.0 only, not affected earlier releases.",
+      "The POC uses the existing Android Gradle Plugin and AndroidX test runner versions where practical; no SQLCipher or Room dependency is introduced."
+    ],
+    "external_candidates": [
+      {
+        "name": "SQLite3 Multiple Ciphers Android Bindings",
+        "upstream": "https://github.com/utelle/SQLite3MultipleCiphers",
+        "version": "2.8.0 / SQLite 3.54.1",
+        "evidence": "The upstream v2.8.0 release publishes an Android AAR with SHA-256 744e4eccdb87a62a4b5b21fe5eed3039eee93aeb0996b325d0a027aa12885733, signed SHA256SUMS and GitHub artifact attestations; the official docs describe the AAR as a replacement for SQLite Android Bindings.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "MIT license; release tag and commit are verified signed; checksum file is signed with Sigstore Cosign and release artifacts carry GitHub Artifact Attestations.",
+        "maintenance_security": "Pin only v2.8.0; this release fixes a libsodium symbol collision in 2.6.0–2.7.1 and rejects malformed key setup rather than leaving a usable unencrypted connection.",
+        "platform_compatibility": "Upstream provides a prebuilt Android AAR and NDK build files; actual package namespace, ABI set, min API and ELF alignment remain to be verified from the AAR.",
+        "resource_impact": "Adds a 4.59 MB upstream AAR to the isolated POC only; no production APK or runtime impact until a separate adoption decision.",
+        "architecture_data_boundary_fit": "Provides encrypted SQLite pages in an Android client store; does not change server-authoritative Mother Core, Bridge authority or online/outbox invariants.",
+        "integration_effort": "Standalone Android app module, pinned AAR download/checksum, explicit native library load, Android SQLite Bindings namespace and instrumentation.",
+        "migration_exit": "Delete the isolated POC and retain the current production store unchanged if artifact compatibility, authenticated failure behavior, maintenance or device performance is unacceptable."
+      },
+      {
+        "name": "SQLCipher Android Community AAR",
+        "upstream": "https://github.com/sqlcipher/sqlcipher-android",
+        "version": "4.21.0 POC previously attempted in PR #621",
+        "evidence": "The existing isolated POC was repeatedly blocked before instrumentation by Maven Central HTTP 429; no cryptographic failure was established.",
+        "fit": "partial",
+        "disposition": "deferred",
+        "license_provenance": "Community edition carries its own BSD-style license and attribution conditions; verify exact artifact provenance if resumed.",
+        "maintenance_security": "Mature SQLCipher lineage, but current dependency delivery is not reliable in the repository CI environment.",
+        "platform_compatibility": "Would need a successful dependency resolution and exact ABI/API checks in the current Android toolchain.",
+        "resource_impact": "Maven dependency resolution currently delays the critical path; runtime overhead has not been measured.",
+        "architecture_data_boundary_fit": "Whole-database encryption is architecturally suitable, but no production change is permitted by this POC.",
+        "integration_effort": "Existing isolated experiment is closed without merge; would require re-opening only if artifact delivery becomes reliable.",
+        "migration_exit": "Keep as fallback candidate; no production data or dependency graph was changed."
+      },
+      {
+        "name": "Android platform SQLite + Android Keystore only",
+        "upstream": "Android SDK",
+        "version": "API 26–35",
+        "evidence": "Platform SQLite is already present, but Keystore alone protects keys and does not encrypt SQLite database pages, WAL or journals.",
+        "fit": "unfit",
+        "disposition": "rejected",
+        "license_provenance": "Android platform API; no new external license.",
+        "maintenance_security": "Would leave database content at rest readable from app-private storage without a separate page-encryption layer.",
+        "platform_compatibility": "Native and compatible, but fails the whole-database encryption requirement.",
+        "resource_impact": "No extra library size, but does not deliver the required protection.",
+        "architecture_data_boundary_fit": "Insufficient for private notes and durable outbox payload confidentiality at rest.",
+        "integration_effort": "No code required; cannot satisfy acceptance.",
+        "migration_exit": "Remain as key custody provider only if a database encryption layer is adopted."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "SQLite3 Multiple Ciphers 2.8.0 Android AAR / SQLite Android Bindings",
+    "integration_boundary": "Standalone poc/android-sqlite3mc Gradle project and dedicated .github/workflows/android-sqlite3mc-poc.yml only; no production Android source, dependency, data or key changes.",
+    "rationale": "A prebuilt, MIT-licensed Android AAR removes the Maven Central SQLCipher artifact bottleneck while retaining SQLite's Android API shape. The upstream v2.8.0 release also fixes a symbol collision present in 2.6.0–2.7.1. Actual artifact compatibility and security behavior must be proven in an isolated emulator POC before adoption.",
+    "reviewed_at": "2026-12-14T18:33:00Z"
+  }
+}
