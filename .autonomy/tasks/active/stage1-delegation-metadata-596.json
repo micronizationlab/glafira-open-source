@@ -1,0 +1,58 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "stage1-delegation-metadata-596",
+  "title": "Align merged Stage 1 CI task metadata with delegated authority",
+  "module": "governance-metadata",
+  "goal": "Correct the merged PR Gate task's approval rationale and ADR index so they accurately reflect the standing Stage 1 delegation in AGENTS.md without changing any runtime or branch-protection behavior.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #593",
+    "PR #594 merged task contract",
+    "docs/architecture/adr/README.md"
+  ],
+  "outputs": [
+    "Accurate high-risk task approval rationale that records standing owner authorization without per-SHA attestation",
+    "ADR-0025 index row matching the accepted ADR status"
+  ],
+  "acceptance_criteria": [
+    "The PR Gate task remains high risk and schema-valid with requires_human_approval=true, reflecting the already-granted standing authorization rather than a new per-SHA approval request.",
+    "The task approval_reason describes only CI live merge-ref validation, required status publication, fail-closed behavior and branch protection; it does not mention unrelated signing/release conditions.",
+    "ADR-0025 index status matches the accepted status recorded in the ADR itself.",
+    "No workflow, permission, required check or branch protection setting is changed."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/stage1-delegation-metadata-596.json",
+    ".autonomy/tasks/active/pr-gate-live-merge-status-593.json",
+    "docs/architecture/adr/README.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".github/**",
+    "apps/**",
+    "contracts/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #594 merged"
+  ],
+  "spec_refs": [
+    "AGENTS.md Stage 1 delegation",
+    "ADR-0025"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "Architecture Contract Checks",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "stage1-delegation-metadata-596-v1"
+}
