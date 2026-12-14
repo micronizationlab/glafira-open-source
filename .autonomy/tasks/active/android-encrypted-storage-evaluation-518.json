@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-encrypted-storage-evaluation-518",
+  "title": "Evaluate Android encrypted-at-rest storage without changing production databases",
+  "module": "android-storage-security",
+  "goal": "Complete the non-destructive design/evidence phase for Issue #518. Compare the maintained SQLCipher Android Community artifact with a narrowly scoped AEAD/hybrid alternative against the actual private-notes and outbox schema. Do not add dependencies, migrate databases, alter runtime behavior, or delete data.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #518 and owner inventory comments dated 2026-12-13",
+    "apps/android/app/src/main/java/com/glafira/mobile/PrivateNotesStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/OwnerContextStore.kt",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "docs/dependencies/dependency-ledger.csv"
+  ],
+  "outputs": [
+    "Evidence-backed Android encrypted-storage comparison with explicit license and ABI findings",
+    "Record-by-record sensitivity/reconstructability matrix for both SQLite stores, including quarantine and WAL/journal considerations",
+    "Non-destructive migration/key lifecycle/restore test plan and measured-device benchmark plan",
+    "Clear owner decision gates and no-production-change statement"
+  ],
+  "acceptance_criteria": [
+    "Inventory covers every SQLiteOpenHelper database, all tables containing payload or identifiers, quarantine, identity history, caches, WAL/journal/temp files, and current Android Keystore usage.",
+    "Compare whole-database SQLCipher, per-record AEAD using already available platform/approved crypto primitives, and a hybrid; describe residual plaintext metadata and side-channel risk for each.",
+    "SQLCipher exact artifact/version, direct and transitive dependency graph, supported API/ABIs, upstream maintenance and license terms are recorded from authoritative upstream/vendor evidence.",
+    "No license is mislabeled Apache-2.0 or SPDX-approved if the vendor provides a custom BSD-style license; flag distribution/legal review as a gate.",
+    "Define random database key generation and Android Keystore AES wrapping/unwrapping separately from the existing Ed25519 signing identity; never repurpose signing keys as encryption keys.",
+    "Migration plan is crash-safe, non-destructive until verified, and includes primary outbox plus quarantine, cache invalidation, backup/restore, key invalidation, reinstall, device re-enrollment, WAL/checkpoint and rollback.",
+    "Benchmark plan covers startup, CRUD, sync, storage, memory and APK/native ABI size on the specified reference Android device; do not invent measured results.",
+    "No production code, Gradle dependency, lockfile, schema, data migration or destructive operation is changed or authorized by this task.",
+    "Task schema validation, documentation checks, Contract Compatibility and PR Gate pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-encrypted-storage-evaluation-518.json",
+    "docs/security/android-encrypted-storage-evaluation-518.md"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "gradle/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/dependencies/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #518 owner-approved design/POC-first boundary"
+  ],
+  "spec_refs": [
+    "Issue #518",
+    "Owner inventory comments #7678910030 and #7678933913",
+    "Android Keystore platform documentation",
+    "SQLCipher Android Community Edition vendor documentation"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "Documentation policy checks",
+    "Contract Compatibility",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "android-encrypted-storage-evaluation-518-v1"
+}
