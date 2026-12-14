@@ -12,7 +12,7 @@ The dedicated workflow verifies the Sigstore signature on upstream SHA256SUMS, c
 
 The bindings use org.sqlite.database.sqlite; sqliteX must be loaded before any SQLite object is used. The helper applies PRAGMA key before any other SQL and reads sqlite_master immediately because the key pragma itself does not prove that the key is correct.
 
-Strict boundaries: no production Android source, Gradle manifest, lockfile, database, migration, backup policy or key material is changed. The fixed key is test-only. Production adoption still requires Android Keystore wrapping of a random database key, key lifecycle/re-enrollment design, crash-safe migration and backup/restore validation. Room compatibility and device performance are not assumed.
+Strict boundaries: no production Android source, Gradle manifest, lockfile, database, migration, backup policy or key material is changed. Each instrumentation test generates a fresh random 32-byte key in memory; the key is never persisted. This is test-only and not a production key-management design. Production adoption still requires Android Keystore wrapping of a random database key, key lifecycle/re-enrollment design, crash-safe migration and backup/restore validation. Room compatibility and device performance are not assumed.
 
 Run from repository root after the workflow places the verified AAR in app/libs:
 
