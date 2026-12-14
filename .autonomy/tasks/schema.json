@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://glafira.example/schemas/autonomy-task-1.1.0.json",
+  "$id": "https://glafira.example/schemas/autonomy-task-1.3.0.json",
   "title": "GLAFIRA Autonomy Task",
-  "description": "Machine-readable task contract. Version 1.0.0 remains supported for legacy tasks; new tasks use 1.1.0 with a mandatory reuse assessment. Validation does not grant execution authority.",
+  "description": "Machine-readable task contract. Versions 1.0.0–1.2.0 remain supported for legacy tasks; new tasks use 1.3.0 with an explicit required_output_paths array. Validation does not grant execution authority.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,7 +24,8 @@
       "enum": [
         "1.0.0",
         "1.1.0",
-        "1.2.0"
+        "1.2.0",
+        "1.3.0"
       ]
     },
     "task_id": {
@@ -324,6 +325,15 @@
           "const": true
         }
       }
+    },
+    "required_output_paths": {
+      "type": "array",
+      "description": "Exact repository-relative file outputs that must exist in the final PR tree; empty when the task produces no repository files.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "uniqueItems": true
     }
   },
   "allOf": [
@@ -370,7 +380,10 @@
       "if": {
         "properties": {
           "schema_version": {
-            "const": "1.2.0"
+            "const": [
+              "1.2.0",
+              "1.3.0"
+            ]
           }
         },
         "required": [
@@ -394,7 +407,10 @@
       "if": {
         "properties": {
           "schema_version": {
-            "const": "1.2.0"
+            "const": [
+              "1.2.0",
+              "1.3.0"
+            ]
           },
           "reuse_assessment": {
             "properties": {
@@ -432,7 +448,10 @@
       "if": {
         "properties": {
           "schema_version": {
-            "const": "1.2.0"
+            "const": [
+              "1.2.0",
+              "1.3.0"
+            ]
           },
           "reuse_assessment": {
             "properties": {
@@ -485,7 +504,10 @@
       "if": {
         "properties": {
           "schema_version": {
-            "const": "1.2.0"
+            "const": [
+              "1.2.0",
+              "1.3.0"
+            ]
           },
           "reuse_assessment": {
             "properties": {
@@ -524,6 +546,23 @@
             }
           }
         }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.3.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "required_output_paths"
+        ]
       }
     }
   ]
