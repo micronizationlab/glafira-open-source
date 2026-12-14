@@ -74,22 +74,16 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
-      - name: Build debug APK and candidate dependency metadata
-        id: android-build
+      - name: Verify committed Android dependency baseline before build
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s apps/android/gradle/verification-metadata.xml
+          test -s apps/android/app/gradle.lockfile
+          python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+      - name: Build debug APK using committed dependency baseline
         working-directory: apps/android
-        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
-      - name: Preserve candidate Gradle metadata before baseline enforcement
-        if: always() && steps.android-build.outcome == 'success'
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        with:
-          name: GLAFIRA-Android-Gradle-Candidate-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            apps/android/gradle/verification-metadata.xml
-            apps/android/app/gradle.lockfile
-          if-no-files-found: error
-          retention-days: 7
-      - name: Verify reviewed Gradle dependency fingerprints before tests
-        run: python scripts/verify_dependency_fingerprints.py --root apps/android --manifest gradle/dependency-metadata.sha256 --expected gradle/verification-metadata.xml --expected app/gradle.lockfile
+        run: ./gradlew --no-daemon --stacktrace --dependency-verification=strict :app:assembleDebug :app:assembleDebugAndroidTest
 
       - name: Upload verified Android dependency baseline for Full CI
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
@@ -97,7 +91,6 @@ jobs:
           name: GLAFIRA-Android-Gradle-Lock-Baseline
           path: |
             apps/android/gradle/verification-metadata.xml
-            apps/android/gradle.lockfile
             apps/android/app/gradle.lockfile
           if-no-files-found: error
           retention-days: 90
