@@ -62,17 +62,17 @@
   "dependencies": [
     "Issue #486 accepted ADR-0020",
     "Issue #590 merged",
-    "Issue #608 merged",
+    "PR #615 merged",
     "Issue #610 merged",
     "Issue #527 Android lockfile baseline merged"
   ],
   "spec_refs": [
-    "Issue #591",
-    "ADR-0020",
-    "Issue #590",
-    "Issue #608",
-    "Issue #610",
-    "Tink Java v1.24.0"
+    "#615",
+    "#615",
+    "#615",
+    "PR #615",
+    "#615",
+    "#615"
   ],
   "required_checks": [
     "Android APK",
