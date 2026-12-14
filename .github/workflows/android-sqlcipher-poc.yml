@@ -1,0 +1,88 @@
+name: Android SQLCipher compatibility POC
+
+on:
+  pull_request:
+    paths:
+      - "tools/android-sqlcipher-poc/**"
+      - ".github/workflows/android-sqlcipher-poc.yml"
+      - "docs/architecture/adr/0027-android-local-storage-encryption.md"
+  push:
+    branches:
+      - main
+    paths:
+      - "tools/android-sqlcipher-poc/**"
+      - ".github/workflows/android-sqlcipher-poc.yml"
+      - "docs/architecture/adr/0027-android-local-storage-encryption.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-sqlcipher-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sqlcipher-api36-emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@ddc8352c3f5b5e5f3c3f9f9c9d9b7d0f7a7c4f8f
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Prepare checksum-pinned Gradle 8.11.1 wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sqlcipher-wrapper/gradle/wrapper"
+          cp apps/android/gradlew "$RUNNER_TEMP/sqlcipher-wrapper/gradlew"
+          cp apps/android/gradle/wrapper/gradle-wrapper.jar "$RUNNER_TEMP/sqlcipher-wrapper/gradle/wrapper/gradle-wrapper.jar"
+          cat > "$RUNNER_TEMP/sqlcipher-wrapper/gradle/wrapper/gradle-wrapper.properties" <<'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          distributionSha256Sum=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6
+          networkTimeout=10000
+          validateDistributionUrl=true
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+          chmod +x "$RUNNER_TEMP/sqlcipher-wrapper/gradlew"
+
+      - name: Run encrypted database instrumentation test on API 36
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          script: |
+            set -euo pipefail
+            sdkmanager "platforms;android-36" "build-tools;36.0.0"
+            "$RUNNER_TEMP/sqlcipher-wrapper/gradlew" \
+              -p "$GITHUB_WORKSPACE/tools/android-sqlcipher-poc" \
+              --no-daemon --stacktrace connectedDebugAndroidTest
+            apk="$GITHUB_WORKSPACE/tools/android-sqlcipher-poc/app/build/outputs/apk/debug/app-debug.apk"
+            test -s "$apk"
+            for abi in armeabi-v7a arm64-v8a x86 x86_64; do
+              unzip -l "$apk" | grep -Fq "lib/$abi/libsqlcipher.so"
+            done
+
+      - name: Upload isolated POC APK
+        if: success()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: GLAFIRA-SQLCipher-Compatibility-POC
+          path: tools/android-sqlcipher-poc/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 7
