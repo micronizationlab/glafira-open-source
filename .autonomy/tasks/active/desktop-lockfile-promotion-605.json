@@ -1,0 +1,74 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-lockfile-promotion-605",
+  "title": "Add branch-scoped promotion for the reviewed Server Desktop lockfile artifact",
+  "module": "desktop-ci",
+  "goal": "Create a fail-closed, idempotent GitHub Actions workflow that promotes the exact successful Desktop lockfile artifact from PR #588 to a dedicated maintenance branch only. This workflow infrastructure is independent of Issue #513's application CI migration.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #605",
+    "Issue #513",
+    ".github/workflows/fast-ci.yml",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "Successful source workflow run 49234945050",
+    "Artifact 16726661291"
+  ],
+  "outputs": [
+    "Branch-scoped desktop lockfile artifact promotion workflow",
+    "Exact source run, branch, SHA, artifact ID and digest validation",
+    "Only package-lock.json and Cargo.lock can be promoted",
+    "Idempotent no-op for an identical existing baseline and fail-closed partial/replacement behavior",
+    "Static workflow regression tests"
+  ],
+  "acceptance_criteria": [
+    "Only the exact successful source run 49234945050, branch feat/desktop-model-router-settings-483 and SHA 3bb3fb677e8ff59083763b6568138a54adc05491 are accepted for the push-triggered promotion.",
+    "Artifact name, ID and SHA-256 digest are validated before extraction.",
+    "The only writable target is an existing maintenance/ branch; main, arbitrary refs and other paths are rejected.",
+    "Only apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock may be staged.",
+    "If both existing files exactly match the downloaded artifact, the workflow exits successfully without a commit; partial or differing state fails closed unless explicit manual replacement is selected.",
+    "The workflow adds a DCO sign-off and limits contents:write permission to the promotion job.",
+    "No application code, package manifests, dependency versions, normal CI workflow or production dependency is changed.",
+    "Static workflow regression tests and required policy/PR checks pass."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-605.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "api/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    ".github/workflows/fast-ci.yml",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Successful reviewed Desktop artifact from PR #588; no dependency on Issue #513's CI migration"
+  ],
+  "spec_refs": [
+    "Issue #605",
+    "Issue #513",
+    "AGENTS.md branch-protection and independent-PR policy"
+  ],
+  "required_checks": [
+    "policy-checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-lockfile-promotion-605-v1"
+}
