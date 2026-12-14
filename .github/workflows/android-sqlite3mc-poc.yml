@@ -80,6 +80,12 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Build isolated Android POC
         run: ./poc/android-sqlite3mc/gradlew -p poc/android-sqlite3mc --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Verify packaged APK 16 KB native-library zip alignment
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 poc/android-sqlite3mc/app/build/outputs/apk/debug/app-debug.apk
+
       - name: Create and boot API 35 emulator
         shell: bash
         run: |
