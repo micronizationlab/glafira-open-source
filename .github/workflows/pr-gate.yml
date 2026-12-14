@@ -199,8 +199,9 @@ jobs:
           fi
           # The synthetic merge ref can be regenerated after the event. Only accept
           # it when its tree and exact base/head parents are identical to this run.
-          EVENT_MERGE_TREE_SHA="$(git rev-parse "${EVENT_MERGE_SHA}^{tree}")"
-          EVENT_PARENT_SHAS="$(git show -s --format=%P "$EVENT_MERGE_SHA" | tr ' ' '\n' | sort | paste -sd, -)"
+          gh api "repos/${GH_REPO}/git/commits/${EVENT_MERGE_SHA}" > "$RUNNER_TEMP/event-merge-commit.json"
+          EVENT_MERGE_TREE_SHA="$(jq -r '.tree.sha // empty' "$RUNNER_TEMP/event-merge-commit.json")"
+          EVENT_PARENT_SHAS="$(jq -r '[.parents[].sha] | sort | join(",")' "$RUNNER_TEMP/event-merge-commit.json")"
           EXPECTED_PARENT_SHAS="$(printf '%s\n' "$EVENT_BASE_SHA" "$EVENT_HEAD_SHA" | sort | paste -sd, -)"
           if [[ "$EVENT_PARENT_SHAS" != "$EXPECTED_PARENT_SHAS" ]]; then
             echo "Event merge commit parents do not match the triggering PR base and head."
