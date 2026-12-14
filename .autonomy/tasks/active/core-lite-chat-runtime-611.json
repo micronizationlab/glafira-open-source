@@ -1,0 +1,176 @@
+{
+  "schema_version": "1.2.0",
+  "task_id": "core-lite-chat-runtime-611",
+  "title": "Implement ciphertext-only Core Lite Chat Bridge runtime",
+  "module": "core-lite-chat",
+  "goal": "Implement the accepted Stage 1 chat repository and exact Bridge API routes inside the existing Windows-hosted Core Lite process. Persist only opaque ciphertext/envelopes and bounded non-secret metadata; enforce the existing Owner → Device → Session → Permission → Operation boundary; keep chat history separate from task, memory and shared business stores.",
+  "inputs": [
+    "Issue #611 and its owner-approved reuse-first implementation preflight",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/governance/INDEPENDENT_PULL_REQUEST_POLICY.md",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/operation_api.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "Issues #486, #590, #615 and #616",
+    "apps/mother-core/src/glafira_core/identity_api.py"
+  ],
+  "outputs": [
+    "Versioned SQLite migration for isolated chat records, consent, grants, envelopes, operation receipts and tombstones",
+    "Ciphertext-only chat repository using the existing Database transaction boundary",
+    "Exact /bridge/v1/chat routes from the accepted OpenAPI and JSON Schema contracts",
+    "Router mounted in the existing Core Lite FastAPI app factory; no second server or authority",
+    "Deterministic repository, migration and API authorization tests",
+    "Updated architecture/component integration status only where actual runtime integration is demonstrated"
+  ],
+  "acceptance_criteria": [
+    "Every implemented route and response matches the accepted contracts; no parallel route or schema is invented.",
+    "Core Lite stores message bodies and content-key envelopes only as opaque bounded bytes; tests prove plaintext, private keys and private keysets are never persisted or logged.",
+    "Every request revalidates current owner/device/session authority and the exact conversation-scoped permission in the same transaction as the protected mutation where applicable.",
+    "Owner-only grants, consent administration, restore, trash and purge cannot be invoked by device-only sessions.",
+    "Device permissions default deny and remain bound to one enrolled device and one conversation; unknown scopes, schema versions and algorithms fail closed.",
+    "Idempotent operations return the original durable receipt for an identical key/fingerprint and return 409 for conflicting reuse; outcomes and tombstones meet the 90-day retention contract.",
+    "Selected-chat sync, one-time analysis consent, revocation/cancellation, 30-day Trash, restore and purge follow ADR-0020 without remote/cloud egress.",
+    "Chat history remains separate from owner memory, private notes, shared projects/tasks and the durable task queue.",
+    "SQLite migration interruption, backup/restore, pagination, payload bounds, database busy handling and deletion do not lose or resurrect chat records.",
+    "No new runtime dependency, separate database, HTTP server, server-side decryption, cloud KMS or external provider is introduced.",
+    "Active task validation, Core Lite unit tests, Contract Compatibility, Architecture Contract Checks, DCO, License/Provenance and PR Gate pass on the exact candidate SHA.",
+    "The schema 1.2.0 reuse assessment explicitly selects the existing Core Lite app, database and identity integration points and is committed before the implementation commit."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-lite-chat-runtime-611.json",
+    "apps/mother-core/src/glafira_core/chat.py",
+    "apps/mother-core/src/glafira_core/chat_api.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_chat.py",
+    "apps/mother-core/tests/test_chat_api.py",
+    "apps/mother-core/tests/test_chat_migrations.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_chat_transport_boundary.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-server/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/operations.py",
+    "apps/mother-core/src/glafira_core/tasks.py",
+    "apps/mother-core/src/glafira_core/owner_memory.py",
+    ".github/workflows/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Accepted ADR-0020 / Issue #486",
+    "Accepted Chat Bridge v1 contract / Issue #590",
+    "Accepted device HPKE public-key contract / Issue #615",
+    "Accepted v2 recipient-key-bound envelope contract / Issue #616"
+  ],
+  "spec_refs": [
+    "Issue #611",
+    "Issue #486",
+    "Issue #590",
+    "Issue #615",
+    "Issue #616",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json",
+    "AGENTS.md reuse-first component integration policy"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python scripts/run_unit_tests.py --core-lite-only",
+    "Contract Compatibility",
+    "Architecture Contract Checks",
+    "DCO Check",
+    "License and Provenance Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "approval_reason": "The owner has already approved the Stage 1 Core Lite topology and recorded the reuse-first implementation selection in Issue #611. This task does not add authority, plaintext access or external egress; it implements the accepted ciphertext-only contract within the existing Core Lite boundary.",
+  "idempotency_key": "core-lite-chat-runtime-611-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Reviewed the existing FastAPI app factory and router mounting pattern; add a chat router to this process rather than creating another server.",
+      "Reviewed Database and SQLite migration/transaction boundary; extend the existing schema instead of adding an ORM or second database.",
+      "Reviewed IdentityStore and device/owner session primitives; use existing owner/device/session authority rather than adding a chat identity system.",
+      "Reviewed OperationJournal and durable operation receipt conventions; reuse compatible semantics but keep chat persistence separate from the task queue and projects/tasks journal.",
+      "Reviewed owner-memory and task repositories to preserve independent chat, memory and task lifecycles."
+    ],
+    "platform_api_review": [
+      "Reuse Python 3.12, FastAPI, sqlite3 and existing Core Lite process lifecycle; no platform service or new HTTP listener is required.",
+      "Use SQLite transactions and foreign-key constraints already configured by Database; preserve Windows-hosted Core Lite as the Stage 1 authority."
+    ],
+    "approved_dependency_review": [
+      "No new dependency is required. FastAPI, Pydantic, sqlite3 and the existing cryptography package are already pinned in apps/mother-core/pyproject.toml and requirements.lock.",
+      "Tink 1.24.0 is selected for Android client-side HPKE/AEAD only; Core Lite stores public keys and ciphertext envelopes opaquely and must not depend on Android crypto code."
+    ],
+    "external_candidates": [
+      {
+        "name": "Matrix Synapse",
+        "upstream": "https://github.com/element-hq/synapse",
+        "version": "current upstream; no version selected",
+        "evidence": "Full Matrix homeserver rather than an embeddable Core Lite repository adapter; incompatible with the exact local Bridge routes and single-authority topology.",
+        "fit": "unfit",
+        "disposition": "rejected",
+        "license_provenance": "AGPL-3.0; copyleft and separate deployment footprint are unsuitable for this Stage 1 Core Lite boundary.",
+        "maintenance_security": "Mature upstream, but its separate homeserver security and operations surface would add an independent service to maintain.",
+        "platform_compatibility": "Runs as a separate homeserver; not a drop-in Python repository component.",
+        "resource_impact": "Adds another long-running service, database and operational lifecycle.",
+        "architecture_data_boundary_fit": "Would introduce a second authority/protocol and does not directly enforce GLAFIRA's Owner→Device→Session→Permission→Operation model.",
+        "integration_effort": "High; would require protocol adaptation, authority mapping and deployment/operations work.",
+        "migration_exit": "Would create a second chat data model and protocol migration burden."
+      },
+      {
+        "name": "Google Tink",
+        "upstream": "https://github.com/tink-crypto/tink-java",
+        "version": "1.24.0",
+        "evidence": "Selected by Issue #591 for Android HPKE/AEAD primitives; the Core Lite task stores its public-key and ciphertext formats without decrypting them.",
+        "fit": "partial",
+        "disposition": "deferred",
+        "license_provenance": "Apache-2.0 upstream; exact Android artifact and transitive provenance tracked in #591/#643.",
+        "maintenance_security": "Maintained audited cryptographic primitive library; use only at the Android client boundary.",
+        "platform_compatibility": "Android client dependency; not a Python Core Lite storage library.",
+        "resource_impact": "No Core Lite runtime cost because no Tink dependency is added to Python.",
+        "architecture_data_boundary_fit": "Correct for client-side crypto but explicitly unfit for server-side plaintext or private-key handling.",
+        "integration_effort": "No Core Lite integration; accept opaque envelope bytes only.",
+        "migration_exit": "Opaque versioned envelopes remain portable; future client crypto replacement is independent of Core storage."
+      },
+      {
+        "name": "Existing Core Lite FastAPI app factory, SQLite Database and identity/receipt boundaries",
+        "upstream": "internal: apps/mother-core/src/glafira_core/app.py; database.py; identity.py; identity_api.py; operation_api.py",
+        "version": "main@6225fa3a10701750be540b7f13fe2358c57d9779",
+        "evidence": "The current repository already provides the single FastAPI app factory, transactional SQLite Database/migration boundary, owner/device/session identity primitives and durable operation patterns. These are the actual selected integration surfaces for the chat repository and API; the chat implementation must extend them rather than create a second server, database or authority.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Existing project-owned repository code; no new runtime dependency or license change.",
+        "maintenance_security": "Existing code paths are covered by Core Lite tests and current dependency governance; changes remain within the established process and database boundary.",
+        "platform_compatibility": "Python 3.12, FastAPI and sqlite3 are already the supported Core Lite runtime on the existing Windows-hosted process.",
+        "resource_impact": "No additional service or runtime dependency; bounded SQLite tables and router operations extend the existing process.",
+        "architecture_data_boundary_fit": "Preserves Owner→Device→Session→Permission→Operation, ciphertext-only storage and the single Core Lite authority; no external egress or server-side decryption.",
+        "integration_effort": "Add chat-specific repository/router and migration using the existing app factory, Database transaction API and identity primitives.",
+        "migration_exit": "Versioned SQLite migration and isolated chat tables allow rollback through the normal database migration/backup lifecycle without coupling chat to task or owner-memory stores."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing Core Lite FastAPI, Database, IdentityStore and durable receipt/transaction patterns",
+    "integration_boundary": "apps/mother-core/src/glafira_core/chat.py and chat_api.py, with a versioned Database migration and router registration in app.py",
+    "rationale": "The repository already contains the correct authority, transaction, lifecycle and API framework. The task should add only the missing chat-specific repository and route layer, reusing existing primitives without reusing the task queue or introducing a second authority. External chat servers are architecturally incompatible; Tink remains client-side only.",
+    "reviewed_at": "2026-12-14T15:30:32.964Z",
+    "reviewed_before_implementation": true
+  }
+}
