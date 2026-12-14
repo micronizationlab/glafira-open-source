@@ -674,6 +674,7 @@ class RequestBodyLimitMiddleware:
         else:
             request_slots = _AUTH_REQUEST_SLOTS
 
+        body_limit = _chat_body_limit(method, path, body_limit)
         if not request_slots.acquire(blocking=False):
             await Response(status_code=429, content="Too many concurrent authentication requests")(
                 scope, receive, send
@@ -881,6 +882,15 @@ class DeviceRevocationProofBody(BaseModel):
 
 def _store(request: Request) -> IdentityStore:
     return IdentityStore(request.app.state.database)
+
+
+def _chat_body_limit(method: str, path: str, default: int) -> int:
+    """Allow the contract's bounded 1 MiB encrypted-message envelope, not larger bodies."""
+    if method == "POST" and re.fullmatch(
+        r"/bridge/v1/chat/conversations/[^/]{1,128}/messages", path
+    ):
+        return 1024 * 1024
+    return default
 
 
 def _device_session_lane(request: Request):
