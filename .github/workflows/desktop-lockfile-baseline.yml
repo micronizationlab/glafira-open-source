@@ -43,7 +43,7 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_BRANCH: ${{ github.ref_name }}
-          INPUT_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || inputs.target_branch }}
+          INPUT_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.event.inputs.target_branch }}
           EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
           EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
@@ -120,7 +120,7 @@ jobs:
       - name: Verify and promote only the two expected lockfiles
         shell: bash
         env:
-          REPLACE_EXISTING: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'false' || inputs.replace_existing }}
+          REPLACE_EXISTING: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'false' || github.event.inputs.replace_existing }}
         run: |
           set -euo pipefail
           candidate_npm="$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
