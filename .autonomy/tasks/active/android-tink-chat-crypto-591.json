@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-tink-chat-crypto-591",
+  "title": "Integrate audited Tink HPKE and AEAD primitives for Android chat E2EE",
+  "module": "android-chat-cryptography",
+  "goal": "Implement the exact ADR-0020 device-key, per-conversation content-key and message-encryption boundary using Tink 1.24.0; no custom cryptography or plaintext key persistence.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #591",
+    "ADR-0020",
+    "Issue #590",
+    "Issue #608",
+    "Issue #610",
+    "Issue #527",
+    "Tink Java v1.24.0 source and Android integration docs"
+  ],
+  "outputs": [
+    "Independently testable Android chat cryptography component",
+    "Keystore-backed encrypted Tink keyset persistence",
+    "Pinned Tink dependency, lockfile, verification and provenance/license records"
+  ],
+  "acceptance_criteria": [
+    "Use com.google.crypto.tink:tink-android:1.24.0 and Tink HPKE X25519/HKDF-SHA256/AES-128-GCM plus Tink AEAD AES-256-GCM exactly as accepted by the Chat Bridge contracts.",
+    "Use Tink keyset and serialization APIs; do not implement X25519, HKDF, AES-GCM, nonce generation, key serialization or custom cryptographic formats.",
+    "Generate a separate HPKE device keyset and protect its private keyset using an explicit Android Keystore AES-GCM master key plus Tink encrypted keyset serialization; fail closed if Keystore is unavailable or invalidated.",
+    "Do not use AndroidKeysetManager behavior that silently falls back to cleartext keyset storage when Android Keystore is unavailable; do not store cleartext private keysets in SharedPreferences or files.",
+    "Generate independent per-conversation content keysets, encrypt messages with Tink AEAD, bind conversation/message/device/schema metadata as associated data, and wrap serialized content keysets to each approved device's Tink public keyset.",
+    "Use the exact Tink protobuf public-keyset format and recipient key ID/version defined by merged #608 and #610 contracts; no private keyset or plaintext content key leaves the device.",
+    "Ed25519 device identity remains signing-only; no key reuse or conversion.",
+    "Rotation/revocation prevent future wrapping to revoked/retired devices; no automatic key sharing with newly paired devices.",
+    "Tests cover round-trip, wrong AAD, tampering, wrong/revoked recipient key, keyset persistence, Keystore unavailable/invalidated and rotation.",
+    "The dependency ledger, exact Maven provenance/license evidence, lockfile and SHA-256 verification metadata are committed in the same PR.",
+    "Android unit tests, dependency/license checks, DCO and PR Gate pass on exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-tink-chat-crypto-591.json",
+    "apps/android/app/build.gradle",
+    "apps/android/app/gradle.lockfile",
+    "apps/android/gradle/verification-metadata.xml",
+    "apps/android/gradle/dependency-metadata.sha256",
+    "apps/android/app/src/main/java/com/glafira/mobile/chat/**",
+    "apps/android/app/src/test/java/com/glafira/mobile/chat/**",
+    "docs/dependencies/dependency-ledger.csv",
+    "docs/dependencies/DEPENDENCY_MANAGEMENT.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "contracts/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This is a high-risk cryptographic integration within the already accepted ADR-0020 Stage 1 boundary. Standing owner delegation applies; this classification does not require per-SHA owner attestation. No custom cryptography, cloud key recovery, server-side plaintext or broader permission scope is introduced.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #486 accepted ADR-0020",
+    "Issue #590 merged",
+    "Issue #608 merged",
+    "Issue #610 merged",
+    "Issue #527 Android lockfile baseline merged"
+  ],
+  "spec_refs": [
+    "Issue #591",
+    "ADR-0020",
+    "Issue #590",
+    "Issue #608",
+    "Issue #610",
+    "Tink Java v1.24.0"
+  ],
+  "required_checks": [
+    "Android APK",
+    "Android unit tests",
+    "Dependency and license audit",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "android-tink-chat-crypto-591-v1"
+}
