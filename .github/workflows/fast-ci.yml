@@ -60,7 +60,7 @@ concurrency:
 
 jobs:
   android-apk:
-    if: ${{ inputs.run_android }}
+    if: ${{ inputs.run_android || inputs.generate_android_dependency_candidate }}
     name: Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -97,10 +97,12 @@ jobs:
         shell: bash
         env:
           EVENT_NAME: ${{ github.event_name }}
+          RUN_ANDROID: ${{ inputs.run_android }}
           EXPECTED_SOURCE_SHA: ${{ inputs.expected_source_sha }}
         run: |
           set -euo pipefail
           test "$EVENT_NAME" = "workflow_dispatch"
+          test "$RUN_ANDROID" = "true"
           [[ "$EXPECTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"
 
