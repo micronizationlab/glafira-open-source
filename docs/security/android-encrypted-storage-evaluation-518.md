@@ -72,3 +72,41 @@ Use representative empty, typical and maximum bounded datasets. Report measured 
 - No change to Bridge authority, outbox semantics, shared-cache ownership or server contracts.
 ## Remaining owner decision gates
 After the POC and license review, the owner must choose the encryption scope, approve the exact Community Edition license/distribution terms (or select a different artifact), approve the recovery factor and decide whether the app may migrate only after a verified restore drill. Production implementation remains a separate high-risk task.
+
+## 2026-12-14 source and toolchain verification addendum
+
+The exact current source inventory was checked against the Android implementation rather than inferred from feature names:
+
+- `PrivateNotesStore` owns `glafira_private_notes.db`, schema v1, with `private_notes(id, title, body, created_at, updated_at)`.
+- `OutboxStore` owns `glafira_android_outbox.db`, schema v8. Its tables are `outbox_operations`, `outbox_identity_history`, `outbox_quarantine`, `sync_metadata`, `shared_entity_cache`, `sync_tombstone_cache`, `sync_domain_metadata`, `sync_shared_cache_binding`, `sync_paged_snapshot_metadata`, `sync_paged_snapshot_entities`, and `sync_paged_snapshot_tombstones`.
+- The outbox operation row includes owner/device/session IDs, domain and aggregate IDs, operation type/schema version, payload BLOB, payload hash, base/device sequence, timestamps/expiry, correlation/causation IDs, serialized size, fingerprint, attempt count and last-attempt time. These are not merely disposable cache fields.
+- The quarantine table is created from the outbox schema and adds a quarantine reason and quarantine timestamp. It must migrate with the primary queue.
+- Snapshot entities contain `payload_json`; snapshot tombstones contain aggregate IDs, versions and sync sequence. Snapshot metadata carries snapshot identity, expiry, watermark/retained floor and cursors.
+- No third Android SQLite helper was found in the inspected app storage boundary. Adjacent SharedPreferences and Android Keystore records remain separate as described above.
+
+### Exact 4.21.0 artifact facts
+
+The v4.21.0 upstream Android module sets `minSdkVersion 23`, `compileSdkVersion 36`, `targetSdkVersion 36`, and NDK `25.2.9519653`. Its README documents API 23+ and four ABIs: `armeabi-v7a`, `arm64-v8a`, `x86`, and `x86_64`. The Community Maven artifact is `net.zetetic:sqlcipher-android:4.21.0`; the vendor's integration guide explicitly pairs it with `androidx.sqlite:sqlite:2.7.0`.
+
+The published POM declares `org.jetbrains.kotlin:kotlin-stdlib:2.2.10` (compile) and `androidx.sqlite:sqlite:2.7.0` (runtime). The POM also says richer Gradle module metadata is published and should be preferred. This is not a complete dependency lock: exact transitive resolution, metadata and artifact SHA-256 fingerprints must come from the isolated Gradle POC and its reviewed candidate artifact.
+
+The current GLAFIRA app is compile/target SDK 35, min SDK 26, AGP 8.7.3, Gradle 8.9 and Kotlin plugin 2.0.21. The SQLCipher 4.21.0 build's API 36 baseline is therefore a hard compatibility gate. Android's API 36 compatibility guidance requires AGP 8.9.1 or newer; AGP 8.9 requires Gradle 8.11.1 or newer. The current baseline cannot simply consume the AAR without a coordinated POC. Kotlin stdlib 2.2.10 resolution must also be tested against the pinned Kotlin plugin; do not infer binary compatibility from a POM declaration alone.
+
+The upstream release page marks 4.21.0 as a signed stable release and 5.0.0-rc as a pre-release. Zetetic's 2026-12-01 release note says 4.21.0 may be the final SQLCipher 4 release and recommends evaluating SQLCipher 5. This makes a long-term maintenance review part of the POC exit criteria; it does not justify adopting 5.0.0-rc.
+
+### License reconciliation
+
+The vendor describes the Community license as a custom BSD-style license and requires reproduction of the complete license grant and copyright statement in a user-accessible place. It must not be labelled Apache-2.0 or automatically normalized to SPDX BSD-3-Clause.
+
+The source tag's `LICENSE` file says `Copyright (c) 2008-2023, ZETETIC LLC`; the current vendor Community Edition guidance asks redistributors to reproduce `Copyright (c) 2008-2026, ZETETIC, LLC`. This discrepancy must be reconciled against the exact published AAR/version and vendor-supplied license before shipping. The implementation should not silently edit the vendor license or guess which year applies. Record the final notice in the app's Open Source Notices surface and include notices for the exact packaged SQLite/native crypto dependencies.
+
+**Updated conclusion:** 4.21.0 remains the preferred candidate for a non-production compatibility POC, but API 36/toolchain alignment, exact Gradle dependency verification, license reconciliation, ABI/package inspection, migration fault injection and physical Realme 8i benchmarks are still open. No production adoption is approved by this addendum.
+
+Primary source references:
+- [Signed SQLCipher Android v4.21.0 release](https://github.com/sqlcipher/sqlcipher-android/releases/tag/v4.21.0)
+- [v4.21.0 upstream Android README](https://github.com/sqlcipher/sqlcipher-android/blob/v4.21.0/README.md)
+- [v4.21.0 Android Gradle configuration](https://github.com/sqlcipher/sqlcipher-android/blob/v4.21.0/sqlcipher/build.gradle)
+- [Published Maven POM and Gradle metadata notice](https://central.sonatype.com/artifact/net.zetetic/sqlcipher-android/4.21.0)
+- [Zetetic Community Edition license requirements](https://www.zetetic.net/sqlcipher/license/)
+- [SQLCipher 4.21.0 / 5.0.0-rc release note](https://www.zetetic.net/blog/2026/12/01/sqlcipher-4.21.0-and-5.0.0-rc-release/)
+- [Android Gradle Plugin compatibility table](https://developer.android.com/build/releases/gradle-plugin)
