@@ -75,3 +75,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0023](0023-desktop-local-model-settings.md) | Owner-managed local llama.cpp Model Router settings and typed Desktop control surface | Accepted for Stage 1 implementation |
 
 | [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
+
+| [0028](0028-owner-managed-memory-v01.md) | Owner-only Core Lite memory store with version history, explicit rollback, soft-delete and confirmed purge | Accepted — Stage 1 implementation in #485 |

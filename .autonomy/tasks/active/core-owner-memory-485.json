@@ -1,0 +1,95 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-owner-memory-485",
+  "title": "Implement explicit owner-managed persistent memory v0.1 in Core Lite",
+  "module": "mother-core-owner-memory",
+  "goal": "Implement the accepted Stage 1 owner-managed memory boundary as a separate SQLite domain in Core Lite. Owner-only API, bounded literal search, immutable version history, explicit soft delete and separately confirmed permanent purge. No automatic inference, model/agent writes, cloud sync or new cryptography.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #485",
+    "ADR-0010",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/tasks_api.py",
+    "apps/mother-core/src/glafira_core/backup.py",
+    "apps/mother-core/tests/test_tasks_api.py",
+    "apps/mother-core/tests/test_backup_api.py"
+  ],
+  "outputs": [
+    "Schema v20 migration for owner_memory_entries and owner_memory_versions",
+    "Core-owned repository with transactional CRUD, version rollback, bounded literal search and explicit permanent purge",
+    "Owner-session-authenticated loopback API using existing bounded TaskApiRuntime and no-store responses",
+    "Regression tests for device-only denial, authorization revocation, data separation, bounds, versions, purge and encrypted backup round-trip",
+    "Accurate local-storage security boundary: Windows data-directory ACL; no at-rest encryption claim"
+  ],
+  "acceptance_criteria": [
+    "Memory schema is added only by a transactional v19-to-v20 migration; existing task, chat, note and shared-entity stores remain separate.",
+    "Only a valid owner session can list, search, read or mutate memory; device-only Bridge sessions are denied.",
+    "Create, update, rollback, soft-delete and permanent-purge are explicit owner API actions and each mutation is transactionally committed with a monotonic version/history record where applicable.",
+    "Permanent purge requires a distinct endpoint and an exact explicit confirmation field; it deletes only the selected memory entry and its version history, never backups or unrelated data.",
+    "Title/content/metadata are bounded; unknown fields rejected; literal search escapes SQL wildcard characters and pagination is bounded.",
+    "All routes use existing bounded task API executor, revalidate owner session in the same SQLite transaction as writes, and return Cache-Control no-store.",
+    "No content, prompt, memory item or provenance is logged, sent to model APIs, chat history, Bridge clients, cloud services or external providers.",
+    "Encrypted Core Lite backup/restore round-trips entries and versions through the existing whole-database backup path; tests verify exact row/version invariants.",
+    "No new crypto, cloud storage, RAG, embeddings, automatic extraction, agent write path, Android sync or Stage 2 PostgreSQL path is introduced.",
+    "The docs state the current Windows data-directory ACL boundary and do not claim database at-rest encryption.",
+    "Core Lite tests, schema/backup regression, policy checks, DCO and required PR Gate pass on the exact head SHA.",
+    "Core readiness fails closed if the current entry, immutable version sequence, creation timestamp, or latest-version snapshot diverges from the persisted history."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-owner-memory-485.json",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/owner_memory.py",
+    "apps/mother-core/src/glafira_core/owner_memory_api.py",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/tests/test_owner_memory.py",
+    "apps/mother-core/tests/test_owner_memory_api.py",
+    "apps/mother-core/tests/test_encrypted_backup.py",
+    "docs/architecture/adr/README.md",
+    "docs/architecture/adr/0028-owner-managed-memory-v01.md",
+    "apps/mother-core/tests/test_identity_api.py",
+    "apps/mother-core/tests/test_device_sessions.py",
+    "apps/mother-core/tests/test_operations.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_tasks.py"
+  ],
+  "forbidden_paths": [
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "The high-risk classification is retained as required by the active-task policy. Issue #485 and the accepted Stage 1 owner-memory authority decision authorize this bounded implementation under the standing delegation in AGENTS.md; no per-SHA owner attestation is required. No automatic model/agent writes, external egress, new cryptography or new authority boundary is introduced.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #489 owner-only task API already merged",
+    "Issue #486 accepted owner-memory/chat separation ADR",
+    "Issue #275 existing encrypted backup/restore path"
+  ],
+  "spec_refs": [
+    "Issue #485",
+    "ADR-0010",
+    "AGENTS.md Stage 1 delegation"
+  ],
+  "required_checks": [
+    "python -m unittest discover -s apps/mother-core/tests",
+    "Core Lite wheel and unit tests",
+    "Architecture Contract Checks",
+    "Contract Compatibility",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-owner-memory-485-v1"
+}

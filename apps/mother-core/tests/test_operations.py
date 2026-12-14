@@ -45,7 +45,7 @@ class OperationJournalTests(unittest.TestCase):
         return self.journal.record(**values)
 
     def test_schema_v19_preserves_bridge_feed_generation(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 19)
+        self.assertEqual(SCHEMA_VERSION, 20)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
@@ -70,6 +70,8 @@ class OperationJournalTests(unittest.TestCase):
 
     def test_migrate_v16_to_v18_assigns_feed_generation(self) -> None:
         with self.database.connection() as connection:
+            connection.execute("DROP TABLE owner_memory_versions")
+            connection.execute("DROP TABLE owner_memory_entries")
             connection.execute("ALTER TABLE shared_change_feed_metadata DROP COLUMN feed_generation")
             connection.execute("UPDATE core_metadata SET value='16' WHERE key='schema_version'")
             connection.execute("PRAGMA user_version = 16")
@@ -79,7 +81,7 @@ class OperationJournalTests(unittest.TestCase):
             generation = connection.execute(
                 "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
             ).fetchone()["feed_generation"]
-        self.assertEqual(version, 19)
+        self.assertEqual(version, 20)
         self.assertRegex(generation, r"^[0-9a-f]{32}$")
         self.database.initialize()
         with self.database.connection() as connection:

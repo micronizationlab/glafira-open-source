@@ -62,6 +62,8 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
     def test_v18_migration_creates_a_stable_opaque_owner_scope(self) -> None:
         with self.database.connection() as connection:
+            connection.execute("DROP TABLE owner_memory_versions")
+            connection.execute("DROP TABLE owner_memory_entries")
             connection.execute("DELETE FROM core_metadata WHERE key='owner_scope_id'")
             connection.execute(
                 "UPDATE core_metadata SET value='18' WHERE key='schema_version'"
@@ -599,8 +601,10 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v19_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v20_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
+            connection.execute("DROP TABLE owner_memory_versions")
+            connection.execute("DROP TABLE owner_memory_entries")
             connection.execute("DROP TRIGGER device_session_events_no_update")
             connection.execute("DROP TRIGGER device_session_events_no_delete")
             connection.execute("DROP TRIGGER device_operation_grant_events_no_update")
@@ -621,11 +625,11 @@ class DeviceSessionStoreTests(unittest.TestCase):
 
         self.database.initialize()
 
-        self.assertEqual(SCHEMA_VERSION, 19)
+        self.assertEqual(SCHEMA_VERSION, 20)
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 19
+                connection.execute("PRAGMA user_version").fetchone()[0], 20
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
