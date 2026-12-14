@@ -1,0 +1,78 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-encrypted-storage-design-518",
+  "title": "Design encrypted-at-rest storage for Android private notes and durable outbox",
+  "module": "android-storage-security",
+  "goal": "Complete the design-first phase of Issue #518. Inventory current app-owned SQLite stores, evaluate the maintained SQLCipher Android Community artifact against the narrowly scoped field-encryption alternative, specify Android Keystore wrapping, migration, failure/re-enrollment and benchmark acceptance. Do not add a production dependency, migrate user databases or delete plaintext.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #518",
+    "apps/android/app/src/main/java/com/glafira/mobile/PrivateNotesStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/OutboxStore.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/DeviceIdentityStore.kt",
+    "apps/android/app/src/main/AndroidManifest.xml",
+    "Android toolchain and dependency baseline",
+    "SQLCipher Android Community official release, license and API documentation"
+  ],
+  "outputs": [
+    "ADR-0027 proposed Android local database encryption design",
+    "Exact inventory and sensitivity/reconstructability classification of app-owned SQLite and adjacent key/metadata stores",
+    "SQLCipher 4.21.0 compatibility/license/ABI evidence and explicit current toolchain gap",
+    "Keystore-wrapped random database key lifecycle and fail-closed migration/recovery plan",
+    "Repeatable Realme 8i benchmark and acceptance matrix; no unmeasured performance claims"
+  ],
+  "acceptance_criteria": [
+    "The inventory identifies the current app-owned SQLite databases and every table family, including private notes, outbox operations, identity history, quarantine, shared cache, cursors, tombstones and paged snapshot staging.",
+    "The design distinguishes non-reconstructable private notes and pending outbox operations from reconstructable server cache, and keeps Bridge authority and ownership unchanged.",
+    "The selected production candidate is a stable SQLCipher Android Community artifact; pre-release SQLCipher 5.0.0-rc is excluded.",
+    "The design records exact version, source provenance, BSD-style Community license and attribution obligation, supported Android ABIs, minSdk, compileSdk/targetSdk and transitive dependency requirements.",
+    "The design rejects Tink field encryption or OS file protection alone as a substitute for full SQLite page/WAL/journal encryption, while permitting Tink for separate application-level envelope use.",
+    "A random database key is wrapped by a non-exportable Android Keystore AES-GCM key; raw database keys, bearer tokens and recovery material never enter ordinary preferences or logs.",
+    "Plaintext-to-encrypted migration is staged and restartable: exclusive access, WAL checkpoint, temp encrypted database, schema/data verification, integrity checks, reopen verification, atomic replacement, and no deletion of source files on any uncertain outcome.",
+    "Key invalidation, corruption, reinstall, device loss and re-enrollment fail closed; no silent empty-database recreation, no cloud escrow and no destructive recovery shortcut.",
+    "The current Android manifest backup policy and existing local-only data boundaries are accurately documented.",
+    "A reproducible Realme 8i 4 GB benchmark plan covers cold open, CRUD, sync transactions, file size, memory and CPU; actual measurements remain explicitly pending until run on the reference device.",
+    "No production dependency, database migration, key-format rollout or destructive operation is introduced by this design-only task."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-encrypted-storage-design-518.json",
+    "docs/architecture/adr/0027-android-local-storage-encryption.md",
+    "docs/architecture/adr/README.md"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/**",
+    "scripts/**",
+    ".github/**",
+    "docs/dependencies/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This high-risk design phase is already authorized within the standing Stage 1 security delegation in AGENTS.md. No per-SHA attestation is required. This task explicitly does not add a production dependency, alter key custody, migrate user data or perform destructive operations; those remain separate decisions after the design and device POC are reviewed.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #518 current SQLite inventory",
+    "Android Compose shell #586 dependency baseline"
+  ],
+  "spec_refs": [
+    "Issue #518",
+    "AGENTS.md Stage 1 delegation",
+    "Android Keystore platform boundary",
+    "SQLCipher Android Community v4.21.0"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "Architecture Contract Checks",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-encrypted-storage-design-518-v1"
+}
