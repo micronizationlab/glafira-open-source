@@ -85,8 +85,24 @@
     "approved_dependency_review": [
       "No new dependency; existing React, Tauri API and serde_json stack is sufficient."
     ],
-    "external_candidates": [],
-    "decision": "custom",
+    "external_candidates": [
+      {
+        "name": "Tauri v2 IPC command bridge",
+        "upstream": "https://github.com/tauri-apps/tauri",
+        "version": "2.13.0",
+        "evidence": "Already pinned in apps/mother-desktop/package.json and used by existing owner-authenticated IPC commands; the memory feature needs the same established invocation boundary.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Tauri upstream is dual-licensed MIT OR Apache-2.0; the existing package is already in the repository dependency set.",
+        "maintenance_security": "Maintained upstream v2 line; this task reuses the already pinned package and does not add a dependency or expand native capabilities.",
+        "platform_compatibility": "Existing Windows Tauri 2 application and current React frontend already use this IPC bridge.",
+        "resource_impact": "No runtime service or additional dependency; bounded local IPC calls only.",
+        "architecture_data_boundary_fit": "IPC forwards owner-authenticated requests to the existing Core Lite authority; it does not open the database or create a second memory store.",
+        "integration_effort": "Small adapter layer plus one UI module; exact commands are tested in the existing Desktop build lane.",
+        "migration_exit": "The commands and screen can be removed independently while preserving the Core Lite memory API and data schema."
+      }
+    ],
+    "decision": "adapt",
     "selected_component": "Existing OwnerMemoryRepository + owner_memory_api FastAPI routes, exposed through Tauri IPC",
     "integration_boundary": "Desktop calls Core Lite owner-only HTTP routes through Tauri IPC; Core Lite remains the sole memory authority.",
     "rationale": "The repository already contains the complete memory domain and owner-authenticated API. The missing product layer is Desktop IPC and UI wiring. Adding another memory package or storage engine would duplicate functionality and violate the reuse-first boundary.",
