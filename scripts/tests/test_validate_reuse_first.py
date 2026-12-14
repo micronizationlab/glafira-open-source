@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -39,17 +40,19 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self._git("add", ".")
         self._git("commit", "-m", "base policy")
         self.base = self._git("rev-parse", "HEAD")
+        self.pr_created_at = "2026-12-14T14:30:00Z"
 
     def tearDown(self):
         self.temp.cleanup()
 
-    def _git(self, *args: str) -> str:
+    def _git(self, *args: str, env=None) -> str:
         result = subprocess.run(
             ["git", *args],
             cwd=self.repo,
             capture_output=True,
             text=True,
             check=False,
+            env=env,
         )
         if result.returncode:
             self.fail(f"git {' '.join(args)} failed: {result.stderr}")
@@ -127,10 +130,14 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self._git("add", *paths)
         self._git("commit", "-m", "chore(task): record reuse-first preflight")
 
-    def _implementation(self):
+    def _implementation(self, committer_date=None):
         self._write("apps/core/implementation.py", "VALUE = 'implemented'\n")
         self._git("add", "apps/core/implementation.py")
-        self._git("commit", "-m", "feat(core): implement task")
+        env = None
+        if committer_date is not None:
+            env = os.environ.copy()
+            env["GIT_COMMITTER_DATE"] = committer_date
+        self._git("commit", "-m", "feat(core): implement task", env=env)
 
     def _run_validator(self):
         return subprocess.run(
@@ -143,6 +150,8 @@ class ReuseFirstPreflightTests(unittest.TestCase):
                 self.base,
                 "--head",
                 "HEAD",
+                "--pr-created-at",
+                self.pr_created_at,
             ],
             capture_output=True,
             text=True,
@@ -233,6 +242,12 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         result = self._run_validator()
         self.assertEqual(result.returncode, 1)
         self.assertIn("outside allowed_paths", result.stderr)
+
+    def test_forged_pre_cutoff_committer_date_does_not_grandfather_new_pr(self):
+        self._implementation(committer_date="2000-01-01T00:00:00Z")
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("exactly one active task JSON", result.stderr)
 
     def test_legacy_pr_before_enforcement_is_grandfathered(self):
         policy = json.loads((self.repo / POLICY_PATH).read_text(encoding="utf-8"))
