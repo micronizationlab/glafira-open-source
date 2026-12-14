@@ -627,7 +627,8 @@ class TaskRepository:
                 ).isoformat(timespec="milliseconds").replace("+00:00", "Z")
                 generation = int(row["lease_generation"]) + 1
                 cursor = connection.execute(
-                    """UPDATE tasks SET status='running', attempt_count=attempt_count+1,
+                    """UPDATE tasks SET status='running',
+                       attempt_count=attempt_count + CASE WHEN cancel_requested_at IS NULL THEN 1 ELSE 0 END,
                        lease_generation=?, lease_token_hash=?, lease_expires_at=?, worker_id=?,
                        failure_code=NULL, updated_at=?
                        WHERE task_id=? AND lease_generation=?
@@ -646,7 +647,9 @@ class TaskRepository:
                     )
                 return Claimed(
                     task_id=row["task_id"], lease_token=token, lease_expires_at=expires,
-                    attempt=int(row["attempt_count"]) + 1,
+                    attempt=int(row["attempt_count"]) + (
+                        0 if row["cancel_requested_at"] is not None else 1
+                    ),
                     checkpoint=json.loads(row["checkpoint_json"]) if row["checkpoint_json"] else None,
                     checkpoint_revision=int(row["checkpoint_revision"]),
                 )
