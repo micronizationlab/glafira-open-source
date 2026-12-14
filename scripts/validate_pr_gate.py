@@ -191,11 +191,11 @@ def main() -> int:
     status_publishable = True
     if not merge_valid:
         print(merge_message, file=sys.stderr)
-        args.github_env_file.open("a", encoding="utf-8").write("PR_GATE_STATUS_PUBLISHABLE=true\\n")
+        args.github_env_file.open("a", encoding="utf-8").write("PR_GATE_STATUS_PUBLISHABLE=true\n")
         return 1
     if live_merge_sha:
         with args.github_env_file.open("a", encoding="utf-8") as environment:
-            environment.write(f"LIVE_MERGE_SHA={live_merge_sha}\\n")
+            environment.write(f"LIVE_MERGE_SHA={live_merge_sha}\n")
     else:
         status_publishable = False
 
@@ -216,7 +216,7 @@ def main() -> int:
     if message.startswith("Superseded PR Gate run") or message.startswith("Superseded PR head"):
         status_publishable = False
     with args.github_env_file.open("a", encoding="utf-8") as environment:
-        environment.write(f"PR_GATE_STATUS_PUBLISHABLE={'true' if status_publishable else 'false'}\\n")
+        environment.write(f"PR_GATE_STATUS_PUBLISHABLE={'true' if status_publishable else 'false'}\n")
     print(message, file=sys.stdout if passed else sys.stderr)
     return 0 if passed else 1
 
