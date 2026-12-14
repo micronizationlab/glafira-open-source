@@ -71,6 +71,7 @@ def validate_live_merge_ref(
 
     return True, live_merge_sha, "Live merge ref matches the tested tree, PR head and base"
 
+
 def validate_gate(
     event_head_sha: str,
     live_pr: dict[str, Any],
