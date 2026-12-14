@@ -61,14 +61,14 @@
     "Issue #486 accepted ADR-0020",
     "Issue #590 merged",
     "PR #615 merged",
-    "Issue #610 merged"
+    "PR #616 merged"
   ],
   "spec_refs": [
-    "#615",
-    "#615",
-    "#615",
-    "#615",
-    "#615"
+    "#616",
+    "#616",
+    "#616",
+    "#616",
+    "#616"
   ],
   "required_checks": [
     "Core Lite wheel and unit tests",
