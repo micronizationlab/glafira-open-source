@@ -43,6 +43,11 @@ class DesktopLockfilePromotionWorkflowTests(unittest.TestCase):
         self.assertIn("refusing implicit replacement", self.workflow)
         self.assertIn("REPLACE_EXISTING", self.workflow)
 
+    def test_non_dispatch_events_do_not_reference_dispatch_only_inputs_context(self):
+        self.assertIn("github.event.inputs.target_branch", self.workflow)
+        self.assertIn("github.event.inputs.replace_existing", self.workflow)
+        self.assertNotIn("|| inputs.", self.workflow)
+
     def test_write_permission_is_scoped_to_the_promotion_job(self):
         self.assertIn("contents: read", self.workflow)
         self.assertIn("contents: write", self.workflow)
