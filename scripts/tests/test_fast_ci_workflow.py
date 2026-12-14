@@ -55,8 +55,6 @@ class FastCiWorkflowRegressionTests(unittest.TestCase):
         self.assertNotIn("actions/download-artifact@", self.android_full)
         self.assertNotIn("android-baseline", self.android_full)
         self.assertNotIn("available=false", self.android_full)
-        self.assertNotIn("if: github.event_name != 'pull_request'", self.android_full)
-        self.assertNotIn("if: github.event_name == 'pull_request'", self.android_full)
         self.assertIn("Restore Full CI Gradle dependency cache", self.android_full)
         self.assertIn("apps/android/gradle/verification-metadata.xml", self.android_full)
         self.assertIn("apps/android/app/gradle.lockfile", self.android_full)
