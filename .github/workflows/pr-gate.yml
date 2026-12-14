@@ -200,8 +200,8 @@ jobs:
           # The synthetic merge ref can be regenerated after the event. Only accept
           # it when its tree and exact base/head parents are identical to this run.
           EVENT_MERGE_TREE_SHA="$(git rev-parse "${EVENT_MERGE_SHA}^{tree}")"
-          EVENT_PARENT_SHAS="$(git show -s --format=%P "$EVENT_MERGE_SHA" | tr ' ' '\\n' | sort | paste -sd, -)"
-          EXPECTED_PARENT_SHAS="$(printf '%s\\n' "$EVENT_BASE_SHA" "$EVENT_HEAD_SHA" | sort | paste -sd, -)"
+          EVENT_PARENT_SHAS="$(git show -s --format=%P "$EVENT_MERGE_SHA" | tr ' ' '\n' | sort | paste -sd, -)"
+          EXPECTED_PARENT_SHAS="$(printf '%s\n' "$EVENT_BASE_SHA" "$EVENT_HEAD_SHA" | sort | paste -sd, -)"
           if [[ "$EVENT_PARENT_SHAS" != "$EXPECTED_PARENT_SHAS" ]]; then
             echo "Event merge commit parents do not match the triggering PR base and head."
             exit 1
@@ -234,6 +234,12 @@ jobs:
           fi
           python scripts/validate_pr_gate.py \
             --event-head-sha "$EVENT_HEAD_SHA" \
+             --event-base-sha "$EVENT_BASE_SHA" \
+             --event-merge-sha "$EVENT_MERGE_SHA" \
+             --event-merge-tree-sha "$EVENT_MERGE_TREE_SHA" \
+             --live-merge-sha "$LIVE_MERGE_SHA" \
+             --live-merge-json "$RUNNER_TEMP/live-merge-commit.json" \
+             --github-env-file "$GITHUB_ENV" \
             --live-pr-json "$RUNNER_TEMP/live-pr.json" \
             --policy-result "$POLICY_RESULT" \
             --fast-result "$FAST_RESULT" \
