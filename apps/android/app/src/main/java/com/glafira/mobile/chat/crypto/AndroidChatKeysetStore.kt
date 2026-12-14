@@ -135,6 +135,9 @@ internal class AndroidChatKeysetStore(
 
     internal fun masterAliasForTest(): String = masterAlias
 
+    internal fun deviceKeysetFileForTest(keyVersion: Int): File =
+        File(directory, "device-hpke-$deviceHash-v$keyVersion.keyset")
+
     internal fun keysetFileForTest(conversationId: String, contentKeyId: String): File =
         conversationFile(conversationId, contentKeyId)
 
