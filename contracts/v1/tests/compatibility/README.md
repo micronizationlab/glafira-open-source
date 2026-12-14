@@ -23,3 +23,6 @@ Run schema validation with a Draft 2020-12 validator and enable format assertion
 The Chat Bridge schema is `../jsonschema/chat-bridge.schema.json`; OpenAPI operations reference its Draft 2020-12 definitions directly. These fixtures describe contract shape and policy expectations; they do not claim that runtime routes or cryptographic operations are implemented.
 
 Executable shape checks live in `scripts/tests/test_chat_bridge_contract.py` and run with `python -m unittest scripts.tests.test_chat_bridge_contract`; they validate the schema, positive/negative payloads and the required OpenAPI path surface.
+
+
+- `chat-conversation-create.example.json` covers owner-only empty conversation creation, omitted/empty title, overlong title and unknown-field rejection, required idempotency, identical retry replay and conflicting-key rejection. The returned conversation has zero messages, `LOCAL_ONLY` sync state and no device grants or sync selection.
