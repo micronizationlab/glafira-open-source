@@ -1112,7 +1112,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         Database(path).initialize()
         with Database(path).connection() as connection:
-            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 20)
+            self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 21)
             effect = connection.execute(
                 "SELECT * FROM task_effects WHERE effect_id='legacy-effect'"
             ).fetchone()
@@ -1205,7 +1205,7 @@ class TaskRepositoryTests(unittest.TestCase):
 
         migrated = Database(path)
         migrated.initialize()
-        self.assertEqual(SCHEMA_VERSION, 20)
+        self.assertEqual(SCHEMA_VERSION, 21)
         self.assertTrue(migrated.check_ready())
         with migrated.connection() as connection:
             self.assertEqual(
