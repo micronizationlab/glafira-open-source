@@ -71,3 +71,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0022](0022-android-compose-ui-foundation.md) | Jetpack Compose, Material 3, Navigation Compose, Activity Compose and lifecycle-aware ViewModel for the Android application shell | Accepted for Stage 1 Android UI implementation |
 
 | [0026](0026-chat-bridge-wire-contract.md) | Versioned, ciphertext-only Stage 1 Chat Bridge wire contract, device-scoped grants, consent, idempotency and deletion semantics | Accepted — contract only; runtime implementation remains separate |
+
+| [0023](0023-desktop-local-model-settings.md) | Owner-managed local llama.cpp Model Router settings and typed Desktop control surface | Accepted for Stage 1 implementation |
