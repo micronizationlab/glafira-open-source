@@ -182,9 +182,9 @@ GLAFIRA самостоятельно сливает PR, когда одновр�
 - Restore strict per-PR formatting, typecheck, and lifecycle gates only after Stage 1 P0 work (Authority Model, Offline Sync, Security/device trust, Model Router) is closed and contracts have an owner-accepted stable baseline.
 
 
-## Mandatory reuse assessment before implementation (task schema 1.1.0)
+## Mandatory reuse assessment before implementation (task schema 1.2.0)
 
-- Every newly created implementation task MUST use autonomy task schema version `1.1.0` and include a complete `reuse_assessment`. Version `1.0.0` is retained only for already-existing legacy tasks; do not create new 1.0.0 tasks.
+- Every newly created implementation task MUST use autonomy task schema version `1.2.0` and include a complete `reuse_assessment` with the pre-implementation attestation. Existing task records using schema `1.0.0` or `1.1.0` remain valid as legacy records; do not create new implementation tasks with those versions.
 - Complete the assessment during task planning, before creating overlapping implementation files, branches of code, or custom modules. The assessment is a start gate, not a retrospective checklist.
 - Review, at minimum: (1) existing GLAFIRA code/contracts and current module boundaries; (2) platform-native APIs/SDKs; (3) already-approved direct and transitive dependencies in the dependency ledger/lockfiles; (4) the component catalogue and Glue Pack candidate register; and (5) credible maintained upstream projects where a gap remains.
 - Record the search scope and findings in `reuse_assessment`. For every serious candidate, record its exact upstream URL and version/revision (or explicitly state that it is unknown), evidence, compatibility, license/provenance, maintenance/security, resource impact, architecture/data-boundary fit, integration effort and migration/exit implications. Do not treat a catalogue entry or package name as proof of suitability.
