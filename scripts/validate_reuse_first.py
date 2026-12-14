@@ -44,6 +44,15 @@ def _parse_time(value: str, label: str) -> datetime:
     return parsed
 
 
+def _version_tuple(value: str, label: str) -> tuple[int, int, int]:
+    if not isinstance(value, str):
+        raise ReuseFirstError(f"{label} must be a semantic version")
+    parts = value.split(".")
+    if len(parts) != 3 or any(not part.isdigit() for part in parts):
+        raise ReuseFirstError(f"{label} must be a semantic version")
+    return tuple(int(part) for part in parts)
+
+
 def _matches(path: str, patterns: list[str]) -> bool:
     return any(fnmatch.fnmatchcase(path, pattern) for pattern in patterns)
 
@@ -159,8 +168,10 @@ def validate_reuse_first(root: Path, base: str, head: str, pr_created_at: str | 
 
     preflight_task = _json_at(root, implementation_parent, task_path)
     final_task = _json_at(root, head_sha, task_path)
-    if preflight_task.get("schema_version") != required_version:
-        raise ReuseFirstError(f"new implementation tasks must use schema {required_version}")
+    actual_version = _version_tuple(preflight_task.get("schema_version"), "task.schema_version")
+    minimum_version = _version_tuple(required_version, "policy.required_task_schema_version")
+    if actual_version < minimum_version:
+        raise ReuseFirstError(f"new implementation tasks must use schema {required_version} or newer")
     if preflight_task.get("task_id") != Path(task_path).stem:
         raise ReuseFirstError("task_id must match the active task filename")
 
