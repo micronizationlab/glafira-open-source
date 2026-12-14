@@ -3765,7 +3765,6 @@ async fn owner_shared_read(
     .map_err(|_| "Core shared-data worker failed".to_string())?
 }
 
-
 fn owner_memory_path(memory_id: Option<&str>, suffix: &str) -> Result<String, String> {
     let mut path = String::from("/owner/v1/memory");
     if let Some(id) = memory_id {
@@ -3785,11 +3784,7 @@ fn owner_memory_path(memory_id: Option<&str>, suffix: &str) -> Result<String, St
     Ok(path)
 }
 
-fn owner_memory_query_path(
-    query: Option<&str>,
-    limit: u32,
-    offset: u32,
-) -> Result<String, String> {
+fn owner_memory_query_path(query: Option<&str>, limit: u32, offset: u32) -> Result<String, String> {
     if !(1..=100).contains(&limit) || offset > 1000 {
         return Err("Invalid memory page bounds".to_string());
     }
