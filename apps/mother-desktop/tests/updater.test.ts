@@ -69,3 +69,23 @@ test("maps native failures to a fixed result without exposing raw errors", async
   });
   assert.equal(await installOwnerConfirmedUpdate(dependencies), "failed");
 });
+
+
+test("revalidates the owner session after download and before installation", async () => {
+  const { dependencies, events } = fixture({
+    async ownerSessionStatus() {
+      events.push("session");
+      return events.filter((event) => event === "session").length === 1;
+    },
+  });
+  assert.equal(await installOwnerConfirmedUpdate(dependencies), "session-expired");
+  assert.deepEqual(events, [
+    "session",
+    "confirm:1.2.3",
+    "progress:recovery",
+    "recovery",
+    "progress:download",
+    "download",
+    "session",
+  ]);
+});
