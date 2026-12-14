@@ -137,20 +137,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Publish required-ci pending status on PR head commit
+      - name: Publish required-ci pending status on PR head and merge commits
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_MERGE_SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
-            -f state=pending \
-            -f context=required-ci \
-            -f description="PR Gate is validating this head commit" \
-            -f target_url="${RUN_URL}"
+          for status_sha in "$PR_HEAD_SHA" "$PR_MERGE_SHA"; do
+            gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
+              -f state=pending \
+              -f context=required-ci \
+              -f description="PR Gate is validating this commit" \
+              -f target_url="${RUN_URL}"
+          done
 
       - name: Checkout exact triggering revision without persisting credentials
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -224,7 +227,7 @@ jobs:
             --run-core-lite "$RUN_CORE_LITE" \
             --run-desktop "$RUN_DESKTOP"
 
-      - name: Publish required-ci success status on PR head commit
+      - name: Publish required-ci success status on PR head and merge commits
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -233,13 +236,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
-            -f state=success \
-            -f context=required-ci \
-            -f description="All required PR Gate checks passed for this head commit" \
-            -f target_url="${RUN_URL}"
+          for status_sha in "$PR_HEAD_SHA" "$PR_MERGE_SHA"; do
+            gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
+              -f state=success \
+              -f context=required-ci \
+              -f description="All required PR Gate checks passed for this commit" \
+              -f target_url="${RUN_URL}"
+          done
 
-      - name: Publish required-ci failure status on PR head commit
+      - name: Publish required-ci failure status on PR head and merge commits
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -248,11 +253,13 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
-          gh api --method POST "repos/${GH_REPO}/statuses/${PR_HEAD_SHA}" \
-            -f state=failure \
-            -f context=required-ci \
-            -f description="A required PR Gate check failed for this head commit" \
-            -f target_url="${RUN_URL}"
+          for status_sha in "$PR_HEAD_SHA" "$PR_MERGE_SHA"; do
+            gh api --method POST "repos/${GH_REPO}/statuses/${status_sha}" \
+              -f state=failure \
+              -f context=required-ci \
+              -f description="A required PR Gate check failed for this commit" \
+              -f target_url="${RUN_URL}"
+          done
 
       - name: Validate required results for manual dispatch
         if: github.event_name != 'pull_request'
