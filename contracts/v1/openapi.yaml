@@ -508,7 +508,7 @@ paths:
       operationId: createChatConversation
       summary: Create an empty owner-controlled conversation
       description: >
-        Requires a current authenticated owner session; a device-only session
+        Current authenticated owner session is required; a device-only session
         is always denied. The request contains only an optional bounded title.
         Core generates the conversation ID and timestamps and returns the
         durable creation result. The new conversation is empty with
