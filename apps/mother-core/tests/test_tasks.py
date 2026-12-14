@@ -514,6 +514,66 @@ class TaskRepositoryTests(unittest.TestCase):
         self.assertNotIn("private-checkpoint-secret", repr(checkpointed))
         self.assertIn("checkpoint=<redacted>", repr(checkpointed))
 
+    def test_owner_request_is_cooperative_and_idempotent(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        requested = self.repository.request_cancellation(claim.task_id)
+        replay = self.repository.request_cancellation(claim.task_id)
+        self.assertEqual(requested.status, TaskStatus.CANCEL_REQUESTED)
+        self.assertEqual(replay.status, TaskStatus.CANCEL_REQUESTED)
+        self.assertEqual(len(self.repository.events(claim.task_id)), 2)
+        self.assertTrue(self.repository.cancellation_requested(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        ))
+        self.repository.heartbeat(task_id=claim.task_id, lease_token=claim.lease_token)
+        with self.assertRaises(TaskConflict):
+            self.repository.prepare_effect(
+                task_id=claim.task_id, lease_token=claim.lease_token,
+                effect_id="cancelled-new-effect", idempotency_key="cancelled-new-key",
+                effect_type="provider.write", request_fingerprint="e" * 64,
+            )
+        cancelled = self.repository.acknowledge_cancellation(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.cancellation_requested(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+
+    def test_cancellation_waits_for_unknown_effect_reconciliation(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-effect", idempotency_key="cancel-effect-key",
+            effect_type="provider.write", request_fingerprint="f" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-effect",
+        )
+        self.repository.request_cancellation(claim.task_id)
+        with self.assertRaisesRegex(TaskConflict, "requiring reconciliation"):
+            self.repository.acknowledge_cancellation(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+        self.repository.record_effect_outcome(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-effect", outcome=EffectState.OUTCOME_UNKNOWN,
+        )
+        self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-effect", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.not-accepted:cancel-effect",
+        )
+        cancelled = self.repository.acknowledge_cancellation(
+            task_id=claim.task_id, lease_token=claim.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+
     def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
