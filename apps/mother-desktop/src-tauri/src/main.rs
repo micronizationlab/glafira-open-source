@@ -7758,7 +7758,11 @@ mod shutdown_worker_tests {
         assert!(startup_and_status >= core_graceful + forced_exit);
         assert!(
             SHUTDOWN_WORKER_TIMEOUT
-                >= startup_and_status + authentication + core_graceful + forced_exit + reader_cleanup
+                >= startup_and_status
+                    + authentication
+                    + core_graceful
+                    + forced_exit
+                    + reader_cleanup
         );
     }
 
