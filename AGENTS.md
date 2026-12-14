@@ -43,6 +43,16 @@
 - Если интеграция или runner не позволяет ограничить запуск собственным участком и явным заданием, он считается неразрешённым для проекта и должен быть отключён в настройках GitHub App/workflow до использования. Текстовая политика сама по себе не доказывает, что внешняя интеграция технически отключена.
 - GLAFIRA не отслеживает внешние bot comments как очередь задач и не сообщает, что «ждёт» их ревью. Рабочий процесс продолжается по собственному плану и обязательным проверкам проекта.
 
+## Reuse-first component integration policy
+
+- Before implementing any capability, GLAFIRA must first inspect the existing repository for an equivalent or partial implementation, then evaluate maintained platform APIs, accepted dependencies, upstream libraries and the component register/candidate list. This discovery happens during task planning, before overlapping custom code is written — not after a bespoke replacement is already complete.
+- If a suitable reusable block exists, prefer integrating it over reimplementing it. Reuse includes platform APIs, maintained libraries, protocol implementations, UI components, adapters and test/build tooling; it does not mean adding a dependency for its own sake.
+- Evaluate the exact upstream and version/revision, license and distribution terms, maintenance/security posture, platform/API compatibility, resource and battery cost, architecture/authority boundaries, data egress, migration/exit path and actual integration effort. Confirm the capability against GLAFIRA acceptance criteria and the Stage 1/Stage 2 boundary.
+- Integrate the selected block into the real application path behind the appropriate GLAFIRA interface, add regression tests, and update the dependency ledger/component register in the same focused PR. A candidate entry, ADR, README statement or package declaration alone is not integration.
+- If an existing block is unsuitable, record the concrete incompatibility, missing behavior, security/license issue, resource cost or maintenance burden that justifies an adapter or custom implementation. Do not defer a viable component for convenience and then build a parallel implementation.
+- Reuse-first does not bypass dependency governance: exact pins, license/provenance review, owner approval where required, generated lock/verification metadata, SBOM and CI remain mandatory. Prefer already-approved dependencies and native platform APIs when they satisfy the requirement.
+- During implementation, re-check the candidate register when a task crosses a stage gate or discovers a new requirement. If a suitable component becomes available before the feature is complete, stop expanding the custom implementation and reassess integration before proceeding.
+
 ## GLAFIRA review anti-loop policy
 
 - This is GLAFIRA's internal change-review method; it does not enable or instruct reviewer bots. Coding bots remain code-authoring-only and must not review, test, audit, or make merge decisions.
