@@ -1,0 +1,67 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-sqlcipher-compatibility-poc-518",
+  "title": "Build an isolated SQLCipher 4.21.0 Android compatibility POC",
+  "module": "android-storage-security-poc",
+  "goal": "Validate the proposed SQLCipher Android Community 4.21.0 candidate in an isolated Android application using the toolchain it requires. Prove API36/AGP8.9.1/Gradle8.11.1/Kotlin2.2.10 compatibility, encrypted database round-trip, wrong-key rejection and native ABI packaging without adding SQLCipher to the production Android application.",
+  "inputs": [
+    "Issue #518",
+    "ADR-0027 Android local database encryption design",
+    "SQLCipher Android Community upstream README and 4.21.0 artifact",
+    "Official Gradle 8.11.1 distribution checksum",
+    "Android Gradle Plugin 8.9.1 compatibility matrix"
+  ],
+  "outputs": [
+    "tools/android-sqlcipher-poc isolated Android project",
+    "CI workflow running SQLCipher instrumentation tests on API36 emulator",
+    "ABI packaging assertions for armeabi-v7a, arm64-v8a, x86 and x86_64",
+    "POC README with explicit Community edition attribution and non-production boundary"
+  ],
+  "acceptance_criteria": [
+    "The POC is isolated under tools/android-sqlcipher-poc and does not modify apps/android production dependency files or runtime.",
+    "The project uses SQLCipher Community AAR 4.21.0 and androidx.sqlite 2.7.0, with AGP 8.9.1, Gradle 8.11.1, Kotlin 2.2.10, compileSdk 36, minSdk 26 and targetSdk 35.",
+    "Gradle 8.11.1 distribution is checksum-pinned to the official Gradle release checksum.",
+    "An API36 emulator instrumentation test creates an encrypted database, writes and reads a row with the same key, rejects a wrong key, and confirms the file does not contain the plaintext SQLite header.",
+    "The built APK contains libsqlcipher.so for all four upstream-supported Android ABIs.",
+    "The test-only key is ephemeral and is never presented as a production key-management pattern.",
+    "The POC documents SQLCipher Community attribution and BSD-style license obligations.",
+    "No production dependency, migration, Android backup policy change, key custody change, performance claim or user-data operation is introduced."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-sqlcipher-compatibility-poc-518.json",
+    ".github/workflows/android-sqlcipher-poc.yml",
+    "tools/android-sqlcipher-poc/**"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "apps/android/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "approval_reason": "Isolated test harness only; no production dependency, data migration, key custody change or runtime authority is introduced.",
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "ADR-0027 merged"
+  ],
+  "spec_refs": [
+    "Issue #518",
+    "ADR-0027",
+    "SQLCipher Android Community 4.21.0 upstream documentation"
+  ],
+  "required_checks": [
+    "Android SQLCipher POC",
+    "DCO Check",
+    "License and Provenance Check",
+    "PR Gate"
+  ],
+  "data_classification": "internal",
+  "external_egress": "denied",
+  "idempotency_key": "android-sqlcipher-compatibility-poc-518-v1"
+}
