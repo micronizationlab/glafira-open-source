@@ -1,6 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { check } from "@tauri-apps/plugin-updater";
+import { installOwnerConfirmedUpdate } from "./lib/updater";
 import { DevicePairingScreen } from "./DevicePairing";
 import { AssistantChat } from "./AssistantChat";
 import { TaskQueueScreen } from "./TaskQueue";
@@ -1406,31 +1407,33 @@ export default function App() {
     if (!update || updaterBusy || authMode !== "authenticated") return;
     setUpdaterBusy(true);
     try {
-      const authenticated = await invoke<boolean>("owner_session_status");
-      if (typeof authenticated !== "boolean" || !authenticated) {
+      const result = await installOwnerConfirmedUpdate({
+        candidate: update,
+        ownerSessionStatus: () => invoke<boolean>("owner_session_status"),
+        confirm: (version) => window.confirm(
+          "Обнаружено подписанное обновление GLAFIRA " + version + ". Создать и проверить резервную копию, затем скачать и установить обновление? Приложение может закрыться во время установки.",
+        ),
+        prepareRecovery: () => invoke<boolean>("owner_prepare_update"),
+        onProgress: (stage) => {
+          if (stage === "recovery") setUpdaterMessage("Создание и проверка зашифрованной резервной копии Core Lite…");
+          if (stage === "download") setUpdaterMessage("Резервная копия проверена. Загрузка подписанного обновления…");
+          if (stage === "install") setUpdaterMessage("Резервная копия Core Lite проверена. Запускаю установку подписанного обновления…");
+        },
+      });
+      if (result === "session-expired") {
         setAuthMode("login");
         setPendingUpdate(null);
         setUpdaterMessage("Сессия владельца завершилась. Войдите снова перед установкой обновления.");
-        return;
+      } else if (result === "cancelled") {
+        setUpdaterMessage("Установка обновления отменена владельцем.");
+      } else if (result === "recovery-denied") {
+        setUpdaterMessage("Установка заблокирована: Core Lite не подтвердил проверенную резервную копию и успешное восстановление.");
+      } else if (result === "failed") {
+        setUpdaterMessage("Установка не завершена. Проверьте состояние Core Lite и повторите проверку обновления.");
+      } else {
+        setPendingUpdate(null);
+        setUpdaterMessage("Установщик запущен. Дождитесь завершения обновления.");
       }
-      const confirmed = window.confirm(
-        "Обнаружено подписанное обновление GLAFIRA " + update.version + ". Скачать и установить его сейчас? Приложение может закрыться во время установки.",
-      );
-      if (!confirmed) return;
-      setUpdaterMessage("Загрузка обновления…");
-      await update.download();
-      setUpdaterMessage("Создание и проверка зашифрованной резервной копии Core Lite…");
-      const recoveryGatePassed = await invoke<boolean>("owner_prepare_update");
-      if (recoveryGatePassed !== true) {
-        throw new Error("Core Lite recovery gate did not authorize installation.");
-      }
-      setUpdaterMessage("Резервная копия Core Lite проверена. Запускаю установку подписанного обновления…");
-      await update.install();
-      setPendingUpdate(null);
-      setUpdaterMessage("Установщик запущен. Дождитесь завершения обновления.");
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
-      setUpdaterMessage("Установка отклонена или не завершена: " + detail.slice(0, 240));
     } finally { setUpdaterBusy(false); }
   };
 
