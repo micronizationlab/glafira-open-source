@@ -28,7 +28,7 @@
     "The contract specifies retention of old public keys required to decrypt already-authorized historical envelopes and explicit revocation semantics.",
     "Existing v1 Chat Bridge schemas remain backward compatible; additions are versioned and additive.",
     "Contract compatibility and PR Gate pass on the exact head SHA.",
-    "Every wrapped content-key envelope identifies the exact recipient device key_id and monotonic key_version used for HPKE wrapping; stale or mismatched recipient key versions cannot be silently substituted."
+    "New schema_version 2.0 wrapped content-key envelopes identify the exact recipient device key_id and key_version; legacy v1 envelope payloads remain accepted unchanged and are never silently rewritten."
   ],
   "allowed_paths": [
     ".autonomy/tasks/active/chat-device-hpke-key-contract-608.json",
