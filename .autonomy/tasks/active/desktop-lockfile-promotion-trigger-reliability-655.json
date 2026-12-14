@@ -1,0 +1,122 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "desktop-lockfile-promotion-trigger-reliability-655",
+  "title": "Make Desktop lockfile promotion workflow execute on approved maintenance events",
+  "module": "desktop-build-governance",
+  "goal": "Ensure the existing Desktop lockfile promotion workflow creates an executable job for the approved maintenance branch push, maintenance PR synchronize and successful workflow_run events, while retaining all exact source, artifact, branch and required-status checks.",
+  "inputs": [
+    "Issue #655 and the exact zero-job workflow run 49360539775",
+    "PR #656 merge commit 014004e1b2491fef5c5f7e3f7c806c64f9adac10",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "AGENTS.md and current reuse-first task schema 1.3.0",
+    "PR #654 exact merge SHA 7e4d7a8c76686c2369468db342960636c8e50078 and successful required-ci/trusted-pr-policy-audit statuses",
+    "Source run 49234945050 and exact Desktop lock artifact 16726661291"
+  ],
+  "outputs": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-trigger-reliability-655.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py"
+  ],
+  "acceptance_criteria": [
+    "The preflight task contract is committed alone before the workflow implementation change.",
+    "The promotion workflow starts a job for the maintenance branch push and maintenance PR synchronize events; it no longer relies on the redundant job-level event expression.",
+    "The first shell step remains fail-closed for unexpected event type, repository, branch, PR base, workflow ID, conclusion or missing unique PR.",
+    "The workflow continues to require the exact current PR head and merge SHA, successful required-ci and trusted-pr-policy-audit statuses, and exact source run/branch/SHA.",
+    "The workflow continues to verify artifact ID, name, digest, expiry and source-manifest parity before downloading.",
+    "The workflow can write only apps/mother-desktop/package-lock.json and apps/mother-desktop/src-tauri/Cargo.lock to the maintenance branch; it never writes main or implicitly replaces a different baseline.",
+    "A dedicated run on the current PR #654 branch demonstrates that the job starts and either safely promotes the exact two files or exits successfully with an explicit non-applicable reason.",
+    "All required checks pass on the exact PR head.",
+    "The regression tests assert the simple configured-event allow-list and the retained fail-closed shell validation for repository, branch, base, source workflow and output boundaries."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-trigger-reliability-655.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "docs/dependencies/**",
+    "secrets/**",
+    ".env*",
+    "apps/mother-desktop/package.json",
+    "apps/mother-desktop/src-tauri/Cargo.toml",
+    "apps/mother-desktop/package-lock.json",
+    "apps/mother-desktop/src-tauri/Cargo.lock"
+  ],
+  "required_output_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-promotion-trigger-reliability-655.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_lockfile_promotion_pr_trigger.py"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #655",
+    "PR #656 merged",
+    "PR #654 open on maintenance/desktop-lockfiles-513"
+  ],
+  "spec_refs": [
+    "Issue #655",
+    "AGENTS.md",
+    ".github/workflows/desktop-lockfile-baseline.yml"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "python scripts/validate_task_outputs.py --base origin/main --head HEAD",
+    "python scripts/validate_reuse_first.py --base origin/main --head HEAD --pr-created-at $PR_CREATED_AT",
+    "DCO Check",
+    "License and Provenance Check",
+    "PR Gate",
+    "Desktop lockfile promotion workflow on PR #654"
+  ],
+  "data_classification": "internal",
+  "external_egress": "approved_proxy_only",
+  "idempotency_key": "desktop-lockfile-promotion-trigger-reliability-655-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the current Desktop promotion workflow, its push/pull_request/workflow_run event contracts and the exact zero-job failure for run 49360539775.",
+      "Confirmed PR #656 merged the workflow trigger into main but did not make the current maintenance branch promotion execute.",
+      "Confirmed PR #654's current exact merge SHA has both required-ci and trusted-pr-policy-audit success; source run 49234945050 and artifact 16726661291 are successful, unexpired and digest-matched.",
+      "No external dependency or custom lockfile generation is needed; the workflow already contains the exact source artifact and output-boundary checks.",
+      "Inspected scripts/tests/test_lockfile_promotion_pr_trigger.py; preserve its existing workflow-run, branch, artifact and exact-output assertions while updating the trigger assertion to match the simplified allowed-event guard."
+    ],
+    "platform_api_review": [
+      "Reuse GitHub Actions native push, pull_request and workflow_run event payloads.",
+      "Retain the first-step shell gate as the single explicit validator for event type, repository, branch, PR base, workflow identity and source run conclusion.",
+      "Remove the redundant job-level expression so the job can start and the shell gate can fail closed with auditable logs."
+    ],
+    "approved_dependency_review": [
+      "No new dependency, action, package, service or executable is introduced.",
+      "Existing actions/checkout and upload/download tooling remain pinned and unchanged."
+    ],
+    "external_candidates": [
+      {
+        "name": "GitHub Actions native workflow events and job guards",
+        "upstream": "internal:github-actions-native",
+        "version": "GitHub-hosted workflow runtime",
+        "evidence": "Existing repository workflow already uses push, pull_request and workflow_run events and explicit bash validation of all sensitive event fields.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "No new third-party package or action; reuse of the existing GitHub Actions runtime.",
+        "maintenance_security": "Use platform-native event context and retain exact SHA/artifact/status checks; avoid duplicate expression logic.",
+        "platform_compatibility": "Supported by the existing repository workflow and branch maintenance process.",
+        "resource_impact": "No additional runtime service or dependency; one bounded promotion job.",
+        "architecture_data_boundary_fit": "Workflow writes only the two declared lockfiles to the maintenance branch; no production data or secret material is exposed.",
+        "integration_effort": "Remove the redundant job-level if expression and preserve the current shell gate.",
+        "migration_exit": "Revert the single workflow change if event-level testing does not demonstrate reliable execution."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "GitHub Actions native workflow event payloads and shell validation",
+    "integration_boundary": "Only .github/workflows/desktop-lockfile-baseline.yml; no lockfiles, manifests, package versions, application source or artifact content changes.",
+    "rationale": "The workflow already has an explicit fail-closed shell gate. The redundant job-level expression has produced zero-job failure evidence and duplicates the same event validation. Removing only that expression allows the job to start and leaves the security checks centralized and auditable in the first step.",
+    "reviewed_at": "2026-12-14T18:36:00Z"
+  }
+}
