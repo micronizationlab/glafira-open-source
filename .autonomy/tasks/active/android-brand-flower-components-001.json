@@ -1,0 +1,144 @@
+{
+  "schema_version": "1.3.0",
+  "task_id": "android-brand-flower-components-001",
+  "title": "Integrate the owner-approved GLAFIRA flower mark and accessible status flower into Android Compose",
+  "module": "android-ui-brand-components",
+  "goal": "Promote the existing owner-approved GLAFIRA five-petal flower source from the design archive into a reusable production Compose component, integrate it into the Android home header, and provide accessible online/offline status semantics without changing Bridge or device-session authority.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/assets/glafira-flower.svg",
+    "docs/design/asset-ledger.csv",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/architecture/adr/0022-android-compose-ui-foundation.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/ui/GlafiraApp.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/ui/GlafiraComposeNavigationTest.kt",
+    "apps/android/gradle/libs.versions.toml",
+    "docs/dependencies/GLUE_PACK_MVP.md"
+  ],
+  "outputs": [
+    "Reusable Compose GlafiraFlowerLogo component derived from the exact owner-approved source snapshot",
+    "Reusable accessible StatusFlower component with text semantics and no status-color-only signaling",
+    "Android home screen displays the GLAFIRA flower mark",
+    "Compose UI test verifies the brand mark semantics and visibility",
+    "Component register marks the flower mark as integrated only after the runtime call site exists"
+  ],
+  "required_output_paths": [
+    "apps/android/app/src/main/java/com/glafira/mobile/ui/components/GlafiraFlower.kt"
+  ],
+  "acceptance_criteria": [
+    "The implementation is derived from the exact archived source snapshot and preserves the five-petal geometry and approved gradient colors.",
+    "The new component lives in the production Android Compose source set and is called by the existing Notes home screen; archive-only code is not compiled directly.",
+    "The logo exposes a localized-ready content description and does not masquerade as an interactive control.",
+    "StatusFlower exposes explicit Online or Offline accessibility semantics; state is not communicated by color alone.",
+    "No third-party ICQ logo, wordmark, artwork, font, or new external dependency is introduced.",
+    "No Bridge, pairing, session, outbox, persistence, network, or authorization behavior changes.",
+    "Existing Compose navigation and note flows remain unchanged.",
+    "A Compose UI test verifies the GLAFIRA logo is displayed with its accessible description.",
+    "GLUE_PACK_MVP.md records the exact source provenance, production call site, and tests; asset-ledger provenance remains consistent.",
+    "Android JVM/build and applicable Compose UI checks pass on the exact PR head; no physical-device or WCAG-compliance claim is made without corresponding evidence."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-brand-flower-components-001.json",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "apps/android/app/src/main/java/com/glafira/mobile/ui/components/GlafiraFlower.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/ui/GlafiraApp.kt",
+    "apps/android/app/src/androidTest/java/com/glafira/mobile/ui/GlafiraComposeNavigationTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/sync/**",
+    "apps/android/app/src/main/java/com/glafira/mobile/PrivateNotesStore.kt",
+    "apps/android/app/build.gradle",
+    "apps/android/gradle/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P2",
+  "dependencies": [
+    "Merged PR #586",
+    "Accepted ADR-0022",
+    "Owner-approved source in historical PR #860"
+  ],
+  "spec_refs": [
+    "AGENTS.md reuse-first component integration policy",
+    "docs/design/DESIGN_SYSTEM_PROPOSAL.md",
+    "docs/design/source/android/GlafiraFlowerLogo.kt",
+    "docs/design/asset-ledger.csv",
+    "docs/architecture/adr/0022-android-compose-ui-foundation.md"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "./gradlew --no-daemon --stacktrace :app:testDebugUnitTest",
+    "./gradlew --no-daemon --stacktrace :app:assembleDebug :app:assembleDebugAndroidTest",
+    "Compose UI tests where emulator readiness permits",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "android-brand-flower-components-001-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Verified current main already integrates Compose UI, Material 3, Navigation Compose, Activity Compose and Lifecycle Runtime Compose under merged PR #586 and accepted ADR-0022.",
+      "Verified the owner-approved source snapshot at docs/design/source/android/GlafiraFlowerLogo.kt and derived SVG at docs/design/assets/glafira-flower.svg; both are already recorded in docs/design/asset-ledger.csv.",
+      "Verified current Notes home screen in GlafiraApp.kt has a text-only GLAFIRA READY heading and no production flower component call site.",
+      "Verified the design document's historical archive-only warning predates accepted ADR-0022 and the owner-confirmed permission recorded in the asset ledger; implementation will use a separate production component rather than compiling the archive file."
+    ],
+    "platform_api_review": [
+      "Use the already integrated Jetpack Compose Canvas, Modifier.semantics and MaterialTheme; no new rendering or icon framework is required.",
+      "Use Compose UI test APIs already present in the Android test dependency graph."
+    ],
+    "approved_dependency_review": [
+      "No new dependency is required; Compose UI, Material 3 and Compose UI testing are already pinned by the current AndroidX BOM and ADR-0022.",
+      "No new dependency ledger entry or lockfile change is required."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing owner-approved GLAFIRA flower source",
+        "upstream": "internal:docs/design/source/android/GlafiraFlowerLogo.kt",
+        "version": "source snapshot bd33d6dcb2cc397b20ce04e609440509cb8d910b; original owner-approved merge 5985933b078fa665372d51cd5441871a0efaba5a",
+        "evidence": "Existing archived Compose source, derived SVG and asset-ledger entry; source ownership and GLAFIRA platform-use permission are recorded by the owner.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Owner-confirmed project-owned GLAFIRA source; asset-ledger records owner authorization. No third-party ICQ marks or artwork are copied.",
+        "maintenance_security": "Small deterministic Canvas drawing with no runtime, network, filesystem or permission behavior.",
+        "platform_compatibility": "Compose Canvas is already integrated in the Android Compose BOM; no new Android API level requirement.",
+        "resource_impact": "Vector-like Canvas drawing with five radial-gradient petals; negligible allocation and no image decoding or extra binary asset.",
+        "architecture_data_boundary_fit": "Presentation-only component; no access to Core Lite, Bridge, credentials, local notes or persistent data.",
+        "integration_effort": "Copy/adapt the approved geometry into one production composable, add accessible semantics and one UI test.",
+        "migration_exit": "Remove the call site and component without data migration or durable state changes; the archived source and SVG remain unchanged."
+      },
+      {
+        "name": "AndroidX Compose Canvas and semantics",
+        "upstream": "https://developer.android.com/develop/ui/compose/graphics/draw/overview",
+        "version": "Compose UI 1.7.7 via BOM 2025.01.01",
+        "evidence": "Already integrated in apps/android/app/build.gradle and accepted in ADR-0022.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "AndroidX Apache-2.0; dependency is already present and pinned.",
+        "maintenance_security": "Official AndroidX UI APIs with no external service or privileged access.",
+        "platform_compatibility": "Current Kotlin 2.0.21, AGP 8.7.3 and Compose BOM 2025.01.01 compatibility is already established by the app shell.",
+        "resource_impact": "No added runtime or APK dependency cost.",
+        "architecture_data_boundary_fit": "Presentation-only API.",
+        "integration_effort": "Direct Compose implementation with existing dependencies.",
+        "migration_exit": "Standard composable API can be removed or replaced independently."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Owner-approved GLAFIRA flower source adapted to production AndroidX Compose Canvas/semantics",
+    "integration_boundary": "apps/android/app/src/main/java/com/glafira/mobile/ui/components/GlafiraFlower.kt and the Notes home header only; no changes to domain, Bridge, storage or session logic.",
+    "rationale": "A project-owned, owner-approved logo implementation already exists in the repository archive, so recreating the mark or adding an icon package would be wasteful. Compose is now an accepted and integrated Android foundation under ADR-0022, making the small component directly reusable. The implementation is isolated in a production composable, keeps source provenance, adds accessibility semantics, and introduces no dependency.",
+    "reviewed_at": "2026-12-14T19:40:00Z",
+    "reviewed_before_implementation": true
+  }
+}
