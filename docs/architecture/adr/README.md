@@ -73,3 +73,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0026](0026-chat-bridge-wire-contract.md) | Versioned, ciphertext-only Stage 1 Chat Bridge wire contract, device-scoped grants, consent, idempotency and deletion semantics | Accepted — contract only; runtime implementation remains separate |
 
 | [0023](0023-desktop-local-model-settings.md) | Owner-managed local llama.cpp Model Router settings and typed Desktop control surface | Accepted for Stage 1 implementation |
+
+| [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
