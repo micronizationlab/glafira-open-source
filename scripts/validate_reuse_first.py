@@ -203,6 +203,32 @@ def validate_reuse_first(root: Path, base: str, head: str) -> list[str]:
     if decision not in {"integrate", "adapt", "custom"}:
         raise ReuseFirstError("implementation PR reuse decision must be integrate, adapt or custom")
 
+    selected_external = [
+        candidate for candidate in selected
+        if not str(candidate.get("upstream", "")).startswith("internal:")
+    ]
+    if selected_external:
+        base_glue = _git(
+            root,
+            "show",
+            f"{base_sha}:docs/dependencies/GLUE_PACK_MVP.md",
+            check=False,
+        )
+        preflight_changed = {
+            path
+            for paths in per_commit_paths[:first_implementation_index]
+            for path in paths
+        }
+        unregistered = [
+            candidate for candidate in selected_external
+            if candidate.get("name") not in base_glue
+            and candidate.get("upstream") not in base_glue
+        ]
+        if unregistered and "docs/dependencies/GLUE_PACK_MVP.md" not in preflight_changed:
+            raise ReuseFirstError(
+                "new external selected components must be entered in GLUE_PACK_MVP.md during preflight"
+            )
+
     allowed_paths = preflight_task.get("allowed_paths", [])
     forbidden_paths = preflight_task.get("forbidden_paths", [])
     if not isinstance(allowed_paths, list) or not isinstance(forbidden_paths, list):
