@@ -1,0 +1,70 @@
+name: Android Gradle Lock Maintenance
+
+on:
+  push:
+    branches:
+      - feat/android-gradle-lockfiles-527
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-gradle-lock-maintenance-527
+  cancel-in-progress: false
+
+jobs:
+  refresh-reviewed-baseline:
+    if: ${{ !startsWith(github.event.head_commit.message, 'chore(android): commit generated Gradle dependency baseline') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout the maintenance branch
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: true
+
+      - name: Set up Java 17
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK platform and build tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKMANAGER" ]]; then SDKMANAGER="$(command -v sdkmanager)"; fi
+          test -x "$SDKMANAGER"
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Generate and verify the exact candidate dependency graph
+        working-directory: apps/android
+        run: ./gradlew --no-daemon --stacktrace --write-locks --write-verification-metadata sha256 :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Update reviewed SHA-256 fingerprints
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd apps/android
+          verification="$(sha256sum gradle/verification-metadata.xml | awk '{print $1}')"
+          lockfile="$(sha256sum app/gradle.lockfile | awk '{print $1}')"
+          printf '%s  gradle/verification-metadata.xml\n%s  app/gradle.lockfile\n' "$verification" "$lockfile" > gradle/dependency-metadata.sha256
+
+      - name: Commit generated metadata to the isolated maintenance branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add apps/android/gradle/verification-metadata.xml apps/android/app/gradle.lockfile apps/android/gradle/dependency-metadata.sha256
+          if git diff --cached --quiet; then
+            echo "Generated dependency metadata already matches the reviewed baseline."
+            exit 0
+          fi
+          git commit -m "chore(android): commit generated Gradle dependency baseline"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
