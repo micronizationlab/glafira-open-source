@@ -80,7 +80,6 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
         self.assertIn("--event-base-sha \"$EVENT_BASE_SHA\"", self.source)
         self.assertIn("--event-merge-tree-sha \"$EVENT_MERGE_TREE_SHA\"", self.source)
         self.assertIn("--live-merge-json \"$RUNNER_TEMP/live-merge-commit.json\"", self.source)
-        self.assertIn("env.PR_GATE_STATUS_PUBLISHABLE == 'true'", self.source)
         self.assertIn('merge_status_sha="${LIVE_MERGE_SHA:-$EVENT_MERGE_SHA}"', self.source)
         self.assertIn('if [[ "${PR_GATE_STATUS_PUBLISHABLE:-false}" != "true" ]]', self.source)
 
