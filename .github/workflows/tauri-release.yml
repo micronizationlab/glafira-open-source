@@ -13,7 +13,38 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  release-preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      REF_PROTECTED: ${{ github.ref_protected }}
+    steps:
+      - name: Checkout release tag without persisting credentials
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate protected SemVer tag and main ancestry before building
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$REF_PROTECTED" == "true" ]] || { echo "Release tag is not protected by a GitHub ruleset." >&2; exit 1; }
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] || { echo "Release tag must be a valid v-prefixed SemVer version." >&2; exit 1; }
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "Release tag commit is not contained in main." >&2; exit 1; }
+
+  build-core-lite-candidate:
+    needs: release-preflight
+
+    uses: ./.github/workflows/mother-core-windows.yml
+    with:
+      strict_checks: true
+      build_desktop: false
+
   build-signed-windows:
+    needs: [release-preflight, build-core-lite-candidate]
     runs-on: windows-2025
     timeout-minutes: 60
     permissions:
@@ -28,26 +59,27 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Fail closed unless this is a protected SemVer tag with signing material
+      - name: Download the tested Core Lite runtime
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
+        with:
+          name: GLAFIRA-Core-Lite-windows-x64
+          path: core-lite-artifact
+
+      - name: Verify protected signing configuration
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         shell: pwsh
         run: |
-          if ($env:REF_PROTECTED -ne "true") { throw "Release tag is not protected by a GitHub ruleset." }
-          if ($env:GITHUB_REF_NAME -notmatch '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') { throw "Release tag must be a valid v-prefixed SemVer version." }
           foreach ($name in @("TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD", "TAURI_UPDATER_PUBLIC_KEY")) {
             if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) { throw "Required release configuration is missing: $name" }
           }
-          if ($env:TAURI_UPDATER_PUBLIC_KEY -notmatch '(?m)^RW[A-Za-z0-9+/=]+$') { throw "TAURI_UPDATER_PUBLIC_KEY is not a valid Tauri/minisign public-key payload." }
-
-      - name: Verify the protected release tag points to a commit on main
-        shell: pwsh
-        run: |
-          git fetch --no-tags origin main
-          if ($LASTEXITCODE -ne 0) { throw "Unable to fetch the protected main branch." }
-          git merge-base --is-ancestor $env:GITHUB_SHA origin/main
-          if ($LASTEXITCODE -ne 0) { throw "Release tag commit is not contained in main." }
+          try {
+            $publicKeyRaw = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:TAURI_UPDATER_PUBLIC_KEY))
+          } catch {
+            throw "TAURI_UPDATER_PUBLIC_KEY is not valid base64-encoded Tauri key material."
+          }
+          if ($publicKeyRaw -notmatch '(?m)^RW[A-Za-z0-9+/=]+
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -89,6 +121,24 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: npm run tauri -- build --bundles nsis
 
+      - name: Package deterministic Core Lite candidate
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          python scripts/create_core_lite_candidate.py --source-dir "core-lite-artifact" --version "$tagVersion" --output "GLAFIRA-Core-Lite-windows-x64.zip"
+          if ($LASTEXITCODE -ne 0) { throw "Core Lite candidate packaging failed." }
+
+      - name: Sign version-bound Core Lite candidate
+        working-directory: apps/mother-desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        shell: pwsh
+        run: |
+          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          npm run tauri -- signer sign "../../GLAFIRA-Core-Lite-windows-x64.zip" --app-version "$tagVersion"
+          if ($LASTEXITCODE -ne 0) { throw "Core Lite candidate signing failed." }
+
       - name: Verify the generated bundle against the configured public key
         shell: pwsh
         run: |
@@ -99,8 +149,40 @@ jobs:
           $bundle = $bundles[0]
           $signature = "$($bundle.FullName).sig"
           if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw "Tauri signature sidecar is missing." }
-          & rsign verify $bundle.FullName -P $env:TAURI_UPDATER_PUBLIC_KEY -x $signature -q
+          try {
+            $publicKeyRaw = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:TAURI_UPDATER_PUBLIC_KEY))
+            $signatureBytes = [Convert]::FromBase64String([System.IO.File]::ReadAllText($signature).Trim())
+          } catch {
+            throw "Tauri public key or NSIS signature sidecar is not valid base64-encoded Minisign data."
+          }
+          $rawSignature = Join-Path $env:RUNNER_TEMP "nsis-signature-raw.minisig"
+          [System.IO.File]::WriteAllBytes($rawSignature, $signatureBytes)
+          & rsign verify $bundle.FullName -P $publicKeyRaw -x $rawSignature -q
           if ($LASTEXITCODE -ne 0) { throw "Generated update signature does not match the pinned public key." }
+
+      - name: Verify Core Lite signature and signed version
+        shell: pwsh
+        run: |
+          $candidate = (Resolve-Path "GLAFIRA-Core-Lite-windows-x64.zip").Path
+          $signature = "$candidate.sig"
+          if (-not (Test-Path -LiteralPath $signature -PathType Leaf)) { throw "Core Lite signature sidecar is missing." }
+          $rawSignature = Join-Path $env:RUNNER_TEMP "core-lite-signature-raw.minisig"
+          try {
+            $publicKeyRaw = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:TAURI_UPDATER_PUBLIC_KEY))
+            $encoded = [System.IO.File]::ReadAllText($signature).Trim()
+            $signatureBytes = [Convert]::FromBase64String($encoded)
+            [System.IO.File]::WriteAllBytes($rawSignature, $signatureBytes)
+          } catch {
+            throw "Core Lite Tauri public key or signature sidecar is not valid base64-encoded Minisign data."
+          }
+          & rsign verify $candidate -P $publicKeyRaw -x $rawSignature -q
+          if ($LASTEXITCODE -ne 0) { throw "Core Lite signature does not match the pinned public key." }
+          $tagVersion = $env:GITHUB_REF_NAME.Substring(1)
+          $trustedComments = @(Get-Content -LiteralPath $rawSignature | Where-Object { $_.StartsWith("trusted comment: ") })
+          if ($trustedComments.Count -ne 1) { throw "Core Lite signature must contain exactly one trusted comment." }
+          if ($trustedComments[0] -notmatch "(?:^|\s)version:$([regex]::Escape($tagVersion))$") {
+            throw "Core Lite signature trusted comment does not bind the exact release version."
+          }
 
       - name: Generate version-bound updater manifest
         shell: pwsh
@@ -115,6 +197,12 @@ jobs:
           python scripts/create_tauri_update_manifest.py --version "$env:GITHUB_REF_NAME" --repository "$env:GITHUB_REPOSITORY" --artifact "$($bundle.FullName)" --signature "$signature" --output latest.json
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath "latest.json" -PathType Leaf)) { throw "Signed update manifest generation failed." }
 
+      - name: Generate Core Lite download manifest
+        shell: pwsh
+        run: |
+          python scripts/create_core_lite_update_manifest.py --version "$env:GITHUB_REF_NAME" --repository "$env:GITHUB_REPOSITORY" --artifact "GLAFIRA-Core-Lite-windows-x64.zip" --signature "GLAFIRA-Core-Lite-windows-x64.zip.sig" --output "core-lite-latest.json"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath "core-lite-latest.json" -PathType Leaf)) { throw "Core Lite download manifest generation failed." }
+
       - name: Upload verified signed updater assets
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
@@ -123,6 +211,9 @@ jobs:
             apps/mother-desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip
             apps/mother-desktop/src-tauri/target/release/bundle/nsis/*.nsis.zip.sig
             latest.json
+            GLAFIRA-Core-Lite-windows-x64.zip
+            GLAFIRA-Core-Lite-windows-x64.zip.sig
+            core-lite-latest.json
           if-no-files-found: error
           retention-days: 1
 
@@ -146,14 +237,23 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t bundles < <(find signed-update -type f -name "*.nsis.zip")
+          mapfile -t core_lite_candidates < <(find signed-update -type f -name "GLAFIRA-Core-Lite-windows-x64.zip")
           if [[ "${#bundles[@]}" -ne 1 ]]; then
             echo "Expected exactly one signed NSIS updater bundle; found ${#bundles[@]}." >&2
             exit 1
           fi
+          if [[ "${#core_lite_candidates[@]}" -ne 1 ]]; then
+            echo "Expected exactly one signed Core Lite candidate; found ${#core_lite_candidates[@]}." >&2
+            exit 1
+          fi
           bundle="${bundles[0]}"
           signature="${bundle}.sig"
+          core_lite_candidate="${core_lite_candidates[0]}"
+          core_lite_signature="${core_lite_candidate}.sig"
           test -s "$signature"
+          test -s "$core_lite_signature"
           test -s signed-update/latest.json
+          test -s signed-update/core-lite-latest.json
           release_args=()
           tag_version="${GITHUB_REF_NAME#v}"
           semver_core="${tag_version%%+*}"
@@ -161,8 +261,9 @@ jobs:
             release_args+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "$bundle" "$signature" signed-update/latest.json \
+            "$core_lite_candidate" "$core_lite_signature" signed-update/core-lite-latest.json \
             "${release_args[@]}" \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "GLAFIRA $GITHUB_REF_NAME" \
-            --notes "Signed GLAFIRA Windows Desktop update."
+            --notes "Signed GLAFIRA Windows Desktop update and separately signed Core Lite candidate."
