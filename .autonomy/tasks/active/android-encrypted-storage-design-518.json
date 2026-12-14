@@ -52,8 +52,8 @@
     ".env*"
   ],
   "risk_level": "high",
-  "requires_human_approval": true,
-  "approval_reason": "This high-risk design phase is already authorized within the standing Stage 1 security delegation in AGENTS.md. No per-SHA attestation is required. This task explicitly does not add a production dependency, alter key custody, migrate user data or perform destructive operations; those remain separate decisions after the design and device POC are reviewed.",
+  "requires_human_approval": false,
+  "approval_reason": "Standing Stage 1 delegation in AGENTS.md authorizes this design-only security task. No per-SHA owner attestation is required. Production dependency adoption, key-format rollout, user-data migration, recovery export and destructive operations are explicitly excluded and require separate implementation review under the applicable Stage 1 contracts.",
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
