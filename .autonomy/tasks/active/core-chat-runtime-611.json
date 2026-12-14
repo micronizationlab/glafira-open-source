@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "core-chat-runtime-611",
+  "title": "Implement ciphertext-only Core Lite chat persistence and Bridge API runtime",
+  "module": "core-lite-chat-runtime",
+  "goal": "Implement the accepted ADR-0020 and Chat Bridge contracts as a transactional, ciphertext-only Core Lite runtime with strict owner/device/session/permission enforcement.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #611",
+    "ADR-0020",
+    "ADR-0026",
+    "Issue #590",
+    "Issue #608",
+    "Issue #610"
+  ],
+  "outputs": [
+    "Versioned SQLite migration and chat repository",
+    "Contract-conformant Core Lite chat API routes",
+    "Deterministic authorization, consent, idempotency, retention and backup/restore tests"
+  ],
+  "acceptance_criteria": [
+    "The implementation consumes the exact merged OpenAPI and JSON Schema contracts from #590, #608 and #610; it does not invent route or field names.",
+    "Chat message content is persisted only as opaque ciphertext plus bounded algorithm/key metadata; no plaintext, private keys, private keysets or content keys enter Core Lite storage or logs.",
+    "Every route enforces Owner → Device → Session → Permission → Operation using existing identity/session primitives; device-only sessions never inherit owner-only authority.",
+    "Device public-key registration is bound to the authenticated device, monotonic key versions, idempotency and explicit revocation; server stores only public Tink keysets.",
+    "Wrapped content-key envelopes bind exact recipient device key ID/version using the accepted v2 contract; legacy v1 records remain readable without silent rewriting.",
+    "Analysis requires a durable explicit one-time consent record scoped to the exact message and operation; unknown scope/schema/algorithm fails closed.",
+    "Trash, restore, purge, 30-day retention, durable acknowledgements, idempotency/tombstones and pagination match ADR-0020 and contract semantics.",
+    "Backup/restore and migration interruption tests preserve all chat messages, ciphertext, key envelopes, consent, permissions, tombstones and idempotency state.",
+    "Chat storage remains separate from owner memory, private notes, project/task authority and durable agent task queue.",
+    "Core Lite tests, Contract Compatibility, Architecture Contract Checks, DCO and PR Gate pass on exact head SHA."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/core-chat-runtime-611.json",
+    "apps/mother-core/src/glafira_core/app.py",
+    "apps/mother-core/src/glafira_core/database.py",
+    "apps/mother-core/src/glafira_core/chat_repository.py",
+    "apps/mother-core/src/glafira_core/chat_api.py",
+    "apps/mother-core/tests/test_core.py",
+    "apps/mother-core/tests/test_chat_repository.py",
+    "apps/mother-core/tests/test_chat_api.py",
+    "apps/mother-core/tests/test_backup_lifecycle.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "contracts/**",
+    "apps/android/**",
+    "apps/mother-desktop/**",
+    "apps/mother-core/src/glafira_core/identity.py",
+    "apps/mother-core/src/glafira_core/owner_memory.py",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "high",
+  "requires_human_approval": true,
+  "approval_reason": "This is a high-risk security/data-boundary implementation based on already accepted ADR-0020 and delegated Stage 1 scope. The standing owner delegation applies; this classification does not require a per-SHA owner attestation or manual owner review. No new cryptography, authority model, cloud egress or key recovery policy is introduced.",
+  "owner": "micronizationlab",
+  "priority": "P0",
+  "dependencies": [
+    "Issue #486 accepted ADR-0020",
+    "Issue #590 merged",
+    "Issue #608 merged",
+    "Issue #610 merged"
+  ],
+  "spec_refs": [
+    "Issue #611",
+    "ADR-0020",
+    "ADR-0026",
+    "contracts/v1/openapi.yaml",
+    "contracts/v1/jsonschema/chat-bridge.schema.json"
+  ],
+  "required_checks": [
+    "Core Lite wheel and unit tests",
+    "Contract Compatibility",
+    "Architecture Contract Checks",
+    "DCO Check",
+    "PR Gate"
+  ],
+  "data_classification": "confidential",
+  "external_egress": "denied",
+  "idempotency_key": "core-chat-runtime-611-v1"
+}
