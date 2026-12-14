@@ -1,0 +1,15 @@
+{
+  "case": "device-hpke-public-key-registration-valid",
+  "expected_schema_valid": true,
+  "registration": {
+    "schema_version": "1.0",
+    "key_id": "hpke-key-01",
+    "key_version": 1,
+    "algorithm": "HPKE",
+    "kem": "DHKEM_X25519_HKDF_SHA256",
+    "kdf": "HKDF_SHA256",
+    "aead": "AES_128_GCM",
+    "keyset_format": "TINK_PROTOBUF_KEYSET_V1",
+    "public_keyset": "AAECAwQFBgcICQoLDA0ODw=="
+  }
+}
