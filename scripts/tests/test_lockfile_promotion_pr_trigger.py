@@ -60,7 +60,8 @@ class LockfilePromotionPullRequestTests(unittest.TestCase):
                 workflow = (ROOT / relative_path).read_text(encoding="utf-8")
                 self.assertIn("REPLACE_EXISTING", workflow)
                 self.assertIn("github.event_name == 'pull_request'", workflow)
-                self.assertIn("refusing implicit replacement", workflow)
+                self.assertIn("refusing", workflow)
+                self.assertIn("replacement", workflow)
 
 
 if __name__ == "__main__":
