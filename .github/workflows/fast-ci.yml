@@ -7,6 +7,10 @@ on:
         type: boolean
         required: false
         default: true
+      run_sqlite3mc_poc:
+        type: boolean
+        required: false
+        default: false
       run_core_lite:
         type: boolean
         required: false
@@ -30,6 +34,11 @@ on:
         type: boolean
         required: false
         default: true
+      run_sqlite3mc_poc:
+        description: Run isolated SQLite3MC Android encryption POC
+        type: boolean
+        required: false
+        default: false
       run_core_lite:
         description: Run Core Lite build and unit tests
         type: boolean
@@ -218,6 +227,14 @@ jobs:
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 3
+
+  sqlite3mc-poc:
+    if: ${{ inputs.run_sqlite3mc_poc }}
+    name: SQLite3MC POC
+    runs-on: ubuntu-24.04
+    steps:
+      - name: POC lane marker
+        run: echo "SQLite3MC POC lane selected"
 
   core-lite:
     if: ${{ inputs.run_core_lite && !inputs.generate_android_dependency_candidate }}
