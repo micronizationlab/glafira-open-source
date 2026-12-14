@@ -65,3 +65,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0020](0020-stage1-android-chat-authority-consent-lifecycle.md) | Stage 1 Android chat authority, per-message consent, device-scoped permissions, E2EE key lifecycle and 30-day chat Trash | Accepted by owner (2026-12-14) |
 | [0021](0021-owner-memory-encryption-at-rest.md) | Stage 1 owner-memory encryption at rest, DPAPI portability and recovery proposal | Proposed — owner decisions outstanding |
 | [0025](0025-pr-gate-live-merge-status.md) | Publish required-ci on the validated live PR merge ref without weakening merge gates | Accepted — within the standing Stage 1 delegation in AGENTS.md |
+
+| [0022](0022-android-compose-ui-foundation.md) | Jetpack Compose, Material 3, Navigation Compose, Activity Compose and lifecycle-aware ViewModel for the Android application shell | Accepted for Stage 1 Android UI implementation |
