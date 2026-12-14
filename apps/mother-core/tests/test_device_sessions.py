@@ -601,7 +601,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         with self.assertRaises(IdentityDeviceSessionInvalidError):
             self.store.issue_device_session(challenge["challenge_id"], signature)
 
-    def test_v12_to_v20_migration_preserves_existing_owner_and_devices(self) -> None:
+    def test_v12_to_v21_migration_preserves_existing_owner_and_devices(self) -> None:
         with self.database.connection() as connection:
             connection.execute("DROP TABLE owner_memory_versions")
             connection.execute("DROP TABLE owner_memory_entries")
@@ -629,7 +629,7 @@ class DeviceSessionStoreTests(unittest.TestCase):
         self.assertTrue(self.store.owner_exists())
         with self.database.connection() as connection:
             self.assertEqual(
-                connection.execute("PRAGMA user_version").fetchone()[0], 20
+                connection.execute("PRAGMA user_version").fetchone()[0], 21
             )
             device = connection.execute(
                 "SELECT status FROM trusted_devices WHERE device_id=?",
