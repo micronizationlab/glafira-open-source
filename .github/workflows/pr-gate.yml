@@ -217,18 +217,19 @@ jobs:
             echo "Event merge commit parents do not match the current base branch tip and PR head."
             exit 1
           fi
-          # The Pull Request API's merge_commit_sha tracks GitHub's current synthetic merge ref.
-          # Read it from the same live PR snapshot rather than requesting the hidden refs/pull namespace
-          # through the Git References API (which does not expose that namespace).
-          LIVE_MERGE_SHA="$(jq -r '.merge_commit_sha // empty' "$RUNNER_TEMP/live-pr.json")"
-          if [[ -z "$LIVE_MERGE_SHA" ]]; then
-            echo "Could not resolve the live PR merge ref."
+          # Branch protection evaluates required status on the canonical pull merge ref.
+          # The PR API's merge_commit_sha can be a different commit object with the same
+          # tree and parents, so publish against refs/pull/<number>/merge itself.
+          LIVE_MERGE_SHA="$(gh api "repos/${GH_REPO}/git/ref/pull/${PR_NUMBER}/merge" -q '.object.sha')"
+          if [[ -z "$LIVE_MERGE_SHA" || "${#LIVE_MERGE_SHA}" -ne 40 ]]; then
+            echo "Could not resolve the canonical PR merge ref."
             exit 1
           fi
           gh api "repos/${GH_REPO}/git/commits/${LIVE_MERGE_SHA}" > "$RUNNER_TEMP/live-merge-commit.json"
           CONFIRMED_BASE_SHA="$(gh api "repos/${GH_REPO}/git/ref/heads/${BASE_REF}" -q '.object.sha')"
-          if [[ "$CONFIRMED_BASE_SHA" != "$LIVE_BASE_SHA" ]]; then
-            echo "PR base branch moved during validation; refusing a stale result."
+          CONFIRMED_MERGE_SHA="$(gh api "repos/${GH_REPO}/git/ref/pull/${PR_NUMBER}/merge" -q '.object.sha')"
+          if [[ "$CONFIRMED_BASE_SHA" != "$LIVE_BASE_SHA" || "$CONFIRMED_MERGE_SHA" != "$LIVE_MERGE_SHA" ]]; then
+            echo "PR base or canonical merge ref moved during validation; refusing a stale result."
             exit 1
           fi
           # The current run may not yet appear in the paginated listing when
