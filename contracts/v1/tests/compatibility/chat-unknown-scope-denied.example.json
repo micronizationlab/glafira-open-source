@@ -1,0 +1,11 @@
+{
+  "case": "unknown-chat-scope-fails-closed",
+  "expected_policy_decision": "deny",
+  "device_id": "device-01",
+  "conversation_id": "conversation-01",
+  "requested_scopes": [
+    "chat.read",
+    "chat.admin"
+  ],
+  "expected_http_status": 422
+}
