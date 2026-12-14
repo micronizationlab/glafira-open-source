@@ -17,7 +17,8 @@
     "Backward-compatible output-path inference for legacy task records",
     "Git-tree and PR-diff output presence validator",
     "PR Gate integration and regression tests",
-    "AGENTS.md completion rule requiring verified task outputs"
+    "AGENTS.md completion rule requiring verified task outputs",
+    "Server-timestamped rollout policy that grandfathers already-open PRs without blocking in-flight verified promotions"
   ],
   "acceptance_criteria": [
     "New task schema 1.3.0 records declare required_output_paths, including an empty array when no repository files are produced.",
@@ -27,7 +28,8 @@
     "If an output is absent from the base tree, it must appear in the effective PR diff; outputs already present in base may remain unchanged.",
     "Missing, unsafe, duplicate, directory, symlink, untracked-in-diff or forbidden output paths fail closed.",
     "PR Gate runs the output validator for the exact base/head revisions and blocks required-ci when declared outputs are absent.",
-    "Regression tests cover missing outputs, newly added outputs, unchanged pre-existing outputs, legacy path inference, unsafe/duplicate paths and allowed/forbidden path violations."
+    "Regression tests cover missing outputs, newly added outputs, unchanged pre-existing outputs, legacy path inference, unsafe/duplicate paths and allowed/forbidden path violations.",
+    "PRs created before the server-timestamped output-gate enforcement cutoff remain grandfathered; new PRs are checked using GitHub pull_request.created_at, never contributor-controlled commit timestamps."
   ],
   "allowed_paths": [
     "AGENTS.md",
@@ -36,7 +38,8 @@
     "docs/dependencies/reuse-first-policy.json",
     "scripts/validate_task_outputs.py",
     "scripts/tests/test_validate_task_outputs.py",
-    ".github/workflows/pr-gate.yml"
+    ".github/workflows/pr-gate.yml",
+    "docs/dependencies/task-output-presence-policy.json"
   ],
   "forbidden_paths": [
     "apps/**",
@@ -66,7 +69,7 @@
   "required_checks": [
     "python scripts/validate_active_tasks.py",
     "python -m unittest scripts.tests.test_validate_task_outputs",
-    "python scripts/validate_task_outputs.py --base BASE_SHA --head HEAD_SHA",
+    "python scripts/validate_task_outputs.py --base BASE_SHA --head HEAD_SHA --pr-created-at GITHUB_PULL_REQUEST_CREATED_AT",
     "PR Gate"
   ],
   "data_classification": "public",
