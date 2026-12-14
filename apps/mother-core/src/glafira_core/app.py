@@ -31,6 +31,8 @@ from .operations import OperationJournal
 from .model_router import DisabledModelRouter, LlamaCppRouter, ModelRouter
 from .model_api import create_model_router
 from .tasks_api import create_task_router
+from .tasks import TaskRepository
+from .task_worker_runtime import TaskWorkerRuntime
 from .owner_memory_api import create_owner_memory_router
 from .task_api_runtime import TaskApiRuntime
 from .identity import IdentityStore
@@ -38,6 +40,7 @@ from .operation_api import create_operation_router
 
 logger = logging.getLogger(__name__)
 TASK_API_SHUTDOWN_DRAIN_SECONDS = 5.0
+TASK_WORKER_SHUTDOWN_DRAIN_SECONDS = 5.0
 from .read_api import cleanup_bridge_snapshot_artifacts, create_shared_read_router
 from .identity_api import (
     BridgeShutdownChallengeStore,
@@ -328,14 +331,30 @@ def create_app(
         # If an owner already exists, the fresh bootstrap token is no longer
         # needed. Consume it before the API begins accepting requests.
         setup_token_state.consume_if_owner_exists(database)
+        app.state.task_worker_runtime.start()
         ready = True
         try:
             yield
         finally:
             ready = False
             app.state.shutdown_started = True
+            # Stop the bounded worker pool before closing task API admission.
+            # A timed-out handler is not force-killed; its lease is allowed to
+            # expire so TaskRepository can recover it under the normal fencing rules.
+            worker_drained = await asyncio.to_thread(
+                app.state.task_worker_runtime.shutdown, TASK_WORKER_SHUTDOWN_DRAIN_SECONDS
+            )
+            app.state.task_worker_shutdown = {
+                "status": "stopped" if worker_drained else "shutdown_incomplete",
+                "drained": worker_drained,
+            }
+            if not worker_drained:
+                logger.error(
+                    "task worker shutdown incomplete: active handlers exceeded the %.1f second drain deadline",
+                    TASK_WORKER_SHUTDOWN_DRAIN_SECONDS,
+                )
             # Close task admission before stopping shared Core Lite services.
-            # A timed-out worker may still be using SQLite, so this path reports
+            # A timed-out API operation may still be using SQLite, so this path reports
             # incomplete drain and deliberately does not close the database.
             drained = await asyncio.to_thread(
                 app.state.task_api_runtime.shutdown, TASK_API_SHUTDOWN_DRAIN_SECONDS
@@ -394,6 +413,10 @@ def create_app(
         return await request_validation_exception_handler(request, error)
 
     app.state.task_api_runtime = TaskApiRuntime()
+    # Production has no task handlers registered. The runtime is wired and
+    # observable but cannot claim or execute arbitrary queued task types.
+    app.state.task_worker_runtime = TaskWorkerRuntime(TaskRepository(database), handlers={})
+    app.state.task_worker_shutdown = {"status": "not_started", "drained": None}
     app.state.shutdown_started = False
     app.state.shutdown_requested = None
     app.state.local_control_port = None
