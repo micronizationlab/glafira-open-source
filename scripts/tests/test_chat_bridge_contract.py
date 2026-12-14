@@ -121,6 +121,7 @@ class ChatBridgeContractTests(unittest.TestCase):
 
     def test_wrapped_content_key_binds_exact_recipient_device_key_version(self):
         envelope = {
+            "schema_version": "2.0",
             "device_id": "device-02",
             "key_id": "conversation-key-03",
             "device_key_id": "hpke-key-02",
@@ -138,6 +139,20 @@ class ChatBridgeContractTests(unittest.TestCase):
         del missing_version["device_key_version"]
         with self.assertRaises(ValidationError):
             validator_for(self.schema, "WrappedContentKey").validate(missing_version)
+
+    def test_legacy_wrapped_key_shape_remains_accepted(self):
+        legacy = {
+            "device_id": "device-02",
+            "key_id": "conversation-key-01",
+            "algorithm": "HPKE",
+            "mode": "BASE",
+            "kem": "DHKEM_X25519_HKDF_SHA256",
+            "kdf": "HKDF_SHA256",
+            "aead": "AES_128_GCM",
+            "encapsulated_key": "MDEyMzQ1Njc4OWFiY2RlZg==",
+            "ciphertext": "Y2lwaGVydGV4dC1lbmNyeXB0ZWQ="
+        }
+        validator_for(self.schema, "WrappedContentKey").validate(legacy)
 
     def test_openapi_exposes_required_chat_bridge_operations_once(self):
         text = OPENAPI_PATH.read_text(encoding="utf-8")
