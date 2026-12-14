@@ -34,7 +34,9 @@
     "contracts/v1/openapi.yaml",
     "contracts/v1/jsonschema/chat-bridge.schema.json",
     "contracts/v1/tests/compatibility/**",
-    "contracts/v1/README.md"
+    "contracts/v1/README.md",
+    "scripts/tests/test_chat_bridge_contract.py",
+    "contracts/v1/tests/compatibility/chat-device-hpke-key-registration.example.json"
   ],
   "forbidden_paths": [
     "AGENTS.md",
