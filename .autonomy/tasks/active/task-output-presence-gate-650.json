@@ -1,0 +1,114 @@
+{
+  "schema_version": "1.2.0",
+  "task_id": "task-output-presence-gate-650",
+  "title": "Enforce declared task output presence before PR merge",
+  "module": "project-governance",
+  "goal": "Prevent a PR from being treated as complete when its active task record declares repository file outputs that are missing from the final PR tree or effective diff.",
+  "inputs": [
+    "Issue #650",
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    "scripts/validate_active_tasks.py",
+    ".github/workflows/pr-gate.yml",
+    "Issue #632 and the missing Desktop lockfile recovery"
+  ],
+  "outputs": [
+    "Task schema 1.3.0 with explicit required_output_paths for new task records",
+    "Backward-compatible output-path inference for legacy task records",
+    "Git-tree and PR-diff output presence validator",
+    "PR Gate integration and regression tests",
+    "AGENTS.md completion rule requiring verified task outputs"
+  ],
+  "acceptance_criteria": [
+    "New task schema 1.3.0 records declare required_output_paths, including an empty array when no repository files are produced.",
+    "Schema 1.0.0, 1.1.0 and 1.2.0 task records remain valid and their path-shaped outputs are inferred conservatively.",
+    "Only task records changed by the current PR are checked; unrelated legacy tasks do not block unrelated PRs.",
+    "Every declared or inferred output path is safe, repository-relative, unique, exists as a regular file in the PR head tree and is covered by allowed_paths but not forbidden_paths.",
+    "If an output is absent from the base tree, it must appear in the effective PR diff; outputs already present in base may remain unchanged.",
+    "Missing, unsafe, duplicate, directory, symlink, untracked-in-diff or forbidden output paths fail closed.",
+    "PR Gate runs the output validator for the exact base/head revisions and blocks required-ci when declared outputs are absent.",
+    "Regression tests cover missing outputs, newly added outputs, unchanged pre-existing outputs, legacy path inference, unsafe/duplicate paths and allowed/forbidden path violations."
+  ],
+  "allowed_paths": [
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    ".autonomy/tasks/active/task-output-presence-gate-650.json",
+    "docs/dependencies/reuse-first-policy.json",
+    "scripts/validate_task_outputs.py",
+    "scripts/tests/test_validate_task_outputs.py",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "packages/**",
+    "runtime dependencies",
+    "lockfiles",
+    "secrets/**",
+    ".env*",
+    "release configuration"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #649 schema 1.2.0 and reuse-first preflight gate merged"
+  ],
+  "spec_refs": [
+    "Issue #650",
+    "Issue #632",
+    "AGENTS.md",
+    ".autonomy/tasks/schema.json",
+    ".github/workflows/pr-gate.yml"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_task_outputs",
+    "python scripts/validate_task_outputs.py --base BASE_SHA --head HEAD_SHA",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "task-output-presence-gate-650-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "reviewed_before_implementation": true,
+    "repository_review": [
+      "Inspected the existing active-task schema and validator, PR Gate policy-checks job and task records with declared outputs.",
+      "Confirmed the repository already uses allowed_paths/forbidden_paths in task contracts and GitHub Actions checks out exact base/head Git objects.",
+      "Inspected Issue #632: PR #620 merged without either declared Desktop lockfile, proving output declarations are not currently checked against the final tree."
+    ],
+    "platform_api_review": [
+      "Reuse Git CLI tree inspection (`git cat-file`, `git ls-tree`, `git diff --name-only`) already available in the PR Gate runner.",
+      "Reuse the existing PR Gate policy-checks job and exact pull_request base/head SHAs; no new GitHub API, service or workflow runner is needed."
+    ],
+    "approved_dependency_review": [
+      "Use Python standard library only (pathlib, fnmatch, subprocess, re, json); no new package or runtime dependency.",
+      "Reuse the existing Draft 2020-12 task schema validator and Git history already present in the checkout."
+    ],
+    "external_candidates": [
+      {
+        "name": "Existing autonomy task schema, active-task validator and Git tree/diff APIs",
+        "upstream": "internal: .autonomy/tasks/schema.json; scripts/validate_active_tasks.py; Git",
+        "version": "main@6225fa3a10701750be540b7f13fe2358c57d9779",
+        "evidence": "Task records already declare outputs and allowed/forbidden paths; PR Gate already checks exact Git revisions. The missing capability is verifying output paths against the final Git tree and effective diff.",
+        "fit": "fit",
+        "disposition": "selected",
+        "license_provenance": "Project-owned schema/scripts plus Git and Python standard library; no external package.",
+        "maintenance_security": "Runs in the existing isolated PR Gate job using immutable Git objects; no network calls, secret access or PR-head code execution.",
+        "platform_compatibility": "Supported by the existing Ubuntu GitHub Actions runner and Python 3.12.",
+        "resource_impact": "Bounded scan of changed task records and their declared output paths; no runtime impact.",
+        "architecture_data_boundary_fit": "Governance-only metadata and Git tree inspection; no product data, external egress or authority changes.",
+        "integration_effort": "Add one validator and tests, extend the task schema/policy and invoke it from the existing PR Gate policy-checks job.",
+        "migration_exit": "Keep schema 1.0.0/1.1.0/1.2.0 valid; remove the PR Gate step and revert schema 1.3.0 if rollback is required."
+      }
+    ],
+    "decision": "adapt",
+    "selected_component": "Existing autonomy task schema, active-task validator, allowed/forbidden path model and Git tree/diff inspection",
+    "integration_boundary": "Extend .autonomy/tasks/schema.json and reuse-first policy; add scripts/validate_task_outputs.py; call it from .github/workflows/pr-gate.yml; document output completion rules in AGENTS.md.",
+    "rationale": "The project already records task outputs and path boundaries and already has an exact Git checkout in PR Gate. A small standard-library validator can prove outputs exist and are in scope without adding a new service, dependency or parallel task system.",
+    "reviewed_at": "2026-12-14T15:37:25.077Z"
+  }
+}
