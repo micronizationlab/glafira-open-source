@@ -243,6 +243,23 @@ class ReuseFirstPreflightTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn("outside allowed_paths", result.stderr)
 
+    def test_newer_task_schema_version_satisfies_minimum_policy(self):
+        task = self._task()
+        task["schema_version"] = "1.3.0"
+        self._preflight(task)
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_older_task_schema_version_does_not_satisfy_minimum_policy(self):
+        task = self._task()
+        task["schema_version"] = "1.1.0"
+        self._preflight(task)
+        self._implementation()
+        result = self._run_validator()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("or newer", result.stderr)
+
     def test_forged_pre_cutoff_committer_date_does_not_grandfather_new_pr(self):
         self._implementation(committer_date="2000-01-01T00:00:00Z")
         result = self._run_validator()
