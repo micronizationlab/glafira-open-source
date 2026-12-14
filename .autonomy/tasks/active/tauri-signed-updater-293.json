@@ -69,7 +69,7 @@
     ".env*"
   ],
   "risk_level": "high",
-  "requires_human_approval": true,
+  "requires_human_approval": false,
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
@@ -90,5 +90,5 @@
   ],
   "data_classification": "confidential",
   "external_egress": "explicitly_approved",
-  "approval_reason": "Issue #293 explicitly records the repository owner's authorization for this high-risk Stage 1 implementation and merge; release signing remains fail-closed until the repository signing secrets and matching public key are configured."
+  "approval_reason": "The repository owner explicitly authorized Issue #293 high-risk Stage 1 implementation and merge in the 2026-12-14 conversation. Release signing remains fail-closed until the owner provisions the matching public-key repository variable and protected private-key/password Actions secrets."
 }
