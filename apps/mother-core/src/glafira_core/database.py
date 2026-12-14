@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -761,6 +761,174 @@ class Database:
         connection.execute("PRAGMA user_version = 21")
 
     @staticmethod
+    def _migrate_v21_to_v22(connection: sqlite3.Connection) -> None:
+        """Create isolated ciphertext-only Chat Bridge persistence tables."""
+        connection.execute(
+            """CREATE TABLE chat_conversations (
+                conversation_id TEXT PRIMARY KEY,
+                title TEXT CHECK(title IS NULL OR length(title) <= 160),
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                message_count INTEGER NOT NULL DEFAULT 0 CHECK(message_count >= 0),
+                next_sequence INTEGER NOT NULL DEFAULT 1 CHECK(next_sequence >= 1),
+                sync_state TEXT NOT NULL DEFAULT 'LOCAL_ONLY'
+                    CHECK(sync_state IN ('LOCAL_ONLY','SELECTED','SYNC_PENDING','SYNCED','REVOKED','OUTCOME_UNKNOWN')),
+                lifecycle TEXT NOT NULL DEFAULT 'ACTIVE'
+                    CHECK(lifecycle IN ('ACTIVE','TRASHED','PURGED')),
+                deleted_at TEXT,
+                purge_at TEXT,
+                CHECK((lifecycle = 'ACTIVE' AND deleted_at IS NULL AND purge_at IS NULL)
+                   OR (lifecycle = 'TRASHED' AND deleted_at IS NOT NULL AND purge_at IS NOT NULL)
+                   OR lifecycle = 'PURGED')
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE chat_messages (
+                message_id TEXT PRIMARY KEY,
+                conversation_id TEXT NOT NULL REFERENCES chat_conversations(conversation_id) ON DELETE CASCADE,
+                sender_device_id TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                sequence INTEGER NOT NULL CHECK(sequence >= 1),
+                content_json TEXT NOT NULL CHECK(length(content_json) <= 1048576),
+                UNIQUE(conversation_id, sequence)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_messages_conversation_sequence ON chat_messages(conversation_id, sequence)"
+        )
+        connection.execute(
+            """CREATE TRIGGER chat_messages_immutable
+               BEFORE UPDATE ON chat_messages
+               BEGIN SELECT RAISE(ABORT, 'chat messages are immutable'); END"""
+        )
+        connection.execute(
+            """CREATE TABLE chat_permissions (
+                grant_id TEXT PRIMARY KEY,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                conversation_id TEXT NOT NULL REFERENCES chat_conversations(conversation_id) ON DELETE CASCADE,
+                scopes_json TEXT NOT NULL,
+                granted_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                revoked_at TEXT
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_permissions_device_conversation ON chat_permissions(device_id, conversation_id, expires_at, revoked_at)"
+        )
+        connection.execute(
+            """CREATE TABLE chat_device_encryption_keys (
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                key_id TEXT NOT NULL,
+                key_version INTEGER NOT NULL CHECK(key_version >= 1),
+                algorithm TEXT NOT NULL CHECK(algorithm = 'HPKE'),
+                kem TEXT NOT NULL CHECK(kem = 'DHKEM_X25519_HKDF_SHA256'),
+                kdf TEXT NOT NULL CHECK(kdf = 'HKDF_SHA256'),
+                aead TEXT NOT NULL CHECK(aead = 'AES_128_GCM'),
+                keyset_format TEXT NOT NULL CHECK(keyset_format = 'TINK_PROTOBUF_KEYSET_V1'),
+                public_keyset TEXT NOT NULL CHECK(length(public_keyset) <= 8192),
+                created_at TEXT NOT NULL,
+                status TEXT NOT NULL CHECK(status IN ('ACTIVE','RETIRED','REVOKED')),
+                PRIMARY KEY(device_id, key_version),
+                UNIQUE(device_id, key_id)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_device_keys_active ON chat_device_encryption_keys(device_id, status, key_version DESC)"
+        )
+        connection.execute(
+            """CREATE TABLE chat_key_envelopes (
+                conversation_id TEXT NOT NULL REFERENCES chat_conversations(conversation_id) ON DELETE CASCADE,
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                key_id TEXT NOT NULL,
+                schema_version TEXT NOT NULL CHECK(schema_version IN ('1.0','2.0')),
+                device_key_id TEXT,
+                device_key_version INTEGER CHECK(device_key_version IS NULL OR device_key_version >= 1),
+                content_key_format TEXT,
+                algorithm TEXT NOT NULL CHECK(algorithm = 'HPKE'),
+                mode TEXT NOT NULL CHECK(mode = 'BASE'),
+                kem TEXT NOT NULL CHECK(kem = 'DHKEM_X25519_HKDF_SHA256'),
+                kdf TEXT NOT NULL CHECK(kdf = 'HKDF_SHA256'),
+                aead TEXT NOT NULL CHECK(aead = 'AES_128_GCM'),
+                encapsulated_key TEXT NOT NULL CHECK(length(encapsulated_key) <= 2048),
+                ciphertext TEXT NOT NULL CHECK(length(ciphertext) <= 8192),
+                created_at TEXT NOT NULL,
+                PRIMARY KEY(conversation_id, device_id, key_id, schema_version)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_key_envelopes_recipient ON chat_key_envelopes(conversation_id, device_id, created_at)"
+        )
+        connection.execute(
+            """CREATE TABLE chat_selections (
+                device_id TEXT NOT NULL REFERENCES trusted_devices(device_id) ON DELETE RESTRICT,
+                conversation_id TEXT NOT NULL REFERENCES chat_conversations(conversation_id) ON DELETE CASCADE,
+                selected INTEGER NOT NULL CHECK(selected IN (0,1)),
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(device_id, conversation_id)
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE chat_analysis_consents (
+                message_id TEXT PRIMARY KEY REFERENCES chat_messages(message_id) ON DELETE CASCADE,
+                state TEXT NOT NULL CHECK(state IN ('CONSENTED','QUEUED','RUNNING','COMPLETED','CANCELLED','QUARANTINED','OUTCOME_UNKNOWN','NOT_CONSENTED')),
+                operation_id TEXT,
+                consented_at TEXT,
+                revoked_at TEXT
+            )"""
+        )
+        connection.execute(
+            """CREATE TABLE chat_operations (
+                operation_id TEXT PRIMARY KEY,
+                idempotency_key TEXT NOT NULL,
+                request_fingerprint TEXT NOT NULL CHECK(length(request_fingerprint) = 64),
+                owner_scope_id TEXT NOT NULL,
+                device_id TEXT,
+                session_id TEXT,
+                conversation_id TEXT,
+                operation_type TEXT NOT NULL,
+                state TEXT NOT NULL CHECK(state IN ('ACCEPTED','COMMITTED','REJECTED','CANCELLED','OUTCOME_UNKNOWN','EXPIRED')),
+                created_at TEXT NOT NULL,
+                acknowledged_at TEXT,
+                expires_at TEXT NOT NULL,
+                response_json TEXT,
+                UNIQUE(owner_scope_id, idempotency_key)
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_operations_expiry ON chat_operations(state, expires_at)"
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_operations_conversation ON chat_operations(conversation_id, created_at)"
+        )
+        connection.execute(
+            """CREATE TABLE chat_changes (
+                sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                conversation_id TEXT NOT NULL,
+                change_type TEXT NOT NULL,
+                entity_id TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "CREATE INDEX idx_chat_changes_conversation_sequence ON chat_changes(conversation_id, sequence)"
+        )
+        connection.execute(
+            """CREATE TABLE chat_tombstones (
+                conversation_id TEXT PRIMARY KEY,
+                deleted_at TEXT NOT NULL,
+                purge_at TEXT NOT NULL,
+                lifecycle TEXT NOT NULL CHECK(lifecycle IN ('TRASHED','PURGED')),
+                retained_until TEXT NOT NULL
+            )"""
+        )
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "22"),
+        )
+        connection.execute("PRAGMA user_version = 22")
+
+    @staticmethod
     def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
         """Create the task-list performance index without changing data schema version."""
         task_columns = {
@@ -889,6 +1057,9 @@ class Database:
                     if current_version == 20:
                         self._migrate_v20_to_v21(connection)
                         current_version = 21
+                    if current_version == 21:
+                        self._migrate_v21_to_v22(connection)
+                        current_version = 22
 
                     # This index is safe to ensure on every startup and does not
                     # invalidate existing v20 backup/restore compatibility.
