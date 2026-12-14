@@ -4,6 +4,10 @@ on:
   push:
     branches:
       - maintenance/desktop-lockfiles-513
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       target_branch:
@@ -26,6 +30,7 @@ concurrency:
 
 jobs:
   promote-reviewed-candidate:
+    if: ${{ github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'maintenance/desktop-lockfiles-513' && github.event.pull_request.base.ref == 'main') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -38,11 +43,18 @@ jobs:
         env:
           EVENT_NAME: ${{ github.event_name }}
           EVENT_BRANCH: ${{ github.ref_name }}
-          INPUT_TARGET_BRANCH: ${{ inputs.target_branch }}
+          INPUT_TARGET_BRANCH: ${{ github.event.pull_request.head.ref || inputs.target_branch }}
+          EVENT_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          EVENT_HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EVENT_BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
         run: |
           set -euo pipefail
           if [[ "$EVENT_NAME" == "push" ]]; then
             target_branch="$EVENT_BRANCH"
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
+            test "$EVENT_HEAD_REPO" = "$GITHUB_REPOSITORY"
+            test "$EVENT_BASE_BRANCH" = "main"
+            target_branch="$EVENT_HEAD_BRANCH"
           else
             target_branch="$INPUT_TARGET_BRANCH"
           fi
@@ -81,6 +93,19 @@ jobs:
           test "$run_status" = "success"
           test "$artifact_count" = "1"
 
+      - name: Verify Desktop manifests still match the exact source SHA
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected_source_sha="3bb3fb677e8ff59083763b6568138a54adc05491"
+          if ! git cat-file -e "${expected_source_sha}^{commit}" 2>/dev/null; then
+            git fetch --no-tags origin "$expected_source_sha"
+          fi
+          git show "$expected_source_sha:apps/mother-desktop/package.json" > "$RUNNER_TEMP/desktop-source-package.json"
+          git show "$expected_source_sha:apps/mother-desktop/src-tauri/Cargo.toml" > "$RUNNER_TEMP/desktop-source-Cargo.toml"
+          cmp -s "$RUNNER_TEMP/desktop-source-package.json" apps/mother-desktop/package.json
+          cmp -s "$RUNNER_TEMP/desktop-source-Cargo.toml" apps/mother-desktop/src-tauri/Cargo.toml
+
       - name: Download the reviewed Desktop dependency candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -95,7 +120,7 @@ jobs:
       - name: Verify and promote only the two expected lockfiles
         shell: bash
         env:
-          REPLACE_EXISTING: ${{ github.event_name == 'push' && 'false' || inputs.replace_existing }}
+          REPLACE_EXISTING: ${{ (github.event_name == 'push' || github.event_name == 'pull_request') && 'false' || inputs.replace_existing }}
         run: |
           set -euo pipefail
           candidate_npm="$RUNNER_TEMP/desktop-lock-candidate/package-lock.json"
