@@ -27,6 +27,42 @@ def valid_task(task_id="sample-task-001", risk="low", approval=False, schema_ver
 
 
 
+def valid_reuse_candidate(disposition="selected", fit="fit"):
+    return {
+        "name": "Existing repository component",
+        "upstream": "internal:apps/core/existing.py",
+        "version": "main@reviewed",
+        "evidence": "Existing implementation and tests are present in the repository.",
+        "fit": fit,
+        "disposition": disposition,
+        "license_provenance": "Project-owned source.",
+        "maintenance_security": "Maintained and reviewed in the same repository.",
+        "platform_compatibility": "Runs on the supported project platform.",
+        "resource_impact": "No new runtime dependency.",
+        "architecture_data_boundary_fit": "No external egress or authority change.",
+        "integration_effort": "Small adapter integration.",
+        "migration_exit": "Can be replaced behind the existing interface."
+    }
+
+
+def valid_reuse_assessment_v1_2(decision="adapt", candidates=None):
+    if candidates is None:
+        candidates = [valid_reuse_candidate()]
+    return {
+        "status": "evaluated",
+        "repository_review": ["Reviewed the existing repository implementation."],
+        "platform_api_review": ["No additional platform API is required."],
+        "approved_dependency_review": ["No new dependency is required."],
+        "external_candidates": candidates,
+        "decision": decision,
+        "selected_component": "Existing repository component" if decision != "custom" else "Custom implementation after rejecting candidates",
+        "integration_boundary": "apps/core",
+        "rationale": "The selected existing component fits the current architecture.",
+        "reviewed_at": "2026-12-14T14:25:15Z",
+        "reviewed_before_implementation": True
+    }
+
+
 def valid_reuse_assessment():
     return {
         "status": "evaluated",
@@ -78,6 +114,44 @@ class ActiveTaskSchemaValidationTests(unittest.TestCase):
         task = valid_task(schema_version="1.1.0")
         task["reuse_assessment"] = valid_reuse_assessment()
         self.write_task("reuse-reviewed.json", task)
+        self.assertEqual([], self.errors())
+
+    def test_v1_2_requires_preimplementation_reuse_assessment_and_selected_candidate(self):
+        task = valid_task(schema_version="1.2.0")
+        task["reuse_assessment"] = valid_reuse_assessment_v1_2()
+        self.write_task("reuse-reviewed-v1-2.json", task)
+        self.assertEqual([], self.errors())
+
+    def test_v1_2_requires_explicit_preimplementation_attestation(self):
+        task = valid_task(schema_version="1.2.0")
+        assessment = valid_reuse_assessment_v1_2()
+        del assessment["reviewed_before_implementation"]
+        task["reuse_assessment"] = assessment
+        self.write_task("missing-preimplementation.json", task)
+        self.assertTrue(any("reviewed_before_implementation" in error for error in self.errors()))
+
+    def test_v1_2_adapt_rejects_empty_candidate_list(self):
+        task = valid_task(schema_version="1.2.0")
+        task["reuse_assessment"] = valid_reuse_assessment_v1_2(candidates=[])
+        self.write_task("empty-candidates.json", task)
+        self.assertTrue(any("external_candidates" in error for error in self.errors()))
+
+    def test_v1_2_custom_decision_rejects_a_selected_candidate(self):
+        task = valid_task(schema_version="1.2.0")
+        task["reuse_assessment"] = valid_reuse_assessment_v1_2(
+            decision="custom",
+            candidates=[valid_reuse_candidate(disposition="selected", fit="fit")],
+        )
+        self.write_task("custom-selected-candidate.json", task)
+        self.assertTrue(any("external_candidates" in error for error in self.errors()))
+
+    def test_v1_2_custom_decision_accepts_documented_rejected_candidates(self):
+        task = valid_task(schema_version="1.2.0")
+        task["reuse_assessment"] = valid_reuse_assessment_v1_2(
+            decision="custom",
+            candidates=[valid_reuse_candidate(disposition="rejected", fit="unfit")],
+        )
+        self.write_task("custom-rejected-candidate.json", task)
         self.assertEqual([], self.errors())
 
     def test_v1_1_reuse_assessment_rejects_empty_evidence_and_invalid_decision(self):
