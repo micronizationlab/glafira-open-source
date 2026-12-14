@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.glafira.mobile.projects.DeviceSessionAction
+import com.glafira.mobile.ui.components.GlafiraFlowerLogo
+import com.glafira.mobile.ui.components.StatusFlower
 
 private data class AppDestination(val route: String, val label: String)
 
@@ -207,7 +211,13 @@ private fun NotesScreen(
     onEdit: (com.glafira.mobile.PrivateNote) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().padding(20.dp)) {
-        Text("GLAFIRA READY", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            GlafiraFlowerLogo()
+            Text("GLAFIRA READY", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        }
         Text("Private notes · stored only on this device", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(16.dp))
         Button(onClick = onCreate, modifier = Modifier.fillMaxWidth()) { Text("New note") }
@@ -306,7 +316,15 @@ private fun SharedScreen(
     Column(Modifier.fillMaxSize().padding(20.dp)) {
         Text("Shared projects and tasks", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(8.dp))
-        Text(state.sharedReadStatus, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            StatusFlower(
+                isCurrent = snapshot.freshness == com.glafira.mobile.projects.SharedReadFreshness.CURRENT,
+            )
+            Text(state.sharedReadStatus, style = MaterialTheme.typography.bodyMedium)
+        }
         state.sessionPresentation?.let { presentation ->
             Spacer(Modifier.height(12.dp))
             Card(Modifier.fillMaxWidth()) {
