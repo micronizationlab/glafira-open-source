@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "android-zxing-activity-result-514",
+  "title": "Replace deprecated Android QR scan result handling with ZXing Activity Result contract",
+  "module": "android-pairing",
+  "goal": "Migrate the existing QR-only ZXing scan flow from IntentIntegrator/startActivityForResult to ScanContract/registerForActivityResult without adding dependencies or changing the pairing payload, TLS pinning, expiry, owner confirmation, or claim semantics.",
+  "inputs": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "Issue #514",
+    "apps/android/app/build.gradle",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingQrPayload.kt"
+  ],
+  "outputs": [
+    "MainActivity uses ComponentActivity and ZXing ScanContract for QR scanning",
+    "Pure scan-result classification helper and deterministic JVM tests"
+  ],
+  "acceptance_criteria": [
+    "The scanner is launched through registerForActivityResult(ScanContract()) and no IntentIntegrator or onActivityResult override remains.",
+    "QR-only format, prompt, disabled beep and unlocked orientation settings remain unchanged.",
+    "Cancellation, malformed/expired payload and valid payload are classified without network side effects.",
+    "A valid payload only opens the existing owner confirmation dialog; pairing claim is invoked only from its explicit positive action.",
+    "PairingQrPayload parsing, TLS pinning, expiry checks, Bridge claim and device approval semantics remain unchanged.",
+    "No new direct or transitive dependency is added by the PR; Android Gradle manifests remain unchanged.",
+    "JVM unit tests, Android APK build, policy checks and required PR Gate pass on the exact head."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/android-zxing-activity-result-514.json",
+    "apps/android/app/src/main/java/com/glafira/mobile/MainActivity.kt",
+    "apps/android/app/src/main/java/com/glafira/mobile/bridge/PairingScanResult.kt",
+    "apps/android/app/src/test/java/com/glafira/mobile/bridge/PairingScanResultTest.kt"
+  ],
+  "forbidden_paths": [
+    "apps/android/app/build.gradle",
+    "apps/android/build.gradle",
+    "apps/android/gradle/**",
+    "apps/mother-core/**",
+    "apps/mother-desktop/**",
+    "contracts/**",
+    "schemas/**",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/**",
+    ".github/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [],
+  "spec_refs": [
+    "Issue #514",
+    "ZXing Android Embedded 4.3.0 ScanContract API"
+  ],
+  "required_checks": [
+    "./gradlew --no-daemon --stacktrace :app:testDebugUnitTest",
+    "./gradlew --no-daemon --stacktrace :app:assembleDebug",
+    "python scripts/validate_active_tasks.py",
+    "python -m unittest scripts.tests.test_validate_active_tasks",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "android-zxing-activity-result-514-v1"
+}
