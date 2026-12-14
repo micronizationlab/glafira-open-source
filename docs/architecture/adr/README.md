@@ -77,3 +77,4 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
 
 | [0028](0028-owner-managed-memory-v01.md) | Owner-only Core Lite memory store with version history, explicit rollback, soft-delete and confirmed purge | Accepted — Stage 1 implementation in #485 |
+| [0029](0029-android-tink-chat-crypto.md) | Android Tink 1.24.0 HPKE, AES-256-GCM content keys and fail-closed Android Keystore keyset storage | Accepted — subordinate to ADR-0020 |
