@@ -600,6 +600,70 @@ paths:
         '401': { description: "Trusted device session missing, expired or revoked." }
         '403': { description: No chat.sync grant for this device and conversation. }
         '404': { description: Conversation not visible to caller. }
+  /bridge/v1/chat/device-encryption-key:
+    put:
+      operationId: registerOwnChatDeviceEncryptionKey
+      summary: Register or rotate this device's HPKE public key
+      description: >
+        Requires the current authenticated device session and may register keys
+        only for the session's own enrolled device. The request contains a Tink
+        protobuf public keyset serialized without secret key material. The
+        Ed25519 device identity remains signing-only and is never converted into
+        or reused as an encryption key. Key versions are strictly monotonic per
+        device; repeating the same idempotency key and identical payload returns
+        the original durable result, while stale versions or key-id reuse with
+        different bytes fail with 409. Publishing a public key grants no chat
+        permission and does not authorize any conversation synchronization.
+        The server never receives a private key, private keyset, or content key.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/DeviceEncryptionKeyRegistration'
+      responses:
+        '202':
+          description: Durable device encryption-key registration receipt.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/DeviceEncryptionKeyRecord'
+        '401': { description: "Trusted device session missing, expired or revoked." }
+        '403': { description: Device session cannot register a key for another device. }
+        '409': { description: Idempotency conflict, key-id reuse, or stale key version. }
+        '422': { description: Invalid keyset, unsupported keyset format, or algorithm mismatch. }
+  /bridge/v1/chat/conversations/{conversationId}/device-encryption-keys:
+    get:
+      operationId: listConversationDeviceEncryptionKeys
+      summary: List HPKE public keys for owner-approved devices in one conversation
+      description: >
+        Requires a current owner session. Returns only public keysets belonging
+        to enrolled devices explicitly approved for this conversation. The
+        caller uses these public keysets to create per-device wrapped content
+        keys. Historical public keys remain available while retained envelopes
+        reference them; revoked devices are not eligible for new envelopes.
+        This read does not grant or alter any chat permission. Private keys,
+        private keysets and plaintext content keys are never returned.
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 128 }
+      responses:
+        '200':
+          description: Bounded public encryption-key records for this conversation.
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/DeviceEncryptionKeyCollection'
+        '401': { description: Current owner session required. }
+        '403': { description: Owner authorization failed. }
+        '404': { description: Conversation not found or not visible to owner. }
   /bridge/v1/chat/conversations/{conversationId}/key-envelopes:
     get:
       operationId: listChatKeyEnvelopes
