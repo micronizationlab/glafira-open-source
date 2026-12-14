@@ -50,7 +50,7 @@
     ".github/workflows/mother-core-windows.yml"
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
+  "requires_human_approval": true,
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
@@ -72,6 +72,6 @@
   ],
   "data_classification": "internal",
   "external_egress": "denied",
-  "approval_reason": "Standing owner delegation in AGENTS.md authorizes GLAFIRA to implement, validate and merge ordinary Stage 1 CI workflow changes without per-SHA owner attestation. Fail-closed live merge identity validation, existing permissions, required checks, DCO and actual main-branch protection remain mandatory; this task must never manufacture success for an untested tree.",
+  "approval_reason": "High-risk work requires explicit owner authorization, which is already granted by the standing Stage 1 delegation in AGENTS.md. This is not a request for per-SHA owner attestation or repeated approval. All protected-tag conditions, signing-secret isolation, fail-closed validation, required CI, DCO and actual main-branch protection remain mandatory.",
   "idempotency_key": "pr-gate-live-merge-status-593-v1"
 }
