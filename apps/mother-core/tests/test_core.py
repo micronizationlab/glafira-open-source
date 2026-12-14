@@ -60,7 +60,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 20)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 21)
                 columns = {
                     row["name"] for row in connection.execute("PRAGMA table_info(owner_action_proofs)")
                 }
@@ -108,7 +108,7 @@ class DatabaseTests(unittest.TestCase):
             database.initialize()
 
             with database.connection() as connection:
-                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 20)
+                self.assertEqual(connection.execute("PRAGMA user_version").fetchone()[0], 21)
                 self.assertIsNotNone(connection.execute(
                     "SELECT 1 FROM shared_entities WHERE aggregate_id='project-existing'"
                 ).fetchone())

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Iterator
 
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 INITIALIZATION_TIMEOUT_SECONDS = 10.0
 
 
@@ -747,6 +747,20 @@ class Database:
         connection.execute("INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)", ("schema_version", "20"))
         connection.execute("PRAGMA user_version = 20")
     @staticmethod
+    def _migrate_v20_to_v21(connection: sqlite3.Connection) -> None:
+        """Persist cooperative cancellation intent without widening legacy task CHECK constraints."""
+        task_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
+        }
+        if "cancel_requested_at" not in task_columns:
+            connection.execute("ALTER TABLE tasks ADD COLUMN cancel_requested_at TEXT")
+        connection.execute(
+            "INSERT OR REPLACE INTO core_metadata(key, value) VALUES (?, ?)",
+            ("schema_version", "21"),
+        )
+        connection.execute("PRAGMA user_version = 21")
+
+    @staticmethod
     def _ensure_task_chronology_index(connection: sqlite3.Connection) -> None:
         """Create the task-list performance index without changing data schema version."""
         task_columns = {
@@ -872,6 +886,9 @@ class Database:
                     if current_version == 19:
                         self._migrate_v19_to_v20(connection)
                         current_version = 20
+                    if current_version == 20:
+                        self._migrate_v20_to_v21(connection)
+                        current_version = 21
 
                     # This index is safe to ensure on every startup and does not
                     # invalidate existing v20 backup/restore compatibility.

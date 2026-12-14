@@ -45,7 +45,7 @@ class OperationJournalTests(unittest.TestCase):
         return self.journal.record(**values)
 
     def test_schema_v19_preserves_bridge_feed_generation(self) -> None:
-        self.assertEqual(SCHEMA_VERSION, 20)
+        self.assertEqual(SCHEMA_VERSION, 21)
         with self.database.connection() as connection:
             tables = {
                 row["name"]
@@ -81,7 +81,7 @@ class OperationJournalTests(unittest.TestCase):
             generation = connection.execute(
                 "SELECT feed_generation FROM shared_change_feed_metadata WHERE singleton_id=1"
             ).fetchone()["feed_generation"]
-        self.assertEqual(version, 20)
+        self.assertEqual(version, 21)
         self.assertRegex(generation, r"^[0-9a-f]{32}$")
         self.database.initialize()
         with self.database.connection() as connection:
