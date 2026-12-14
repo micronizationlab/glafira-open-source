@@ -18,7 +18,8 @@
     "apps/mother-core/src/glafira_core/operations.py",
     "apps/mother-core/src/glafira_core/tasks_api.py",
     "apps/mother-core/src/glafira_core/owner_memory_api.py",
-    "Issues #486, #590, #615 and #616"
+    "Issues #486, #590, #615 and #616",
+    "apps/mother-core/src/glafira_core/identity_api.py"
   ],
   "outputs": [
     "Versioned SQLite migration for isolated chat records, consent, grants, envelopes, operation receipts and tombstones",
@@ -49,7 +50,9 @@
     "apps/mother-core/src/glafira_core/app.py",
     "apps/mother-core/tests/test_chat.py",
     "apps/mother-core/tests/test_chat_api.py",
-    "apps/mother-core/tests/test_chat_migrations.py"
+    "apps/mother-core/tests/test_chat_migrations.py",
+    "apps/mother-core/src/glafira_core/identity_api.py",
+    "apps/mother-core/tests/test_chat_transport_boundary.py"
   ],
   "forbidden_paths": [
     "apps/android/**",
