@@ -74,7 +74,9 @@ class PrGateWorkflowRegressionTests(unittest.TestCase):
     def test_required_status_targets_live_merge_ref_only_after_tree_and_parent_validation(self):
         self.assertIn("EVENT_BASE_SHA: ${{ github.event.pull_request.base.sha }}", self.source)
         self.assertIn("EVENT_MERGE_SHA: ${{ github.sha }}", self.source)
-        self.assertIn('git rev-parse "${EVENT_MERGE_SHA}^{tree}"', self.source)
+        self.assertIn('gh api "repos/${GH_REPO}/git/commits/${EVENT_MERGE_SHA}"', self.source)
+        self.assertIn("event-merge-commit.json", self.source)
+        self.assertIn("EVENT_PARENT_SHAS=", self.source)
         self.assertIn("LIVE_MERGE_SHA=\"$(jq -r '.merge_commit_sha // empty' \"$RUNNER_TEMP/live-pr.json\")\"", self.source)
         self.assertNotIn('git/ref/pull/${PR_NUMBER}/merge', self.source)
         self.assertIn('git/commits/${LIVE_MERGE_SHA}', self.source)
