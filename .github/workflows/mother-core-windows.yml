@@ -8,10 +8,20 @@ on:
         required: false
         type: boolean
         default: true
+      build_desktop:
+        description: Build the Desktop installer after the tested Core Lite artifact
+        required: false
+        type: boolean
+        default: true
   workflow_dispatch:
     inputs:
       strict_checks:
         description: Make formatting, typecheck and lifecycle checks blocking
+        required: false
+        type: boolean
+        default: true
+      build_desktop:
+        description: Build the Desktop installer after the tested Core Lite artifact
         required: false
         type: boolean
         default: true
@@ -87,6 +97,7 @@ jobs:
           retention-days: 7
 
   windows-tauri-desktop:
+    if: inputs.build_desktop
     name: windows-tauri-desktop
     needs: windows-python-312
     runs-on: windows-2025
