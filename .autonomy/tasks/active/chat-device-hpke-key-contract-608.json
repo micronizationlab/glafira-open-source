@@ -48,8 +48,8 @@
     ".env*"
   ],
   "risk_level": "high",
-  "requires_human_approval": false,
-  "approval_reason": "This is an additive contract-only completion of the already accepted ADR-0020 device encryption-key boundary. The standing Stage 1 delegation applies; it does not introduce new authority, cryptography, key recovery, or external egress.",
+  "requires_human_approval": true,
+  "approval_reason": "Risk classification remains high because this contract defines a device-key security boundary. The owner has already delegated Stage 1 contract work under AGENTS.md; this flag does not create a per-SHA owner-attestation or manual-review requirement. The change is additive and contract-only, with no runtime authority, private key handling, or external egress.",
   "owner": "micronizationlab",
   "priority": "P0",
   "dependencies": [
