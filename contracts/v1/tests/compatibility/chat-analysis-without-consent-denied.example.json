@@ -1,0 +1,8 @@
+{
+  "case": "analysis-requires-per-message-owner-consent",
+  "expected_policy_decision": "deny",
+  "message_id": "message-01",
+  "chat_analyze_granted": true,
+  "one_time_owner_consent": false,
+  "expected_http_status": 403
+}

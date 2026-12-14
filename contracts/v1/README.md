@@ -22,3 +22,8 @@ Unknown intent names, schema versions, agent scopes, ledger operation types and 
 ## Data handling
 
 Trace identifiers are opaque scoped references. Hashes do not replace access controls. General audit/telemetry does not include prompts, responses, secrets or raw tool payloads. `tokens_spent` in trace events is model usage, not a commercial ledger posting.
+
+
+## Stage 1 Chat Bridge
+
+The additive local Chat Bridge surface is defined in `openapi.yaml` under `/bridge/v1/chat/*` and in `jsonschema/chat-bridge.schema.json`. It uses bounded device-bound cursors, ciphertext-only message payloads, independent device/conversation permission scopes, explicit selected-chat synchronization, per-message one-time local analysis consent, durable 90-day idempotency receipts and a 30-day owner-controlled Trash lifecycle. See [ADR-0026](../../docs/architecture/adr/0026-chat-bridge-wire-contract.md). This is a wire contract only; route handlers, persistence, UI and cryptographic primitives are separate tasks.

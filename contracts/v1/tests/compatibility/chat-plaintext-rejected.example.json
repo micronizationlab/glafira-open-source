@@ -1,0 +1,17 @@
+{
+  "case": "plaintext-chat-body-is-not-a-valid-contract-payload",
+  "expected_schema_valid": false,
+  "invalid_payload": {
+    "schema_version": "1.0",
+    "message_id": "msg-plaintext-01",
+    "sender_device_id": "device-01",
+    "body": "this field is forbidden",
+    "content": {
+      "schema_version": "1.0",
+      "content_key_id": "ck-01",
+      "algorithm": "TINK_AES_256_GCM",
+      "nonce": "MDEyMzQ1Njc4OWFiY2RlZg==",
+      "ciphertext": "Y2lwaGVydGV4dA=="
+    }
+  }
+}
