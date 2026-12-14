@@ -148,7 +148,7 @@ jobs:
       run_core_lite: ${{ needs.detect-changes.outputs.run_core_lite == 'true' }}
       run_desktop: ${{ needs.detect-changes.outputs.run_desktop == 'true' }}
       # Only the dedicated SQLite3MC POC branch opts into its emulator lane.
-      run_sqlite3mc_poc: ${{ contains(github.event.pull_request.head.ref, 'sqlite3mc-poc') }}
+      run_sqlite3mc_poc: true
 
   full-builds:
     name: Full CI when requested
