@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.0.0",
+  "task_id": "desktop-lockfile-workflow-context-622",
+  "title": "Fix event-scoped inputs in the Desktop lockfile promotion workflow",
+  "module": "desktop-supply-chain",
+  "goal": "Correct the Desktop lockfile promotion workflow so push and pull_request events do not reference the workflow_dispatch-only inputs context, allowing the already-reviewed exact-SHA artifact promotion to start safely.",
+  "inputs": [
+    "AGENTS.md",
+    "Issue #513",
+    "PR #617 merged Desktop lockfile promotion workflow",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py"
+  ],
+  "outputs": [
+    "Event-safe workflow expressions in .github/workflows/desktop-lockfile-baseline.yml",
+    "Regression tests proving only github.event.inputs is used for optional workflow_dispatch inputs"
+  ],
+  "acceptance_criteria": [
+    "Push and pull_request event paths never reference the workflow_dispatch-only inputs context; optional dispatch values are read through github.event.inputs.",
+    "workflow_dispatch continues to accept target_branch and replace_existing inputs.",
+    "The exact maintenance branch restriction, source run ID, source SHA, artifact ID/name/digest, and two-file staging allowlist remain unchanged.",
+    "The workflow's write permission remains scoped to the single promotion job; no broader permissions or target branches are introduced.",
+    "Regression tests fail if an unscoped inputs.* reference is reintroduced.",
+    "The dedicated workflow starts on push and pull_request events and completes the exact artifact promotion without changing any manifests or dependencies."
+  ],
+  "allowed_paths": [
+    ".autonomy/tasks/active/desktop-lockfile-workflow-context-622.json",
+    ".github/workflows/desktop-lockfile-baseline.yml",
+    "scripts/tests/test_desktop_lockfile_promotion_workflow.py"
+  ],
+  "forbidden_paths": [
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    "scripts/**",
+    "docs/**",
+    "secrets/**",
+    ".env*"
+  ],
+  "risk_level": "medium",
+  "requires_human_approval": false,
+  "approval_reason": "This is a narrow CI expression compatibility fix within the already owner-approved Stage 1 lockfile promotion workflow. It does not broaden write permissions, branch targets, artifact provenance or the files that may be promoted.",
+  "owner": "micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "Issue #513",
+    "PR #617 lockfile promotion workflow merged",
+    "Exact Desktop candidate artifact 16726661291"
+  ],
+  "spec_refs": [
+    "Issue #513",
+    "AGENTS.md Stage 1 delegation"
+  ],
+  "required_checks": [
+    "Desktop lockfile promotion workflow regression tests",
+    "DCO Check",
+    "PR Gate",
+    "License and Provenance Check"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "desktop-lockfile-workflow-context-622-v1"
+}
