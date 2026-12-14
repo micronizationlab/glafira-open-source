@@ -158,11 +158,27 @@ timeout --kill-after=15s 120 ./gradlew --no-daemon --stacktrace \
   :app:installDebug :app:installDebugAndroidTest
 
 INSTRUMENTATION_RUNNER="com.glafira.mobile.test/androidx.test.runner.AndroidJUnitRunner"
+# The 1200-second budget covers the complete instrumentation sequence, not
+# each class invocation independently.
+INSTRUMENTATION_DEADLINE=$((SECONDS + 1200))
+remaining_instrumentation_seconds() {
+  local remaining=$((INSTRUMENTATION_DEADLINE - SECONDS))
+  if (( remaining <= 0 )); then
+    return 124
+  fi
+  printf '%s' "$remaining"
+}
+
 run_instrumentation() {
   local filter_name="$1"
   local filter_value="$2"
   local output
-  if ! output="$(timeout --kill-after=15s 1200 "$ADB" shell am instrument -w \
+  local remaining
+  if ! remaining="$(remaining_instrumentation_seconds)"; then
+    echo "Android instrumentation exceeded its 1200-second suite deadline." >&2
+    return 124
+  fi
+  if ! output="$(timeout --kill-after=15s "$remaining" "$ADB" shell am instrument -w \
     -e "$filter_name" "$filter_value" "$INSTRUMENTATION_RUNNER" 2>&1)"; then
     printf '%s\n' "$output"
     return 1
@@ -179,7 +195,11 @@ run_instrumentation() {
 run_instrumentation notClass \
   "com.glafira.mobile.PersistedStateSeedTest,com.glafira.mobile.PersistedStateVerifyTest"
 run_instrumentation class "com.glafira.mobile.PersistedStateSeedTest"
-timeout --kill-after=5s 15 "$ADB" shell am force-stop com.glafira.mobile
+remaining="$(remaining_instrumentation_seconds)" || {
+  echo "Android instrumentation exceeded its 1200-second suite deadline." >&2
+  exit 124
+}
+timeout --kill-after=5s "$remaining" "$ADB" shell am force-stop com.glafira.mobile
 run_instrumentation class "com.glafira.mobile.PersistedStateVerifyTest"
 
 echo "Android API 33 instrumentation suite completed successfully."
