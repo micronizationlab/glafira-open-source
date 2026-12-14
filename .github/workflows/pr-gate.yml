@@ -224,7 +224,7 @@ jobs:
             --run-core-lite "$RUN_CORE_LITE" \
             --run-desktop "$RUN_DESKTOP"
 
-      - name: Publish required-ci success status on PR merge ref
+      - name: Publish required-ci success status on PR head commit
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && success()
         env:
           GH_TOKEN: ${{ github.token }}
@@ -239,7 +239,7 @@ jobs:
             -f description="All required PR Gate checks passed for this head commit" \
             -f target_url="${RUN_URL}"
 
-      - name: Publish required-ci failure status on PR merge ref
+      - name: Publish required-ci failure status on PR head commit
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && failure()
         env:
           GH_TOKEN: ${{ github.token }}
