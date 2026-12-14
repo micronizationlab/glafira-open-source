@@ -1,0 +1,13 @@
+{
+  "case": "same-idempotency-key-different-fingerprint",
+  "expected_http_status": 409,
+  "first_request": {
+    "idempotency_key": "chat-operation-key-0001",
+    "request_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
+  "retry_request": {
+    "idempotency_key": "chat-operation-key-0001",
+    "request_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+  },
+  "expected_effects_created": 1
+}
