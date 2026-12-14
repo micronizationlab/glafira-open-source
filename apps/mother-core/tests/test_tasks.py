@@ -574,6 +574,55 @@ class TaskRepositoryTests(unittest.TestCase):
         )
         self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
 
+    def test_expired_cancellation_lease_is_reclaimed_for_reconciliation(self) -> None:
+        self._create()
+        claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=1)
+        assert isinstance(claim, Claimed)
+        self.repository.prepare_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-recovery-effect", idempotency_key="cancel-recovery-key",
+            effect_type="provider.write", request_fingerprint="d" * 64,
+        )
+        self.repository.start_effect(
+            task_id=claim.task_id, lease_token=claim.lease_token,
+            effect_id="cancel-recovery-effect",
+        )
+        self.repository.request_cancellation(claim.task_id)
+        future = datetime.now(timezone.utc) + timedelta(seconds=5)
+        with patch("glafira_core.tasks._utc_now_datetime", return_value=future):
+            replacement = self.repository.claim(
+                worker_id="worker-b", lease_duration_seconds=30
+            )
+        assert isinstance(replacement, Claimed)
+        self.assertEqual(replacement.task_id, claim.task_id)
+        self.assertTrue(self.repository.cancellation_requested(
+            task_id=claim.task_id, lease_token=replacement.lease_token
+        ))
+        self.assertEqual(self.repository.effects(claim.task_id)[0].status, EffectState.OUTCOME_UNKNOWN)
+        with self.assertRaises(TaskLeaseLost):
+            self.repository.acknowledge_cancellation(
+                task_id=claim.task_id, lease_token=claim.lease_token
+            )
+        self.repository.reconcile_effect(
+            task_id=claim.task_id, lease_token=replacement.lease_token,
+            effect_id="cancel-recovery-effect", outcome=EffectState.NOT_COMMITTED,
+            evidence="provider.lookup.not-accepted:recovered",
+        )
+        cancelled = self.repository.acknowledge_cancellation(
+            task_id=claim.task_id, lease_token=replacement.lease_token
+        )
+        self.assertEqual(cancelled.status, TaskStatus.CANCELLED)
+
+    def test_cancellation_schema_migration_is_applied(self) -> None:
+        with self.database.connection() as connection:
+            version = connection.execute("PRAGMA user_version").fetchone()[0]
+            columns = {
+                row["name"] for row in connection.execute("PRAGMA table_info(tasks)")
+            }
+        self.assertEqual(version, SCHEMA_VERSION)
+        self.assertEqual(SCHEMA_VERSION, 21)
+        self.assertIn("cancel_requested_at", columns)
+
     def test_running_task_can_be_cancelled_under_current_lease(self) -> None:
         self._create()
         claim = self.repository.claim(worker_id="worker-a", lease_duration_seconds=30)
