@@ -18,7 +18,9 @@
     "apps/android/app/gradle.lockfile from the exact #586 candidate",
     "apps/android/gradle/verification-metadata.xml from the exact #586 candidate",
     "One-time branch-scoped artifact promotion workflow with no main-branch write permission",
-    "Fast CI and Full CI that verify committed fingerprints and resolve dependencies in strict mode without write flags"
+    "Fast CI and Full CI that verify committed fingerprints and resolve dependencies in strict mode without write flags",
+    "Artifact SHA-256 and Git blob provenance: app/gradle.lockfile SHA-256 e9cffe1a8831ced42f4f7820f5f2c2af169f91ce458a48948864955553d128e5, Git blob 980e62db2f3cf02ad5706ca847a93a36f3e08ebd.",
+    "Artifact SHA-256 and Git blob provenance: gradle/verification-metadata.xml SHA-256 ceb386f766d358199e7a4b39409a3e7ba42020ab0702db2732dd6314cf75c088, Git blob 3994f473e91f2a36dbf6962bda808239275654d3."
   ],
   "acceptance_criteria": [
     "The artifact source is verified as run 49232653374, branch feat/android-compose-shell-496 and exact head 005f7add538439a7c543cbd09b4773259ed8ba4d.",
