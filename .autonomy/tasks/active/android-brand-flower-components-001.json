@@ -3,7 +3,7 @@
   "task_id": "android-brand-flower-components-001",
   "title": "Integrate the owner-approved GLAFIRA flower mark and accessible status flower into Android Compose",
   "module": "android-ui-brand-components",
-  "goal": "Promote the existing owner-approved GLAFIRA five-petal flower source from the design archive into a reusable production Compose component, integrate it into the Android home header, and provide accessible online/offline status semantics without changing Bridge or device-session authority.",
+  "goal": "Promote the existing owner-approved GLAFIRA five-petal flower source from the design archive into a reusable production Compose component, integrate it into the Android home header, and provide accessible current/stale data-freshness semantics without changing Bridge or device-session authority.",
   "inputs": [
     "AGENTS.md",
     "CONTRIBUTING.md",
@@ -19,7 +19,7 @@
   ],
   "outputs": [
     "Reusable Compose GlafiraFlowerLogo component derived from the exact owner-approved source snapshot",
-    "Reusable accessible StatusFlower component with text semantics and no status-color-only signaling",
+    "Reusable accessible StatusFlower component with current/stale text semantics and no status-color-only signaling",
     "Android home screen displays the GLAFIRA flower mark",
     "Compose UI test verifies the brand mark semantics and visibility",
     "Component register marks the flower mark as integrated only after the runtime call site exists"
@@ -31,7 +31,7 @@
     "The implementation is derived from the exact archived source snapshot and preserves the five-petal geometry and approved gradient colors.",
     "The new component lives in the production Android Compose source set and is called by the existing Notes home screen; archive-only code is not compiled directly.",
     "The logo exposes a localized-ready content description and does not masquerade as an interactive control.",
-    "StatusFlower exposes explicit Online or Offline accessibility semantics; state is not communicated by color alone.",
+    "StatusFlower exposes explicit current or potentially-stale data-freshness accessibility semantics; state is not communicated by color alone.",
     "No third-party ICQ logo, wordmark, artwork, font, or new external dependency is introduced.",
     "No Bridge, pairing, session, outbox, persistence, network, or authorization behavior changes.",
     "Existing Compose navigation and note flows remain unchanged.",
