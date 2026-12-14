@@ -143,6 +143,14 @@ jobs:
           test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/verification-metadata.xml"
           test -s "$RUNNER_TEMP/android-gradle-candidate/app/gradle.lockfile"
           test -s "$RUNNER_TEMP/android-gradle-candidate/gradle/dependency-metadata.sha256"
+          unexpected_entries="$(find "$RUNNER_TEMP/android-gradle-candidate" -mindepth 1 ! -type d ! -type f -print -quit)"
+          test -z "$unexpected_entries"
+          expected_files="$(printf '%s\\n' \
+            "app/gradle.lockfile" \
+            "gradle/dependency-metadata.sha256" \
+            "gradle/verification-metadata.xml" | LC_ALL=C sort)"
+          actual_files="$(find "$RUNNER_TEMP/android-gradle-candidate" -type f -printf '%P\\n' | LC_ALL=C sort)"
+          test "$actual_files" = "$expected_files"
 
       - name: Verify candidate fingerprints before promotion
         shell: bash
