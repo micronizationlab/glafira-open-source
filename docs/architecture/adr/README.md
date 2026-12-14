@@ -69,3 +69,5 @@ The following accepted owner decisions supersede conflicting Stage 1 topology st
 | [0024](0024-signed-core-lite-candidate.md) | Separately signed Core Lite release candidate; reuses the protected Tauri signing pipeline | Accepted — within the standing Stage 1 delegation in AGENTS.md |
 
 | [0022](0022-android-compose-ui-foundation.md) | Jetpack Compose, Material 3, Navigation Compose, Activity Compose and lifecycle-aware ViewModel for the Android application shell | Accepted for Stage 1 Android UI implementation |
+
+| [0027](0027-android-local-storage-encryption.md) | Proposed SQLCipher-based encryption design for Android private notes and durable outbox; no production dependency or migration yet | Proposed — compatibility POC, recovery policy and reference-device measurements pending |
