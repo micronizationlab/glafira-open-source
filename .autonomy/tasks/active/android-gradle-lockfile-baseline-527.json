@@ -41,7 +41,9 @@
     "apps/android/app/gradle.lockfile",
     "apps/android/gradle/verification-metadata.xml",
     "apps/android/build.gradle",
-    "scripts/tests/test_ci_hardening_workflow.py"
+    "scripts/tests/test_ci_hardening_workflow.py",
+    "scripts/tests/test_android_instrumentation_workflow.py",
+    "scripts/tests/test_fast_ci_workflow.py"
   ],
   "forbidden_paths": [
     "AGENTS.md",
