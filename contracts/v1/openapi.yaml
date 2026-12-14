@@ -504,6 +504,54 @@ paths:
         '401': { description: "Trusted device session missing, expired or revoked." }
         '403': { description: No matching chat.read grant. }
         '422': { description: Invalid pagination parameters. }
+    post:
+      operationId: createChatConversation
+      summary: Create an empty owner-controlled conversation
+      description: >
+        Current authenticated owner session is required; a device-only session
+        is always denied. The request contains only an optional bounded title.
+        Core generates the conversation ID and timestamps and returns the
+        durable creation result. The new conversation is empty with
+        message_count=0, lifecycle=ACTIVE and sync_state=LOCAL_ONLY.
+        Creation grants no device scopes or permissions and does not select
+        the conversation for synchronization. Device access requires a separate
+        explicit owner permission-grant operation; synchronization selection
+        remains a separate explicit operation. Identical retries with the same
+        Idempotency-Key and request fingerprint return the original creation
+        result; reuse of the key with a different request is rejected.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Stable key reused for every retry of this creation request.
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: './jsonschema/chat-bridge.schema.json#/$defs/ConversationCreateRequest'
+      responses:
+        '201':
+          description: Conversation created durably, or the original result returned for an identical retry.
+          headers:
+            Location:
+              description: Canonical URL of the newly created conversation.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: './jsonschema/chat-bridge.schema.json#/$defs/Conversation'
+        '400':
+          description: "Missing or malformed Idempotency-Key or malformed request."
+        '401':
+          description: "Current authenticated session missing, expired or revoked."
+        '403':
+          description: "Current owner session required; device-only sessions cannot create conversations."
+        '409':
+          description: "Idempotency-Key was already used with a different request fingerprint."
+        '422':
+          description: "Request title exceeds the 160-character bound or fails schema validation."
   /bridge/v1/chat/conversations/{conversationId}/messages:
     get:
       operationId: listEncryptedChatMessages

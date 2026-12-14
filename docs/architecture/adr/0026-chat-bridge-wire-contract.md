@@ -34,3 +34,16 @@ ADR-0020 is normative for authority, selected-chat sync, per-message analysis co
 The change is additive to Contracts v1. Existing v1 endpoints, schemas and response constants remain unchanged. Unknown scope names, operation states, algorithm identifiers and schema versions fail closed. Positive and negative fixtures cover ciphertext-only messages, device-session denial of owner operations and plaintext-field rejection.
 
 This ADR does not implement route handlers, database migrations, Android/Desktop UI, key storage, cryptographic primitives, analysis execution or attachment transfer. Those remain separate implementation tasks consuming this contract after compatibility validation.
+
+
+## Owner confirmation — conversation creation (#651)
+
+On 2026-12-14 the repository owner explicitly confirmed the conservative creation rule proposed in Issue #651:
+
+- Only a current authenticated owner session may create a conversation; device-only sessions are denied.
+- Creation accepts only an optional bounded title and creates an empty conversation with `message_count=0`, `lifecycle=ACTIVE` and `sync_state=LOCAL_ONLY`.
+- Creation grants no device scopes or permissions.
+- Creation does not select the conversation for synchronization or enable synchronization.
+- Device permissions and sync selection remain separate, explicit owner-authorized operations.
+
+The additive `POST /bridge/v1/chat/conversations` operation encodes this decision. It requires an `Idempotency-Key`; identical retries return the original durable creation result, while a conflicting fingerprint returns 409. This does not authorize runtime implementation or alter any existing route.
