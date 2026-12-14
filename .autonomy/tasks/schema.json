@@ -23,7 +23,8 @@
     "schema_version": {
       "enum": [
         "1.0.0",
-        "1.1.0"
+        "1.1.0",
+        "1.2.0"
       ]
     },
     "task_id": {
@@ -316,7 +317,11 @@
         },
         "reviewed_at": {
           "type": "string",
-          "minLength": 10
+          "minLength": 10,
+          "format": "date-time"
+        },
+        "reviewed_before_implementation": {
+          "const": true
         }
       }
     }
@@ -359,6 +364,166 @@
         "required": [
           "reuse_assessment"
         ]
+      }
+    }
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.2.0"
+          }
+        },
+        "required": [
+          "schema_version"
+        ]
+      },
+      "then": {
+        "required": [
+          "reuse_assessment"
+        ],
+        "properties": {
+          "reuse_assessment": {
+            "required": [
+              "reviewed_before_implementation"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.2.0"
+          },
+          "reuse_assessment": {
+            "properties": {
+              "decision": {
+                "enum": [
+                  "integrate",
+                  "adapt",
+                  "custom"
+                ]
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "reuse_assessment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reuse_assessment": {
+            "properties": {
+              "external_candidates": {
+                "minItems": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.2.0"
+          },
+          "reuse_assessment": {
+            "properties": {
+              "decision": {
+                "enum": [
+                  "integrate",
+                  "adapt"
+                ]
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "reuse_assessment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reuse_assessment": {
+            "properties": {
+              "external_candidates": {
+                "contains": {
+                  "properties": {
+                    "fit": {
+                      "enum": [
+                        "fit",
+                        "partial"
+                      ]
+                    },
+                    "disposition": {
+                      "const": "selected"
+                    }
+                  },
+                  "required": [
+                    "fit",
+                    "disposition"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "1.2.0"
+          },
+          "reuse_assessment": {
+            "properties": {
+              "decision": {
+                "const": "custom"
+              }
+            },
+            "required": [
+              "decision"
+            ]
+          }
+        },
+        "required": [
+          "schema_version",
+          "reuse_assessment"
+        ]
+      },
+      "then": {
+        "properties": {
+          "reuse_assessment": {
+            "properties": {
+              "external_candidates": {
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "disposition": {
+                        "const": "selected"
+                      }
+                    },
+                    "required": [
+                      "disposition"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   ]
