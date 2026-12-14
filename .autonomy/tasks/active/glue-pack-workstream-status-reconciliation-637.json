@@ -1,0 +1,108 @@
+{
+  "schema_version": "1.1.0",
+  "task_id": "glue-pack-workstream-status-reconciliation-637",
+  "title": "Reconcile Stage 1 Glue Pack workstream statuses with completed implementations",
+  "module": "dependency-governance",
+  "goal": "Refresh the Stage 1 component and workstream register so completed implementations are no longer listed as future work while unresolved security and release gates remain explicit.",
+  "inputs": [
+    "Issue #637",
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    "PR #549",
+    "PR #567",
+    "PR #571",
+    "PR #582",
+    "PR #586",
+    "PR #587",
+    "Issue #485",
+    "Issue #487",
+    "Issue #488",
+    "Issue #514",
+    "Issue #519",
+    "Issue #511",
+    "Issue #527",
+    "Issue #539",
+    "Issue #293",
+    "Issue #303",
+    "Issue #589",
+    "Issue #314",
+    "Issue #501",
+    "Issue #632",
+    "ADR-0021",
+    "ADR-0028"
+  ],
+  "outputs": [
+    "Updated integrated Stage 1 component rows for owner memory, Desktop task queue and updater foundation",
+    "Updated accepted/proposed security and release blockers",
+    "Updated active workstream map with verified completed and remaining tasks"
+  ],
+  "acceptance_criteria": [
+    "Completed integrations are marked complete with exact PR or source/test evidence.",
+    "Owner memory v0.1 is distinguished from live SQLite at-rest encryption; ADR-0021 remains Proposed and no encryption claim is made.",
+    "Desktop task queue bridge/view are marked integrated while worker execution remains separate.",
+    "Desktop updater foundation and owner-confirmed install are distinguished from signed Core Lite candidate distribution and production transaction wiring.",
+    "Compose shell and QR migration are marked integrated; Android chat and emulator instrumentation remain open.",
+    "Android dependency lock/verification baseline is marked complete; Desktop lockfile promotion remains open until both lockfiles are present.",
+    "No runtime code, dependencies, manifests, lockfiles, workflows or ADR decisions change."
+  ],
+  "allowed_paths": [
+    "docs/dependencies/GLUE_PACK_MVP.md",
+    ".autonomy/tasks/active/glue-pack-workstream-status-reconciliation-637.json"
+  ],
+  "forbidden_paths": [
+    "apps/**",
+    "contracts/**",
+    "schemas/**",
+    ".github/**",
+    "secrets/**",
+    ".env*",
+    "dependency manifests",
+    "lockfiles",
+    "ADR files"
+  ],
+  "risk_level": "low",
+  "requires_human_approval": false,
+  "owner": "@micronizationlab",
+  "priority": "P1",
+  "dependencies": [
+    "PR #631 merged",
+    "PR #634 merged",
+    "PR #636 merged"
+  ],
+  "spec_refs": [
+    "Issue #637",
+    "COMPONENT_SELECTION.md",
+    "OSS_COMPONENT_CATALOG.md",
+    "docs/architecture/DEPENDENCY_MANAGEMENT.md",
+    "ADR-0021",
+    "ADR-0028"
+  ],
+  "required_checks": [
+    "python scripts/validate_active_tasks.py",
+    "PR Gate"
+  ],
+  "data_classification": "public",
+  "external_egress": "denied",
+  "idempotency_key": "glue-pack-workstream-status-reconciliation-637-v1",
+  "reuse_assessment": {
+    "status": "evaluated",
+    "repository_review": [
+      "Verified merged PRs #549, #567, #571, #582, #586 and #587 and current source/test paths for their integrations.",
+      "Verified current owner_memory.py and owner_memory_api.py with accepted ADR-0028; verified ADR-0021 remains Proposed and explicitly does not authorize live database encryption.",
+      "Verified task_api_runtime.py and test_task_api_runtime.py are present on current main and issues #488/#539 are closed.",
+      "Verified Android Gradle lockfile and verification metadata exist on current main; Desktop lockfiles remain absent and tracked by #632.",
+      "Verified remaining open issues #501, #314, #275, #303 and #589."
+    ],
+    "platform_api_review": [
+      "No new platform API is required; this is a status reconciliation against existing AndroidX, Tauri, SQLite and Core Lite integrations."
+    ],
+    "approved_dependency_review": [
+      "Reuses already integrated Compose, ZXing/AndroidX Activity, Tauri updater, SQLite standard library and existing Core Lite task runtime; no new dependencies are proposed."
+    ],
+    "external_candidates": [],
+    "decision": "no_new_code",
+    "selected_component": "Existing integrated Stage 1 modules and the current Glue Pack component register",
+    "integration_boundary": "Documentation-only updates in docs/dependencies/GLUE_PACK_MVP.md; no runtime or dependency boundary changes.",
+    "rationale": "The register is stale because several previously completed PRs and source integrations were not reflected in its status rows. The correct action is to reconcile the existing register, not rebuild any of those features or add another framework.",
+    "reviewed_at": "2026-12-14"
+  }
+}
