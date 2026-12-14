@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt, StrictStr
 from .identity import IdentityStore
 from .model_router import (
     MAX_MODEL_REQUEST_BYTES,
+    ModelHealth,
     ModelMessage,
     ModelRequest,
     ModelResult,
@@ -21,6 +22,7 @@ from .model_router import (
 
 MODEL_OPERATION_DEADLINE_SECONDS = 600
 MODEL_GENERATE_PATH = "/owner/v1/model/generate"
+MODEL_HEALTH_PATH = "/owner/v1/model/health"
 
 
 class ModelMessageInput(BaseModel):
@@ -85,6 +87,46 @@ def _release_slot_when_finished(task: asyncio.Task, slots: threading.BoundedSema
 
 def create_model_router() -> APIRouter:
     router = APIRouter()
+
+    @router.get(MODEL_HEALTH_PATH)
+    async def health(
+        request: Request,
+        response: Response,
+        authorization: str | None = Header(default=None),
+    ):
+        response.headers["Cache-Control"] = "no-store"
+        token = _bearer_token(authorization)
+        try:
+            valid_owner = await asyncio.to_thread(
+                _owner_session_is_valid,
+                request.app.state.database,
+                token,
+            )
+        except sqlite3.OperationalError as error:
+            message = str(error).lower()
+            if "locked" in message or "busy" in message:
+                raise HTTPException(
+                    status_code=503,
+                    detail={"code": "core_busy", "message": "Core database is temporarily busy."},
+                    headers={"Retry-After": "1"},
+                ) from error
+            raise HTTPException(
+                status_code=503,
+                detail="Owner authentication is temporarily unavailable",
+            ) from error
+        if not valid_owner:
+            raise HTTPException(status_code=401, detail="Owner session is invalid or expired")
+
+        health_check = getattr(request.app.state.model_router, "health_check", None)
+        if not callable(health_check):
+            return {"state": "error", "message": "Local model health check is unavailable."}
+        try:
+            result = await asyncio.to_thread(health_check)
+        except Exception:
+            return {"state": "error", "message": "Local model health check failed."}
+        if not isinstance(result, ModelHealth):
+            return {"state": "error", "message": "Local model health response is invalid."}
+        return {"state": result.state, "message": result.message}
 
     @router.post(MODEL_GENERATE_PATH)
     async def generate(
