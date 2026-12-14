@@ -1,0 +1,558 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glafira.example/contracts/v1/jsonschema/chat-bridge.schema.json",
+  "title": "GLAFIRA Stage 1 Chat Bridge contract",
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "Cursor": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 512
+    },
+    "Scope": {
+      "type": "string",
+      "enum": [
+        "chat.read",
+        "chat.send",
+        "chat.sync",
+        "chat.analyze",
+        "chat.delete"
+      ]
+    },
+    "OperationReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation_id",
+        "idempotency_key",
+        "request_fingerprint",
+        "state",
+        "created_at"
+      ],
+      "properties": {
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 128
+        },
+        "request_fingerprint": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "ACCEPTED",
+            "COMMITTED",
+            "REJECTED",
+            "CANCELLED",
+            "OUTCOME_UNKNOWN",
+            "EXPIRED"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "acknowledged_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "Conversation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conversation_id",
+        "created_at",
+        "updated_at",
+        "message_count",
+        "sync_state",
+        "lifecycle"
+      ],
+      "properties": {
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 160
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "message_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sync_state": {
+          "type": "string",
+          "enum": [
+            "LOCAL_ONLY",
+            "SELECTED",
+            "SYNC_PENDING",
+            "SYNCED",
+            "REVOKED",
+            "OUTCOME_UNKNOWN"
+          ]
+        },
+        "lifecycle": {
+          "type": "string",
+          "enum": [
+            "ACTIVE",
+            "TRASHED",
+            "PURGED"
+          ]
+        },
+        "purge_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        }
+      }
+    },
+    "EncryptedContent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "content_key_id",
+        "algorithm",
+        "nonce",
+        "ciphertext"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "content_key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "algorithm": {
+          "type": "string",
+          "const": "AES_256_GCM"
+        },
+        "nonce": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "ciphertext": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 900000
+        }
+      }
+    },
+    "WrappedContentKey": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "key_id",
+        "algorithm",
+        "mode",
+        "kem",
+        "kdf",
+        "aead",
+        "encapsulated_key",
+        "ciphertext"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "key_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "algorithm": {
+          "type": "string",
+          "const": "HPKE"
+        },
+        "encapsulated_key": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 2048
+        },
+        "ciphertext": {
+          "type": "string",
+          "contentEncoding": "base64",
+          "minLength": 16,
+          "maxLength": 4096
+        },
+        "mode": {
+          "type": "string",
+          "const": "BASE"
+        },
+        "kem": {
+          "type": "string",
+          "const": "DHKEM_X25519_HKDF_SHA256"
+        },
+        "kdf": {
+          "type": "string",
+          "const": "HKDF_SHA256"
+        },
+        "aead": {
+          "type": "string",
+          "const": "AES_128_GCM"
+        }
+      }
+    },
+    "Message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "conversation_id",
+        "sender_device_id",
+        "created_at",
+        "content"
+      ],
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "sender_device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "content": {
+          "$ref": "#/$defs/EncryptedContent"
+        },
+        "sequence": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "MessageSubmission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "message_id",
+        "sender_device_id",
+        "content"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "sender_device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "content": {
+          "$ref": "#/$defs/EncryptedContent"
+        }
+      }
+    },
+    "ConversationPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor",
+        "complete"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Conversation"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      }
+    },
+    "MessagePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor",
+        "complete"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/Message"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      }
+    },
+    "PermissionGrant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "device_id",
+        "conversation_id",
+        "scopes",
+        "expires_at"
+      ],
+      "properties": {
+        "device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Scope"
+          }
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "PermissionGrantReceipt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "grant_id",
+        "device_id",
+        "conversation_id",
+        "scopes",
+        "granted_at",
+        "expires_at"
+      ],
+      "properties": {
+        "grant_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "device_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "scopes": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/$defs/Scope"
+          }
+        },
+        "granted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Selection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "selected"
+      ],
+      "properties": {
+        "selected": {
+          "type": "boolean"
+        }
+      }
+    },
+    "AnalysisConsent": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "consent"
+      ],
+      "properties": {
+        "consent": {
+          "const": true
+        }
+      }
+    },
+    "AnalysisState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message_id",
+        "state"
+      ],
+      "properties": {
+        "message_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "CONSENTED",
+            "QUEUED",
+            "RUNNING",
+            "COMPLETED",
+            "CANCELLED",
+            "QUARANTINED",
+            "OUTCOME_UNKNOWN",
+            "NOT_CONSENTED"
+          ]
+        },
+        "operation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "consented_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "Tombstone": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conversation_id",
+        "deleted_at",
+        "purge_at",
+        "lifecycle"
+      ],
+      "properties": {
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "deleted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "purge_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lifecycle": {
+          "type": "string",
+          "enum": [
+            "TRASHED",
+            "PURGED"
+          ]
+        }
+      }
+    },
+    "ChatChange": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Conversation"
+        },
+        {
+          "$ref": "#/$defs/Tombstone"
+        }
+      ]
+    },
+    "ChatChangePage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "items",
+        "next_cursor",
+        "watermark_sequence",
+        "complete"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/ChatChange"
+          }
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "watermark_sequence": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "complete": {
+          "type": "boolean"
+        }
+      }
+    },
+    "KeyEnvelopeCollection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "conversation_id",
+        "items"
+      ],
+      "properties": {
+        "conversation_id": {
+          "$ref": "#/$defs/Id"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/WrappedContentKey"
+          }
+        }
+      }
+    }
+  }
+}
